@@ -162,6 +162,8 @@ export interface TbKnoten {
   lueckenWoerter: string[]
   /** Layoutvorschlag der KI (relativ) – genutzt bei der Übernahme eines Tafelfotos */
   lage?: { x: number; y: number; w: number; h: number }
+  /** Tafelbild zu einem Arbeitsblatt (28.11.2026): aus welchen Aufgaben der Kasten stammt */
+  ausAufgaben?: string
 }
 
 export interface TbBeziehung {
@@ -203,7 +205,8 @@ export interface TbInhalt {
   zeichnungen: TbZeichnung[]
   farbLegende: { farbe: Farbe; bedeutung: string }[]
   /** Planungshilfe: je Schritt Phase und Impuls der Lehrkraft */
-  schritte: { nr: number; phase: string; impuls: string }[]
+  /** `erwartet` (28.11.2026): erwartete Beiträge der Lernenden – für die Ablauftabelle des Arbeitsblatts */
+  schritte: { nr: number; phase: string; impuls: string; erwartet?: string }[]
 }
 
 // ---------- Einstellungen ----------

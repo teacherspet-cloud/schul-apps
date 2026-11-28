@@ -14,6 +14,8 @@ interface BoardProps {
 
 /** Viel Text → kleinere Schrift, damit Tafel und Ablauf auf eine A4-Seite passen. */
 export function boardDensity(board: BoardPlan): 'normal' | 'compact' | 'dense' {
+  // Mit Bild zählt nur der Ablauf unter der Tafel
+  if (board.bild) return board.steps.reduce((n, s) => n + s.phase.length + s.impulse.length + s.expected.length + 40, 0) > 900 ? 'compact' : 'normal'
   const chars =
     board.title.length +
     board.conclusion.length +
@@ -31,6 +33,17 @@ const parsePoints = (v: string): string[] =>
 
 /** Die eigentliche Tafel: Überschrift, Bereiche in der gewählten Anordnung, Merksatz. Formeln ($…$) und **fett** werden dargestellt. */
 export function BoardCanvas({ board, onChange }: Pick<BoardProps, 'board' | 'onChange'>): React.JSX.Element {
+  // Gezeichnet wie in der Tafelbild-App (28.11.2026): das Bild; bearbeitet wird es dort (Knopf im Reiter „Tafelbild")
+  if (board.bild)
+    return (
+      <div className="ws-board ws-board-bild" data-board-bild={board.bild.format}>
+        <img
+          src={board.bild.dataUrl}
+          alt={`Tafelbild: ${board.title}`}
+          style={{ display: 'block', width: '100%', height: 'auto', maxHeight: board.bild.seitenverhaeltnis < 1 ? '172mm' : '150mm', objectFit: 'contain', borderRadius: 4 }}
+        />
+      </div>
+    )
   const editable = Boolean(onChange)
   const edit = <T,>(apply: (d: BoardPlan, v: T) => void) => (onChange ? (v: T) => onChange((d) => apply(d, v)) : undefined)
   const sections = board.sections

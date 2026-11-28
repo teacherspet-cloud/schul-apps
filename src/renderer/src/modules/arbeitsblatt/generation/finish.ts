@@ -1,4 +1,5 @@
 import type { LearnerProfile } from '../didactics/profile'
+import { tafelbildFuerBlatt } from './tafelbildApp'
 import { platziereIllustrationen } from './illustrationen'
 import type { Worksheet, WsBlock } from '../model/types'
 import { generateBoard } from './board'
@@ -155,12 +156,20 @@ export async function finishWorksheet(
   if (result.meta.boardPlan) {
     onProgress?.('Tafelbild wird aus den Aufgaben entwickelt …', 0, 1)
     try {
-      // Beim ersten Mal für die Mitteltafel; weitere Flächen kommen im Editor dazu
-      const board = await generateBoard(result, profile, deps.ai)
-      result.boards = [board]
-      result.board = board
+      // Wie in der Tafelbild-App (28.11.2026): Klapptafel und Heftbild, abgelegt auch in „Meine Tafelbilder"
+      const t = await tafelbildFuerBlatt(result, { ai: deps.ai, bild: deps.images.generateImage, melde: (m) => onProgress?.(m, 0, 1) })
+      result.boards = t.boards
+      result.board = t.boards[0] ?? null
     } catch (e) {
-      addNote(result, `Tafelbild konnte nicht erstellt werden: ${e instanceof Error ? e.message : String(e)} – im Editor unter „Tafelbild“ erneut versuchen.`)
+      // Rückfall: das einfache Tafelbild in Stichpunkten
+      try {
+        const board = await generateBoard(result, profile, deps.ai)
+        result.boards = [board]
+        result.board = board
+        addNote(result, `Das Tafelbild entstand nur in der einfachen Form (${e instanceof Error ? e.message : String(e)}) – im Editor unter „Tafelbild“ neu erstellen.`)
+      } catch (e2) {
+        addNote(result, `Tafelbild konnte nicht erstellt werden: ${e2 instanceof Error ? e2.message : String(e2)} – im Editor unter „Tafelbild“ erneut versuchen.`)
+      }
     }
   }
   return result

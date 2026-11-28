@@ -1640,4 +1640,9 @@ export interface BoardPlan {
   /** Merksatz / zentrales Ergebnis */
   conclusion: string
   steps: BoardStep[]
+  /**
+   * Tafelbild aus der Pipeline der Tafelbild-App (28.11.2026): gezeichnete Tafel als Bild, dazu der Verweis auf das
+   * Dokument in „Meine Tafelbilder" (dort bearbeiten). Fehlt es: älteres Text-Tafelbild (Bereiche mit Stichpunkten).
+   */
+  bild?: { dataUrl: string; tafelbildId: string; format: string; seitenverhaeltnis: number }
 }

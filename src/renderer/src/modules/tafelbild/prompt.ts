@@ -61,7 +61,8 @@ const KNOTEN_SCHEMA = obj({
   niveau: int('1, 2 oder 3'),
   schritt: int('Aufbauschritt ab 1'),
   lueckenWoerter: arr(str()),
-  lage: LAGE
+  lage: LAGE,
+  ausAufgaben: str('Nur beim Tafelbild zu einem Arbeitsblatt: aus welchen Aufgaben der Kasten stammt (z. B. „A2, A3“); sonst leer')
 })
 
 export const INHALT_SCHEMA = obj({
@@ -87,7 +88,7 @@ export const INHALT_SCHEMA = obj({
     })
   ),
   farbLegende: arr(obj({ farbe: enumOf(FARBEN), bedeutung: str() })),
-  schritte: arr(obj({ nr: int(), phase: str(), impuls: str() }))
+  schritte: arr(obj({ nr: int(), phase: str(), impuls: str(), erwartet: str('Erwartete Beiträge der Lernenden → was an die Tafel kommt (kurz)') }))
 })
 
 // ---------- Anfrage ----------
@@ -387,7 +388,8 @@ export function inhaltAus(daten: unknown, meta: Pick<TafelbildMeta, 'struktur' |
       schritt: Math.max(1, Math.round(zahl(o.schritt, 2))),
       // Lückenwörter nur, wenn sie wirklich im Text stehen (sonst bliebe die Lücke unsichtbar)
       lueckenWoerter: meta.varianten.luecke ? woerter.filter((w) => alles.includes(w.toLowerCase())).slice(0, 2) : [],
-      ...(lage ? { lage } : {})
+      ...(lage ? { lage } : {}),
+      ...(text(o.ausAufgaben) ? { ausAufgaben: text(o.ausAufgaben) } : {})
     })
   }
   if (!knoten.length) throw new Error('Die KI hat kein Tafelbild geliefert.')
@@ -439,7 +441,7 @@ export function inhaltAus(daten: unknown, meta: Pick<TafelbildMeta, 'struktur' |
   const schritte = (Array.isArray(d.schritte) ? d.schritte : [])
     .map((s) => {
       const o = (s ?? {}) as Record<string, unknown>
-      return { nr: Math.max(1, Math.round(zahl(o.nr, 1))), phase: text(o.phase), impuls: text(o.impuls) }
+      return { nr: Math.max(1, Math.round(zahl(o.nr, 1))), phase: text(o.phase), impuls: text(o.impuls), ...(text(o.erwartet) ? { erwartet: text(o.erwartet) } : {}) }
     })
     .filter((s) => s.phase || s.impuls)
   return ordneInhalt({

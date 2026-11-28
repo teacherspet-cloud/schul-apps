@@ -1,0 +1,126 @@
+// Wache: Tafelbild zum ARBEITSBLATT entsteht wie in der Tafelbild-App (28.11.2026) – mit KI-ATTRAPPE (vorher: npm run build).
+// Aufruf: node tests/e2e/tafelbild-arbeitsblatt.mjs <Ausgabeordner>
+//
+// Befund der Lehrkraft: Tafelbilder beim Arbeitsblatt schlechter als in der Tafelbild-App. Jetzt: gleiche Pipeline,
+// gezeichnete Tafeln (Klapptafel + Heftbild) als Bild, Ablauf mit erwarteten Beiträgen, Tafelbild in „Meine Tafelbilder",
+// Druckfassung mit Bild. Alles im WEGWERF-Profil.
+import { _electron as electron } from 'playwright-core'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs'
+import { tmpdir } from 'os'
+import { join, resolve } from 'path'
+import { warteAufOberflaeche } from './warten.mjs'
+
+const out = resolve(process.argv[2] ?? 'test-results/tafelbild-arbeitsblatt')
+mkdirSync(out, { recursive: true })
+const userData = mkdtempSync(join(tmpdir(), 'schulapps-tb-blatt-'))
+const protokoll = join(userData, 'ki-protokoll.jsonl')
+const attrappe = join(userData, 'ki-attrappe.json')
+const lage = { x: -1, y: -1, w: -1, h: -1 }
+const k = (id, titel, punkte, o = {}) => ({ id, titel, punkte, rolle: 'aspekt', farbe: 'grund', symbol: '', zeit: '', niveau: 1, schritt: 2, lueckenWoerter: [], lage, ausAufgaben: '', ...o })
+writeFileSync(
+  attrappe,
+  JSON.stringify({
+    verzoegerungMs: 100,
+    protokoll,
+    antworten: {
+      tafelbild_inhalt: {
+        titel: 'How do words work in action?',
+        struktur: 'netz',
+        strukturGrund: 'Ein Begriff mit Aspekten',
+        impuls: 'Explain the words from task 1.',
+        knoten: [
+          k('k1', 'Vocabulary', [], { rolle: 'zentrum', farbe: 'gelb', schritt: 1, ausAufgaben: 'A1' }),
+          k('k2', 'Meaning', ['context', 'collocations'], { farbe: 'blau', ausAufgaben: 'A1, A2' }),
+          k('k3', 'Use', ['own sentences'], { farbe: 'rot', schritt: 3, ausAufgaben: 'A2' })
+        ],
+        beziehungen: [
+          { von: 'k1', nach: 'k2', beschriftung: 'needs', art: 'pfeil' },
+          { von: 'k1', nach: 'k3', beschriftung: '', art: 'pfeil' }
+        ],
+        aspekte: [],
+        merksatz: { titel: 'Remember!', text: 'Words live in context.', lueckenWoerter: [] },
+        hausaufgabe: '',
+        zeichnungen: [],
+        farbLegende: [{ farbe: 'gelb', bedeutung: 'key term' }],
+        schritte: [
+          { nr: 1, phase: 'Einstieg', impuls: 'Nennt die neuen Wörter.', erwartet: 'Wörter aus A1' },
+          { nr: 2, phase: 'Sicherung', impuls: 'Erklärt ihre Bedeutung.', erwartet: 'Bedeutung im Kontext' }
+        ]
+      }
+    }
+  })
+)
+
+const problems = []
+const pruefe = (ok, text) => {
+  if (!ok) problems.push(text)
+  console.log(`${ok ? '  ok  ' : '  !!  '} ${text}`)
+}
+const anfragen = () =>
+  existsSync(protokoll)
+    ? readFileSync(protokoll, 'utf-8')
+        .trim()
+        .split('\n')
+        .filter(Boolean)
+        .map((z) => JSON.parse(z))
+    : []
+
+const app = await electron.launch({ args: ['.', `--user-data-dir=${userData}`], env: { ...process.env, SCHULAPPS_SELFTEST: '1', SCHULAPPS_KI_ATTRAPPE: attrappe } })
+const page = await app.firstWindow()
+page.on('pageerror', (e) => problems.push(`Fehler im Fenster: ${e.message}`))
+await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.setSize(1600, 1050))
+await warteAufOberflaeche(page)
+
+try {
+  await page.click('[aria-label="Arbeitsblatt"]')
+  await page.waitForTimeout(600)
+  await page.evaluate(() => window.__selftest.wsMitTafelbild())
+  await page.waitForTimeout(2000)
+  // Reiter „Tafelbild"
+  await page.locator('label').filter({ hasText: /^Tafelbild/ }).first().click()
+  await page.waitForTimeout(800)
+  const knopf = page.locator('[data-tafelbild-wie-app], [data-tafelbild-erstellen]').first()
+  pruefe(await knopf.isVisible().catch(() => false), 'Knopf „Wie in der Tafelbild-App neu erstellen" beim alten Tafelbild')
+  await knopf.click()
+  const bild = page.locator('[data-board-bild] img')
+  await bild.first().waitFor({ timeout: 60000 }).catch(() => undefined)
+  pruefe((await bild.count()) === 1, 'Gezeichnete Tafel als Bild statt Textspalten')
+  const breite = await bild.first().evaluate((e) => e.naturalWidth).catch(() => 0)
+  pruefe(breite >= 1000, `Bild in guter Auflösung (${breite} px)`)
+  pruefe(anfragen().some((z) => z.schemaName === 'tafelbild_inhalt'), 'Anfrage über die Pipeline der Tafelbild-App (tafelbild_inhalt)')
+  const ws = await page.evaluate(() => window.__selftest.wsJetzt())
+  const formate = (ws.boards ?? []).map((b) => b.bild?.format)
+  pruefe(formate.includes('klapptafel') && formate.includes('heft'), `Klapptafel und Heftbild (${formate.join(', ')})`)
+  const id = ws.boards?.[0]?.bild?.tafelbildId
+  pruefe(Boolean(id), 'Verknüpft mit einem Tafelbild')
+  const erwartet = ws.boards?.[0]?.steps?.[0]?.expected ?? ''
+  pruefe(erwartet === 'Wörter aus A1', `Ablauf mit erwarteten Beiträgen („${erwartet}")`)
+  const herkunft = (ws.boards?.[0]?.sections ?? []).map((s) => s.fromTasks).filter(Boolean)
+  pruefe(herkunft.includes('A1, A2'), `Herkunft je Kasten („aus Aufgabe …": ${herkunft.join(' | ')})`)
+  // In „Meine Tafelbilder"
+  const gespeichert = id ? await page.evaluate(async (x) => (await window.api.tafelbilder.get(x)).payload, id).catch(() => null) : null
+  pruefe(Boolean(gespeichert?.tafeln?.length === 2 && gespeichert?.inhalt?.knoten?.length === 3), 'Tafelbild liegt in „Meine Tafelbilder" (2 Formate, 3 Kästen)')
+  pruefe((await page.locator('table.ws-board-steps').count()) >= 1, 'Ablauftabelle unter der Tafel')
+  await page.screenshot({ path: join(out, '1-tafelbild-wie-app.png') })
+  // Formate umschalten
+  const seg = page.locator('[data-tafelbild-formate]')
+  if (await seg.isVisible().catch(() => false)) {
+    await seg.getByText(/Heft/).first().click()
+    await page.waitForTimeout(500)
+    await page.screenshot({ path: join(out, '2-heftbild.png') })
+  }
+  // Druckfassung enthält das Bild
+  const html = await page.evaluate(() => window.__selftest.printHtmlMitTafelbild())
+  pruefe(/data-board-bild[\s\S]*?<img/.test(html), 'Druckfassung zeigt die gezeichnete Tafel')
+} catch (e) {
+  problems.push(`Abbruch: ${e instanceof Error ? e.message : String(e)}`)
+}
+
+await app.close()
+rmSync(userData, { recursive: true, force: true })
+if (problems.length) {
+  console.log('\nProbleme:')
+  for (const p of problems) console.log(`- ${p}`)
+  process.exit(1)
+}
+console.log('\nAlles in Ordnung.')

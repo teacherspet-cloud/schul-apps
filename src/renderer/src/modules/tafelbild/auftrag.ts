@@ -173,6 +173,18 @@ async function korrigieren(inhalt: TbInhalt, m: TafelbildMeta, k: Melder): Promi
   return neu
 }
 
+/**
+ * Dieselbe Pipeline ohne Hintergrund-Auftrag der App (28.11.2026): für das Tafelbild zu einem Arbeitsblatt, damit es
+ * genau so entsteht wie in der Tafelbild-App (Befund der Lehrkraft: dort deutlich besser). `art` „neu" = erzeugen,
+ * „ueberarbeiten" = vorhandenen Inhalt mit Wunsch überarbeiten.
+ */
+export function tafelbildRechnen(t: Tafelbild, k: Melder, art: 'neu' | 'ueberarbeiten' = 'neu', wunsch = ''): Promise<Ergebnis> {
+  const inhalt = t.inhalt
+  return erzeuge(t, k, (texte, bilder) =>
+    art === 'ueberarbeiten' && inhalt ? ganzesAnfrage(t.meta, inhalt, 'ueberarbeiten', wunsch, texte, bilder) : inhaltAnfrage(t.meta, texte, bilder)
+  )
+}
+
 const titel = (t: Tafelbild): string => t.meta.title || t.meta.thema || t.inhalt?.titel || 'Tafelbild'
 
 export function tafelbildErzeugen(t: Tafelbild, docId: string): void {

@@ -1,0 +1,148 @@
+/**
+ * Tafelbild zum Arbeitsblatt über die Pipeline der Tafelbild-App (28.11.2026, abgestimmt mit der Lehrkraft).
+ *
+ * Befund: Die Tafelbilder beim Arbeitsblatt waren deutlich schwächer als in der Tafelbild-App – eigener, einfacher Weg
+ * (Stichpunkte in drei Textspalten, keine Pfeile/Farben/Zeichnungen, keine Prüf- und Kürzschleife, Arbeitsblatt- statt
+ * Tafelbild-Regeln). Jetzt entsteht es GENAU wie in der App (tafelbild/auftrag.ts › tafelbildRechnen): Struktur mit
+ * Beziehungen, Zeichnungen, Layout je Format, Prüfung, Kürzen. Abgestimmt:
+ *  - Es liegt zusätzlich als eigenes Tafelbild in „Meine Tafelbilder" (verknüpft über `bild.tafelbildId`), dort wird es
+ *    bearbeitet, präsentiert und exportiert.
+ *  - Formate wie in der App: Klapptafel und Heftbild.
+ *  - Eigenheiten des Arbeitsblatts bleiben: Herkunft je Kasten („aus Aufgabe …") und Ablauf mit Impuls und erwarteten
+ *    Beiträgen (Tabelle unter der Tafel).
+ * Auf dem Arbeitsblatt steht je Format ein `BoardPlan` mit dem gezeichneten Bild (`bild`) und dem Text als Rückfall
+ * (Word-Ausgabe ohne Bild, Hinweise, ältere Programme).
+ */
+import { boardPlanAus } from '../../tafelbild/material'
+import { tafelbildRechnen } from '../../tafelbild/auftrag'
+import { pngDataUrl } from '../../tafelbild/ausgabe'
+import { formatInfo } from '../../tafelbild/formate'
+import { leeresTafelbild, neueId, normalisiere, type Tafelbild, type TbInhalt, type TbTafel } from '../../tafelbild/model'
+import { tafelbildAblegen } from '../../tafelbild/store'
+import type { BoardPlan, Worksheet } from '../model/types'
+import { describeSheetForBoard } from './board'
+import type { AiCall } from './generate'
+
+export interface TafelbildBlattDeps {
+  ai: AiCall
+  /** Bild-KI (Zeichnungen im Tafelstil); fehlt sie, bleiben Skizzen, Piktogramme und Diagramme */
+  bild?: (prompt: string) => Promise<string>
+  melde?: (text: string) => void
+}
+
+/** Hinweis an die KI: Ergebnissicherung eines Arbeitsblatts (steht im Feld „Wünsche" des Tafelbilds) */
+export const BLATT_WUNSCH =
+  'Das Tafelbild sichert die Ergebnisse des Arbeitsblatts (Material) im Unterrichtsgespräch: Es entsteht aus den Lösungen der Aufgaben, ' +
+  'nicht aus neuem Stoff. Nenne bei jedem Kasten in „ausAufgaben", aus welchen Aufgaben er stammt (z. B. „A2, A3"). Die Schritte führen ' +
+  'durch die Besprechung: je Schritt ein Arbeitsauftrag mit Operator als Impuls und in „erwartet" die erwarteten Beiträge der Lernenden.'
+
+/** Tafelbild-Einstellungen aus dem Arbeitsblatt */
+export function tafelbildMetaFuer(ws: Worksheet, wunsch = ''): Tafelbild['meta'] {
+  const m = ws.meta
+  const t = leeresTafelbild({
+    stateId: m.stateId,
+    schoolTypeId: m.schoolTypeId,
+    schoolTypeName: m.schoolTypeName,
+    subjectId: m.subjectId,
+    subjectLabel: m.subjectLabel,
+    grade: m.grade
+  })
+  const ziele = [m.learningGoals?.trim(), ...(ws.outline?.learningGoals ?? [])].filter(Boolean).join('\n')
+  return {
+    ...t.meta,
+    title: `Tafelbild: ${m.title || m.topic || 'Arbeitsblatt'}`.slice(0, 120),
+    thema: m.topic || m.title || '',
+    lernziel: ziele,
+    // Mehrere Niveaus des Blatts → Niveaustufen auch an der Tafel
+    varianten: { ...t.meta.varianten, niveaus: ws.sheets.length > 1 },
+    appMaterial: ws.sheets.map((s, i) => ({
+      moduleId: 'arbeitsblatt',
+      id: s.id,
+      name: ws.sheets.length > 1 ? `Arbeitsblatt, Fassung ${s.label || i + 1}` : 'Arbeitsblatt',
+      // wie in der App: höchstens etwa 6000 Zeichen je Material
+      text: describeSheetForBoard(s).slice(0, 6000),
+      aktiv: true
+    })),
+    wuensche: [BLATT_WUNSCH, wunsch.trim()].filter(Boolean).join('\n'),
+    ...(m.ueberthema ? { ueberthema: m.ueberthema } : {})
+  }
+}
+
+/** PNG → JPEG (Qualität 0,88): das Arbeitsblatt bleibt klein; ohne Leinwand (Tests) bleibt es beim PNG */
+async function alsJpeg(png: string): Promise<string> {
+  if (typeof document === 'undefined' || typeof Image === 'undefined') return png
+  try {
+    const img = new Image()
+    img.src = png
+    await img.decode()
+    const c = document.createElement('canvas')
+    c.width = img.naturalWidth
+    c.height = img.naturalHeight
+    const g = c.getContext('2d')
+    if (!g) return png
+    g.fillStyle = '#ffffff'
+    g.fillRect(0, 0, c.width, c.height)
+    g.drawImage(img, 0, 0)
+    const jpg = c.toDataURL('image/jpeg', 0.88)
+    return jpg.length < png.length ? jpg : png
+  } catch {
+    return png
+  }
+}
+
+/** Die gezeichneten Formate als Tafelbild-Bausteine des Arbeitsblatts (Bild + Text als Rückfall) */
+export async function boardsAusTafelbild(inhalt: TbInhalt, tafeln: TbTafel[], tafelbildId: string): Promise<BoardPlan[]> {
+  const aus: BoardPlan[] = []
+  for (const tafel of tafeln) {
+    const plan = boardPlanAus(inhalt, tafel)
+    const f = formatInfo(tafel.format)
+    // Herkunft je Kasten und erwartete Beiträge – die Eigenheiten des Arbeitsblatts
+    const herkunft = new Map(inhalt.knoten.map((k) => [k.titel, k.ausAufgaben ?? '']))
+    plan.sections = plan.sections.map((s) => ({ ...s, fromTasks: herkunft.get(s.heading) ?? s.fromTasks }))
+    plan.steps = inhalt.schritte.map((s) => ({ phase: s.phase, impulse: s.impuls, expected: s.erwartet ?? '' }))
+    aus.push({ ...plan, bild: { dataUrl: await alsJpeg(await pngDataUrl(tafel, {}, 2000)), tafelbildId, format: tafel.format, seitenverhaeltnis: f.breite / f.hoehe } })
+  }
+  return aus
+}
+
+/**
+ * Tafelbild zum Blatt erzeugen bzw. überarbeiten. `vorhanden` = Kennung des verknüpften Tafelbilds (dann wird es
+ * ersetzt bzw. überarbeitet, sonst neu angelegt). Liefert die Bausteine fürs Arbeitsblatt.
+ */
+export async function tafelbildFuerBlatt(
+  ws: Worksheet,
+  deps: TafelbildBlattDeps,
+  o: { wunsch?: string; art?: 'neu' | 'ueberarbeiten'; vorhanden?: string } = {}
+): Promise<{ boards: BoardPlan[]; tafelbildId: string; hinweise: string[] }> {
+  let t: Tafelbild = { ...leeresTafelbild(), meta: tafelbildMetaFuer(ws, o.wunsch) }
+  let id = o.vorhanden ?? ''
+  if (id) {
+    // Vorhandenes Tafelbild (vielleicht in der App bearbeitet): Inhalt und eigene Einstellungen bleiben
+    try {
+      const alt = normalisiere((await window.api.tafelbilder.get(id)).payload as Tafelbild)
+      t = { ...alt, meta: { ...alt.meta, appMaterial: t.meta.appMaterial, wuensche: [BLATT_WUNSCH, o.wunsch?.trim()].filter(Boolean).join('\n') } }
+    } catch {
+      id = ''
+    }
+  }
+  if (!id) id = neueId('tb')
+  const k = {
+    ai: deps.ai as <T>(req: Parameters<AiCall>[0]) => Promise<T>,
+    bild: deps.bild ?? (() => Promise.reject(new Error('Keine Bild-KI eingerichtet.'))),
+    melde: deps.melde ?? (() => undefined)
+  }
+  const e = await tafelbildRechnen(t, k, o.art === 'ueberarbeiten' && t.inhalt ? 'ueberarbeiten' : 'neu', o.wunsch ?? '')
+  const fertig: Tafelbild = { ...t, inhalt: e.inhalt, tafeln: e.tafeln, pruefung: e.pruefung }
+  await tafelbildAblegen(id, fertig)
+  return { boards: await boardsAusTafelbild(e.inhalt, e.tafeln, id), tafelbildId: id, hinweise: e.pruefung.map((b) => b.text) }
+}
+
+/** Nach dem Bearbeiten in der Tafelbild-App: Bilder und Text des Blatts aus dem gespeicherten Tafelbild neu holen */
+export async function tafelbildAktualisieren(tafelbildId: string): Promise<BoardPlan[]> {
+  const t = normalisiere((await window.api.tafelbilder.get(tafelbildId)).payload as Tafelbild)
+  if (!t.inhalt || !t.tafeln.length) throw new Error('Das verknüpfte Tafelbild ist leer.')
+  return boardsAusTafelbild(t.inhalt, t.tafeln, tafelbildId)
+}
+
+/** Kennung des verknüpften Tafelbilds (aus einem der Bausteine) */
+export const verknuepftesTafelbild = (boards: BoardPlan[]): string | undefined => boards.find((b) => b.bild?.tafelbildId)?.bild?.tafelbildId

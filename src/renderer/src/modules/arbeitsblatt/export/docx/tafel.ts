@@ -14,13 +14,21 @@ import {
   WidthType
 } from 'docx'
 import { PRINT_MARGINS } from '@shared/design'
-import { A4_HEIGHT, A4_WIDTH, hexColor, MM, NO_BORDERS, run } from '../../../../shared/export/docxKit'
+import { A4_HEIGHT, A4_WIDTH, hexColor, imageRun, MM, NO_BORDERS, run } from '../../../../shared/export/docxKit'
 import { MathRasterizer, richTextRuns } from '../../../../shared/richtext/docx'
 import type { BoardPlan, Worksheet } from '../../model/types'
 import { druckAkzent } from '../../../../shared/fachfarben'
 import { Child, tint } from './grundlagen'
 
 // ---------- Tafelbild ----------
+
+/** Gezeichnetes Tafelbild als Bild über die Satzbreite (höchstens 18 cm hoch) */
+function tafelBildAbsatz(bild: NonNullable<BoardPlan['bild']>, breiteDxa: number): Paragraph {
+  // 1 px (96 dpi) = 15 DXA
+  const breite = breiteDxa / 15
+  const hoehe = Math.min(breite / Math.max(0.3, bild.seitenverhaeltnis), 680)
+  return new Paragraph({ alignment: AlignmentType.CENTER, children: [imageRun(bild.dataUrl, hoehe * bild.seitenverhaeltnis, hoehe)] })
+}
 
 /** Tafelbild als eigene Seite: Tafel als Tabelle (Bereiche nebeneinander), Merksatz, Ablauf für die Lehrkraft. */
 export async function boardSection(ws: Worksheet, board: BoardPlan, raster: MathRasterizer): Promise<ISectionOptions> {
@@ -141,7 +149,8 @@ export async function boardSection(ws: Worksheet, board: BoardPlan, raster: Math
         })
       ]
     }),
-    tableBoard
+    // Gezeichnet wie in der Tafelbild-App (28.11.2026): das Bild statt der Text-Tabelle
+    board.bild ? tafelBildAbsatz(board.bild, width) : tableBoard
   ]
 
   if (board.steps.length) {
