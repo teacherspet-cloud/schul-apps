@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest'
 import { fehlenderAufgabeninhalt, leeresFormat } from '../src/renderer/src/modules/arbeitsblatt/didactics/antwortInhalt'
 import { aufgabeOhneInhalt, checkIntegrity } from '../src/renderer/src/modules/arbeitsblatt/didactics/integrity'
-import { regenerateBlock } from '../src/renderer/src/modules/arbeitsblatt/generation/generate'
+import { regenerateBlock, repairSheet } from '../src/renderer/src/modules/arbeitsblatt/generation/generate'
 import { taskContext } from '../src/renderer/src/modules/arbeitsblatt/generation/prompts'
 import { defaultMeta } from '../src/renderer/src/modules/arbeitsblatt/model/defaults'
 import { emptyAnswer, newBlock } from '../src/renderer/src/modules/arbeitsblatt/model/factory'
@@ -99,5 +99,36 @@ describe('Aufgabe ohne Items', () => {
     const ai2 = (async () => leer) as never
     const b2 = await regenerateBlock(ws, sheet, alt.id, profileFromMeta(meta), ai2)
     expect((b2.warnings ?? []).some((w) => w.startsWith('[Vollständigkeit]'))).toBe(true)
+  })
+})
+
+describe('Korrigieren ohne Vorlage (28.11.2026, Befund „He, she, it: add -s!" ★★★ Aufgabe 4)', () => {
+  const BEFUND_KORR = '**Correct** the four notes below and explain the rule. Example: She play football. → She plays football.'
+  it('meldet „Correct the four notes below" ohne Notizen', () => {
+    expect(fehlenderAufgabeninhalt(aufgabe(BEFUND_KORR, antwort('lines', { count: 10 })))).toHaveLength(1)
+    expect(fehlenderAufgabeninhalt(aufgabe('**Verbessere** die vier Sätze unten.', antwort('lines', { count: 4 })))).toHaveLength(1)
+  })
+  it('lässt Korrekturen mit Teilaufgaben oder Material in Ruhe', () => {
+    const teil = { id: 'p', instruction: 'He sit with Mia.', answer: antwort('lines', { count: 1 }), solution: 'He sits with Mia.' }
+    expect(fehlenderAufgabeninhalt(aufgabe(BEFUND_KORR, antwort('none'), [teil]))).toEqual([])
+    expect(fehlenderAufgabeninhalt(aufgabe('**Correct** the mistakes in M{brief}.', antwort('lines', { count: 4 })))).toEqual([])
+    expect(fehlenderAufgabeninhalt(aufgabe('**Correct** the mistakes in M2.', antwort('lines', { count: 4 })))).toEqual([])
+  })
+})
+
+describe('Nachgebessertes wird noch einmal geprüft (28.11.2026, „M{planner}" ohne Material)', () => {
+  it('erfundener Materialverweis nach der Nachbesserung → zweiter Versuch, sonst sichtbarer Hinweis', async () => {
+    const meta = { ...defaultMeta('NI', 'gymnasium', 'Gymnasium'), subjectId: 'englisch', grade: 5 }
+    const text = { ...(newBlock('text') as TextBlock), ref: 'blog', title: 'Blog', body: 'Ben is new …' } as WsBlock
+    const alt = aufgabe('**Correct** the notes in M{gibtsnicht}.', antwort('lines', { count: 4 }))
+    const sheet: Sheet = { id: 's', label: 'A', blocks: [text, alt] }
+    const ws = { meta, sheets: [sheet], sources: [] } as unknown as Worksheet
+    const erfunden = { block: { type: 'task', instruction: '**Correct** the four notes in M{planner}.', answer: { kind: 'lines', count: 4 }, parts: [], solution: 'x' } }
+    let n = 0
+    const ai = (async () => (n++, erfunden)) as never
+    const aus = await repairSheet(ws, sheet, profileFromMeta(meta), ai)
+    const t = aus.blocks.find((b) => b.id === alt.id)!
+    expect(n).toBeGreaterThanOrEqual(2)
+    expect((t.warnings ?? []).some((w) => w.startsWith('[Vollständigkeit]') && w.includes('M{planner}'))).toBe(true)
   })
 })

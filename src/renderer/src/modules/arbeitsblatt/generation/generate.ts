@@ -400,7 +400,39 @@ export async function repairSheet(
     const b = blocks.find((x) => x.id === f.blockId)
     if (b) b.warnings = [...(b.warnings ?? []), `[Vollständigkeit] ${f.message}`]
   }
-  const next = { ...sheet, blocks }
+  let next = { ...sheet, blocks }
+  /*
+   * Nachgebessertes noch einmal prüfen (28.11.2026, Befund „He, she, it: add -s!", Aufgabe 4 ★★: „Correct the four
+   * notes in M{planner}" – ein Material „planner" gab es nicht). Ein neu erzeugter Baustein kann selbst neue schwere
+   * Befunde mitbringen (erfundener Materialverweis, fehlende Items); bis dahin wurde er nicht mehr geprüft. Jetzt: die
+   * nachgebesserten Bausteine erneut prüfen, einmal nachbessern; was dann noch offen ist, steht sichtbar am Baustein.
+   */
+  const nachgebessert = new Set(byBlock.keys())
+  if (nachgebessert.size) {
+    const offen = new Map<string, string[]>()
+    for (const f of checkIntegrity(next).filter((x) => x.severity === 'hoch' && nachgebessert.has(x.blockId)))
+      offen.set(f.blockId, [...(offen.get(f.blockId) ?? []), f.message])
+    if (offen.size) {
+      const blocks2 = [...next.blocks]
+      await runLimited(
+        [...offen.entries()].map(([blockId, msgs]) => async () => {
+          const index = blocks2.findIndex((b) => b.id === blockId)
+          if (index < 0) return
+          try {
+            blocks2[index] = await regenerateBlock({ ...ws, sheets: [next] } as Worksheet, next, blockId, profile, ai, `PFLICHT: ${msgs.join(' ')}`)
+          } catch {
+            /* bleibt, wie es ist – der Befund wird unten vermerkt */
+          }
+        }),
+        3
+      )
+      next = { ...next, blocks: blocks2 }
+      for (const f of checkIntegrity(next).filter((x) => x.severity === 'hoch' && offen.has(x.blockId))) {
+        const b = next.blocks.find((x) => x.id === f.blockId)
+        if (b) b.warnings = [...(b.warnings ?? []), `[Vollständigkeit] ${f.message}`]
+      }
+    }
+  }
   if (repaired.length && next.blocks[0]) {
     next.blocks[0].warnings = [...(next.blocks[0].warnings ?? []), `[Nachgebessert] ${repaired.join(' | ')}`]
   }

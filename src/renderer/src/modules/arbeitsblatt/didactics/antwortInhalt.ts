@@ -81,6 +81,16 @@ const VERLANGT_ITEMS: RegExp[] = [
   /\bcompleta(?:te)?\b[^.\n]{0,40}\b(?:frasi|spazi)\b|\bvero o falso\b|\bcollega(?:te)?\b/i
 ]
 
+/**
+ * Korrigieren/Umschreiben vorgegebener Sätze (28.11.2026, Befund „He, she, it: add -s!": „Correct the four notes below …"
+ * ohne eine einzige Notiz). Nur ohne Materialverweis – „Correct the mistakes in M2" hat seine Sätze im Material.
+ */
+const VERLANGT_KORREKTUR: RegExp[] = [
+  /\b(?:correct|improve|rewrite|change|fix)\b[^.\n]{0,40}\b(?:notes?|sentences?|mistakes|errors|statements?|messages?|answers?)\b/i,
+  /\b(?:the|these) (?:two|three|four|five|six|seven|eight|nine|ten|\d+) [a-z]+(?: [a-z]+)? below\b/i,
+  /\b(?:korrigiere|korrigiert|korrigieren sie|verbessere|verbessert|verbessern sie)\b[^.\n]{0,50}\b(?:sätze|notizen|fehler|aussagen|antworten)\b/i,
+]
+
 /** Zeilen der Anweisung, die Items aufzählen (- …, 1. …, a) …) – das Beispiel zählt nicht mit */
 function aufzaehlungInAnweisung(instruction: string): number {
   return String(instruction ?? '')
@@ -119,7 +129,9 @@ export function fehlenderAufgabeninhalt(
   if (!befunde.length && !teile.length && !itemsImMaterial) {
     const frei = !task.answer || !(task.answer.kind in FORMAT_NAME)
     const text = auftrag(task.instruction)
-    if (frei && VERLANGT_ITEMS.some((r) => r.test(text)) && aufzaehlungInAnweisung(task.instruction) < 2) {
+    const ohneMaterial = !/M\{[^}]+\}|\bM\d+\b/.test(text)
+    const verlangt = VERLANGT_ITEMS.some((r) => r.test(text)) || (ohneMaterial && VERLANGT_KORREKTUR.some((r) => r.test(text)))
+    if (frei && verlangt && aufzaehlungInAnweisung(task.instruction) < 2) {
       befunde.push(
         'Die Anweisung verlangt vorgegebene Sätze, Lücken, Aussagen oder Paare, die Aufgabe enthält aber keine – nur Anweisung und Beispiel. Die Items gehören in den Antwortbereich (z. B. Lückentext mit [[Lösung]] je Satz, Aussagen, Optionen) oder in Teilaufgaben.'
       )
