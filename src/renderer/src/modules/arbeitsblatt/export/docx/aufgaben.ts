@@ -1,4 +1,5 @@
 import { BorderStyle, Paragraph, ParagraphChild, ShadingType, Table, TableCell, TableLayoutType, TableRow, TabStopType, TextRun, WidthType } from 'docx'
+import { lueckenAlsBeispiel } from '@shared/luecken'
 import { MUSTER_FORMEN } from '../../generation/solution'
 import { imageRun, MM, NO_BORDERS, RED, run } from '../../../../shared/export/docxKit'
 import { eigeneBreiten } from '../../render/tabelleMasse'
@@ -47,7 +48,7 @@ export async function taskContent(ctx: Ctx, block: TaskBlock, number?: number): 
       head.push(imageRun(png, (w / h) * px, px), run('  '))
     }
   }
-  const instruction = await richTextRuns(block.instruction, { size: ctx.size, raster: ctx.deps.raster })
+  const instruction = await richTextRuns(lueckenAlsBeispiel(block.instruction ?? ''), { size: ctx.size, raster: ctx.deps.raster })
   /*
    * Die Situation einer Schreibaufgabe steht VOR dem Auftrag – wie am Bildschirm (Wunsch der
    * Lehrkraft vom 24.09.2026). In Word stand sie bis 28.09.2026 dahinter und las sich wie eine

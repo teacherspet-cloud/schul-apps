@@ -1,4 +1,5 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
+import { lueckenAlsBeispiel } from '@shared/luecken'
 import { nichtImTextBereinigen } from '../didactics/nichtImText'
 import { tabelleZuGrossDaneben } from '../didactics/tabelleDaneben'
 import { nurZeichenauftrag } from './zeichenauftrag'
@@ -354,7 +355,8 @@ function convertBlockRoh(b: any, rng: Rng, images: { index: number; dataUrl: str
     case 'task': {
       const antwort0 = convertAnswer(b.answer, rng)
       // Zeichenfläche: nur der Zeichenauftrag – kein angehängtes „… und erkläre …" (zeichenauftrag.ts)
-      const anweisung0 = satzbau(text(b.instruction))
+      // Lückenschreibweise im Beispiel der Anweisung → ausgefülltes Beispiel (28.11.2026)
+      const anweisung0 = lueckenAlsBeispiel(satzbau(text(b.instruction)))
       // „Not in the text" (03.11.2026, didactics/nichtImText.ts): Belegzelle in jeder Zeile, klare Anweisung
       const nit = antwort0?.kind === 'tableFill' ? nichtImTextBereinigen(antwort0, anweisung0) : null
       const answer = nit ? nit.answer : antwort0

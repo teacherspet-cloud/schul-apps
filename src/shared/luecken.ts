@@ -133,8 +133,20 @@ export const LUECKEN_PRUEFUNG =
 export const LUECKEN_REGELN_DE = [
   '- Lücken ([[Lösung]]): Der Satz mit eingesetzter Lösung muss natürlich, sprachlich korrekt und inhaltlich stimmig sein – die Bedeutung des gesuchten Wortes passt zur Situation (z. B. „not only … but also“ verbindet zwei Dinge, die beide zutreffen; nie zum Verneinen).',
   '- Zweiteilige Wendungen (not only … but also, either … or, sowohl … als auch, weder … noch, trennbare Verben): vollständig in EINEM Satz, je Teil eine eigene Lücke ([[not only]] … [[but also]]).',
-  '- Kein Wort der Lösung steht direkt vor oder nach der Lücke noch einmal: nicht „to [[to reward]]“, sondern „to [[reward]]“; nicht „a [[a teacher]]“.'
+  '- Kein Wort der Lösung steht direkt vor oder nach der Lücke noch einmal: nicht „to [[to reward]]“, sondern „to [[reward]]“; nicht „a [[a teacher]]“.',
+  '- [[…]] NUR in Lückentexten (Antwortfeld). Ein Beispiel in der Arbeitsanweisung steht ausgefüllt da, das eingesetzte Wort unterstrichen mit ++…++: „Example: Mia ++plays++ netball.“'
 ].join('\n')
+
+/**
+ * Lückenschreibweise außerhalb eines Lückentexts (28.11.2026, Befund „He, she, it: add -s!": „Example: Mia [[plays]]
+ * netball." stand roh in der Arbeitsanweisung). Dort ist ein vorgemachtes Beispiel gemeint – die eingesetzte Lösung
+ * wird unterstrichen (++…++), wie eine ausgefüllte Lücke; bei Alternativen „a|b" die erste.
+ */
+export const lueckenAlsBeispiel = (text: string): string =>
+  String(text ?? '').replace(/\[\[([^\]]*)\]\]/g, (_, x: string) => {
+    const w = x.split('|')[0].trim()
+    return w ? `++${w}++` : '___'
+  })
 
 /** Prüfpunkt für die Prüfrunden deutschsprachiger Anfragen */
 export const LUECKEN_PRUEFUNG_DE =

@@ -1,4 +1,5 @@
 import { RichText } from '../../../../shared/richtext/RichText'
+import { lueckenAlsBeispiel } from '@shared/luecken'
 import type { Answer, TaskBlock, TaskPart } from '../../model/types'
 import { AnswerView, DiagramView, McOptions, Spalten, TabellenGriffe, antwortRaum, diagramWidthMm, teilbareAntwort } from '../Answers'
 import { eigeneBreiten, zugUebernehmen } from '../tabelleMasse'
@@ -56,7 +57,8 @@ export function TaskView({ block, placed }: { block: TaskBlock; placed?: PlacedI
   // Das Kästchen an der Anweisung gilt auch für eine einzelne Ankreuzfrage
   // Das Kästchen steht immer da (18.11.2026, Wunsch der Lehrkraft); ein Beispiel markiert mit demselben ☒ (ankreuzAnzeige)
   const ankreuzen = istAnkreuzAufgabe(block)
-  const anweisung = ankreuzen ? ankreuzAnzeige(block.instruction ?? '') : block.instruction
+  // Ältere Blätter: „Example: Mia [[plays]] netball." in der Anweisung als ausgefülltes Beispiel zeigen (28.11.2026)
+  const anweisung = ankreuzen ? ankreuzAnzeige(lueckenAlsBeispiel(block.instruction ?? '')) : block.instruction?.includes('[[') ? lueckenAlsBeispiel(block.instruction) : block.instruction
   // Kästchen hinter dem Ankreuz-Wort der Anweisung („tick ☒"), wenn es eines gibt (02.11.2026)
   const kreuzTeilung = ankreuzen ? ankreuzTeilung(anweisung ?? '', block.operator) : null
 

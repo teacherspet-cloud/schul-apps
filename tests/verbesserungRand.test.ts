@@ -1,3 +1,4 @@
+import { lueckenAlsBeispiel } from '../src/shared/luecken'
 import { describe, expect, it } from 'vitest'
 import { feedbackOhneLeck, verbesserungNahAmZitat } from '../src/shared/blattKiSchutz'
 import { aufgabenFeedbackAus } from '../src/shared/blattFreigabe'
@@ -37,5 +38,13 @@ describe('Verbesserung im Randkommentar (27.11.2026)', () => {
     })
     const { fb: aus } = feedbackOhneLeck(fb, 'The government auctions certificates every two weeks.', 'peope it')
     expect(aus.markierungen?.map((m) => m.verbesserung ?? null)).toEqual(['people', null])
+  })
+})
+
+describe('Lückenschreibweise im Beispiel einer Anweisung (28.11.2026)', () => {
+  it('wird zum ausgefüllten, unterstrichenen Beispiel', () => {
+    expect(lueckenAlsBeispiel('Example: Mia [[plays]] netball.')).toBe('Example: Mia ++plays++ netball.')
+    expect(lueckenAlsBeispiel('[[go|goes]] and [[]]')).toBe('++go++ and ___')
+    expect(lueckenAlsBeispiel('ohne Lücke')).toBe('ohne Lücke')
   })
 })
