@@ -33,8 +33,11 @@ export interface TafelbildBlattDeps {
 /** Hinweis an die KI: Ergebnissicherung eines Arbeitsblatts (steht im Feld „Wünsche" des Tafelbilds) */
 export const BLATT_WUNSCH =
   'Das Tafelbild sichert die Ergebnisse des Arbeitsblatts (Material) im Unterrichtsgespräch: Es entsteht aus den Lösungen der Aufgaben, ' +
-  'nicht aus neuem Stoff. Nenne bei jedem Kasten in „ausAufgaben", aus welchen Aufgaben er stammt (z. B. „A2, A3"). Die Schritte führen ' +
-  'durch die Besprechung: je Schritt ein Arbeitsauftrag mit Operator als Impuls und in „erwartet" die erwarteten Beiträge der Lernenden.'
+  'nicht aus neuem Stoff. Die Kästen enthalten die ERGEBNISSE – Regel, Begriffe, Beispiele, Zusammenhänge, typische Fehler –, NICHT die ' +
+  'Aufgaben oder Arbeitsschritte: kein Kasten heißt wie eine Aufgabe oder ein Operator („Find and sort", „Complete the rule"). Lieber ' +
+  'wenige, inhaltlich volle Kästen als einer je Aufgabe. Nenne bei jedem Kasten in „ausAufgaben", aus welchen Aufgaben er stammt ' +
+  '(z. B. „A2, A3"). Die Schritte führen durch die Besprechung: je Schritt ein Arbeitsauftrag mit Operator als Impuls und in „erwartet" ' +
+  'die erwarteten Beiträge der Lernenden.'
 
 /** Tafelbild-Einstellungen aus dem Arbeitsblatt */
 export function tafelbildMetaFuer(ws: Worksheet, wunsch = ''): Tafelbild['meta'] {
