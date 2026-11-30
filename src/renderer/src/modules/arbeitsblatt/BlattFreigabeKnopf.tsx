@@ -75,7 +75,8 @@ export function blattAufgaben(sheet: Sheet): BlattAufgabe[] {
 export function loesungFuerLernende(html: string): string {
   const doc = new DOMParser().parseFromString(html, 'text/html')
   doc.querySelectorAll('.ws-teacher-page').forEach((e) => (e.closest('.ws-page') ?? e).remove())
-  doc.querySelectorAll('.ws-teacher-note, .ws-video-note, .ws-teacher-hint').forEach((e) => e.remove())
+  // Diktat (30.11.2026): Lehrkraftblatt, Verweis und Ton-Anker – der Diktattext samt Notenvorschlag gehört nie zu den Lernenden
+  doc.querySelectorAll('.ws-teacher-note, .ws-video-note, .ws-teacher-hint, .ws-diktat-lehrkraft, .ws-diktat-verweis').forEach((e) => e.remove())
   return `<!doctype html>${doc.documentElement.outerHTML}`
 }
 

@@ -73,7 +73,7 @@ export const alleSeiten = (anzahl: number): number[] => Array.from({ length: anz
 
 // ---------- Marken der Seiten ----------
 
-export type SeitenTeil = 'blatt' | 'loesung' | 'material' | 'deckblatt' | 'tafel'
+export type SeitenTeil = 'blatt' | 'loesung' | 'material' | 'deckblatt' | 'tafel' | 'diktat'
 
 export interface SeitenMarke {
   /** Wozu die Seite gehört – Grundlage der Schnellauswahl */
@@ -332,7 +332,9 @@ const TEIL_LABEL: Record<string, string> = {
   loesung: 'Nur Lösungen',
   material: 'Nur Material',
   deckblatt: 'Nur Deckblatt',
-  tafel: 'Nur Tafelbild'
+  tafel: 'Nur Tafelbild',
+  // Diktat (30.11.2026): Vorlesetext und Hinweise für die Lehrkraft – „Nur Schülerseiten“ lässt sie weg
+  diktat: 'Nur Vorlesetext und Hinweise'
 }
 
 /**

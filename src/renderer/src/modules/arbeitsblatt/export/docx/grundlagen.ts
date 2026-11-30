@@ -29,6 +29,8 @@ export interface WorksheetDocxOptions {
   keyOnly?: boolean
   /** Tafelbild-Seite für die Lehrkraft anhängen */
   includeBoard?: boolean
+  /** Diktate (30.11.2026): Vorlesetext und Hinweise vor den Schülerseiten (nur Ausgaben für die Lehrkraft) */
+  includeDiktat?: boolean
   /** Nur die Inhalte dieser Seiten (Seitenauswahl, export/wordSeiten.ts) */
   seiten?: WordSeitenAuswahl
 }

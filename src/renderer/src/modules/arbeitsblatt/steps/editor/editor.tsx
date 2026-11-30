@@ -1044,12 +1044,12 @@ function EditorInhalt(): React.JSX.Element {
             const loesung =
               keyMode === 'separate'
                 ? {
-                    html: buildWorksheetHtml(ws, layouts, { sheetIds, includeKey: false, keyOnly: true, includeBoard: tafel.loesungsdatei }, logo, schoolName),
+                    html: buildWorksheetHtml(ws, layouts, { sheetIds, includeKey: false, keyOnly: true, includeBoard: tafel.loesungsdatei, includeDiktat: true }, logo, schoolName),
                     titel: 'Lösungen'
                   }
                 : null
             setDruck({
-              html: buildWorksheetHtml(ws, layouts, { sheetIds, includeKey: keyMode === 'append', includeBoard: tafel.hauptdokument }, logo, schoolName),
+              html: buildWorksheetHtml(ws, layouts, { sheetIds, includeKey: keyMode === 'append', includeBoard: tafel.hauptdokument, includeDiktat: true }, logo, schoolName),
               loesung
             })
             return
@@ -1088,7 +1088,7 @@ function EditorInhalt(): React.JSX.Element {
                 {
                   sheetIds,
                   includeKey: keyMode === 'append',
-                  includeBoard: tafel.hauptdokument,
+                  includeBoard: tafel.hauptdokument, includeDiktat: true,
                   audioAttached: hoertexte.length > 0
                 },
                 logo,
@@ -1100,7 +1100,7 @@ function EditorInhalt(): React.JSX.Element {
             if (keyMode === 'separate')
               dateien.push({
                 name: `${baseName}${suffix} - Lösungen.pdf`,
-                html: buildWorksheetHtml(ws, layouts, { sheetIds, includeKey: false, keyOnly: true, includeBoard: tafel.loesungsdatei }, logo, schoolName)
+                html: buildWorksheetHtml(ws, layouts, { sheetIds, includeKey: false, keyOnly: true, includeBoard: tafel.loesungsdatei, includeDiktat: true }, logo, schoolName)
               })
             if (tafel.eigeneDatei)
               dateien.push({
@@ -1115,20 +1115,20 @@ function EditorInhalt(): React.JSX.Element {
               daten: async () =>
                 buildWorksheetDocx(
                   ws,
-                  { sheetIds, includeKey: keyMode === 'append', includeBoard: tafel.hauptdokument },
+                  { sheetIds, includeKey: keyMode === 'append', includeBoard: tafel.hauptdokument, includeDiktat: true },
                   { ...deps, deckblatt: ws.meta.coverPage ? await deckblattBilder(ws, layouts, logo, schoolName, citationStyle) : undefined }
                 ),
               // Seitenauswahl (01.10.2026, export/wordSeiten.ts): Word bekommt die Inhalte der gewählten Seiten
               seiten: wordSeitenQuelle(
                 ws,
                 layouts,
-                { sheetIds, includeKey: keyMode === 'append', includeBoard: tafel.hauptdokument },
+                { sheetIds, includeKey: keyMode === 'append', includeBoard: tafel.hauptdokument, includeDiktat: true },
                 logo,
                 schoolName,
                 async (seiten) =>
                   buildWorksheetDocx(
                     ws,
-                    { sheetIds, includeKey: keyMode === 'append', includeBoard: tafel.hauptdokument, seiten },
+                    { sheetIds, includeKey: keyMode === 'append', includeBoard: tafel.hauptdokument, includeDiktat: true, seiten },
                     {
                       ...deps,
                       deckblatt: ws.meta.coverPage && seiten.deckblatt ? await deckblattBilder(ws, layouts, logo, schoolName, citationStyle) : undefined
@@ -1140,14 +1140,14 @@ function EditorInhalt(): React.JSX.Element {
               dateien.push({
                 name: `${baseName}${suffix} - Lösungen.docx`,
                 filter: WORD_FILTER,
-                daten: () => buildWorksheetDocx(ws, { sheetIds, includeKey: false, keyOnly: true, includeBoard: tafel.loesungsdatei }, deps),
+                daten: () => buildWorksheetDocx(ws, { sheetIds, includeKey: false, keyOnly: true, includeBoard: tafel.loesungsdatei, includeDiktat: true }, deps),
                 seiten: wordSeitenQuelle(
                   ws,
                   layouts,
-                  { sheetIds, includeKey: false, keyOnly: true, includeBoard: tafel.loesungsdatei },
+                  { sheetIds, includeKey: false, keyOnly: true, includeBoard: tafel.loesungsdatei, includeDiktat: true },
                   logo,
                   schoolName,
-                  (seiten) => buildWorksheetDocx(ws, { sheetIds, includeKey: false, keyOnly: true, includeBoard: tafel.loesungsdatei, seiten }, deps)
+                  (seiten) => buildWorksheetDocx(ws, { sheetIds, includeKey: false, keyOnly: true, includeBoard: tafel.loesungsdatei, includeDiktat: true, seiten }, deps)
                 )
               })
             if (tafel.eigeneDatei)

@@ -927,6 +927,10 @@ export interface DiktatBlock extends BaseBlock {
    * Kommaregel beim Vertonen (ändert sich etwas, wird neu vertont).
    */
   ton?: { url: string; zeitmarken: number[]; sekunden?: number; fingerabdruck: string }
+  /** Vorleseseite im Flattersatz statt Blocksatz (30.11.2026, Vorgabe: Blocksatz ohne Silbentrennung) */
+  flattersatz?: boolean
+  /** Der Text steht NUR auf der Vorleseseite – auf dem Schülerblatt nichts (auch kein Laufzettel/Partnertext), 30.11.2026 */
+  nurVorleseseite?: boolean
 }
 
 export type WsBlock =

@@ -586,10 +586,17 @@ export async function blockInhalt(ctx: Ctx, block: WsBlock, numbers: Map<string,
       return protokollDocx(ctx, block)
     case 'diktat': {
       // Diktat (26.11.2026): dieselben Teile wie auf dem Blatt (didactics/diktat.ts › diktatInhalt)
+      // Lösungsteil (30.11.2026): Vorlesetext und Hinweise stehen als eigene Abschnitte vorn (export/docx/diktat.ts) – hier nur ein Verweis
+      if (key)
+        return [
+          new Paragraph({
+            spacing: { after: 120 },
+            children: [run(`${block.title || 'Diktat'}: Vorlesetext, Ablauf und Notenvorschlag stehen auf den ersten Seiten dieser Datei.`, { size: ctx.size - 2, color: '555555' })]
+          })
+        ]
       const teile = diktatInhalt(block, key, notenvorschlag)
       if (!teile.length) return []
       const out: Child[] = []
-      if (key) out.push(new Paragraph({ keepNext: true, spacing: { after: 80 }, children: [run(block.title, { bold: true, color: ctx.accent })] }))
       for (const t of teile) {
         if (t.art === 'hinweis') out.push(new Paragraph({ spacing: { after: 80 }, children: [run(t.text, { size: ctx.size - 2 })] }))
         else if (t.art === 'text') {

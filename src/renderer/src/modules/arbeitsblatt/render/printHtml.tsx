@@ -3,6 +3,7 @@ import { kiMetaTag } from '@shared/kiKennzeichnung'
 import type { Worksheet } from '../model/types'
 import type { PagePlan } from './paginate'
 import { BoardPage } from './BoardView'
+import { DiktatInfoSeite, diktateDerBlaetter, VorleseSeite } from './DiktatSeiten'
 import { contextFor, layoutKey, pageInfoFor, SheetPages, zusatzSeiten } from './SheetPages'
 import { markiereSeiten } from '../../../shared/export/seitenAuswahl'
 import { deckblattVorschau } from './deckblattVorschau'
@@ -17,6 +18,11 @@ export interface WorksheetPrintSelection {
   keyOnly?: boolean
   /** Tafelbild-Seite für die Lehrkraft anhängen */
   includeBoard?: boolean
+  /**
+   * Diktate (30.11.2026): Vorlesetext (Seite 1) und Hinweise (Seite 2) VOR den Schülerseiten – nur in Ausgaben für die
+   * Lehrkraft; Freigaben für Lernende setzen es nie.
+   */
+  includeDiktat?: boolean
   /**
    * Die Hörtexte liegen als Dateianlage im PDF.
    *
@@ -75,6 +81,17 @@ export function buildWorksheetHtml(
       }))
     )
   }
+  if (sel.includeDiktat)
+    diktateDerBlaetter(sheets).forEach((b, i) => {
+      const schrift = ws.design.page.fontFamily
+      const html = renderToStaticMarkup(
+        <>
+          <VorleseSeite block={b} meta={ws.meta} fontFamily={schrift} />
+          <DiktatInfoSeite block={b} meta={ws.meta} fontFamily={schrift} />
+        </>
+      )
+      parts.push(markiereSeiten(html, (k) => ({ teil: 'diktat', gruppe: 'diktat', index: i * 2 + k + 1 })))
+    })
   if (!sel.keyOnly) render(false)
   if (sel.includeKey || sel.keyOnly) render(true)
   if (sel.includeBoard) {

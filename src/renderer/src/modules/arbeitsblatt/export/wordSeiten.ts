@@ -20,13 +20,15 @@ export interface WordSeitenAuswahl {
   deckblatt: boolean
   /** Tafelbild-Seiten (1-basiert, in der Reihenfolge von boardList) */
   tafeln: Set<number>
+  /** Diktatseiten (1-basiert: je Diktat Vorlesetext, Hinweise) – 30.11.2026 */
+  diktat: Set<number>
   /** Je Zählgruppe (printHtml.tsx, `seitenGruppe`): Bausteine und Schlussseiten */
   blaetter: Map<string, { bausteine: Set<string>; zusatz: Set<string> }>
 }
 
 /** Aus den Marken der gewählten Seiten (Druck-HTML derselben Auswahl) die Inhalte für Word */
 export function wordAuswahl(ws: Worksheet, layouts: Map<string, PagePlan[]>, marken: SeitenMarke[]): WordSeitenAuswahl {
-  const aus: WordSeitenAuswahl = { deckblatt: false, tafeln: new Set(), blaetter: new Map() }
+  const aus: WordSeitenAuswahl = { deckblatt: false, tafeln: new Set(), diktat: new Set(), blaetter: new Map() }
   for (const m of marken) {
     if (m.teil === 'deckblatt') {
       aus.deckblatt = true
@@ -34,6 +36,10 @@ export function wordAuswahl(ws: Worksheet, layouts: Map<string, PagePlan[]>, mar
     }
     if (m.teil === 'tafel') {
       aus.tafeln.add(m.index ?? 1)
+      continue
+    }
+    if (m.teil === 'diktat') {
+      aus.diktat.add(m.index ?? 1)
       continue
     }
     const gruppe = m.gruppe ?? ''

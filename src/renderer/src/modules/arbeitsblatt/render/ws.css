@@ -3471,3 +3471,74 @@ html[data-griff-zug] * {
   color: var(--ws-accent);
   margin-right: 2mm;
 }
+
+/* Diktat für die Lehrkraft (30.11.2026, render/DiktatSeiten.tsx): Vorleseseite und Hinweise vor den Schülerseiten */
+.ws-diktat-seite {
+  padding: 18mm 20mm 18mm 25mm;
+  height: auto;
+  min-height: 297mm;
+  overflow: visible;
+}
+.ws-diktat-seite-kopf {
+  display: flex;
+  justify-content: space-between;
+  gap: 4mm;
+  font-size: 9pt;
+  color: #555;
+  border-bottom: 0.3mm solid #ccc;
+  padding-bottom: 1.5mm;
+  margin-bottom: 10mm;
+}
+.ws-diktat-seite-titel {
+  font-size: 18pt;
+  font-weight: 700;
+  margin: 0 0 12mm;
+  color: var(--ws-accent);
+}
+/* Groß, weiter Zeilenabstand, Blocksatz ohne Silbentrennung; deutlicher Abstand zu allem anderen */
+.ws-vorlesetext {
+  font-size: 16pt;
+  line-height: 2;
+  text-align: justify;
+  hyphens: manual;
+  -webkit-hyphens: manual;
+  margin: 0 0 14mm;
+}
+.ws-vorlesetext p {
+  margin: 0 0 6mm;
+}
+.ws-vorlesetext-flatter {
+  text-align: left;
+}
+.ws-diktat-seite-fuss {
+  font-size: 9pt;
+  color: #666;
+  border-top: 0.3mm solid #ddd;
+  padding-top: 1.5mm;
+}
+.ws-diktat-info {
+  font-size: 11pt;
+  line-height: 1.45;
+}
+.ws-diktat-info-titel {
+  font-size: 14pt;
+  margin-bottom: 6mm;
+}
+.ws-diktat-info h3 {
+  font-size: 11.5pt;
+  margin: 6mm 0 2mm;
+}
+.ws-diktat-info ol {
+  margin: 0;
+  padding-left: 6mm;
+}
+.ws-diktat-info-hinweis {
+  color: #444;
+}
+/* Im Lösungsteil nur noch ein Verweis auf die Seiten vorn */
+.ws-diktat-verweis {
+  font-size: 0.9em;
+  color: #555;
+  border-left: 0.6mm solid var(--ws-accent);
+  padding: 1mm 3mm;
+}

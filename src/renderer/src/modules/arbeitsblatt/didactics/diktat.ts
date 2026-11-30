@@ -256,6 +256,8 @@ export function diktatInhalt(b: DiktatBlock, lehrkraft: boolean, sechs: (fehler:
   const form = DIKTAT_FORMEN.find((f) => f.value === b.form) ?? DIKTAT_FORMEN[0]
   const s = saetze(b.text)
   if (!lehrkraft) {
+    // Text nur auf der Vorleseseite (30.11.2026): z. B. Partnerdiktat mit ausgeteiltem Vorlesetext
+    if (b.nurVorleseseite) return []
     if (b.form === 'laufdiktat' || b.form === 'dosendiktat')
       return [{ art: 'streifen', titel: b.form === 'laufdiktat' ? 'Laufzettel (ausschneiden und aushängen)' : 'Streifen für die Dose (ausschneiden)', streifen: s }]
     if (b.form === 'partnerdiktat') {
@@ -292,6 +294,24 @@ export function diktatInhalt(b: DiktatBlock, lehrkraft: boolean, sechs: (fehler:
     { art: 'liste', titel: `Notenvorschlag (Faustregel: Note 6 ab ${b.sechsAbProzent} % Fehlern – nur Orientierung)`, punkte: noten },
     ...(b.zwilling ? [{ art: 'text' as const, titel: 'Zwillingstext (ein bis zwei Wochen später)', text: b.zwilling }] : [])
   ]
+}
+
+/**
+ * Vorleseseite (30.11.2026, Wunsch der Lehrkraft: Text einzeln, gut lesbar, als Seite 1): die Absätze des Diktattexts
+ * mit den Diktierpausen als „ / ", OHNE Hervorhebung der Zielwörter (abgestimmt).
+ */
+export function vorleseAbsaetze(text: string): string[] {
+  return String(text ?? '')
+    .replace(/\*\*/g, '')
+    .split(/\n\s*\n/)
+    // Der Pausenstrich hängt am Wort davor (geschütztes Leerzeichen) – nie am Zeilenanfang
+    .map((a) => a.replace(/\n/g, ' ').replace(/\s+/g, ' ').replace(/\s*\/\s*/g, ' / ').trim())
+    .filter(Boolean)
+}
+
+/** Lehrkraft-Infos zum Diktat ohne den Text selbst (Seite 2: Form, Ablauf, Fehlerzählung, Noten, Zwillingstext) */
+export function diktatInfoTeile(b: DiktatBlock, sechs: (fehler: number, woerter: number, prozent: number) => number): DiktatTeil[] {
+  return diktatInhalt(b, true, sechs).filter((t) => !(t.art === 'text' && t.titel?.startsWith('Diktattext')))
 }
 
 /** Die gewählten Schwerpunkte in Worten (mit Beispielen für die KI) */

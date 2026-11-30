@@ -45,6 +45,8 @@ import type { DeckblattBilder, DeckblattText } from '../../render/deckblattBilde
 import { WorksheetDocxDeps, WorksheetDocxOptions, Child, EMU_MM, PX_MM, Ctx, type WordFussnoten } from './grundlagen'
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate'
 import { boardSection } from './tafel'
+import { diktatSections, vorleseOhneTrennung, vorleseStil } from './diktat'
+import { diktateDerBlaetter } from '../../render/DiktatSeiten'
 import { headerFor, footerFor } from './kopf'
 import { blockContent, gridTable } from './bausteine'
 import { WORD_TRENNUNG } from '@renderer/shared/silbentrennung'
@@ -66,6 +68,12 @@ export async function buildWorksheetDocx(ws: Worksheet, opts: WorksheetDocxOptio
   // Das Deckblatt steht vor allem anderen – aber nicht vor einer reinen Lösungsdatei
   if (deps.deckblatt && ws.meta.coverPage && !opts.keyOnly && (!opts.seiten || opts.seiten.deckblatt))
     sections.push(await deckblattAbschnitt(deps.deckblatt, deps.raster))
+  // Diktate (30.11.2026): Vorlesetext und Hinweise vor den Schülerseiten – nur in Ausgaben für die Lehrkraft
+  if (opts.includeDiktat)
+    diktateDerBlaetter(sheets).forEach((b, i) => {
+      const seiten = { vorlesen: !opts.seiten || opts.seiten.diktat.has(i * 2 + 1), hinweise: !opts.seiten || opts.seiten.diktat.has(i * 2 + 2) }
+      sections.push(...diktatSections(ws, b, seiten))
+    })
   if (!opts.keyOnly) await add(false)
   if (opts.includeKey || opts.keyOnly) await add(true)
   // Je gewähltem Tafelformat ein eigener Abschnitt
@@ -83,11 +91,14 @@ export async function buildWorksheetDocx(ws: Worksheet, opts: WorksheetDocxOptio
     title: ws.meta.title || ws.meta.topic,
     // KI-Kennzeichnung, maschinenlesbar (Großprogramm 0.4)
     ...kiWordEigenschaften(ws.meta.ki),
-    styles: { default: { document: { run: { font: wordFontName(ws.design.page.fontFamily), size: Math.round(info.fontPt * 2) } } } },
+    styles: {
+      default: { document: { run: { font: wordFontName(ws.design.page.fontFamily), size: Math.round(info.fontPt * 2) } } },
+      paragraphStyles: [vorleseStil]
+    },
     ...(fussnoten.marken.size ? { footnotes: fussnoten.eintraege } : {}),
     sections
   })
-  return fussnotenZeichen(new Uint8Array(await Packer.toArrayBuffer(doc)), fussnoten.marken)
+  return vorleseOhneTrennung(fussnotenZeichen(new Uint8Array(await Packer.toArrayBuffer(doc)), fussnoten.marken))
 }
 
 /**

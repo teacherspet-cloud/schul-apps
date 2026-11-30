@@ -31,7 +31,8 @@ export interface BlattQuelle {
 }
 
 const auswahl = (q: BlattQuelle, teil: 'blatt' | 'loesung', anhaengen: boolean): WorksheetPrintSelection =>
-  teil === 'loesung' ? { sheetIds: q.sheetIds, includeKey: false, keyOnly: true } : { sheetIds: q.sheetIds, includeKey: anhaengen }
+  // Diktate (30.11.2026): Vorlesetext und Hinweise stehen vorn – im Blatt und in einer eigenen Lösungsdatei
+  teil === 'loesung' ? { sheetIds: q.sheetIds, includeKey: false, keyOnly: true, includeDiktat: true } : { sheetIds: q.sheetIds, includeKey: anhaengen, includeDiktat: true }
 
 const html = (q: BlattQuelle, teil: 'blatt' | 'loesung', anhaengen: boolean): string => buildWorksheetHtml(q.ws, q.layouts, auswahl(q, teil, anhaengen), q.logo, q.schoolName)
 
