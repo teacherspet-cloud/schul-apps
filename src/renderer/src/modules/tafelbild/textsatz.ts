@@ -45,6 +45,20 @@ export function umbrechen(text: string, breite: number, groesse: number, schrift
         while (!zeile && textBreite(wort, groesse, schrift) > breite && wort.length > 3) {
           let n = wort.length - 1
           while (n > 2 && textBreite(`${wort.slice(0, n)}-`, groesse, schrift) > breite) n--
+          /*
+           * 30.11.2026 (Befund „Planer--Notizen", „Plane-r-Noti-zen"): Ein vorhandener Bindestrich ist die beste Stelle –
+           * dort ohne zweiten Strich trennen. Sonst kein Rest unter drei Buchstaben, solange es geht.
+           */
+          const strich = wort.lastIndexOf('-', n)
+          if (strich >= 2) {
+            zeilen.push(wort.slice(0, strich + 1))
+            wort = wort.slice(strich + 1)
+            continue
+          }
+          if (wort.length - n < 3 && n > 3) n = Math.max(3, wort.length - 3)
+          // Kein Ein- oder Zwei-Buchstaben-Stück vor einem späteren Bindestrich („Plane-r-Notizen")
+          const naechster = wort.indexOf('-', n)
+          if (naechster > 0 && naechster - n < 3 && naechster - 3 >= 3) n = naechster - 3
           zeilen.push(`${wort.slice(0, n)}-`)
           wort = wort.slice(n)
         }

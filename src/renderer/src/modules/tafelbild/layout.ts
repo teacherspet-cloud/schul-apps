@@ -30,6 +30,7 @@ import {
   type Diagramm,
   type Regler,
   type StrukturArt,
+  type TbBeziehung,
   type TbElement,
   type TbInhalt,
   type TbKnoten,
@@ -371,15 +372,198 @@ function tabellenGrad(u: Umgebung, d: Diagramm, w: number, h: number): number {
   return g
 }
 
+/**
+ * Plätze im Fluss ohne kreuzende Verbinder (30.11.2026, Befund „He, she, it: add -s!": Verzweigung Regel → Planer und
+ * Regel → Typischer Fehler; in der zweiten Reihe stand der Nachfolger des rechten Kastens links – die Linien kreuzten).
+ * Die Plätze aus dem Raster bleiben; ab der zweiten Reihe bekommt jeder Kasten den Platz in der Reihenfolge der Lage
+ * seines Vorgängers (Schwerpunkt der Vorgänger in früheren Reihen). Hängen Kästen derselben Reihe aneinander, bleibt
+ * ihre Reihenfolge – sonst liefe ein Pfeil gegen die Leserichtung.
+ */
+export function flussPlaetze(knoten: Pick<TbKnoten, 'id'>[], bez: Pick<TbBeziehung, 'von' | 'nach'>[], rects: Rechteck[]): Rechteck[] {
+  const aus = [...rects]
+  const reihen: number[][] = []
+  rects.forEach((r, i) => {
+    const reihe = reihen.find((x) => Math.abs(rects[x[0]].y - r.y) < 1e-6)
+    if (reihe) reihe.push(i)
+    else reihen.push([i])
+  })
+  const lageVon = new Map<string, number>()
+  reihen.forEach((reihe, ri) => {
+    if (ri > 0) {
+      const ids = new Set(reihe.map((i) => knoten[i].id))
+      const innen = bez.some((b) => ids.has(b.von) && ids.has(b.nach))
+      if (!innen) {
+        const schwer = (i: number): number => {
+          const vor = bez.filter((b) => b.nach === knoten[i].id && lageVon.has(b.von)).map((b) => lageVon.get(b.von)!)
+          return vor.length ? vor.reduce((a, b) => a + b, 0) / vor.length : Number.POSITIVE_INFINITY
+        }
+        const geordnet = [...reihe].sort((a, b) => schwer(a) - schwer(b) || a - b)
+        const slots = reihe.map((i) => rects[i]).sort((a, b) => a.x - b.x)
+        geordnet.forEach((i, k) => (aus[i] = slots[k]))
+      }
+    }
+    for (const i of reihe) lageVon.set(knoten[i].id, aus[i].x + aus[i].w / 2)
+  })
+  return aus
+}
+
+/**
+ * Stufen eines verzweigten Flusses (längster Weg von einem Anfang); null bei einer reinen Kette ohne Verzweigung
+ * (dann bleibt der zeilenweise Umbruch) oder bei Kreisen.
+ */
+export function flussStufen(knoten: Pick<TbKnoten, 'id'>[], bez: Pick<TbBeziehung, 'von' | 'nach'>[]): Map<string, number> | null {
+  const ids = new Set(knoten.map((k) => k.id))
+  const kanten = bez.filter((b) => ids.has(b.von) && ids.has(b.nach) && b.von !== b.nach)
+  const aus = (id: string): number => kanten.filter((b) => b.von === id).length
+  const ein = (id: string): number => kanten.filter((b) => b.nach === id).length
+  if (!knoten.some((k) => aus(k.id) > 1 || ein(k.id) > 1)) return null
+  const stufe = new Map(knoten.map((k) => [k.id, 0]))
+  // Längster Weg: höchstens n Runden – ändert sich danach noch etwas, ist ein Kreis darin
+  for (let runde = 0; runde <= knoten.length; runde++) {
+    let geaendert = false
+    for (const b of kanten) {
+      const s = stufe.get(b.von)! + 1
+      if (s > stufe.get(b.nach)!) {
+        stufe.set(b.nach, s)
+        geaendert = true
+      }
+    }
+    if (!geaendert) return stufe
+  }
+  return null
+}
+
+/**
+ * Verzweigter Fluss in Stufen (30.11.2026, Befund „He, she, it: add -s!": Regel → Planer und Regel → Typischer Fehler,
+ * zeilenweise umgebrochen; die Pfeile kreuzten sich bzw. liefen durch eine Reihe hindurch). Quer: eine Spalte je
+ * Stufe, die Kästen einer Stufe übereinander, geordnet nach ihren Vorgängern – alle Pfeile laufen nach rechts in die
+ * nächste Spalte. Hochkant: eine Reihe je Stufe. Null, wenn es so nicht passt (dann der zeilenweise Umbruch).
+ */
+function flussInStufen(u: Umgebung, inhalt: TbInhalt, z: Rechteck, quer: boolean, abstandX: number): TbElement[] | null {
+  const stufen = flussStufen(inhalt.knoten, inhalt.beziehungen)
+  if (!stufen) return null
+  const zahl = Math.max(...stufen.values()) + 1
+  if (zahl < 2 || zahl > (quer ? 5 : 6)) return null
+  const gruppen: TbKnoten[][] = Array.from({ length: zahl }, () => [])
+  for (const k of inhalt.knoten) gruppen[stufen.get(k.id)!].push(k)
+  if (Math.max(...gruppen.map((g) => g.length)) > 4) return null
+  // Innerhalb einer Stufe nach der Lage der Vorgänger ordnen (weniger Kreuzungen)
+  const lage = new Map<string, number>()
+  gruppen.forEach((g, s) => {
+    if (s > 0) {
+      const schwer = (k: TbKnoten): number => {
+        const vor = inhalt.beziehungen.filter((b) => b.nach === k.id && lage.has(b.von)).map((b) => lage.get(b.von)!)
+        return vor.length ? vor.reduce((a, b) => a + b, 0) / vor.length : Number.POSITIVE_INFINITY
+      }
+      g.sort((a, b) => schwer(a) - schwer(b))
+    }
+    g.forEach((k, i) => lage.set(k.id, i / Math.max(1, g.length - 1) || 0))
+  })
+  const abstandY = u.text * 1.4
+  // Schriftgrad: so groß, dass jede Stufe in ihre Spalte (bzw. Reihe) passt
+  let g = u.text
+  let rects: Map<string, Rechteck> | null = null
+  let passt = false
+  for (let i = 0; i < 30; i++) {
+    const m = new Map<string, Rechteck>()
+    passt = true
+    if (quer) {
+      const w = (z.w - abstandX * (zahl - 1)) / zahl
+      if (w <= u.text * 4) return null
+      gruppen.forEach((gr, s) => {
+        const hoehen = gr.map((k) => hoeheBei(u, k.titel, knotenText(k, u.stil), w, g, Boolean(k.symbol)))
+        const gesamt = hoehen.reduce((a, b) => a + b, 0) + abstandY * (gr.length - 1)
+        if (gesamt > z.h) passt = false
+        let y = z.y + Math.max(0, (z.h - gesamt) / 2)
+        gr.forEach((k, j) => {
+          m.set(k.id, { x: z.x + s * (w + abstandX), y, w, h: hoehen[j] })
+          y += hoehen[j] + abstandY
+        })
+      })
+    } else {
+      const zeilenH = gruppen.map((gr) => {
+        const w = (z.w - abstandX * (gr.length - 1)) / gr.length
+        return Math.max(...gr.map((k) => hoeheBei(u, k.titel, knotenText(k, u.stil), w, g, Boolean(k.symbol))))
+      })
+      const gesamt = zeilenH.reduce((a, b) => a + b, 0) + u.text * 1.8 * (zahl - 1)
+      if (gesamt > z.h) passt = false
+      let y = z.y + (u.oben ? 0 : Math.max(0, (z.h - gesamt) / 2))
+      gruppen.forEach((gr, s) => {
+        const w = (z.w - abstandX * (gr.length - 1)) / gr.length
+        gr.forEach((k, j) => m.set(k.id, { x: z.x + j * (w + abstandX), y, w, h: zeilenH[s] }))
+        y += zeilenH[s] + u.text * 1.8
+      })
+    }
+    rects = m
+    if (passt || g <= u.min) break
+    g = Math.max(u.min, g * 0.94)
+  }
+  if (!rects) return null
+  if (!passt) u.ueberlauf.push('Das Flussdiagramm passt bei Mindestschrift nicht ganz in das Hauptfeld.')
+  const el = inhalt.knoten.map((k) => kasten(posten(k, u), rects!.get(k.id)!, g, u))
+  const aus = [...el]
+  for (const b of inhalt.beziehungen) {
+    const von = el.find((e) => e.knoten === b.von)
+    const nach = el.find((e) => e.knoten === b.nach)
+    if (!von || !nach || von === nach) continue
+    // Hochkant: von der Unterkante zur Oberkante der nächsten Reihe
+    aus.push({ ...verbinder(von, nach, b.beschriftung, b.art), ...(quer ? {} : { kanten: { von: 'unten' as const, nach: 'oben' as const } }) })
+  }
+  return aus
+}
+
 function fluss(u: Umgebung, inhalt: TbInhalt, z: Rechteck, quer: boolean): TbElement[] {
   // In Pfeilrichtung geordnet (zeitleiste.ts): kein Pfeil läuft gegen die Leserichtung zurück
-  const knoten = ordneFluss(inhalt.knoten, inhalt.beziehungen)
+  const geordnet = ordneFluss(inhalt.knoten, inhalt.beziehungen)
+  // Verzweigt: nach Stufen ordnen (stabil) – so landen Geschwister in derselben Reihe und kein Pfeil überspringt eine
+  const stufen = flussStufen(geordnet, inhalt.beziehungen)
+  const knoten = stufen ? geordnet.map((k, i) => ({ k, i })).sort((a, b) => stufen.get(a.k.id)! - stufen.get(b.k.id)! || a.i - b.i).map((x) => x.k) : geordnet
   const n = knoten.length
   // Leserichtung: links → rechts, dann nächste Zeile wieder links beginnend (R29); hochkant von oben nach unten
   const spalten = quer ? [n, Math.ceil(n / 2), Math.ceil(n / 3), 2] : [1, 2]
-  const r = raster(u, knoten.map((k) => posten(k, u)), z, [...new Set(spalten)].filter((c) => c >= 1 && c <= n), { x: u.text * 2.2, y: u.text * 1.6 })
-  if (!r.passt) u.ueberlauf.push('Das Flussdiagramm passt bei Mindestschrift nicht ganz in das Hauptfeld.')
-  const el = knoten.map((k, i) => kasten(posten(k, u), r.rects[i], r.g, u))
+  /*
+   * Platz für die Beschriftung (30.11.2026, Befund „He, she, it: add -s!": „zeigt", „gilt für" standen in einer Lücke
+   * von 2 % der Tafelbreite – vom Pfeil war nichts zu sehen). Der Abstand reicht für die längste Beschriftung samt Spitze.
+   */
+  const etikett = Math.max(0, ...inhalt.beziehungen.map((b) => (b.beschriftung.trim() ? textBreite(b.beschriftung, u.text * 0.85, u.schrift) : 0)))
+  // Höchstens 10 % der Fläche – sonst blieben für die Kästen nur schmale Streifen
+  const abstandX = Math.min(Math.max(u.text * 2.2, etikett + u.text * 1.2), z.w * 0.1)
+  /*
+   * Anordnung wählen (30.11.2026, Befund „He, she, it: add -s!"). Kandidaten: der zeilenweise Umbruch mit jeder
+   * Spaltenzahl und – bei Verzweigungen – die Stufen (flussInStufen). Reihenfolge der Kriterien:
+   *  1. kein Pfeil überspringt eine Reihe (er liefe sonst durch die Kästen dazwischen),
+   *  2. keine getrennten Wörter („Form-en"),
+   *  3. die größere Schrift.
+   */
+  const liste = knoten.map((k) => posten(k, u))
+  const abstand = { x: abstandX, y: u.text * 1.6 }
+  const zeilenSprung = (rects: Rechteck[]): boolean => {
+    const ys = [...new Set(rects.map((x) => Math.round(x.y)))].sort((a, b) => a - b)
+    const reihe = new Map(knoten.map((k, i) => [k.id, ys.indexOf(Math.round(rects[i].y))]))
+    return inhalt.beziehungen.some((b) => reihe.has(b.von) && reihe.has(b.nach) && Math.abs(reihe.get(b.von)! - reihe.get(b.nach)!) > 1)
+  }
+  type Kandidat = { r?: ReturnType<typeof raster>; plaetze?: Rechteck[]; gestuft?: TbElement[]; ueber: string[]; sprung: boolean; trennt: boolean; g: number; w: number }
+  const kandidaten: Kandidat[] = []
+  for (const c of [...new Set(spalten)].filter((x) => x >= 1 && x <= n)) {
+    const r = raster(u, liste, z, [c], abstand)
+    const plaetze = flussPlaetze(knoten, inhalt.beziehungen, r.rects)
+    kandidaten.push({ r, plaetze, ueber: r.passt ? [] : ['Das Flussdiagramm passt bei Mindestschrift nicht ganz in das Hauptfeld.'], sprung: zeilenSprung(plaetze), trennt: trenntWoerter(u, liste, r.rects[0]?.w ?? z.w, r.g), g: r.g / u.H, w: (r.rects[0]?.w ?? z.w) / u.W })
+  }
+  const uu = { ...u, ueberlauf: [] as string[] }
+  const gestuft = flussInStufen(uu, inhalt, z, quer, abstandX)
+  if (gestuft) {
+    const kaesten = gestuft.filter((e) => e.typ === 'kasten')
+    const g = Math.min(...kaesten.map((e) => e.schrift ?? 0))
+    kandidaten.push({ gestuft, ueber: uu.ueberlauf, sprung: false, trennt: trenntWoerter(u, liste, Math.min(...kaesten.map((e) => e.w)) * u.W, g * u.H), g, w: Math.min(...kaesten.map((e) => e.w)) })
+  }
+  // Müssen alle trennen, trennen breitere Kästen weniger – dann zählt die Breite vor der Schrift
+  kandidaten.sort((a, b) => Number(a.sprung) - Number(b.sprung) || Number(a.trennt) - Number(b.trennt) || (a.trennt ? b.w - a.w : 0) || b.g - a.g)
+  const wahl = kandidaten[0]
+  u.ueberlauf.push(...wahl.ueber)
+  if (wahl.gestuft) return wahl.gestuft
+  const r = wahl.r!
+  const plaetze = wahl.plaetze!
+  const el = knoten.map((k, i) => kasten(posten(k, u), plaetze[i], r.g, u))
   const aus = [...el]
   const gezogen = new Set<string>()
   /*
@@ -389,9 +573,10 @@ function fluss(u: Umgebung, inhalt: TbInhalt, z: Rechteck, quer: boolean): TbEle
    */
   const anschluss = (von: TbElement, nach: TbElement): TbElement['kanten'] | undefined => {
     if (Math.abs(von.y - nach.y) > 1e-6) return nach.y > von.y ? { von: 'unten', nach: 'oben' } : { von: 'oben', nach: 'unten' }
-    const a = el.indexOf(von)
-    const b = el.indexOf(nach)
-    return Math.abs(a - b) > 1 ? { von: 'oben', nach: 'oben' } : undefined
+    // Übersprungene Kästen nach der Lage (die Plätze sind nach Vorgängern geordnet, nicht nach der Liste)
+    const [l, r] = von.x < nach.x ? [von, nach] : [nach, von]
+    const dazwischen = el.some((e) => e !== von && e !== nach && Math.abs(e.y - von.y) < 1e-6 && e.x > l.x && e.x < r.x)
+    return dazwischen ? { von: 'oben', nach: 'oben' } : undefined
   }
   const pfeil = (von: TbElement, nach: TbElement, text: string, art: TbElement['pfeilArt']): TbElement => {
     const k = anschluss(von, nach)
@@ -866,13 +1051,24 @@ export function setzeLayout(inhalt: TbInhalt, format: FormatId, o: LayoutOptione
   const rechts = Math.max(...r.tafel.elemente.filter((e) => e.typ !== 'verbinder').map((e) => e.x + e.w))
   const s = Math.min(1, 0.97 / Math.max(unten, rechts))
   if (s < 1) {
+    /*
+     * Innerhalb des eigenen Tafelfelds verkleinern (30.11.2026, Befund „He, she, it: add -s!"): Um die Tafelmitte
+     * gestaucht rückten Impuls und Merksatz der Klapptafel über die Flügelkante in die Mitte. Jetzt bleibt jedes Element
+     * in seinem Feld (links, Mitte, rechts) – Formate ohne Flügel haben ein Feld, dort ist es wie bisher die Mitte.
+     */
+    const grenzen = [0, ...(zonen(format).fluegel ?? []), 1]
+    const mitteDesFelds = (x: number): number => {
+      for (let i = 0; i + 1 < grenzen.length; i++) if (x < grenzen[i + 1] || i + 2 === grenzen.length) return (grenzen[i] + grenzen[i + 1]) / 2
+      return 0.5
+    }
     for (const e of r.tafel.elemente) {
-      e.x = 0.5 + (e.x - 0.5) * s
+      const c = mitteDesFelds(e.x + e.w / 2)
+      e.x = c + (e.x - c) * s
       e.y *= s
       e.w *= s
       e.h *= s
       if (e.schrift) e.schrift *= s
-      if (e.zielPunkt) e.zielPunkt = { x: 0.5 + (e.zielPunkt.x - 0.5) * s, y: e.zielPunkt.y * s }
+      if (e.zielPunkt) e.zielPunkt = { x: mitteDesFelds(e.zielPunkt.x) + (e.zielPunkt.x - mitteDesFelds(e.zielPunkt.x)) * s, y: e.zielPunkt.y * s }
     }
     r.ueberlauf.push('Viel zu viel Text für diese Fläche – alles wurde verkleinert und ist aus der letzten Reihe kaum lesbar. Bitte kürzen.')
   }

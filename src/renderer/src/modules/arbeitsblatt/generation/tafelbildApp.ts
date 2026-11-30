@@ -7,7 +7,7 @@
  * Beziehungen, Zeichnungen, Layout je Format, Prüfung, Kürzen. Abgestimmt:
  *  - Es liegt zusätzlich als eigenes Tafelbild in „Meine Tafelbilder" (verknüpft über `bild.tafelbildId`), dort wird es
  *    bearbeitet, präsentiert und exportiert.
- *  - Formate wie in der App: Klapptafel und Heftbild.
+ *  - Alle Formate der App: Klapptafel, Whiteboard/digitale Tafel, Flipchart, Heft (30.11.2026; vorher nur Klapptafel + Heft).
  *  - Eigenheiten des Arbeitsblatts bleiben: Herkunft je Kasten („aus Aufgabe …") und Ablauf mit Impuls und erwarteten
  *    Beiträgen (Tabelle unter der Tafel).
  * Auf dem Arbeitsblatt steht je Format ein `BoardPlan` mit dem gezeichneten Bild (`bild`) und dem Text als Rückfall
@@ -16,7 +16,8 @@
 import { boardPlanAus } from '../../tafelbild/material'
 import { tafelbildRechnen } from '../../tafelbild/auftrag'
 import { pngDataUrl } from '../../tafelbild/ausgabe'
-import { formatInfo } from '../../tafelbild/formate'
+import { FORMAT_IDS, formatInfo } from '../../tafelbild/formate'
+import { setzeLayout } from '../../tafelbild/layout'
 import { leeresTafelbild, neueId, normalisiere, type Tafelbild, type TbInhalt, type TbTafel } from '../../tafelbild/model'
 import { tafelbildAblegen } from '../../tafelbild/store'
 import type { BoardPlan, Worksheet } from '../model/types'
@@ -54,6 +55,8 @@ export function tafelbildMetaFuer(ws: Worksheet, wunsch = ''): Tafelbild['meta']
   return {
     ...t.meta,
     title: `Tafelbild: ${m.title || m.topic || 'Arbeitsblatt'}`.slice(0, 120),
+    // Alle Formate der App (30.11.2026, Wunsch der Lehrkraft): Klapptafel, Whiteboard/digitale Tafel, Flipchart, Heft
+    formate: [...FORMAT_IDS],
     thema: m.topic || m.title || '',
     lernziel: ziele,
     // Mehrere Niveaus des Blatts → Niveaustufen auch an der Tafel
@@ -123,7 +126,9 @@ export async function tafelbildFuerBlatt(
     // Vorhandenes Tafelbild (vielleicht in der App bearbeitet): Inhalt und eigene Einstellungen bleiben
     try {
       const alt = normalisiere((await window.api.tafelbilder.get(id)).payload as Tafelbild)
-      t = { ...alt, meta: { ...alt.meta, appMaterial: t.meta.appMaterial, wuensche: [BLATT_WUNSCH, o.wunsch?.trim()].filter(Boolean).join('\n') } }
+      // Formate: die des Tafelbilds und alle der App (ältere Tafelbilder zum Blatt hatten nur Klapptafel und Heft)
+      const formate = FORMAT_IDS.filter((f) => alt.meta.formate.includes(f) || t.meta.formate.includes(f))
+      t = { ...alt, meta: { ...alt.meta, formate, appMaterial: t.meta.appMaterial, wuensche: [BLATT_WUNSCH, o.wunsch?.trim()].filter(Boolean).join('\n') } }
     } catch {
       id = ''
     }
@@ -144,6 +149,17 @@ export async function tafelbildFuerBlatt(
 export async function tafelbildAktualisieren(tafelbildId: string): Promise<BoardPlan[]> {
   const t = normalisiere((await window.api.tafelbilder.get(tafelbildId)).payload as Tafelbild)
   if (!t.inhalt || !t.tafeln.length) throw new Error('Das verknüpfte Tafelbild ist leer.')
+  // Fehlende Formate (ältere Tafelbilder zum Blatt: nur Klapptafel + Heft) ohne KI aus dem Inhalt setzen – vorhandene,
+  // vielleicht von Hand verschobene Formate bleiben, wie sie sind (30.11.2026)
+  const fehlend = FORMAT_IDS.filter((f) => !t.tafeln.some((x) => x.format === f))
+  if (fehlend.length) {
+    const inhalt = t.inhalt
+    const neu = fehlend.map((f) => setzeLayout(inhalt, f, { regler: t.meta.regler, varianten: t.meta.varianten, zeitachse: t.meta.zeitachse }).tafel)
+    const tafeln = FORMAT_IDS.map((f) => t.tafeln.find((x) => x.format === f) ?? neu.find((x) => x.format === f)).filter((x): x is TbTafel => Boolean(x))
+    const fertig: Tafelbild = { ...t, tafeln, meta: { ...t.meta, formate: tafeln.map((x) => x.format) } }
+    await tafelbildAblegen(tafelbildId, fertig)
+    return boardsAusTafelbild(inhalt, tafeln, tafelbildId)
+  }
   return boardsAusTafelbild(t.inhalt, t.tafeln, tafelbildId)
 }
 

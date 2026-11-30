@@ -1,4 +1,5 @@
 import { ActionIcon, Alert, MultiSelect, SegmentedControl, Button, Card, Group, Popover, Select, Stack, Text, Textarea, Title, Tooltip } from '@mantine/core'
+import { formatInfo, type FormatId } from '../../tafelbild/formate'
 import { AUFTRAEGE_STATT_FRAGEN } from '../generation/board'
 import { IconChalkboard, IconExternalLink, IconRefresh, IconSparkles, IconTrash } from '@tabler/icons-react'
 import { openDocument } from '../../../shared/navigation'
@@ -148,7 +149,8 @@ export function BoardPanel({ ws, profile }: { ws: Worksheet; profile: LearnerPro
               size="xs"
               value={activeFormat}
               onChange={(v) => setActiveFormat(v as BoardFormat)}
-              data={boards.map((b) => ({ value: b.format ?? 'mitteltafel', label: boardFormatInfo(b.format).label }))}
+              // Gezeichnete Tafeln: Bezeichnung der Tafelbild-App (Flipchart, Heft hochkant …), nicht die alten Flächen
+              data={boards.map((b) => ({ value: b.format ?? 'mitteltafel', label: b.bild ? formatInfo(b.bild.format as FormatId).kurz : boardFormatInfo(b.format).label }))}
               data-tafelbild-formate
             />
           )}

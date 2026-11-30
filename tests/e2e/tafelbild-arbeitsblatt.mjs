@@ -90,7 +90,7 @@ try {
   pruefe(anfragen().some((z) => z.schemaName === 'tafelbild_inhalt'), 'Anfrage über die Pipeline der Tafelbild-App (tafelbild_inhalt)')
   const ws = await page.evaluate(() => window.__selftest.wsJetzt())
   const formate = (ws.boards ?? []).map((b) => b.bild?.format)
-  pruefe(formate.includes('klapptafel') && formate.includes('heft'), `Klapptafel und Heftbild (${formate.join(', ')})`)
+  pruefe(['klapptafel', 'whiteboard', 'flipchart', 'heft'].every((f) => formate.includes(f)), `Alle vier Formate (${formate.join(', ')})`)
   const id = ws.boards?.[0]?.bild?.tafelbildId
   pruefe(Boolean(id), 'Verknüpft mit einem Tafelbild')
   const erwartet = ws.boards?.[0]?.steps?.[0]?.expected ?? ''
@@ -99,7 +99,7 @@ try {
   pruefe(herkunft.includes('A1, A2'), `Herkunft je Kasten („aus Aufgabe …": ${herkunft.join(' | ')})`)
   // In „Meine Tafelbilder"
   const gespeichert = id ? await page.evaluate(async (x) => (await window.api.tafelbilder.get(x)).payload, id).catch(() => null) : null
-  pruefe(Boolean(gespeichert?.tafeln?.length === 2 && gespeichert?.inhalt?.knoten?.length === 3), 'Tafelbild liegt in „Meine Tafelbilder" (2 Formate, 3 Kästen)')
+  pruefe(Boolean(gespeichert?.tafeln?.length === 4 && gespeichert?.inhalt?.knoten?.length === 3), 'Tafelbild liegt in „Meine Tafelbilder" (4 Formate, 3 Kästen)')
   pruefe((await page.locator('table.ws-board-steps').count()) >= 1, 'Ablauftabelle unter der Tafel')
   await page.screenshot({ path: join(out, '1-tafelbild-wie-app.png') })
   // Formate umschalten

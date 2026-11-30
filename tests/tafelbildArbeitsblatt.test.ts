@@ -33,7 +33,7 @@ describe('Tafelbild zum Arbeitsblatt wie in der Tafelbild-App (28.11.2026)', () 
     expect(m.varianten.niveaus).toBe(true)
     expect(m.wuensche.startsWith(BLATT_WUNSCH)).toBe(true)
     expect(m.wuensche).toContain('als Gegenüberstellung')
-    expect(m.formate).toEqual(['klapptafel', 'heft'])
+    expect(m.formate).toEqual(['klapptafel', 'whiteboard', 'flipchart', 'heft'])
   })
   it('Herkunft je Kasten und erwartete Beiträge werden übernommen', () => {
     const i = inhaltAus(
