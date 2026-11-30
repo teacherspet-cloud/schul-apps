@@ -318,10 +318,35 @@ export function vorleseAbsaetze(text: string): string[] {
     .filter(Boolean)
 }
 
+/** Zielwörter, die auf der Vorleseseite fett stehen – keine, wenn die Lehrkraft es abgeschaltet hat */
+export function fetteZielwoerter(b: Pick<DiktatBlock, 'zielwoerter' | 'zielwoerterFett'>): string[] {
+  return b.zielwoerterFett === false ? [] : b.zielwoerter
+}
+
+/**
+ * Vorlesetext mit fetten Zielwörtern (30.11.2026, Wunsch der Lehrkraft – vorher bewusst nicht fett; schaltbar über
+ * `zielwoerterFett`): je Absatz die Stücke, `fett` = Zielwort. Für Vorleseseite (Blatt, Editor) und Word.
+ */
+export function vorleseStuecke(text: string, ziel: string[]): { text: string; fett: boolean }[][] {
+  return vorleseAbsaetze(text).map((a) =>
+    mitZielwoertern(a, ziel)
+      .split('**')
+      .map((t, i) => ({ text: t, fett: i % 2 === 1 }))
+      .filter((s) => s.text)
+  )
+}
+
+/** Dasselbe als Formattext (**fett**) – Anzeige des Editors, bearbeitet wird der Rohtext */
+export function vorleseAnzeige(text: string, ziel: string[]): string {
+  return vorleseAbsaetze(text)
+    .map((a) => mitZielwoertern(a, ziel))
+    .join('\n\n')
+}
+
 /** Lehrkraft-Infos zum Diktat ohne den Text selbst (Seite 2: Form, Ablauf, Fehlerzählung, Noten, Zwillingstext) */
 export function diktatInfoTeile(b: DiktatBlock, sechs: (fehler: number, woerter: number, prozent: number) => number): DiktatTeil[] {
   const teile = diktatInhalt(b, true, sechs).filter((t) => !(t.art === 'text' && t.titel?.startsWith('Diktattext')))
-  // Zielwörter (30.11.2026): auf der Vorleseseite nicht fett – hier als Liste zum Nachsehen beim Korrigieren
+  // Zielwörter: auf der Vorleseseite fett, hier zusätzlich als Liste zum Nachsehen beim Korrigieren
   if (b.zielwoerter.length) teile.splice(1, 0, { art: 'text', titel: 'Zielwörter', text: b.zielwoerter.join(', ') })
   return teile
 }

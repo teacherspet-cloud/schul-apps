@@ -64,12 +64,18 @@ describe('Diktat auf Blatt und in Word (26.11.2026)', () => {
     const h = renderToStaticMarkup(createElement(DiktatInfoSeite, { block: diktat('klassisch'), meta: {} as never, fontFamily: 'Arial' }))
     expect(h).toContain('Zielwörter')
   })
-  it('Vorleseseite: Text mit Pausen, ohne Fettdruck, Blocksatz ohne Trennung; Hinweise auf eigener Seite', () => {
+  it('Vorleseseite: Text mit Pausen, Zielwörter fett, Blocksatz ohne Trennung; Hinweise auf eigener Seite', () => {
     const v = renderToStaticMarkup(createElement(VorleseSeite, { block: diktat('klassisch'), meta: { subjectLabel: 'Deutsch', grade: 5 } as never, fontFamily: 'Arial' }))
     // Pausen als „ / “, der Strich mit geschütztem Leerzeichen am Wort davor
-    expect(v.replace(/ |&nbsp;/g, ' ')).toContain('Im Zoo / gibt es viele Tiere. / Der große Löwe / schläft im Gras.')
+    expect(v.replace(/<[^>]+>/g, '').replace(/ |&nbsp;/g, ' ')).toContain('Im Zoo / gibt es viele Tiere. / Der große Löwe / schläft im Gras.')
     expect(v).toMatch(/Zoo( |&nbsp;)\//)
-    expect(v).not.toMatch(/<strong|<b>/)
+    // Zielwörter fett (30.11.2026 abends, Wunsch der Lehrkraft), mit Legende
+    expect(v).toContain('<strong>große</strong>')
+    expect(v).toContain('fett = Zielwörter')
+    // abschaltbar (30.11.2026): dann kein Fettdruck und keine Legende dafür
+    const ohne = renderToStaticMarkup(createElement(VorleseSeite, { block: { ...diktat('klassisch'), zielwoerterFett: false }, meta: {} as never, fontFamily: 'Arial' }))
+    expect(ohne).not.toMatch(/<strong|<b>/)
+    expect(ohne).not.toContain('fett = Zielwörter')
     expect(v).toContain('data-keine-trennung')
     expect(v).toContain('ws-teacher-page')
     expect(v).not.toContain('ws-vorlesetext-flatter')

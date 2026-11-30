@@ -2,7 +2,7 @@
  * Diktat für die Lehrkraft (30.11.2026, abgestimmt mit der Lehrkraft): Diktate waren „zu unübersichtlich" – der
  * Vorlesetext stand mitten im Lösungsteil, klein, zwischen Ablauf und Notenschlüssel. Jetzt vor den Schülerseiten:
  *  - Seite 1 VORLESETEXT: nur Titel und Text – groß, weiter Zeilenabstand, Blocksatz OHNE Silbentrennung (Flattersatz
- *    wählbar), Diktierpausen als „ / ", Zielwörter NICHT fett; deutlicher Abstand zu allem anderen.
+ *    wählbar), Diktierpausen als „ / ", Zielwörter fett (seit 30.11.2026 abends, vorher nicht); deutlicher Abstand zu allem anderen.
  *  - Seite 2 HINWEISE: Form, Wortzahl, Ablauf, Fehlerzählung, Notenvorschlag, ggf. Zwillingstext.
  * Für Arbeitsblatt, Lernzielkontrolle und Klassenarbeit (alle drucken über buildWorksheetHtml/buildWorksheetDocx).
  * Klasse `ws-teacher-page`: Lernende bekommen diese Seiten nie (loesungFuerLernende entfernt sie).
@@ -10,7 +10,7 @@
 import { notenvorschlag } from '@shared/diktat'
 import { RichText } from '../../../shared/richtext/RichText'
 import { Feld } from './baustein/hilfen'
-import { diktatInfoTeile, vorleseAbsaetze } from '../didactics/diktat'
+import { diktatInfoTeile, fetteZielwoerter, vorleseAbsaetze, vorleseAnzeige, vorleseStuecke } from '../didactics/diktat'
 import type { DiktatBlock, Sheet, WorksheetMeta } from '../model/types'
 
 /** Diktate eines Blattes – derselbe Text in mehreren Blättern (Fassungen) nur einmal */
@@ -42,11 +42,13 @@ export function VorleseSeite({ block, meta, fontFamily }: { block: DiktatBlock; 
       <Kopf meta={meta} was="Vorlesetext" />
       <h1 className="ws-diktat-seite-titel">{block.title || 'Diktat'}</h1>
       <div className={`ws-vorlesetext ${block.flattersatz ? 'ws-vorlesetext-flatter' : ''}`} data-keine-trennung>
-        {vorleseAbsaetze(block.text).map((a, i) => (
-          <p key={i}>{a}</p>
+        {vorleseStuecke(block.text, fetteZielwoerter(block)).map((a, i) => (
+          <p key={i}>{a.map((s, k) => (s.fett ? <strong key={k}>{s.text}</strong> : <span key={k}>{s.text}</span>))}</p>
         ))}
       </div>
-      {block.text.includes('/') && <div className="ws-diktat-seite-fuss">/ = Diktierpause</div>}
+      {(block.text.includes('/') || fetteZielwoerter(block).length > 0) && (
+        <div className="ws-diktat-seite-fuss">{[...(block.text.includes('/') ? ['/ = Diktierpause'] : []), ...(fetteZielwoerter(block).length ? ['fett = Zielwörter'] : [])].join(' · ')}</div>
+      )}
     </div>
   )
 }
@@ -79,7 +81,7 @@ export function DiktatEditorSeiten({
               <Feld value={b.title} editable placeholder="Diktat" onChange={(v) => aendern(b.id, (d) => (d.title = v))} />
             </h1>
             <div className={`ws-vorlesetext ${b.flattersatz ? 'ws-vorlesetext-flatter' : ''}`} data-keine-trennung>
-              <RichText value={b.text} editable onChange={(v) => aendern(b.id, (d) => (d.text = v))} />
+              <RichText value={b.text} anzeige={vorleseAnzeige(b.text, fetteZielwoerter(b))} editable onChange={(v) => aendern(b.id, (d) => (d.text = v))} />
             </div>
             <div className="ws-diktat-seite-fuss ws-diktat-editor-fuss">
               <label>
@@ -94,7 +96,21 @@ export function DiktatEditorSeiten({
                 />{' '}
                 Flattersatz (sonst Blocksatz ohne Silbentrennung)
               </label>
-              <span>„/" im Text = Diktierpause{b.zielwoerter.length ? ` · Zielwörter: ${b.zielwoerter.join(', ')}` : ''}</span>
+              {b.zielwoerter.length > 0 && (
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={b.zielwoerterFett !== false}
+                    onChange={(e) => {
+                      const an = e.currentTarget.checked
+                      aendern(b.id, (d) => (d.zielwoerterFett = an ? undefined : false))
+                    }}
+                    data-diktat-zielfett
+                  />{' '}
+                  Zielwörter fett
+                </label>
+              )}
+              <span>„/" im Text = Diktierpause{b.zielwoerter.length ? ` · ${b.zielwoerterFett === false ? 'Zielwörter' : 'fett = Zielwörter'} (${b.zielwoerter.join(', ')})` : ''}</span>
             </div>
           </div>
           <DiktatInfoSeite block={b} meta={meta} fontFamily={fontFamily} />

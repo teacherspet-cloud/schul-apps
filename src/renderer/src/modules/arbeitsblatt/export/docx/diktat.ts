@@ -10,7 +10,7 @@ import { PRINT_MARGINS } from '@shared/design'
 import { notenvorschlag } from '@shared/diktat'
 import { A4_HEIGHT, A4_WIDTH, hexColor, MM, run } from '../../../../shared/export/docxKit'
 import { druckAkzent } from '../../../../shared/fachfarben'
-import { diktatInfoTeile, vorleseAbsaetze } from '../../didactics/diktat'
+import { diktatInfoTeile, fetteZielwoerter, vorleseAbsaetze, vorleseStuecke } from '../../didactics/diktat'
 import type { DiktatBlock, Worksheet } from '../../model/types'
 
 export const VORLESE_STIL = 'Vorlesetext'
@@ -58,15 +58,20 @@ export function diktatSections(ws: Worksheet, b: DiktatBlock, seiten: { vorlesen
     aus.push(
       abschnitt(ws, 'Vorlesetext', [
         titel(36),
-        ...vorleseAbsaetze(b.text).map(
-          (a) => new Paragraph({ style: VORLESE_STIL, alignment: b.flattersatz ? AlignmentType.LEFT : AlignmentType.JUSTIFIED, children: [run(a, { size: 32 })] })
+        ...vorleseStuecke(b.text, fetteZielwoerter(b)).map(
+          (a) =>
+            new Paragraph({
+              style: VORLESE_STIL,
+              alignment: b.flattersatz ? AlignmentType.LEFT : AlignmentType.JUSTIFIED,
+              children: a.map((s) => run(s.text, { size: 32, bold: s.fett }))
+            })
         ),
-        ...(b.text.includes('/')
+        ...(b.text.includes('/') || fetteZielwoerter(b).length
           ? [
               new Paragraph({
                 border: { top: { style: BorderStyle.SINGLE, size: 4, color: 'DDDDDD', space: 2 } },
                 spacing: { before: 480 },
-                children: [run('/ = Diktierpause', { size: 18, color: '666666' })]
+                children: [run([...(b.text.includes('/') ? ['/ = Diktierpause'] : []), ...(fetteZielwoerter(b).length ? ['fett = Zielwörter'] : [])].join(' · '), { size: 18, color: '666666' })]
               })
             ]
           : [])

@@ -74,7 +74,8 @@ try {
   console.log(JSON.stringify({ ...befund, vorleseText: befund.vorleseText.slice(0, 80), infoText: befund.infoText.slice(0, 80) }))
   pruefe(befund.vorher, 'Vorleseseite steht im Editor vor dem Schülerblatt')
   pruefe(/Gewitter im Wald/.test(befund.vorleseText) && /schweres Gewitter/.test(befund.vorleseText), 'Vorleseseite mit Titel und Text')
-  pruefe(!/= Pause|fett = Zielwörter/.test(befund.vorleseText + befund.infoText), 'keine Legende für Pausen/Fettung, die es nicht gibt')
+  // Der Text hat keine „/" – also keine Pausen-Legende; Zielwörter gibt es, die stehen fett (Legende dazu richtig)
+  pruefe(!/\/ = (Pause|Diktierpause)/.test(befund.vorleseText + befund.infoText), 'keine Legende für Pausen, die es nicht gibt')
   pruefe(/Notenvorschlag/.test(befund.infoText) && /Zielwörter/.test(befund.infoText) && /Nachmittag, Gewitter, Hütte/.test(befund.infoText), 'Hinweisseite mit Zielwörtern und Notenvorschlag')
   pruefe(!befund.lehrkraftImBlatt, 'kein Lehrkraftblatt mehr mitten im Schülerblatt')
   pruefe(befund.ueber.every((u) => u <= 1), `nichts ragt über den bedruckbaren Bereich (${befund.ueber.join(', ') || 'kein Kasten'})`)
@@ -84,6 +85,11 @@ try {
   await page.locator('[data-diktat-editor] [data-diktat-flattersatz]').check()
   await page.waitForTimeout(500)
   pruefe(await page.locator('[data-diktat-editor] .ws-vorlesetext-flatter').count() === 1, 'Flattersatz lässt sich im Editor wählen')
+  // Zielwörter fett – Standard, abschaltbar
+  pruefe(await page.locator('[data-diktat-editor] [data-diktat-vorlesen] strong', { hasText: 'Gewitter' }).count() > 0, 'Zielwörter auf der Vorleseseite fett')
+  await page.locator('[data-diktat-editor] [data-diktat-zielfett]').uncheck()
+  await page.waitForTimeout(500)
+  pruefe(await page.locator('[data-diktat-editor] [data-diktat-vorlesen] .ws-vorlesetext strong').count() === 0, 'Fettdruck der Zielwörter abschaltbar')
   await page.locator('[data-diktat-editor]').first().scrollIntoViewIfNeeded()
   await page.screenshot({ path: join(out, 'diktat-editor.png'), fullPage: true })
 } catch (e) {

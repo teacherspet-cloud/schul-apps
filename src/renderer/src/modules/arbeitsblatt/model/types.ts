@@ -929,6 +929,8 @@ export interface DiktatBlock extends BaseBlock {
   ton?: { url: string; zeitmarken: number[]; sekunden?: number; fingerabdruck: string }
   /** Vorleseseite im Flattersatz statt Blocksatz (30.11.2026, Vorgabe: Blocksatz ohne Silbentrennung) */
   flattersatz?: boolean
+  /** Zielwörter auf der Vorleseseite fett (30.11.2026, schaltbar; fehlt = fett, false = normal) */
+  zielwoerterFett?: boolean
   /** Der Text steht NUR auf der Vorleseseite – auf dem Schülerblatt nichts (auch kein Laufzettel/Partnertext), 30.11.2026 */
   nurVorleseseite?: boolean
 }
