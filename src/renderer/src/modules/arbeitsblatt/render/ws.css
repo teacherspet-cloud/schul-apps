@@ -3542,3 +3542,34 @@ html[data-griff-zug] * {
   border-left: 0.6mm solid var(--ws-accent);
   padding: 1mm 3mm;
 }
+
+/* Diktat im Editor (30.11.2026): Marke im linken Seitenrand – braucht keinen Platz im Satz */
+.ws-diktat-marke-anker {
+  position: relative;
+  height: 0;
+}
+.ws-diktat-marke {
+  position: absolute;
+  right: calc(100% + 3mm);
+  top: 0;
+  white-space: nowrap;
+  font: 600 8pt/1.2 system-ui, sans-serif;
+  color: #fff;
+  background: var(--ws-accent, #2b6cb0);
+  border: 0;
+  border-radius: 1.5mm;
+  padding: 1mm 1.8mm;
+  cursor: pointer;
+}
+.ws-diktat-editor-seiten .ws-diktat-seite {
+  margin-bottom: 8mm;
+}
+.ws-diktat-editor-fuss {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 2mm 6mm;
+}
+.ws-diktat-editor-fuss label {
+  cursor: pointer;
+}

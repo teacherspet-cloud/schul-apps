@@ -8,6 +8,8 @@
  * Klasse `ws-teacher-page`: Lernende bekommen diese Seiten nie (loesungFuerLernende entfernt sie).
  */
 import { notenvorschlag } from '@shared/diktat'
+import { RichText } from '../../../shared/richtext/RichText'
+import { Feld } from './baustein/hilfen'
 import { diktatInfoTeile, vorleseAbsaetze } from '../didactics/diktat'
 import type { DiktatBlock, Sheet, WorksheetMeta } from '../model/types'
 
@@ -45,6 +47,59 @@ export function VorleseSeite({ block, meta, fontFamily }: { block: DiktatBlock; 
         ))}
       </div>
       {block.text.includes('/') && <div className="ws-diktat-seite-fuss">/ = Diktierpause</div>}
+    </div>
+  )
+}
+
+/**
+ * Im Editor (30.11.2026, Befund der Lehrkraft): Das Lehrkraftblatt stand als Baustein im Schülerblatt – größer, als die
+ * Seitenaufteilung (gemessen in der Schülerfassung) annahm, und lief unten über den bedruckbaren Bereich. Jetzt zeigt
+ * der Editor wie der Druck Vorlesetext und Hinweise als eigene Seiten vor dem Schülerblatt; Titel, Text und Satzart
+ * werden hier bearbeitet (der Text roh: „/" = Diktierpause).
+ */
+export function DiktatEditorSeiten({
+  bloecke,
+  meta,
+  fontFamily,
+  aendern
+}: {
+  bloecke: DiktatBlock[]
+  meta: WorksheetMeta
+  fontFamily: string
+  aendern: (id: string, fn: (b: DiktatBlock) => void) => void
+}): React.JSX.Element | null {
+  if (!bloecke.length) return null
+  return (
+    <div className="ws-diktat-editor-seiten">
+      {bloecke.map((b) => (
+        <div key={b.id} data-diktat-editor={b.id}>
+          <div className="ws-page ws-teacher-page ws-diktat-seite" style={{ fontFamily }} data-diktat-vorlesen data-keine-trennung>
+            <Kopf meta={meta} was="Vorlesetext" />
+            <h1 className="ws-diktat-seite-titel">
+              <Feld value={b.title} editable placeholder="Diktat" onChange={(v) => aendern(b.id, (d) => (d.title = v))} />
+            </h1>
+            <div className={`ws-vorlesetext ${b.flattersatz ? 'ws-vorlesetext-flatter' : ''}`} data-keine-trennung>
+              <RichText value={b.text} editable onChange={(v) => aendern(b.id, (d) => (d.text = v))} />
+            </div>
+            <div className="ws-diktat-seite-fuss ws-diktat-editor-fuss">
+              <label>
+                <input
+                  type="checkbox"
+                  checked={Boolean(b.flattersatz)}
+                  onChange={(e) => {
+                    const an = e.currentTarget.checked
+                    aendern(b.id, (d) => (d.flattersatz = an || undefined))
+                  }}
+                  data-diktat-flattersatz
+                />{' '}
+                Flattersatz (sonst Blocksatz ohne Silbentrennung)
+              </label>
+              <span>„/" im Text = Diktierpause{b.zielwoerter.length ? ` · Zielwörter: ${b.zielwoerter.join(', ')}` : ''}</span>
+            </div>
+          </div>
+          <DiktatInfoSeite block={b} meta={meta} fontFamily={fontFamily} />
+        </div>
+      ))}
     </div>
   )
 }

@@ -244,6 +244,15 @@ function mitZielwoertern(text: string, ziel: string[]): string {
   return t
 }
 
+/**
+ * Überschrift des Diktattexts (30.11.2026, Befund der Lehrkraft): „/ = Pause, fett = Zielwörter" stand immer da –
+ * auch ohne eine einzige Pause und im Editor, der den Rohtext ohne Fettung zeigt. Jetzt nur, was im Text vorkommt.
+ */
+export function diktatTextTitel(text: string, fett: boolean): string {
+  const legende = [...(String(text ?? '').includes('/') ? ['/ = Pause'] : []), ...(fett ? ['fett = Zielwörter'] : [])]
+  return `Diktattext${legende.length ? ` (${legende.join(', ')})` : ''}`
+}
+
 const ABLAUF = [
   'Den ganzen Text einmal vorlesen (ohne Satzzeichen anzusagen).',
   'Jeden Satz einmal ganz vorlesen, dann in den Sinnabschnitten (/) diktieren; Satzschlusszeichen ansagen.',
@@ -288,7 +297,7 @@ export function diktatInhalt(b: DiktatBlock, lehrkraft: boolean, sechs: (fehler:
         ]
   return [
     { art: 'hinweis', text: `${form.label} · ${woerter} Wörter · ${moeglich} mögliche Fehler${b.phaenomene.length ? ` · Schwerpunkt: ${b.phaenomene.join(', ')}` : ''}` },
-    { art: 'text', titel: 'Diktattext (/ = Pause, fett = Zielwörter)', text: mitZielwoertern(b.text, b.zielwoerter) },
+    { art: 'text', titel: diktatTextTitel(b.text, mitZielwoertern(b.text, b.zielwoerter) !== b.text), text: mitZielwoertern(b.text, b.zielwoerter) },
     { art: 'liste', titel: 'Ablauf beim Vorlesen', punkte: b.form === 'mehrstufen' ? [...ABLAUF, 'Beim Zurückgeben nur die Fehlerzahl je Zeile an den Rand schreiben.'] : ABLAUF },
     { art: 'liste', titel: 'Fehlerzählung', punkte: zaehlung },
     { art: 'liste', titel: `Notenvorschlag (Faustregel: Note 6 ab ${b.sechsAbProzent} % Fehlern – nur Orientierung)`, punkte: noten },
@@ -311,7 +320,10 @@ export function vorleseAbsaetze(text: string): string[] {
 
 /** Lehrkraft-Infos zum Diktat ohne den Text selbst (Seite 2: Form, Ablauf, Fehlerzählung, Noten, Zwillingstext) */
 export function diktatInfoTeile(b: DiktatBlock, sechs: (fehler: number, woerter: number, prozent: number) => number): DiktatTeil[] {
-  return diktatInhalt(b, true, sechs).filter((t) => !(t.art === 'text' && t.titel?.startsWith('Diktattext')))
+  const teile = diktatInhalt(b, true, sechs).filter((t) => !(t.art === 'text' && t.titel?.startsWith('Diktattext')))
+  // Zielwörter (30.11.2026): auf der Vorleseseite nicht fett – hier als Liste zum Nachsehen beim Korrigieren
+  if (b.zielwoerter.length) teile.splice(1, 0, { art: 'text', titel: 'Zielwörter', text: b.zielwoerter.join(', ') })
+  return teile
 }
 
 /** Die gewählten Schwerpunkte in Worten (mit Beispielen für die KI) */

@@ -7,8 +7,8 @@ import type { DiktatBlock, Worksheet } from '../src/renderer/src/modules/arbeits
 import { BlockInhalt } from '../src/renderer/src/modules/arbeitsblatt/render/baustein/blockview'
 import { WsContext, type WsContextValue } from '../src/renderer/src/modules/arbeitsblatt/render/WsContext'
 import { buildWorksheetDocx } from '../src/renderer/src/modules/arbeitsblatt/export/docx'
-import { niederschrift } from '../src/renderer/src/modules/arbeitsblatt/didactics/diktat'
-import { DiktatInfoSeite, VorleseSeite } from '../src/renderer/src/modules/arbeitsblatt/render/DiktatSeiten'
+import { diktatTextTitel, niederschrift } from '../src/renderer/src/modules/arbeitsblatt/didactics/diktat'
+import { DiktatEditorSeiten, DiktatInfoSeite, VorleseSeite } from '../src/renderer/src/modules/arbeitsblatt/render/DiktatSeiten'
 import { buildWorksheetHtml } from '../src/renderer/src/modules/arbeitsblatt/render/printHtml'
 
 const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII='
@@ -41,10 +41,28 @@ describe('Diktat auf Blatt und in Word (26.11.2026)', () => {
     const l = zeige(diktat('klassisch'), 'key')
     expect(l).toContain('data-diktat-verweis')
     expect(l).not.toContain('Löwe')
-    // Im Editor bleibt alles bearbeitbar, mit Schalter für den Flattersatz
+    /*
+     * Im Editor (30.11.2026): dieselbe Fassung wie im Druck (so misst die Seitenaufteilung) – das Lehrkraftblatt lief sonst
+     * über den Rand. Nur eine Marke im Seitenrand; bearbeitet wird auf den Seiten vor dem Blatt (DiktatEditorSeiten).
+     */
     const e = zeige(diktat('klassisch'), 'edit')
-    expect(e).toContain('Ablauf beim Vorlesen')
-    expect(e).toContain('data-diktat-flattersatz')
+    expect(e).not.toContain('Ablauf beim Vorlesen')
+    expect(e).not.toContain('Löwe')
+    expect(e).toContain('data-diktat-marke')
+    const ed = renderToStaticMarkup(
+      createElement(DiktatEditorSeiten, { bloecke: [diktat('klassisch')], meta: {} as never, fontFamily: 'Arial', aendern: () => undefined })
+    )
+    expect(ed).toContain('data-diktat-flattersatz')
+    expect(ed).toContain('Löwe')
+    expect(ed).toContain('Ablauf beim Vorlesen')
+  })
+  it('Überschrift des Diktattexts nennt nur, was im Text vorkommt (30.11.2026)', () => {
+    expect(diktatTextTitel('Im Zoo / gibt es Tiere.', true)).toBe('Diktattext (/ = Pause, fett = Zielwörter)')
+    expect(diktatTextTitel('Im Zoo gibt es Tiere.', false)).toBe('Diktattext')
+    expect(diktatTextTitel('Im Zoo gibt es Tiere.', true)).toBe('Diktattext (fett = Zielwörter)')
+    // Zielwörter auf der Hinweisseite
+    const h = renderToStaticMarkup(createElement(DiktatInfoSeite, { block: diktat('klassisch'), meta: {} as never, fontFamily: 'Arial' }))
+    expect(h).toContain('Zielwörter')
   })
   it('Vorleseseite: Text mit Pausen, ohne Fettdruck, Blocksatz ohne Trennung; Hinweise auf eigener Seite', () => {
     const v = renderToStaticMarkup(createElement(VorleseSeite, { block: diktat('klassisch'), meta: { subjectLabel: 'Deutsch', grade: 5 } as never, fontFamily: 'Arial' }))

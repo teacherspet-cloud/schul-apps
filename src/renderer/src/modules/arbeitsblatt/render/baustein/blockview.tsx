@@ -763,7 +763,7 @@ export function BlockInhalt({ block, placed }: { block: WsBlock; placed?: Placed
     case 'protocol':
       return <ProtokollView block={block} placed={placed} />
     case 'diktat':
-      return <DiktatView block={block} />
+      return <DiktatView block={block} placed={placed} />
   }
 }
 

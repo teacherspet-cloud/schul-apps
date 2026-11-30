@@ -61,6 +61,7 @@ import PrintPreview from '../../../shared/components/PrintPreview'
 import { AusgabeDialog, type AusgabeModus } from '../../../shared/components/LoesungsWahl'
 import { useDruck } from '../../../shared/navigation'
 import { contextFor, pageInfoFor, SheetPages, useSheetLayouts } from '../../arbeitsblatt/render/SheetPages'
+import { DiktatEditorSeiten, diktateDerBlaetter } from '../../arbeitsblatt/render/DiktatSeiten'
 import { buildWorksheetHtml } from '../../arbeitsblatt/render/printHtml'
 import { useDruckFuerWachen } from '../../../shared/render/druckFuerWachen'
 import { BausteinRahmen } from '../../arbeitsblatt/render/BausteinRahmen'
@@ -1176,6 +1177,15 @@ function TasksInhalt({ exam }: { exam: Exam }): React.JSX.Element {
                 className={`ws-editor-pages ${loesung ? 'editor-sheet-key' : ''}`}
                 widthPx={blattBreitePx(layouts.get(`${sheet.id}:${loesung ? 'key' : 'print'}`))}
               >
+                {/* Diktat (30.11.2026): Vorlesetext und Hinweise wie im Druck vor dem Blatt – hier bearbeitbar */}
+                {!loesung && editContext.update && (
+                  <DiktatEditorSeiten
+                    bloecke={diktateDerBlaetter([sheet])}
+                    meta={worksheet.meta}
+                    fontFamily={worksheet.design.page.fontFamily}
+                    aendern={(id, fn) => editContext.update?.(id, (b) => b.type === 'diktat' && fn(b))}
+                  />
+                )}
                 <SheetPages
                   ws={worksheet}
                   sheet={sheet}

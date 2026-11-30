@@ -52,7 +52,7 @@ import { plainText } from '../../../../shared/richtext/parse'
 import { estimateSeconds } from '../../generation/convert'
 import { BLOCK_LABELS, dupliziereBaustein, istLeer, newBlock } from '../../model/factory'
 import { anredeFuerMeta, anweisungenDeutsch } from '../../didactics/anrede'
-import type { SeitenVorschlag, TaskBlock, Worksheet, WsBlock, WsBlockType } from '../../model/types'
+import type { DiktatBlock, SeitenVorschlag, TaskBlock, Worksheet, WsBlock, WsBlockType } from '../../model/types'
 import { serializeWorksheet, WORKSHEET_FILTER } from '../../project'
 import { BausteinRahmen } from '../../render/BausteinRahmen'
 import type { PlacedItem } from '../../render/paginate'
@@ -60,6 +60,7 @@ import { buildWorksheetHtml } from '../../render/printHtml'
 import { useDruckFuerWachen } from '../../../../shared/render/druckFuerWachen'
 import { tafelbildZiel } from '../../export/tafelbildZiel'
 import { contextFor, layoutKey, pageInfoFor, profileFromMeta, SheetPages, useSheetLayouts } from '../../render/SheetPages'
+import { DiktatEditorSeiten, diktateDerBlaetter } from '../../render/DiktatSeiten'
 import { deckblattVorschau } from '../../render/deckblattVorschau'
 import { deckblattBilder } from '../../render/deckblattBilder'
 import { DeckblattSeitenwahl, DeckblattWerkzeuge } from '../DeckblattWerkzeuge'
@@ -913,6 +914,15 @@ function EditorInhalt(): React.JSX.Element {
           )}
           {view !== 'board' && view !== 'verlauf' && view !== 'audio' && (
             <FitToWidth className={`ws-editor-pages ${key ? 'editor-sheet-key' : ''}`} widthPx={blattBreitePx(plans)}>
+              {/* Diktat (30.11.2026): Vorlesetext und Hinweise wie im Druck vor dem Blatt – hier bearbeitbar */}
+              {view === 'student' && !key && (
+                <DiktatEditorSeiten
+                  bloecke={diktateDerBlaetter([sheet])}
+                  meta={ws.meta}
+                  fontFamily={ws.design.page.fontFamily}
+                  aendern={(id, fn) => updateBlock(sheet.id, id, (b) => fn(b as DiktatBlock))}
+                />
+              )}
               <SheetPages
                 ws={ws}
                 sheet={sheet}

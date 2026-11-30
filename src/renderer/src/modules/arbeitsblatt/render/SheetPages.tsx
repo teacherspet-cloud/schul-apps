@@ -839,7 +839,8 @@ function linienAuffuellen(
  * Selbsteinschätzung (Aussagen) und der linierte Schreibraum (Linien). NICHT: die nützlichen
  * Ausdrücke – sie stehen zweispaltig (`column-count`), ein Stück davon ließe sich nicht messen.
  */
-const TEILBAR = new Set<WsBlock['type']>(['text', 'table', 'task', 'protocol', 'infoBox', 'learningGoals', 'scaffold', 'selfCheck', 'workspace'])
+// 30.11.2026: auch das Diktat (Lehrkraftblatt im Editor lief sonst über den Rand)
+const TEILBAR = new Set<WsBlock['type']>(['text', 'table', 'task', 'protocol', 'infoBox', 'learningGoals', 'scaffold', 'selfCheck', 'workspace', 'diktat'])
 
 const KEIN_ABZUG = new Map<string, number[]>()
 /** So oft wird nach der Prüfung höchstens neu umbrochen – danach bleibt es beim letzten Stand */
