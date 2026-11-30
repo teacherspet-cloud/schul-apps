@@ -10,7 +10,7 @@ import type { Sheet, TextBlock, Worksheet, WorksheetMeta, WsBlock } from '../mod
 import { BlockView, SeitenFussnoten } from './BlockView'
 import { subjectById } from '../model/subjects'
 import { contentInsets, PageFrame, PageInfo } from './PageFrame'
-import { bindeKurzeTabellen, bindeTextzeilen, MeasuredItem, notenHoehe, PagePlan, paginateDicht, PlacedItem, tabelleZusammenhalten } from './paginate'
+import { bindeKurzeTabellen, bindeTextzeilen, MeasuredItem, notenHoehe, PagePlan, paginateDicht, PlacedItem, tabelleZusammenhalten, VERDICHTEN_BAUSTEIN } from './paginate'
 import { WsContext, WsContextValue, WsMode, isEditMode, isKeyMode } from './WsContext'
 import { DEFAULT_CITATION_STYLE, formatCitation } from '../../../shared/citation'
 import type { CitationStyle } from '@shared/types'
@@ -1322,7 +1322,7 @@ export function useSheetLayouts(ws: Worksheet | null, logo: string | null, schoo
       const k = layoutKey(sheet.id, key)
       const abzugHier = abzug.get(k) ?? []
       const plaene = linienAuffuellen(
-        paginateDicht(items, firstHeight, otherHeight, abzugHier, querHoehen),
+        paginateDicht(items, firstHeight, otherHeight, abzugHier, querHoehen, VERDICHTEN_BAUSTEIN),
         items,
         sheet,
         (seite, quer) => (quer && querHoehen ? (seite === 0 ? querHoehen.erste : querHoehen.weitere) : seite === 0 ? firstHeight : otherHeight),
@@ -1330,7 +1330,7 @@ export function useSheetLayouts(ws: Worksheet | null, logo: string | null, schoo
         linienHoehePx(ws.meta)
       )
       // Stücke der Materialtexte von Zeilen zurück auf Absätze – erst ganz zum Schluss, alles davor rechnet in Einheiten
-      next.set(k, aufTextAbsaetze(mitSpalten(plaene, spaltenJe, items), zeilenKarten))
+      next.set(k,aufTextAbsaetze(mitSpalten(plaene, spaltenJe, items), zeilenKarten))
     }
     setLayouts(next)
   }, [ws, variants, logo, schoolName, tick, abzug])

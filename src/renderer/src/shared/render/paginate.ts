@@ -155,6 +155,14 @@ export const VERDICHTEN_MIN = 0.9
  * – sie wanderte weiter, Seite 2 blieb zu einem Drittel leer, das Blatt hatte fünf statt vier Seiten.
  */
 export const VERDICHTEN_SPAR = 0.85
+/**
+ * JEDER Baustein, dem nur wenig fehlt (30.11.2026, Befund „Der letzte Abend an der Nordsee"): Aufgabe 1 mit kurzer
+ * Fehlertabelle (bleibt zusammen) brauchte 542 px, Seite 1 hatte 527 – die ganze Aufgabe wanderte, gut die Hälfte von
+ * Seite 1 blieb leer. Bis dahin durften nur Materialtexte ihre Seite verdichten. Jetzt alle Bausteine – Aufgaben,
+ * Tabellen, Kästen – bis 95 %: kaum sichtbar, auch der Schreibraum bleibt praktisch gleich groß. Ebenso, wenn von
+ * einem geteilten Baustein nur noch die nächste Einheit (samt Gebundenem) knapp nicht passt.
+ */
+export const VERDICHTEN_BAUSTEIN = 0.95
 
 const EPS = 0.5
 /** Höchstens so viel einer Seite bleibt leer, wenn Material zusammengehalten wird */
@@ -184,7 +192,9 @@ export function paginate(
   /** Höhen der Querseiten – ohne sie bleibt alles hoch */
   querHoehen?: Seitenhoehen,
   /** Kleinster Maßstab beim Verdichten eines Materialtexts */
-  verdichtenMin = VERDICHTEN_MIN
+  verdichtenMin = VERDICHTEN_MIN,
+  /** Kleinster Maßstab für alle anderen Bausteine (VERDICHTEN_BAUSTEIN) – 1 = nie verdichten (Vokabeltest kennt es nicht) */
+  bausteinMin = 1
 ): PagePlan[] {
   const istQuer = (it: MeasuredItem | undefined): boolean => Boolean(querHoehen && it?.quer)
   /** Platz einer Seite (0-basiert) im jeweiligen Format */
@@ -224,6 +234,8 @@ export function paginate(
     }
     return h + noten(it, 0, k + 1)
   }
+  /** Maßstab, mit dem `dazu` px zusätzlich auf die laufende Seite passen */
+  const verdichtung = (dazu: number): number => Math.floor((kapazitaet / (kapazitaet - remaining + dazu)) * 1000) / 1000
   const notenGesetzt = (it: MeasuredItem, von: number, bis: number): void => {
     if (notenHoehe(it, von, bis) > 0) notenAufSeite = true
   }
@@ -294,13 +306,11 @@ export function paginate(
       return
     }
 
-    // Materialtext, dem nur wenig fehlt: ganz auf diese Seite, die Seite leicht verkleinert
-    if (item.verdichtbar && item.units && page().items.length > 0 && !page().massstab && kapazitaet > 0) {
-      const genutzt = kapazitaet - remaining
-      const noetig = genutzt + gesamt(item)
-      const massstab = Math.floor((kapazitaet / noetig) * 1000) / 1000
-      if (massstab >= verdichtenMin && massstab < 1) {
-        page().items.push({ id: item.id, from: 0, to: item.units.length, lineStart: 0, lineCount: sum(item.unitLines ?? []) })
+    // Baustein, dem nur wenig fehlt: ganz auf diese Seite, die Seite leicht verkleinert (Materialtext stärker)
+    if (page().items.length > 0 && !page().massstab && kapazitaet > 0) {
+      const massstab = verdichtung(gesamt(item))
+      if (massstab >= (item.verdichtbar ? verdichtenMin : bausteinMin) && massstab < 1) {
+        page().items.push(item.units ? { id: item.id, from: 0, to: item.units.length, lineStart: 0, lineCount: sum(item.unitLines ?? []) } : { id: item.id })
         page().massstab = massstab
         notenGesetzt(item, 0, item.noteUnits?.length ?? 0)
         // Die Seite ist voll: Was folgt, beginnt auf der nächsten
@@ -337,6 +347,20 @@ export function paginate(
           to--
           used = stueck(to)
         }
+        // Fehlt der nächsten Einheit (samt Gebundenem) nur wenig: die Seite leicht verkleinern statt umzubrechen.
+        // Nicht bei Materialtexten – die teilen zeilenweise und verdichten nur, um ganz zu bleiben (oben).
+        let verdichtet = false
+        if (to < n && !item.verdichtbar && bausteinMin < 1 && !page().massstab && kapazitaet > 0) {
+          let weiter = to + 1
+          while (weiter < n && gebunden(weiter - 1)) weiter++
+          const massstab = verdichtung(stueck(weiter))
+          if (massstab >= bausteinMin && massstab < 1) {
+            to = weiter
+            used = stueck(to)
+            page().massstab = massstab
+            verdichtet = true
+          }
+        }
         if (to === from) {
           // Nicht einmal Kopf + erste Einheit (samt Gebundenem) passen: ganzer Rest auf die nächste Seite
           if (page().items.length > 0) {
@@ -364,7 +388,8 @@ export function paginate(
           continued: from > 0
         })
         lineCursor += lineCount
-        remaining -= used
+        // Verdichtet: Die Seite ist voll, was folgt, beginnt auf der nächsten
+        remaining = verdichtet ? 0 : remaining - used
         notenGesetzt(item, from, to)
         from = to
         if (from < item.units.length) newPage()
@@ -440,10 +465,17 @@ export function bindeTextzeilen(n: number, glue: readonly boolean[], mitListe: b
 }
 
 /** Wie `paginate` – stärker verdichtet (VERDICHTEN_SPAR) nur, wenn das Blatt dadurch weniger Seiten braucht */
-export function paginateDicht(items: MeasuredItem[], firstPageHeight: number, otherPageHeight: number, abzug: readonly number[] = [], querHoehen?: Seitenhoehen): PagePlan[] {
-  const normal = paginate(items, firstPageHeight, otherPageHeight, abzug, querHoehen)
+export function paginateDicht(
+  items: MeasuredItem[],
+  firstPageHeight: number,
+  otherPageHeight: number,
+  abzug: readonly number[] = [],
+  querHoehen?: Seitenhoehen,
+  bausteinMin = 1
+): PagePlan[] {
+  const normal = paginate(items, firstPageHeight, otherPageHeight, abzug, querHoehen, VERDICHTEN_MIN, bausteinMin)
   if (!items.some((i) => i.verdichtbar)) return normal
-  const dichter = paginate(items, firstPageHeight, otherPageHeight, abzug, querHoehen, VERDICHTEN_SPAR)
+  const dichter = paginate(items, firstPageHeight, otherPageHeight, abzug, querHoehen, VERDICHTEN_SPAR, bausteinMin)
   return dichter.length < normal.length ? dichter : normal
 }
 
