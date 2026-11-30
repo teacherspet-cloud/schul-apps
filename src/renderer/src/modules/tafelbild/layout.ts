@@ -1045,6 +1045,22 @@ export function setzeLayout(inhalt: TbInhalt, format: FormatId, o: LayoutOptione
     }
     if (f.schrift.text * faktor <= f.schrift.notfall) break
   }
+  /*
+   * Zu viel Text auch bei Notfallschrift (30.11.2026, Befund Zeitleiste „Machtkampf zwischen König und Papst"): Bisher
+   * schob entzerre() die überzähligen Kästen nach unten bzw. rechts – in den rechten Flügel und unter die Tafel –, danach
+   * wurde alles verkleinert. Jetzt wird die Struktur IN IHREM FELD mit kleinerer Schrift neu gesetzt; die Anordnung
+   * (Zeitleiste oben/unten, Flügel) bleibt, die Prüfung meldet die kleine Schrift, die KI kürzt.
+   */
+  const ausserhalb = (x: LayoutErgebnis): boolean => x.tafel.elemente.some((e) => e.typ !== 'verbinder' && (e.y + e.h > 0.97 + 1e-9 || e.x + e.w > 0.97 + 1e-9))
+  if (letztes && ausserhalb(letztes))
+    for (const k of [0.9, 0.8, 0.7, 0.6, 0.5, 0.4]) {
+      const boden = f.schrift.notfall * k
+      const r = setzeEinmal(inhalt, format, o, boden / f.schrift.text, boden)
+      if (!r.ueberlauf.length) {
+        r.ueberlauf.push('Viel zu viel Text für diese Fläche – die Schrift ist kleiner als die Notfallschrift und aus der letzten Reihe kaum lesbar. Bitte kürzen.')
+        return r
+      }
+    }
   // Letzter Ausweg: Überlappungen wurden nach unten geschoben – alles gleichmäßig verkleinern, bis es auf die Fläche passt
   const r = letztes!
   const unten = Math.max(...r.tafel.elemente.filter((e) => e.typ !== 'verbinder').map((e) => e.y + e.h))
@@ -1075,11 +1091,12 @@ export function setzeLayout(inhalt: TbInhalt, format: FormatId, o: LayoutOptione
   return r
 }
 
-function setzeEinmal(inhalt: TbInhalt, format: FormatId, o: LayoutOptionen, faktor: number): LayoutErgebnis {
+/** `boden`: kleinster Schriftgrad (Anteil der Höhe) – sonst die Notfallschrift des Formats */
+function setzeEinmal(inhalt: TbInhalt, format: FormatId, o: LayoutOptionen, faktor: number, boden?: number): LayoutErgebnis {
   const f = formatInfo(format)
   const schrift = o.schrift ?? standardSchrift(format)
   const H = f.hoehe
-  const min = Math.max(f.schrift.notfall, Math.min(f.schrift.min, f.schrift.text * faktor * 0.9)) * H
+  const min = (boden ?? Math.max(f.schrift.notfall, Math.min(f.schrift.min, f.schrift.text * faktor * 0.9))) * H
   const u: Umgebung = { W: f.breite, H, schrift, min, text: Math.max(min, f.schrift.text * faktor * H), titel: Math.max(min * 1.3, f.schrift.titel * faktor * H), stil: o.regler.stil, oben: format === 'heft', ueberlauf: [] }
   const zo = format === 'klapptafel' ? zonen(format) : dynamischeZonen(format, inhalt, u, o.varianten)
   const quer = f.breite > f.hoehe
@@ -1093,7 +1110,9 @@ function setzeEinmal(inhalt: TbInhalt, format: FormatId, o: LayoutOptionen, fakt
   el.push({ id: neueId('t'), typ: 'text', ...rel(tz, u), text: titelText, farbe: 'gelb', schrift: tg / u.H, ausrichtung: quer ? 'mitte' : 'links', schritt: 1, niveau: 1 })
 
   // Zeichnungen ohne Bezug (Skizzen, Diagramme, Formeln, Bilder) brauchen eine eigene Fläche
-  const freieZeichnungen = inhalt.zeichnungen.filter((z) => !z.bezug || !inhalt.knoten.some((k) => k.id === z.bezug))
+  // Ein Zeitstrahl als Zeichnung neben einer Zeitleiste wiederholt sie nur (30.11.2026, Befund „Machtkampf …") – weg
+  const doppelterZeitstrahl = (z: TbZeichnung): boolean => inhalt.struktur === 'zeitleiste' && inhalt.knoten.length > 0 && z.diagramm?.art === 'zeitstrahl'
+  const freieZeichnungen = inhalt.zeichnungen.filter((z) => (!z.bezug || !inhalt.knoten.some((k) => k.id === z.bezug)) && !doppelterZeitstrahl(z))
   let haupt = abs(zo.haupt, u)
   let zeichenFlaeche: Rechteck | null = null
   const impulsZone = zo.impuls ? abs(zo.impuls, u) : null

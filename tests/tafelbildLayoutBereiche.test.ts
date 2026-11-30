@@ -69,3 +69,34 @@ describe('Plätze im Fluss nach den Vorgängern', () => {
     expect(p[2].x).toBeLessThan(p[3].x)
   })
 })
+
+// Befund „Machtkampf zwischen König und Papst" (30.11.2026): Zeitleiste mit zu viel Text – entzerre() schob drei
+// Ereignisse in den rechten Flügel und unter die Tafel, danach wurde alles verkleinert. Jetzt: kleinere Schrift im Feld.
+describe('Klapptafel: Zeitleiste mit zu viel Text bleibt in ihrem Feld', () => {
+  const zl = JSON.parse(readFileSync(new URL('./daten/tafelbild-zeitleiste-machtkampf.json', import.meta.url), 'utf8')) as TbInhalt
+  const r = setzeLayout(zl, 'klapptafel', {
+    regler: { stil: 'ausformuliert' as const },
+    varianten: { luecke: false, schritte: true, niveaus: false, merksatz: true }
+  })
+  const el = r.tafel.elemente
+  const [f1, f2] = zonen('klapptafel').fluegel!
+  const kaesten = el.filter((e) => e.typ === 'kasten' && e.knoten)
+  const achse = el.find((e) => e.typ === 'diagramm' && e.diagramm?.art === 'zeitstrahl')!
+
+  it('alle Ereignisse in der Mitte, auf der Tafel', () => {
+    expect(kaesten).toHaveLength(6)
+    for (const e of kaesten) {
+      expect(e.x).toBeGreaterThanOrEqual(f1 - 1e-6)
+      expect(e.x + e.w).toBeLessThanOrEqual(f2 + 1e-6)
+      expect(e.y + e.h).toBeLessThanOrEqual(1)
+    }
+  })
+  it('drei Ereignisse über, drei unter der Achse', () => {
+    expect(kaesten.filter((e) => e.y + e.h <= achse.y + 1e-6)).toHaveLength(3)
+    expect(kaesten.filter((e) => e.y >= achse.y + achse.h - 1e-6)).toHaveLength(3)
+  })
+  it('kein zweiter Zeitstrahl als Zeichnung, Befund zur Textmenge', () => {
+    expect(el.filter((e) => e.diagramm?.art === 'zeitstrahl')).toHaveLength(1)
+    expect(r.ueberlauf.join(' ')).toMatch(/kürzen/i)
+  })
+})

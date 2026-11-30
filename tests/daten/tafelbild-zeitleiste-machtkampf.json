@@ -1,0 +1,238 @@
+{
+ "titel": "Wie kämpften König und Papst um Macht?",
+ "struktur": "zeitleiste",
+ "strukturGrund": "Die Ereignisse zeigen Ursache, Eskalation und Folgen des Investiturstreits in zeitlicher Reihenfolge.",
+ "impuls": "Lies Einleitung auf S. 176 in deinem Schulbuch. Erkläre den Streit.",
+ "knoten": [
+  {
+   "id": "k1",
+   "titel": "Gregor wird Papst",
+   "punkte": [
+    "Gregor VII. stärkt die Papstmacht.",
+    "Nur der Papst darf Bischöfe einsetzen.",
+    "Heinrich IV. widerspricht."
+   ],
+   "rolle": "ereignis",
+   "farbe": "gelb",
+   "symbol": "kirche",
+   "zeit": "1073",
+   "niveau": 1,
+   "schritt": 1,
+   "lueckenWoerter": []
+  },
+  {
+   "id": "k2",
+   "titel": "Bischofsstreit",
+   "punkte": [
+    "Heinrich setzt in Mailand einen Bischof ein.",
+    "Gregor erkennt die Einsetzung nicht an.",
+    "Investiturstreit beginnt."
+   ],
+   "rolle": "ereignis",
+   "farbe": "rot",
+   "symbol": "blitz",
+   "zeit": "1075",
+   "niveau": 1,
+   "schritt": 2,
+   "lueckenWoerter": []
+  },
+  {
+   "id": "k3",
+   "titel": "Heinrich fordert Rücktritt",
+   "punkte": [
+    "Heinrich fordert Gregors Rücktritt.",
+    "Bischöfe unterstützen den König.",
+    "Konflikt wird offen."
+   ],
+   "rolle": "ereignis",
+   "farbe": "rot",
+   "symbol": "krone",
+   "zeit": "24. Januar 1076",
+   "niveau": 1,
+   "schritt": 3,
+   "lueckenWoerter": []
+  },
+  {
+   "id": "k4",
+   "titel": "Kirchenbann",
+   "punkte": [
+    "Gregor bannt Heinrich aus der Kirche.",
+    "Untertanen sind nicht mehr treu verpflichtet.",
+    "Viele Fürsten wenden sich ab."
+   ],
+   "rolle": "ereignis",
+   "farbe": "rot",
+   "symbol": "achtung",
+   "zeit": "22. Februar 1076",
+   "niveau": 1,
+   "schritt": 4,
+   "lueckenWoerter": []
+  },
+  {
+   "id": "k5",
+   "titel": "Gang nach Canossa",
+   "punkte": [
+    "Heinrich leistet in Canossa Buße.",
+    "Gregor hebt den Kirchenbann auf.",
+    "Heinrich bleibt König."
+   ],
+   "rolle": "ereignis",
+   "farbe": "gruen",
+   "symbol": "haken",
+   "zeit": "25.–28. Januar 1077",
+   "niveau": 1,
+   "schritt": 5,
+   "lueckenWoerter": []
+  },
+  {
+   "id": "k6",
+   "titel": "Kompromiss von Worms",
+   "punkte": [
+    "Papst und Kaiser teilen Aufgaben.",
+    "Papst setzt Bischöfe geistlich ein.",
+    "Investiturstreit endet."
+   ],
+   "rolle": "ereignis",
+   "farbe": "gruen",
+   "zeit": "23. September 1122",
+   "niveau": 1,
+   "schritt": 6,
+   "lueckenWoerter": []
+  }
+ ],
+ "beziehungen": [],
+ "merksatz": {
+  "titel": "Merke!",
+  "text": "Im Investiturstreit rangen König und Papst um die Einsetzung der Bischöfe.",
+  "lueckenWoerter": []
+ },
+ "hausaufgabe": "",
+ "zeichnungen": [
+  {
+   "art": "symbol",
+   "bezug": "k1",
+   "schritt": 1,
+   "symbol": "kirche"
+  },
+  {
+   "art": "symbol",
+   "bezug": "k2",
+   "schritt": 2,
+   "beschriftung": "Konflikt",
+   "symbol": "blitz"
+  },
+  {
+   "art": "symbol",
+   "bezug": "k3",
+   "schritt": 3,
+   "beschriftung": "König",
+   "symbol": "krone"
+  },
+  {
+   "art": "symbol",
+   "bezug": "k4",
+   "schritt": 4,
+   "beschriftung": "Bann",
+   "symbol": "achtung"
+  },
+  {
+   "art": "symbol",
+   "bezug": "k5",
+   "schritt": 5,
+   "beschriftung": "Bann aufgehoben",
+   "symbol": "haken"
+  },
+  {
+   "art": "diagramm",
+   "bezug": "",
+   "schritt": 6,
+   "diagramm": {
+    "art": "zeitstrahl",
+    "eintraege": [
+     {
+      "label": "Gregor",
+      "wert": "1073",
+      "x": 0,
+      "y": 0
+     },
+     {
+      "label": "Streit",
+      "wert": "1075",
+      "x": 0.25,
+      "y": 0
+     },
+     {
+      "label": "Bann",
+      "wert": "1076",
+      "x": 0.5,
+      "y": 0
+     },
+     {
+      "label": "Canossa",
+      "wert": "1077",
+      "x": 0.75,
+      "y": 0
+     },
+     {
+      "label": "Kompromiss",
+      "wert": "1122",
+      "x": 1,
+      "y": 0
+     }
+    ]
+   }
+  }
+ ],
+ "farbLegende": [
+  {
+   "farbe": "gelb",
+   "bedeutung": "Fachbegriff und Ausgangspunkt"
+  },
+  {
+   "farbe": "rot",
+   "bedeutung": "Konflikt oder Problem"
+  },
+  {
+   "farbe": "gruen",
+   "bedeutung": "Lösung oder Einigung"
+  }
+ ],
+ "schritte": [
+  {
+   "nr": 1,
+   "phase": "Erarbeitung",
+   "impuls": "Benenne Gregors Forderung.",
+   "erwartet": "Gregor beansprucht die Einsetzung der Bischöfe."
+  },
+  {
+   "nr": 2,
+   "phase": "Erarbeitung",
+   "impuls": "Erkläre den Anlass des Streits.",
+   "erwartet": "Heinrich setzt einen Bischof in Mailand ein."
+  },
+  {
+   "nr": 3,
+   "phase": "Erarbeitung",
+   "impuls": "Beschreibe Heinrichs Reaktion.",
+   "erwartet": "Heinrich fordert Gregors Rücktritt."
+  },
+  {
+   "nr": 4,
+   "phase": "Erarbeitung",
+   "impuls": "Erläutere die Folge des Kirchenbanns.",
+   "erwartet": "Fürsten wenden sich von Heinrich ab."
+  },
+  {
+   "nr": 5,
+   "phase": "Erarbeitung",
+   "impuls": "Fasse den Canossagang zusammen.",
+   "erwartet": "Heinrich leistet Buße; der Bann wird aufgehoben."
+  },
+  {
+   "nr": 6,
+   "phase": "Sicherung",
+   "impuls": "Beurteile das Ende des Streits.",
+   "erwartet": "Der Kompromiss von Worms beendet den Streit."
+  }
+ ]
+}

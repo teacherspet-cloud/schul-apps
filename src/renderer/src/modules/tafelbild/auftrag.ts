@@ -27,6 +27,7 @@ import {
   inhaltsProbleme,
   korrekturAnfrage,
   korrekturAus,
+  kuerzBudget,
   kuerzenAnfrage,
   kuerzenAus,
   type MaterialText
@@ -113,12 +114,24 @@ export async function setzeUndPruefe(inhalt: TbInhalt, m: TafelbildMeta, k: Meld
   let r = setzen(aktuell)
   const lang = zuLangeKnoten(aktuell, m.grade, m.regler.stil)
   const klein = knotenMitKleinerSchrift(r.tafeln)
-  if (k && (r.ueber.length || lang.length || klein.length)) {
-    const ids = lang.length ? lang : klein.length ? klein : aktuell.knoten.map((x) => x.id)
+  const alle = (): string[] => aktuell.knoten.map((x) => x.id)
+  // Zu viele Wörter auf der ganzen Tafel (30.11.2026): dann alle Kästen kürzen, nicht nur die zu langen
+  const zuVieleWorte = (): boolean => {
+    const b = kuerzBudget(m, aktuell, alle())
+    return b.ist > b.gesamt * 1.15
+  }
+  if (k && (r.ueber.length || lang.length || klein.length || zuVieleWorte())) {
+    const ids = zuVieleWorte() ? alle() : lang.length ? lang : klein.length ? klein : alle()
     k.melde('Zu viel Text für die Tafel – die KI kürzt …')
     try {
       aktuell = kuerzenAus(await k.ai<unknown>(kuerzenAnfrage(m, aktuell, ids, worteJeElement(m.grade, m.regler.stil === 'ausformuliert'))), aktuell)
       r = setzen(aktuell)
+      // Passt es danach noch nicht (Schrift unter der Notfallschrift), ein zweites Mal – alle Kästen
+      if (r.ueber.length && zuVieleWorte()) {
+        k.melde('Immer noch zu viel Text – die KI kürzt weiter …')
+        aktuell = kuerzenAus(await k.ai<unknown>(kuerzenAnfrage(m, aktuell, alle(), worteJeElement(m.grade, m.regler.stil === 'ausformuliert'))), aktuell)
+        r = setzen(aktuell)
+      }
     } catch (e) {
       if ((e as { name?: string })?.name === 'AbortError') throw e
     }

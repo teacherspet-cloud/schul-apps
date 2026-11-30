@@ -22,10 +22,11 @@ import {
   type TbInhalt,
   type TbKnoten,
   type TbZeichnung,
-  type ZeichnungArt
+  type ZeichnungArt,
+  worte
 } from './model'
 import { lernzielZeilen } from './lernziele'
-import { erlaubteZeichnungen, fachRegeln, inhaltsRegeln, strukturRegel, SYSTEM_GRUNDSAETZE } from './regeln'
+import { erlaubteZeichnungen, fachRegeln, inhaltsRegeln, strukturRegel, SYSTEM_GRUNDSAETZE, wortGrenze } from './regeln'
 import { skizzeFuer, symbolFuer } from './symbole'
 import { massstabPasst, ohneAspektPraefix, ordneEreignisse, ordneFluss, ordneKreislauf, pruefeTabelle, pruefeZeitleiste, zeitWert, type InhaltsProblem } from './zeitleiste'
 
@@ -261,12 +262,40 @@ export function elementAus(d: unknown, e: TbElement): ElementAntwort {
 
 // ---------- Kürzen ----------
 
+/**
+ * Wörter, die die gewählten Kästen zusammen haben dürfen (30.11.2026, Befund „Machtkampf zwischen König und Papst"):
+ * Die KI bekam nur „höchstens 24 Wörter je Stichpunkt" – die Stichpunkte hatten 5 Wörter, gekürzt wurde nichts, die
+ * Tafel blieb bei 146 statt 55 Wörtern. Jetzt zählt die Grenze der ganzen Tafel (wie im Entwurf, regeln.ts).
+ */
+export function kuerzBudget(m: TafelbildMeta, inhalt: TbInhalt, ids: string[]): { gesamt: number; ist: number; ziel: number; je: number } {
+  const gesamt = wortGrenze(m.formate, m.regler.textmenge)
+  const kastenWorte = (k: TbKnoten): number => worte(k.titel) + k.punkte.reduce((n, p) => n + worte(p), 0)
+  const gewaehlt = inhalt.knoten.filter((k) => ids.includes(k.id))
+  const fest =
+    worte(inhalt.titel) +
+    worte(inhalt.impuls) +
+    (m.varianten.merksatz ? worte(inhalt.merksatz?.text ?? '') : 0) +
+    worte(inhalt.hausaufgabe) +
+    inhalt.knoten.filter((k) => !ids.includes(k.id)).reduce((n, k) => n + kastenWorte(k), 0)
+  const ist = fest + gewaehlt.reduce((n, k) => n + kastenWorte(k), 0)
+  // Je Kasten mindestens Titel und ein kurzer Stichpunkt
+  const je = Math.max(5, Math.floor((gesamt - fest) / Math.max(1, gewaehlt.length)))
+  return { gesamt, ist, ziel: je * gewaehlt.length, je }
+}
+
 export function kuerzenAnfrage(m: TafelbildMeta, inhalt: TbInhalt, ids: string[], grenze: number): StructuredRequest {
   const knoten = inhalt.knoten.filter((k) => ids.includes(k.id))
+  const b = kuerzBudget(m, inhalt, ids)
+  const zuViel = b.ist > b.gesamt * 1.1
   return {
     system: systemAuftrag(m),
     user: [
       `Diese Kästen eines Tafelbilds (${lerngruppe(m)}) sind zu lang für die Tafel. Kürze sie: höchstens ${grenze} Wörter je Stichpunkt, höchstens 4 Stichpunkte je Kasten, Fachbegriffe bleiben. Gleiche ids.`,
+      ...(zuViel
+        ? [
+            `TEXTMENGE: Die ganze Tafel darf höchstens etwa ${b.gesamt} Wörter haben, sie hat jetzt ${b.ist}. Diese Kästen zusammen also höchstens ${b.ziel} Wörter (Titel mitgezählt), je Kasten etwa ${b.je}. Lieber weniger und kürzere Stichpunkte (Wortgruppen statt Sätze) als Inhalt, der an der Tafel nicht mehr lesbar ist; das Wichtigste je Kasten bleibt.`
+          ]
+        : []),
       JSON.stringify(knoten.map((k) => ({ id: k.id, titel: k.titel, punkte: k.punkte })))
     ].join('\n'),
     schemaName: 'tafelbild_kuerzen',
