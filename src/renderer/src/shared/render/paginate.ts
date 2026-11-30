@@ -159,10 +159,10 @@ export const VERDICHTEN_SPAR = 0.85
  * JEDER Baustein, dem nur wenig fehlt (30.11.2026, Befund „Der letzte Abend an der Nordsee"): Aufgabe 1 mit kurzer
  * Fehlertabelle (bleibt zusammen) brauchte 542 px, Seite 1 hatte 527 – die ganze Aufgabe wanderte, gut die Hälfte von
  * Seite 1 blieb leer. Bis dahin durften nur Materialtexte ihre Seite verdichten. Jetzt alle Bausteine – Aufgaben,
- * Tabellen, Kästen – bis 95 %: kaum sichtbar, auch der Schreibraum bleibt praktisch gleich groß. Ebenso, wenn von
- * einem geteilten Baustein nur noch die nächste Einheit (samt Gebundenem) knapp nicht passt.
+ * Tabellen, Kästen – mit derselben Grenze wie Materialtexte (90 %; mit Logo und Schulname im Kopf fehlten im Befund
+ * gut 5 %). Ebenso, wenn von einem geteilten Baustein nur noch die nächste Einheit (samt Gebundenem) knapp nicht passt.
  */
-export const VERDICHTEN_BAUSTEIN = 0.95
+export const VERDICHTEN_BAUSTEIN = VERDICHTEN_MIN
 
 const EPS = 0.5
 /** Höchstens so viel einer Seite bleibt leer, wenn Material zusammengehalten wird */

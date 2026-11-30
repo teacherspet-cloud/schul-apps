@@ -14,6 +14,9 @@ const aufgabe2: MeasuredItem = { id: 'a2', height: 698, headHeight: 90, units: [
 describe('Seite leicht verdichten – jeder Baustein', () => {
   it('Befund: Aufgabe 1 bleibt auf Seite 1, die Seite wird kaum merklich verkleinert', () => {
     const p = paginateDicht([ziele, kasten, diktat, aufgabe1, aufgabe2], 900, 943, [], undefined, VERDICHTEN_BAUSTEIN)
+    // Mit Logo und Schulname im Kopf (Seite 1 rund 40 px kürzer) ebenso
+    const mitLogo = paginateDicht([ziele, kasten, diktat, aufgabe1, aufgabe2], 860, 943, [], undefined, VERDICHTEN_BAUSTEIN)
+    expect(mitLogo[0].items.map((i) => i.id)).toEqual(['ziele', 'kasten', 'diktat', 'a1'])
     expect(p[0].items.map((i) => i.id)).toEqual(['ziele', 'kasten', 'diktat', 'a1'])
     expect(p[0].massstab).toBeGreaterThanOrEqual(VERDICHTEN_BAUSTEIN)
     expect(p[0].massstab).toBeLessThan(1)
@@ -26,8 +29,8 @@ describe('Seite leicht verdichten – jeder Baustein', () => {
     expect(p[0].items.map((i) => i.id)).toEqual(['ziele', 'kasten', 'diktat'])
     expect(p[0].massstab).toBeUndefined()
   })
-  it('fehlt mehr als 5 %: keine Verkleinerung, der Baustein wandert', () => {
-    const p = paginate([ziele, kasten, aufgabe1], 850, 943, [], undefined, undefined, VERDICHTEN_BAUSTEIN)
+  it('fehlt mehr als 10 %: keine Verkleinerung, der Baustein wandert', () => {
+    const p = paginate([ziele, kasten, aufgabe1], 800, 943, [], undefined, undefined, VERDICHTEN_BAUSTEIN)
     expect(p[0].items.map((i) => i.id)).toEqual(['ziele', 'kasten'])
     expect(p[0].massstab).toBeUndefined()
   })
@@ -41,7 +44,7 @@ describe('Seite leicht verdichten – jeder Baustein', () => {
     expect(mit[0].massstab).toBeGreaterThanOrEqual(VERDICHTEN_BAUSTEIN)
     expect(mit[1].items[0]).toMatchObject({ from: 3, continued: true })
   })
-  it('2000 zufällige Blätter: nie über den Rand (auch verdichtet), nie unter 95 %, nichts verloren', () => {
+  it('2000 zufällige Blätter: nie über den Rand (auch verdichtet), nie unter 90 %, nichts verloren', () => {
     let zufall = 7
     const rnd = (): number => ((zufall = (zufall * 1103515245 + 12345) % 2147483648) / 2147483648)
     for (let lauf = 0; lauf < 2000; lauf++) {
