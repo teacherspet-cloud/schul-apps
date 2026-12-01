@@ -27,10 +27,11 @@ import { TaskView } from './aufgabe'
 import { stripMaterialNo, GalleryView } from './galerie'
 import { ProtokollView } from './protokoll'
 import { DiktatView } from './diktat'
-import { EINSCHAETZUNG_KOPF, kopfSpracheVon, wortzahlText, zaehleWoerter } from '../../../../shared/kopfSprache'
-import { anmerkungenVon, ohneFussnotenMarken, type Anmerkung } from '../../didactics/anmerkungen'
+import { EINSCHAETZUNG_KOPF, kopfSpracheVon, wortzahlText } from '../../../../shared/kopfSprache'
+import { anmerkungenVon, materialWortzahl, type Anmerkung } from '../../didactics/anmerkungen'
 import { fassungWechseln } from '../../didactics/textauswahl'
 import { useTextAuswahl } from './textauswahl'
+import { bildBreiteProzent } from '../imageLabelLayout'
 
 /**
  * Jeder Baustein mit angehefteter Illustration bekommt die Figur an die Ecke (26.09.2026) –
@@ -237,7 +238,7 @@ export function BlockInhalt({ block, placed }: { block: WsBlock; placed?: Placed
         </>
       ) : null
       // Schilder am Rand: volle Breite, sonst bleibt zwischen den 26-mm-Spalten kaum Bild (25.10.2026, auch für gespeicherte Blätter)
-      const breite = block.labels?.some((l) => !l.inline) ? 100 : block.widthPercent
+      const breite = bildBreiteProzent(block)
       return (
         <figure className="ws-block ws-image" style={{ width: `${breite}%` }}>
           {block.labels?.length ? (
@@ -819,7 +820,7 @@ function MaterialText({ block, placed }: { block: TextBlock; placed?: PlacedItem
   const justify = ctx.justify && plainText(block.body).length >= LONG_TEXT_CHARS
   // Auslassungszeichen sind Kennzeichnung, keine Woerter des Originals
   // Chinesisch/Japanisch: Schriftzeichen statt Wörter (shared/kopfSprache.ts)
-  const materialWoerter = zaehleWoerter(plainText(ohneFussnotenMarken(block.body)).replace(/\[\s*(?:…|\.\.\.)\s*\]/g, ' '), ctx.labelLanguage)
+  const materialWoerter = materialWortzahl(block.body, ctx.labelLanguage)
   return (
     <div
       /*

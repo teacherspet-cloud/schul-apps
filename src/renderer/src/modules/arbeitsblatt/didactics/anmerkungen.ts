@@ -17,6 +17,8 @@
  * derselbe Weg sie am Bildschirm als <sup> und in Word als hochgestellten Lauf.
  */
 import type { TextBlock } from '../model/types'
+import { zaehleWoerter } from '../../../shared/kopfSprache'
+import { plainText } from '../../../shared/richtext/parse'
 
 export interface Anmerkung {
   nr: number
@@ -230,3 +232,11 @@ export function anmerkungenImStueck(block: Pick<TextBlock, 'body' | 'glossary' |
 /** Hat eines der Materialien Anmerkungen? Nur dann bieten die Blattoptionen die Wahl an */
 export const hatAnmerkungen = (bloecke: readonly { type: string }[]): boolean =>
   bloecke.some((b) => b.type === 'text' && anmerkungenVon(b as TextBlock).anmerkungen.length > 0)
+
+/**
+ * Wortzahl eines Materialtextes – EINE Zählung für Vorschau/PDF (blockview.tsx) und Word (01.12.2026; in Word fehlte
+ * sie ganz). Fußnotenmarken und Auslassungszeichen „[…]" zählen nicht mit; Chinesisch/Japanisch zählt Zeichen.
+ */
+export function materialWortzahl(body: string, sprache: string | undefined): number {
+  return zaehleWoerter(plainText(ohneFussnotenMarken(body)).replace(/\[\s*(?:…|\.\.\.)\s*\]/g, ' '), sprache)
+}

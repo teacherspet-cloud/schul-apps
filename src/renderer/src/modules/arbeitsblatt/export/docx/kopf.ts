@@ -8,18 +8,20 @@ import {
   PageNumber,
   Paragraph,
   ParagraphChild,
+  LineRuleType,
   Table,
   TableCell,
   TableLayoutType,
   TableRow,
   TabStopType,
   TextRun,
+  UnderlineType,
   TextWrappingType,
   VerticalAlign,
   VerticalPositionRelativeFrom,
   WidthType,
 } from "docx";
-import { SEITE } from "../../render/PageFrame";
+import { SEITE, dateInTitleRow } from "../../render/PageFrame";
 import { kiVermerkText, vermerkSichtbar } from "@shared/kiKennzeichnung";
 import { PRINT_MARGINS } from "@shared/design";
 import {
@@ -28,6 +30,8 @@ import {
   NO_BORDERS,
   run,
   RunOptions,
+  seitenVerweis,
+  MM,
 } from "../../../../shared/export/docxKit";
 import {
   richTextRuns,
@@ -44,6 +48,7 @@ import {
 } from "../../render/PageFrame";
 import { Child, EMU_MM, Ctx } from "./grundlagen";
 import { musterWordSchattierung } from "../../../../shared/fachfarben";
+import { unterLinie } from "../../../../shared/export/docxKit";
 
 // ---------- Kopf und Fuß ----------
 
@@ -56,6 +61,14 @@ export async function logoRun(
   const dim = await ctx.deps.sizer(logo);
   const h = heightMm * (96 / 25.4);
   return imageRun(logo, (dim.width / dim.height) * h, h);
+}
+
+/** Breite des Logos in mm wie in der Vorschau (`.ws-logo { max-width: 45mm }`, Höhe aus dem Design) */
+async function logoBreiteMm(ctx: Ctx, heightMm: number): Promise<number> {
+  const logo = ctx.deps.logo;
+  if (!logo || !ctx.ws.design.header.showLogo) return 0;
+  const dim = await ctx.deps.sizer(logo);
+  return Math.min(45, (dim.width / Math.max(1, dim.height)) * heightMm);
 }
 
 export async function sidebarRun(ctx: Ctx): Promise<ImageRun | null> {
@@ -96,7 +109,53 @@ export async function sidebarRun(ctx: Ctx): Promise<ImageRun | null> {
   });
 }
 
-export async function headerFor(ctx: Ctx, first: boolean): Promise<Header> {
+/**
+ * Kopf und Fuß in einem eingerückten Abschnitt (01.12.2026): Texte mit Zeilennummern stehen in einem Word-Abschnitt mit
+ * 8 mm mehr linkem Rand (aufbau.ts) – Kopf- und Fußzeile richten sich nach diesem Rand und rückten mit. Eingepackt in
+ * eine randlose Tabelle, die um `versatz` (twips) nach links herausragt, stehen sie wieder genau wie auf allen Seiten.
+ */
+function ausgeglichen(children: Child[], ctx: Ctx, versatz: number): Child[] {
+  if (!versatz) return children;
+  const inhalt =
+    children[children.length - 1] instanceof Paragraph
+      ? children
+      : [...children, new Paragraph({})];
+  return [
+    new Table({
+      width: { size: ctx.contentWidth, type: WidthType.DXA },
+      indent: { size: -versatz, type: WidthType.DXA },
+      columnWidths: [ctx.contentWidth],
+      layout: TableLayoutType.FIXED,
+      borders: {
+        ...NO_BORDERS,
+        insideHorizontal: NO_BORDERS.top,
+        insideVertical: NO_BORDERS.top,
+      },
+      rows: [
+        new TableRow({
+          children: [
+            new TableCell({
+              width: { size: ctx.contentWidth, type: WidthType.DXA },
+              borders: NO_BORDERS,
+              margins: { top: 0, bottom: 0, left: 0, right: 0 },
+              children: inhalt,
+            }),
+          ],
+        }),
+      ],
+    }),
+    new Paragraph({
+      spacing: { before: 0, after: 0, line: 20, lineRule: LineRuleType.EXACT },
+      children: [],
+    }),
+  ];
+}
+
+export async function headerFor(
+  ctx: Ctx,
+  first: boolean,
+  versatz = 0
+): Promise<Header> {
   // Aus `info`: Ein Blatt kann eine eigene Kopfzeile haben (Fassung B, C …)
   const d = ctx.info.design;
   const h = d.header;
@@ -107,7 +166,7 @@ export async function headerFor(ctx: Ctx, first: boolean): Promise<Header> {
 
   if (mode === "none") {
     children.push(new Paragraph({ children: sidebar ? [sidebar] : [] }));
-    return new Header({ children });
+    return new Header({ children: ausgeglichen(children, ctx, versatz) });
   }
   // Überthema (Paket 11) – dieselbe Aufteilung wie in der Vorschau (render/PageFrame.tsx)
   const u = kopfUeberthema(ctx.info);
@@ -116,14 +175,12 @@ export async function headerFor(ctx: Ctx, first: boolean): Promise<Header> {
     const rechts = u.block || ctx.info.levelMark;
     children.push(
       new Paragraph({
-        border: {
-          bottom: {
-            style: BorderStyle.SINGLE,
-            size: 6,
-            color: ctx.accent,
-            space: 2,
-          },
-        },
+        border: unterLinie({
+          style: BorderStyle.SINGLE,
+          size: 6,
+          color: ctx.accent,
+          space: 2,
+        }),
         tabStops: [{ type: TabStopType.RIGHT, position: ctx.contentWidth }],
         children: [
           ...(sidebar ? [sidebar] : []),
@@ -153,13 +210,13 @@ export async function headerFor(ctx: Ctx, first: boolean): Promise<Header> {
         ],
       })
     );
-    return new Header({ children });
+    return new Header({ children: ausgeglichen(children, ctx, versatz) });
   }
 
   const white = h.layout === "colorBand";
   const color = white ? "FFFFFF" : undefined;
   const align = h.layout === "centered" ? AlignmentType.CENTER : undefined;
-  const textParas: Paragraph[] = [];
+  const textParas: (Paragraph | Table)[] = [];
   if (h.showSchoolName && ctx.info.schoolName)
     textParas.push(
       new Paragraph({
@@ -193,7 +250,65 @@ export async function headerFor(ctx: Ctx, first: boolean): Promise<Header> {
   ]
     .filter(Boolean)
     .join(" · ");
-  if (subjectLine)
+  /*
+   * Nur das Datum: rechts in der Fach-Zeile im Titelkasten, wie die Vorschau (`dateInTitleRow`, seit 05.10.2026) –
+   * Word baute dafür bis 01.12.2026 eine eigene Zeile unter dem Kasten. Wie in der Vorschau zwei Spalten: links die
+   * Fach-Zeile (bricht bei Bedarf um), rechts unten „Datum: ____". Die Breite steht erst fest, wenn die Titelspalte
+   * bemessen ist (`datumZeile`, unten).
+   */
+  const datumUnten = dateInTitleRow(ctx.info) && h.layout !== "centered";
+  const datumZeile = (breite: number): Table => {
+    const dw = Math.min(Math.round(breite * 0.45), Math.round(40 * MM));
+    const schrift = { size: ctx.size - 4, color: color ?? "444444" };
+    const zelle = (w: number, kinder: Paragraph[], unten = false) =>
+      new TableCell({
+        width: { size: w, type: WidthType.DXA },
+        borders: NO_BORDERS,
+        margins: { top: 0, bottom: 0, left: 0, right: 0 },
+        ...(unten ? { verticalAlign: VerticalAlign.BOTTOM } : {}),
+        children: kinder,
+      });
+    return new Table({
+      width: { size: breite, type: WidthType.DXA },
+      columnWidths: [breite - dw, dw],
+      layout: TableLayoutType.FIXED,
+      borders: {
+        ...NO_BORDERS,
+        insideHorizontal: NO_BORDERS.top,
+        insideVertical: NO_BORDERS.top,
+      },
+      rows: [
+        new TableRow({
+          children: [
+            zelle(breite - dw, [
+              new Paragraph({ children: [run(subjectLine, schrift)] }),
+            ]),
+            zelle(
+              dw,
+              [
+                new Paragraph({
+                  alignment: AlignmentType.RIGHT,
+                  children: [
+                    run(`${labels.date} `, schrift),
+                    new TextRun({
+                      text: "\u00A0".repeat(22),
+                      size: ctx.size - 4,
+                      underline: {
+                        type: UnderlineType.SINGLE,
+                        color: color ?? "000000",
+                      },
+                    }),
+                  ],
+                }),
+              ],
+              true
+            ),
+          ],
+        }),
+      ],
+    });
+  };
+  if (subjectLine && !datumUnten)
     textParas.push(
       new Paragraph({
         alignment: align,
@@ -260,22 +375,44 @@ export async function headerFor(ctx: Ctx, first: boolean): Promise<Header> {
       );
     children.push(
       new Paragraph({
-        border: {
-          bottom: {
-            style: BorderStyle.SINGLE,
-            size: 12,
-            color: ctx.accent,
-            space: 1,
-          },
-        },
+        border: unterLinie({
+          style: BorderStyle.SINGLE,
+          size: 12,
+          color: ctx.accent,
+          space: 1,
+        }),
         children: [],
       })
     );
   } else {
-    const logoW = logo ? Math.round(ctx.contentWidth * 0.22) : 0;
-    const badgeW = badgeText ? Math.round(ctx.contentWidth * 0.14) : 0;
+    /*
+     * Logospalte so breit wie das Logo (+ Zellränder und 4 mm Abstand) – wie die Vorschau (01.12.2026). Vorher
+     * pauschal 22 % der Breite: Der Titel bekam rund 20 mm weniger und brach anders um als in Vorschau und PDF.
+     */
+    const logoW = logo
+      ? Math.round(
+          (Math.max(10, await logoBreiteMm(ctx, h.logoHeightMm)) + 4) * MM
+        ) + 160
+      : 0;
+    // So breit wie ihr Inhalt (Sternchen, „AB 3") – wie die Vorschau; pauschal 14 % nahmen dem Titel 15 mm (01.12.2026)
+    const badgeW = badgeText
+      ? Math.round((badgeText.length * 2.6 + 6) * MM) + 160
+      : 0;
     const ueberW = u.block ? Math.round(ctx.contentWidth * 0.26) : 0;
     const textW = ctx.contentWidth - logoW - badgeW - ueberW;
+    if (datumUnten)
+      textParas.push(
+        datumZeile(textW - 160),
+        new Paragraph({
+          spacing: {
+            before: 0,
+            after: 0,
+            line: 20,
+            lineRule: LineRuleType.EXACT,
+          },
+          children: [],
+        })
+      );
     const cellOpts = (width: number) => ({
       width: { size: width, type: WidthType.DXA },
       borders: NO_BORDERS,
@@ -363,20 +500,22 @@ export async function headerFor(ctx: Ctx, first: boolean): Promise<Header> {
     if (!white)
       children.push(
         new Paragraph({
-          border: {
-            bottom: {
-              style: BorderStyle.SINGLE,
-              size: 12,
-              color: ctx.accent,
-              space: 1,
-            },
-          },
+          border: unterLinie({
+            style: BorderStyle.SINGLE,
+            size: 12,
+            color: ctx.accent,
+            space: 1,
+          }),
           children: [],
         })
       );
   }
 
-  if (!ctx.key && (h.fields.name || h.fields.class || h.fields.date)) {
+  if (
+    !ctx.key &&
+    (h.fields.name || h.fields.class || h.fields.date) &&
+    !datumUnten
+  ) {
     const fields: [string, number][] = [];
     if (h.fields.name) fields.push([labels.name, 5]);
     if (h.fields.class) fields.push([labels.class, 2]);
@@ -446,10 +585,10 @@ export async function headerFor(ctx: Ctx, first: boolean): Promise<Header> {
     children.unshift(
       new Paragraph({ spacing: { before: 0, after: 0 }, children: [sidebar] })
     );
-  return new Header({ children });
+  return new Header({ children: ausgeglichen(children, ctx, versatz) });
 }
 
-export function footerFor(ctx: Ctx): Footer {
+export function footerFor(ctx: Ctx, versatz = 0): Footer {
   const f = ctx.ws.design.footer;
   // KI-Vermerk (Großprogramm 0.4): eigene kleine Zeile im Fuß, nach Wahl nur im Lösungsteil
   const meta = ctx.ws.meta;
@@ -473,7 +612,11 @@ export function footerFor(ctx: Ctx): Footer {
     : [];
   if (!f.show)
     return new Footer({
-      children: vermerk.length ? vermerk : [new Paragraph("")],
+      children: ausgeglichen(
+        vermerk.length ? vermerk : [new Paragraph("")],
+        ctx,
+        versatz
+      ),
     });
   const slot = (s: typeof f.left): ParagraphChild[] => {
     if (s === "pageNumber")
@@ -483,43 +626,60 @@ export function footerFor(ctx: Ctx): Footer {
             `${SEITE[ctx.info.language ?? "de"]} `,
             PageNumber.CURRENT,
             " / ",
-            PageNumber.TOTAL_PAGES_IN_SECTION,
           ],
           size: ctx.size - 6,
           color: "555555",
         }),
+        /*
+         * Gesamtzahl DIESES Blattes (01.12.2026): Seite der Textmarke am Blattende. `TOTAL_PAGES_IN_SECTION` zählte nur
+         * den Word-Abschnitt – jeder Text mit Zeilennummern ist einer –, im Gradnetz-Blatt stand „Seite 7 / 1".
+         */
+        ctx.seitenMarke
+          ? seitenVerweis(ctx.seitenMarke, {
+              size: ctx.size - 6,
+              color: "555555",
+            })
+          : new TextRun({
+              children: [PageNumber.TOTAL_PAGES],
+              size: ctx.size - 6,
+              color: "555555",
+            }),
       ];
     const text = footerSlotText(s, ctx.info, 1, 1);
     return text ? [run(text, { size: ctx.size - 6, color: "555555" })] : [];
   };
   return new Footer({
-    children: [
-      new Paragraph({
-        border: {
-          top: {
-            style: BorderStyle.SINGLE,
-            size: 4,
-            color: "999999",
-            space: 4,
+    children: ausgeglichen(
+      [
+        new Paragraph({
+          border: {
+            top: {
+              style: BorderStyle.SINGLE,
+              size: 4,
+              color: "999999",
+              space: 4,
+            },
           },
-        },
-        tabStops: [
-          {
-            type: TabStopType.CENTER,
-            position: Math.round(ctx.contentWidth / 2),
-          },
-          { type: TabStopType.RIGHT, position: ctx.contentWidth },
-        ],
-        children: [
-          ...slot(f.left),
-          run("\t"),
-          ...slot(f.center),
-          run("\t"),
-          ...slot(f.right),
-        ],
-      }),
-      ...vermerk,
-    ],
+          tabStops: [
+            {
+              type: TabStopType.CENTER,
+              position: Math.round(ctx.contentWidth / 2),
+            },
+            { type: TabStopType.RIGHT, position: ctx.contentWidth },
+          ],
+          children: [
+            ...slot(f.left),
+            run("\t"),
+            ...slot(f.center),
+            run("\t"),
+            ...slot(f.right),
+          ],
+        }),
+        ...vermerk,
+      ],
+      ctx,
+      versatz
+    ),
   });
 }
 

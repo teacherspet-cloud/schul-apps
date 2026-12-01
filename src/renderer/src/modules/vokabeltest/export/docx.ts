@@ -43,7 +43,8 @@ import {
   RED,
   run,
   THIN,
-  writingLines
+  writingLines,
+  unterLinie
 } from '../../../shared/export/docxKit'
 import { maskottchenBild } from '../../../shared/maskottchenStore'
 import { trueFalseLabels } from '../../../shared/trueFalseLabels'
@@ -307,7 +308,7 @@ function header(ctx: Ctx, v: Variant, mode: Mode): (Paragraph | Table)[] {
     new Paragraph({
       children: titleRuns,
       tabStops: [{ type: TabStopType.RIGHT, position: CONTENT }],
-      border: { bottom: { style: BorderStyle.SINGLE, size: 12, color: ctx.akzent ?? '000000', space: 2 } },
+      border: unterLinie({ style: BorderStyle.SINGLE, size: 12, color: ctx.akzent ?? '000000', space: 2 }),
       spacing: { after: 120 }
     })
   )
@@ -755,7 +756,7 @@ async function blockContent(ctx: Ctx, block: Block, n: number, mode: Mode, pageB
                       (_, i) =>
                         new Paragraph({
                           spacing: { before: 240 },
-                          border: { bottom: { style: BorderStyle.SINGLE, size: 4, color: '000000', space: 1 } },
+                          border: unterLinie({ style: BorderStyle.SINGLE, size: 4, color: '000000', space: 1 }),
                           children: [run(mode === 'key' ? (ast.woerter[i]?.answer ?? ' ') : ' ', { bold: true, color: RED })]
                         })
                     )
@@ -817,7 +818,7 @@ async function blockContent(ctx: Ctx, block: Block, n: number, mode: Mode, pageB
                 })
               : new Paragraph({
                   spacing: { before: 360 },
-                  border: { bottom: { style: BorderStyle.SINGLE, size: 6, color: '000000', space: 1 } },
+                  border: unterLinie({ style: BorderStyle.SINGLE, size: 6, color: '000000', space: 1 }),
                   children: [run(' ')]
                 })
           )

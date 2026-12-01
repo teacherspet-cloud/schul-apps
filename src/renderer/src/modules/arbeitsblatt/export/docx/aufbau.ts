@@ -29,7 +29,18 @@ import { kiWordEigenschaften } from '@shared/kiKennzeichnung'
 import { gradeScaleRows } from '../../../../shared/gradeScale'
 import { punkteZeilen } from '../../../../shared/notenpunkte'
 import { wordFontName } from '@shared/design'
-import { A4_HEIGHT, A4_WIDTH, dataUrlBytes, hexColor, MM, NO_BORDERS, run } from '../../../../shared/export/docxKit'
+import {
+  A4_HEIGHT,
+  A4_WIDTH,
+  dataUrlBytes,
+  hexColor,
+  MM,
+  NO_BORDERS,
+  run,
+  textmarkeAmEnde,
+  textmarkenName,
+  ohneKopfUndFuss
+} from '../../../../shared/export/docxKit'
 import { MathRasterizer, richTextRuns } from '../../../../shared/richtext/docx'
 import type { Sheet, Worksheet, WsBlock } from '../../model/types'
 import { imageCredits, isHelpCard, isPhraseSheet } from '../../render/SheetPages'
@@ -42,14 +53,15 @@ import { zeigtUebersetzung } from '../../didactics/phraseRules'
 import { anredeFuerMeta } from '../../didactics/anrede'
 import { anredeText } from '../../../../shared/anrede'
 import type { DeckblattBilder, DeckblattText } from '../../render/deckblattBilder'
-import { WorksheetDocxDeps, WorksheetDocxOptions, Child, EMU_MM, PX_MM, Ctx, type WordFussnoten } from './grundlagen'
+import { WorksheetDocxDeps, WorksheetDocxOptions, Child, EMU_MM, PX_MM, Ctx, zeilenabstand, type WordFussnoten } from './grundlagen'
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate'
 import { boardSection } from './tafel'
-import { diktatSections, vorleseOhneTrennung, vorleseStil } from './diktat'
+import { diktatSections, vorleseOhneTrennung, vorleseStil, wortspeicherStil } from './diktat'
 import { diktateDerBlaetter } from '../../render/DiktatSeiten'
 import { headerFor, footerFor } from './kopf'
 import { blockContent, gridTable } from './bausteine'
 import { WORD_TRENNUNG } from '@renderer/shared/silbentrennung'
+import { ZEILENNUMMER_EINZUG_MM, ZEILENNUMMER_FARBE, ZEILENNUMMER_SCHRIFT, ZEILENNUMMER_SPALTE_MM } from '../../render/satzmasse'
 
 export async function buildWorksheetDocx(ws: Worksheet, opts: WorksheetDocxOptions, deps: WorksheetDocxDeps): Promise<Uint8Array> {
   const sections: ISectionOptions[] = []
@@ -92,8 +104,26 @@ export async function buildWorksheetDocx(ws: Worksheet, opts: WorksheetDocxOptio
     // KI-Kennzeichnung, maschinenlesbar (Großprogramm 0.4)
     ...kiWordEigenschaften(ws.meta.ki),
     styles: {
-      default: { document: { run: { font: wordFontName(ws.design.page.fontFamily), size: Math.round(info.fontPt * 2) } } },
-      paragraphStyles: [vorleseStil]
+      default: {
+        document: {
+          run: { font: wordFontName(ws.design.page.fontFamily), size: Math.round(info.fontPt * 2) },
+          /*
+           * Zeilenabstand des Blattes wie in der Vorschau (01.12.2026): Die Seite erbt dort `line-height` aus dem Design
+           * bzw. Lernprofil – Word setzte bis dahin seinen eigenen „einfach"-Abstand, einzelne Bausteine feste Werte.
+           */
+          paragraph: { spacing: zeilenabstand({ size: Math.round(info.fontPt * 2) }, info.lineHeight) }
+        }
+      },
+      // Zeilennummern grau und klein wie in der Vorschau (Words Zeichenformat „Zeilennummer")
+      characterStyles: [
+        {
+          id: 'LineNumber',
+          name: 'line number',
+          basedOn: 'DefaultParagraphFont',
+          run: { size: Math.round(info.fontPt * 2 * ZEILENNUMMER_SCHRIFT), color: ZEILENNUMMER_FARBE }
+        }
+      ],
+      paragraphStyles: [vorleseStil, wortspeicherStil]
     },
     ...(fussnoten.marken.size ? { footnotes: fussnoten.eintraege } : {}),
     sections
@@ -210,6 +240,8 @@ export async function deckblattAbschnitt(b: DeckblattBilder, raster: MathRasteri
   // Ebenen der Karten auf positive Werte bringen – der Hintergrund liegt ganz unten
   const tiefste = Math.min(0, ...b.karten.map((k) => k.ebene))
   return {
+    // Eigene, leere Kopf-/Fußzeile (01.12.2026) – ein Abschnitt ohne erbt die des vorigen
+    ...ohneKopfUndFuss(),
     properties: { page: { size: { width: A4_WIDTH, height: A4_HEIGHT }, margin: { top: 0, bottom: 0, left: 0, right: 0, header: 0, footer: 0 } } },
     children: [
       new Paragraph({
@@ -297,11 +329,17 @@ export async function sheetSections(
     sheetStars: sheet.stars,
     phraseGerman: zeigtUebersetzung(ws.meta, sheet.stars),
     materialNumbers: materialNumbersFor(sheet),
-    fussnoten
+    fussnoten,
+    seitenMarke: textmarkenName(`${key ? 'l' : 's'}_${sheet.id}`),
+    blattBausteine: sheet.blocks
   }
 
   const headers = { first: await headerFor(ctx, true), default: await headerFor(ctx, false) }
   const footers = { first: footerFor(ctx), default: footerFor(ctx) }
+  // Für Abschnitte mit Zeilennummern (8 mm mehr linker Rand): Kopf und Fuß gleichen den Einzug aus (kopf.ts › ausgeglichen)
+  const versatz = Math.round(ZEILENNUMMER_EINZUG_MM * MM)
+  const headersEin = { first: await headerFor(ctx, true, versatz), default: await headerFor(ctx, false, versatz) }
+  const footersEin = { first: footerFor(ctx, versatz), default: footerFor(ctx, versatz) }
   /*
    * QUERFORMAT (06.10.2026): Bausteine eines Querabschnitts stehen in einem eigenen Word-Abschnitt im Querformat, mit
    * der breiteren Inhaltsfläche (Bilder, Tabellen, Zeichenflächen). Ein Formatwechsel beginnt eine neue Seite.
@@ -318,8 +356,6 @@ export async function sheetSections(
   })
   const pageProps = {
     page: {
-      // Jedes Blatt zählt seine Seiten selbst (wie die Vorschau) – vorher nannte Word die Seiten des ganzen Dokuments
-      pageNumbers: { start: 1 },
       size: { width: A4_WIDTH, height: A4_HEIGHT },
       margin: {
         top: Math.round((d.page.marginMm + 4) * MM),
@@ -349,14 +385,34 @@ export async function sheetSections(
     // Formatwechsel: neue Seite; sonst läuft der Abschnitt auf derselben Seite weiter
     const wechsel = !first && querJetzt !== letzteQuer
     letzteQuer = querJetzt
+    /*
+     * Jedes Blatt zählt seine Seiten selbst (wie die Vorschau) – aber nur sein ERSTER Abschnitt beginnt bei 1
+     * (01.12.2026). Vorher begann jeder Abschnitt neu: Texte mit Zeilennummern, Querformat und Schlussseiten sind
+     * eigene Abschnitte, das Gradnetz-Blatt zählte „Seite 1 / 5 … Seite 1 / 1 … Seite 1 / 5".
+     */
+    const basis = seitenProps(querJetzt)
+    const props = lineNumbers ? { page: { ...basis.page, margin: { ...basis.page.margin, left: basis.page.margin.left + versatz } } } : basis
     sections.push({
       properties: {
-        ...seitenProps(querJetzt),
+        ...(first ? { page: { ...props.page, pageNumbers: { start: 1 } } } : props),
         ...(first ? { titlePage: true } : { type: wechsel ? SectionType.NEXT_PAGE : SectionType.CONTINUOUS }),
-        ...(lineNumbers ? { lineNumbers: { countBy: 5, restart: LineNumberRestartFormat.NEW_SECTION } } : {})
+        /*
+         * Zeilennummern wie in der Vorschau (01.12.2026, render/satzmasse.ts): Der Text rückt 8 mm ein, die Nummern
+         * stehen rechtsbündig in der 6-mm-Spalte davor. Word setzt Nummern vor den Textrand – also rückt der Rand
+         * dieses Abschnitts ein, und die Nummern stehen 2 mm davor (Titel rückt wieder heraus, bausteine.ts).
+         */
+        ...(lineNumbers
+          ? {
+              lineNumbers: {
+                countBy: 5,
+                restart: LineNumberRestartFormat.NEW_SECTION,
+                distance: Math.round((ZEILENNUMMER_EINZUG_MM - ZEILENNUMMER_SPALTE_MM) * MM)
+              }
+            }
+          : {})
       },
-      headers,
-      footers,
+      headers: lineNumbers ? headersEin : headers,
+      footers: lineNumbers ? footersEin : footers,
       children
     })
     children = []
@@ -512,6 +568,9 @@ export async function sheetSections(
     ]
     flush(false)
   }
+  // Textmarke auf der letzten Seite des Blattes – die Fußzeile nennt deren Seite als Gesamtzahl
+  const letzte = sections[sections.length - 1]
+  if (letzte && ctx.seitenMarke) (letzte.children as Child[]).push(textmarkeAmEnde(ctx.seitenMarke))
   // Neues Blatt beginnt auf einer neuen Seite
   return sections
 }

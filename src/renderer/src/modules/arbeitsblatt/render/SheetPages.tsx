@@ -33,6 +33,7 @@ import { linieMmFuerMeta, schreibRegelFuerMeta } from '../didactics/schreibraum'
 // Blatt-Stil am Renderer selbst (10.11.2026): Seit die Programme getrennt geladen werden (0.4.204), fehlte er in
 // Ansichten vor dem Editor – etwa der Live-Vorschau einer entstehenden Klassenarbeit – völlig unformatiert.
 import './ws.css'
+import { ZEILE_STANDARD } from './satzmasse'
 
 export function profileFromMeta(meta: WorksheetMeta): LearnerProfile {
   return buildLearnerProfile(
@@ -67,7 +68,7 @@ export function pageInfoFor(ws: Worksheet, sheet: Sheet, logo: string | null, sc
     logo: school ? logo : null,
     schoolName: school ? schoolName : '',
     fontPt: auto ? profile.typography.fontPt : ws.design.page.baseFontPt,
-    lineHeight: ws.design.page.lineHeight ?? (auto ? profile.typography.lineHeight : 1.35),
+    lineHeight: ws.design.page.lineHeight ?? (auto ? profile.typography.lineHeight : ZEILE_STANDARD),
     isKey,
     language: ws.meta.labelLanguage ?? 'de',
     levelMark: ws.meta.showLevelMarks !== false && ws.sheets.length > 1 && sheet.stars ? '★'.repeat(sheet.stars) : undefined,

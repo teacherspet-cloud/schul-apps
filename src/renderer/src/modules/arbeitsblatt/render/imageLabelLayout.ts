@@ -216,3 +216,12 @@ export function imageHeightMmFor(blockWidthMm: number, colWidthMm: number, size:
   const verhaeltnis = size && size.width > 0 && size.height > 0 ? size.height / size.width : 3 / 4
   return bildBreite * verhaeltnis
 }
+
+/**
+ * Breite eines Bildbausteins in Prozent – EINE Regel für Vorschau/PDF und Word (01.12.2026). Schilder in den Randspalten
+ * brauchen die volle Breite, sonst bleibt zwischen den 26-mm-Spalten kaum Bild (Vorschau seit 25.10.2026; Word setzte
+ * das Gradnetz-Schema bis 01.12.2026 mit 70 % – Globus 67 statt 113 mm).
+ */
+export function bildBreiteProzent(block: { widthPercent: number; labels?: { inline?: unknown }[] }): number {
+  return block.labels?.some((l) => !l.inline) ? 100 : block.widthPercent
+}

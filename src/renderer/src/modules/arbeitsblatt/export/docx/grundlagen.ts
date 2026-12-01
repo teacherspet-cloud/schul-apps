@@ -1,7 +1,7 @@
-import { Paragraph, ParagraphChild, Table, TextRun } from 'docx'
+import { Paragraph, ParagraphChild, Table, TextRun, LineRuleType, BorderStyle } from 'docx'
 import { hexColor, ImageSizer } from '../../../../shared/export/docxKit'
 import { MathRasterizer } from '../../../../shared/richtext/docx'
-import type { Worksheet } from '../../model/types'
+import type { Worksheet, WsBlock } from '../../model/types'
 import { PageInfo } from '../../render/PageFrame'
 import type { Stars } from '../../didactics/differentiation'
 import type { DeckblattBilder } from '../../render/deckblattBilder'
@@ -72,6 +72,10 @@ export interface Ctx {
   materialNumbers: Map<string, string>
   /** Echte Word-Fußnoten des ganzen Dokuments (Blattoptionen „Fußnoten", 01.10.2026) */
   fussnoten?: WordFussnoten
+  /** Textmarke am Ende dieses Blattes – für „Seite x / Gesamt" in der Fußzeile (01.12.2026) */
+  seitenMarke?: string
+  /** Alle Bausteine des Blattes (Hörtext-Fundstellen in der Angabenzeile, wie in der Vorschau) */
+  blattBausteine?: WsBlock[]
 }
 
 /**
@@ -89,5 +93,27 @@ export interface WordFussnoten {
 /** „M2 " vor Titel oder Bildunterschrift – dieselbe Nummer wie am Bildschirm */
 export const materialNo = (ctx: Ctx, blockId: string): ParagraphChild[] => {
   const n = ctx.materialNumbers.get(blockId)
-  return n ? [new TextRun({ text: `${n} `, bold: true, size: ctx.size })] : []
+  /*
+   * Gerahmt wie in der Vorschau (`.ws-material-no`: dünner Rahmen, 0,85em, nicht fett – 01.12.2026). Geschützte
+   * Leerzeichen innen geben dem Rahmen Luft; der Abstand zum Titel steht außerhalb.
+   */
+  return n
+    ? [
+        new TextRun({
+          text: `\u00A0${n}\u00A0`,
+          size: Math.round(ctx.size * 0.85),
+          border: { style: BorderStyle.SINGLE, size: 6, color: 'auto', space: 0 }
+        }),
+        new TextRun({ text: '\u00A0 ', size: ctx.size })
+      ]
+    : []
+}
+
+/**
+ * Zeilenabstand wie im Stylesheet (01.12.2026): CSS `line-height: f` heißt „Zeile = f × Schriftgröße". In Word ist das
+ * „mindestens f × Schriftgröße" (twips = pt × 20) – unabhängig von der Schriftart, anders als Words „mehrfach", das auf
+ * der eigenen Zeilenhöhe der Schrift aufsetzt. Mindestens statt genau, damit Formeln und Bilder in der Zeile Platz haben.
+ */
+export function zeilenabstand(ctx: Pick<Ctx, 'size'>, faktor: number): { line: number; lineRule: typeof LineRuleType.AT_LEAST } {
+  return { line: Math.round(faktor * (ctx.size / 2) * 20), lineRule: LineRuleType.AT_LEAST }
 }

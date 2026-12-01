@@ -1,7 +1,7 @@
 import { BorderStyle, Paragraph, ParagraphChild, ShadingType, Table, TableCell, TableLayoutType, TableRow, TabStopType, TextRun, WidthType } from 'docx'
 import { lueckenAlsBeispiel } from '@shared/luecken'
 import { MUSTER_FORMEN } from '../../generation/solution'
-import { imageRun, MM, NO_BORDERS, RED, run } from '../../../../shared/export/docxKit'
+import { imageRun, MM, NO_BORDERS, RED, run, unterLinie } from '../../../../shared/export/docxKit'
 import { eigeneBreiten } from '../../render/tabelleMasse'
 import { richTextRuns } from '../../../../shared/richtext/docx'
 import { plainText } from '../../../../shared/richtext/parse'
@@ -15,6 +15,7 @@ import { Child, Ctx } from './grundlagen'
 import { rich, richRun } from './kopf'
 import { spacer, answerContent } from './bausteine'
 import { loesungsAnzeige } from '../../model/loesungAnzeige'
+import { aufgabenAngaben } from '../../model/aufgabenAngaben'
 
 export async function taskContent(ctx: Ctx, block: TaskBlock, number?: number): Promise<Child[]> {
   // Lösungstexte ohne Dopplung – wie am Bildschirm (01.12.2026, model/loesungAnzeige.ts)
@@ -115,7 +116,7 @@ export async function taskContent(ctx: Ctx, block: TaskBlock, number?: number): 
                     zellen.push(
                       new Paragraph({
                         spacing: { before: 60 },
-                        border: { bottom: { style: BorderStyle.DOTTED, size: 4, color: '999999' } },
+                        border: unterLinie({ style: BorderStyle.DOTTED, size: 4, color: '999999' }),
                         children: await richRun(ctx, p)
                       })
                     )
@@ -258,7 +259,8 @@ export async function taskContent(ctx: Ctx, block: TaskBlock, number?: number): 
       out.push(
         new Paragraph({
           keepNext: true,
-          indent: { left: indent * 2, hanging: indent },
+          // Buchstabe am Rand, Text und Antwort 8,5 mm eingerückt – wie die Vorschau (`.ws-part-kopf`, `.ws-part-antwort`, 01.12.2026)
+          indent: { left: indent, hanging: indent },
           spacing: { before: 60 },
           children: [
             run(`${String.fromCharCode(97 + i)})\t`, { bold: true }),
@@ -269,10 +271,10 @@ export async function taskContent(ctx: Ctx, block: TaskBlock, number?: number): 
       // Musterlösung in Schülerform (Lösungsblatt) an der Stelle von Linien, Kästchen, Fläche
       if (ctx.key && p.modelAnswer && MUSTER_FORMEN.includes(p.answer.kind)) {
         // Diagramm: Fläche bleibt (Word kennt keine Skizze darüber), Beschreibung darunter
-        if (p.answer.kind === 'diagram') out.push(...(await answerContent(ctx, p.answer, indent * 2)))
-        out.push(...(await rich(ctx, p.modelAnswer, { run: { color: RED }, paragraph: { indent: { left: indent * 2 } } })))
-      } else out.push(...(await answerContent(ctx, p.answer, indent * 2)))
-      if (ctx.key && anzeige.teile[i]) out.push(...(await rich(ctx, anzeige.teile[i], { run: { color: RED }, paragraph: { indent: { left: indent * 2 } } })))
+        if (p.answer.kind === 'diagram') out.push(...(await answerContent(ctx, p.answer, indent)))
+        out.push(...(await rich(ctx, p.modelAnswer, { run: { color: RED }, paragraph: { indent: { left: indent } } })))
+      } else out.push(...(await answerContent(ctx, p.answer, indent)))
+      if (ctx.key && anzeige.teile[i]) out.push(...(await rich(ctx, anzeige.teile[i], { run: { color: RED }, paragraph: { indent: { left: indent } } })))
     }
   } else {
     /*
@@ -289,8 +291,11 @@ export async function taskContent(ctx: Ctx, block: TaskBlock, number?: number): 
       out.push(...(await rich(ctx, block.modelAnswer, { run: { color: RED }, paragraph: { indent: { left: indent } } })))
     } else out.push(...(await answerContent(ctx, block.answer, indent)))
   }
-  if (ctx.key && anzeige.aufgabe)
-    out.push(...(await rich(ctx, `**Lösung:** ${anzeige.aufgabe}`, { run: { color: RED }, paragraph: { indent: { left: indent } } })))
+  // „Lösung:" in eigener Zeile über dem Text – wie die Vorschau (`.ws-solution`: Beschriftung, darunter der Text)
+  if (ctx.key && anzeige.aufgabe) {
+    out.push(new Paragraph({ keepNext: true, indent: { left: indent }, spacing: { before: 60 }, children: [run('Lösung:', { bold: true, color: RED })] }))
+    out.push(...(await rich(ctx, anzeige.aufgabe, { run: { color: RED }, paragraph: { indent: { left: indent } } })))
+  }
 
   /*
    * Erwartungshorizont einer Schreibaufgabe – wie am Bildschirm, nur auf dem Lösungsblatt.
@@ -337,12 +342,14 @@ export async function taskContent(ctx: Ctx, block: TaskBlock, number?: number): 
       out.push(...(await rich(ctx, brief.model, { run: { color: RED }, paragraph: { indent: links } })))
     }
   }
-  if (ctx.key && (block.afb || block.operator)) {
+  // Dieselbe Angabenzeile wie in der Vorschau (model/aufgabenAngaben.ts, 01.12.2026)
+  const angaben = ctx.key ? aufgabenAngaben(block, ctx.blattBausteine) : ''
+  if (angaben) {
     out.push(
       new Paragraph({
         indent: { left: indent },
         children: [
-          run([block.afb ? `AFB ${block.afb}` : '', block.operator ? `Operator: ${block.operator}` : '', block.afbReason].filter(Boolean).join(' · '), {
+          run([angaben, block.afbReason].filter(Boolean).join(' · '), {
             size: ctx.size - 6,
             color: '666666'
           })

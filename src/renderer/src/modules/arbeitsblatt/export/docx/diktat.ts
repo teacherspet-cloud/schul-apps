@@ -8,7 +8,7 @@ import { AlignmentType, BorderStyle, ISectionOptions, Paragraph, TabStopType } f
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate'
 import { PRINT_MARGINS } from '@shared/design'
 import { notenvorschlag } from '@shared/diktat'
-import { A4_HEIGHT, A4_WIDTH, hexColor, MM, run } from '../../../../shared/export/docxKit'
+import { A4_HEIGHT, A4_WIDTH, hexColor, MM, run, unterLinie, ohneKopfUndFuss } from '../../../../shared/export/docxKit'
 import { druckAkzent } from '../../../../shared/fachfarben'
 import { diktatInfoTeile, fetteZielwoerter, vorleseAbsaetze, vorleseStuecke } from '../../didactics/diktat'
 import type { DiktatBlock, Worksheet } from '../../model/types'
@@ -28,6 +28,8 @@ function abschnitt(ws: Worksheet, kopf: string, children: Paragraph[]): ISection
   const margins = { top: 18, bottom: 18, left: PRINT_MARGINS.holePunchMm, right: 20 }
   const width = Math.round(A4_WIDTH - (margins.left + margins.right) * MM)
   return {
+    // Eigene, leere Kopf-/Fußzeile – sonst erbt Word die eines vorigen Abschnitts (01.12.2026)
+    ...ohneKopfUndFuss(),
     properties: {
       page: {
         size: { width: A4_WIDTH, height: A4_HEIGHT },
@@ -36,7 +38,7 @@ function abschnitt(ws: Worksheet, kopf: string, children: Paragraph[]): ISection
     },
     children: [
       new Paragraph({
-        border: { bottom: { style: BorderStyle.SINGLE, size: 4, color: 'CCCCCC', space: 2 } },
+        border: unterLinie({ style: BorderStyle.SINGLE, size: 4, color: 'CCCCCC', space: 2 }),
         tabStops: [{ type: TabStopType.RIGHT, position: width }],
         spacing: { after: 360 },
         children: [
@@ -92,16 +94,30 @@ export function diktatSections(ws: Worksheet, b: DiktatBlock, seiten: { vorlesen
   return aus
 }
 
-/** Absatzstil „Vorlesetext" ohne automatische Silbentrennung (Word-XML nachträglich) */
+/**
+ * Absatzstil „Wortspeicher" (01.12.2026): Begriffe brechen wie in der Vorschau nur ZWISCHEN den Begriffen um – Words
+ * Silbentrennung trennte sonst „Nullmeri-dian" trotz geschützter Leerzeichen. Ohne Trennung wie der Vorlesetext.
+ */
+export const WORTSPEICHER_STIL = 'Wortspeicher'
+export const wortspeicherStil = { id: WORTSPEICHER_STIL, name: WORTSPEICHER_STIL, basedOn: 'Normal' }
+
+/** Absatzstile ohne automatische Silbentrennung (Word-XML nachträglich; die Bibliothek kennt `suppressAutoHyphens` nicht) */
+const OHNE_TRENNUNG = [VORLESE_STIL, WORTSPEICHER_STIL]
+
 export function vorleseOhneTrennung(datei: Uint8Array): Uint8Array {
   const dateien = unzipSync(datei)
-  const stile = dateien['word/styles.xml'] ? strFromU8(dateien['word/styles.xml']) : ''
-  if (!stile.includes(`w:styleId="${VORLESE_STIL}"`)) return datei
-  const neu = stile.replace(new RegExp(`(<w:style\\b[^>]*w:styleId="${VORLESE_STIL}"[^>]*>)([\\s\\S]*?)(</w:style>)`), (_, auf: string, inhalt: string, zu: string) => {
-    if (inhalt.includes('<w:suppressAutoHyphens')) return auf + inhalt + zu
-    const mitPpr = /<w:pPr>/.test(inhalt) ? inhalt.replace('<w:pPr>', '<w:pPr><w:suppressAutoHyphens/>') : inhalt.replace(/(<w:rPr>|$)/, '<w:pPr><w:suppressAutoHyphens/></w:pPr>$1')
-    return auf + mitPpr + zu
-  })
-  dateien['word/styles.xml'] = strToU8(neu)
+  let stile = dateien['word/styles.xml'] ? strFromU8(dateien['word/styles.xml']) : ''
+  let geaendert = false
+  for (const id of OHNE_TRENNUNG) {
+    if (!stile.includes(`w:styleId="${id}"`)) continue
+    stile = stile.replace(new RegExp(`(<w:style\\b[^>]*w:styleId="${id}"[^>]*>)([\\s\\S]*?)(</w:style>)`), (_, auf: string, inhalt: string, zu: string) => {
+      if (inhalt.includes('<w:suppressAutoHyphens')) return auf + inhalt + zu
+      const mitPpr = /<w:pPr>/.test(inhalt) ? inhalt.replace('<w:pPr>', '<w:pPr><w:suppressAutoHyphens/>') : inhalt.replace(/(<w:rPr>|$)/, '<w:pPr><w:suppressAutoHyphens/></w:pPr>$1')
+      return auf + mitPpr + zu
+    })
+    geaendert = true
+  }
+  if (!geaendert) return datei
+  dateien['word/styles.xml'] = strToU8(stile)
   return zipSync(dateien)
 }

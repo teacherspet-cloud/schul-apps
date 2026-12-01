@@ -2,6 +2,10 @@ import { RichText } from '../../../shared/richtext/RichText'
 import type { BoardPlan, WorksheetMeta } from '../model/types'
 import { BOARD_FIELD_LABELS, boardFormatInfo } from '../didactics/boardDesign'
 import type { BoardField } from '../didactics/boardDesign'
+import { boardDensity } from '../model/boardDensity'
+
+// Dichte der Tafelbild-Seite (01.12.2026 nach model/boardDensity.ts verschoben – Word setzt dieselbe Schriftgröße)
+export { boardDensity, BOARD_SCHRIFT_PT } from '../model/boardDensity'
 
 interface BoardProps {
   board: BoardPlan
@@ -10,18 +14,6 @@ interface BoardProps {
   fontFamily: string
   /** Im Editor: Änderungen am Tafelbild */
   onChange?: (fn: (draft: BoardPlan) => void) => void
-}
-
-/** Viel Text → kleinere Schrift, damit Tafel und Ablauf auf eine A4-Seite passen. */
-export function boardDensity(board: BoardPlan): 'normal' | 'compact' | 'dense' {
-  // Mit Bild zählt nur der Ablauf unter der Tafel
-  if (board.bild) return board.steps.reduce((n, s) => n + s.phase.length + s.impulse.length + s.expected.length + 40, 0) > 900 ? 'compact' : 'normal'
-  const chars =
-    board.title.length +
-    board.conclusion.length +
-    board.sections.reduce((n, s) => n + s.heading.length + s.points.join('').length + 20 * s.points.length + (s.sketch?.length ?? 0), 0) +
-    board.steps.reduce((n, s) => n + s.phase.length + s.impulse.length + s.expected.length + 40, 0)
-  return chars > 2200 ? 'dense' : chars > 1500 ? 'compact' : 'normal'
 }
 
 const pointsText = (points: string[]): string => points.map((p) => `- ${p}`).join('\n')

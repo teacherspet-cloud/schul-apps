@@ -83,7 +83,9 @@ describe('Word-Kopf einer Englischarbeit', () => {
     expect(kopf).not.toContain('Klasse:')
     expect(kopf).toContain('Class 13')
     expect(fuss).toContain('Page ')
-    expect(fuss).toContain('SECTIONPAGES')
+    // Gesamtzahl des Blattes über die Textmarke am Blattende (01.12.2026) – SECTIONPAGES zählte nur den Word-Abschnitt
+    expect(fuss).toMatch(/PAGEREF m_/)
+    expect(fuss).not.toContain('SECTIONPAGES')
   })
 
   it('stellt die Situation vor den Auftrag', async () => {

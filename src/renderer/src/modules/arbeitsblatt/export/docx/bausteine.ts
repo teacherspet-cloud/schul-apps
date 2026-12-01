@@ -11,6 +11,7 @@ import {
   TableRow,
   TabStopType,
   TextRun,
+  UnderlineType,
   FootnoteReferenceRun,
   VerticalAlign,
   WidthType
@@ -18,7 +19,7 @@ import {
 import { dauerAngabe, hoerzeit } from '../../../../shared/verstehen/hoerzeit'
 import { maskottchenBild } from '../../../../shared/maskottchenStore'
 import { diagramDrawing } from '../../render/diagramSvg'
-import { imageRun, MM, NO_BORDERS, RED, run, writingLines } from '../../../../shared/export/docxKit'
+import { imageRun, MM, NO_BORDERS, RED, run, writingLines, unterLinie } from '../../../../shared/export/docxKit'
 import { richTextRuns } from '../../../../shared/richtext/docx'
 import { plainText } from '../../../../shared/richtext/parse'
 import type { Answer, WsBlock } from '../../model/types'
@@ -27,8 +28,8 @@ import { galleryColumns, LONG_TEXT_CHARS, shortLink, splitParagraphs } from '../
 import { COPYRIGHT_NOTE, QR_NOTE, videoKindById } from '../../didactics/videoTasks'
 import { AI_AUDIO_NOTE, audioRulesFor, playsLabelFor } from '../../didactics/audioRules'
 import { headerLine } from '../../didactics/sourceHeader'
-import { AMPEL_KOPF, EINSCHAETZUNG_KOPF, kopfSpracheVon } from '../../../../shared/kopfSprache'
-import { anmerkungenVon, anmerkungsArt, type Anmerkung } from '../../didactics/anmerkungen'
+import { AMPEL_KOPF, EINSCHAETZUNG_KOPF, kopfSpracheVon, wortzahlText } from '../../../../shared/kopfSprache'
+import { anmerkungenVon, anmerkungsArt, materialWortzahl, type Anmerkung } from '../../didactics/anmerkungen'
 import { gridDrawing } from '../../render/gridSvg'
 import { qrSvg } from '../../render/qr'
 import { justifyText } from '../../render/SheetPages'
@@ -40,12 +41,16 @@ import { imageSizeFromDataUrl } from '../../../../shared/imageSize'
 import { trueFalseLabels } from '../../../../shared/trueFalseLabels'
 import { subjectById } from '../../model/subjects'
 import { anredeFuerMeta, anweisungsSprache } from '../../didactics/anrede'
-import { Child, PX_PER_MM, PX_MM, tint, Ctx, materialNo } from './grundlagen'
+import { Child, PX_PER_MM, PX_MM, tint, Ctx, materialNo, zeilenabstand } from './grundlagen'
 import { rich, richRun } from './kopf'
 import { taskContent } from './aufgaben'
 import { diktatInhalt } from '../../didactics/diktat'
 import { notenvorschlag } from '@shared/diktat'
 import { protokollDocx } from './protokoll'
+import { SATZ, ZEILENNUMMER_EINZUG_MM } from '../../render/satzmasse'
+import { lueckenStuecke } from '../../model/lueckenStuecke'
+import { bildBreiteProzent } from '../../render/imageLabelLayout'
+import { WORTSPEICHER_STIL } from './diktat'
 
 export function boxTable(ctx: Ctx, children: Child[], opts: { fill?: string; leftColor?: string; dashed?: boolean; color?: string }): Table {
   const line = { style: opts.dashed ? BorderStyle.DASHED : BorderStyle.SINGLE, size: 6, color: opts.color ?? ctx.accent }
@@ -162,12 +167,15 @@ export async function blockInhalt(ctx: Ctx, block: WsBlock, numbers: Map<string,
     }
     case 'text': {
       const out: Child[] = []
+      // Texte mit Zeilennummern stehen in einem eingerückten Abschnitt (aufbau.ts) – Kopfzeilen des Materials rücken heraus
+      const heraus = block.lineNumbers ? { indent: { left: -Math.round(ZEILENNUMMER_EINZUG_MM * MM) } } : {}
       // Zeilennummern zählen nur den Materialtext (nicht Überschrift, Worterklärungen, Quelle)
       if (block.title || ctx.materialNumbers.has(block.id))
         out.push(
           new Paragraph({
             keepNext: true,
             suppressLineNumbers: true,
+            ...heraus,
             spacing: { after: 80 },
             children: [...materialNo(ctx, block.id), ...(await richRun(ctx, stripMaterialNo(block.title), { bold: true }))]
           })
@@ -183,6 +191,7 @@ export async function blockInhalt(ctx: Ctx, block: WsBlock, numbers: Map<string,
           new Paragraph({
             keepNext: true,
             suppressLineNumbers: true,
+            ...heraus,
             spacing: { after: 60 },
             children: [run(headerLine(block.sourceHeader), { size: ctx.size - 3, color: '555555' })]
           })
@@ -193,6 +202,7 @@ export async function blockInhalt(ctx: Ctx, block: WsBlock, numbers: Map<string,
           new Paragraph({
             keepNext: true,
             suppressLineNumbers: true,
+            ...heraus,
             spacing: { after: 80 },
             children: await richRun(ctx, block.intro.trim(), { italics: true })
           })
@@ -224,10 +234,22 @@ export async function blockInhalt(ctx: Ctx, block: WsBlock, numbers: Map<string,
             return new FootnoteReferenceRun(id)
           }
         : undefined
-      for (const p of splitParagraphs(anm.anzeige))
+      /*
+       * Satz wie in Vorschau und PDF (01.12.2026, render/satzmasse.ts): Zeilenabstand des Blattes, mit Zeilennummern 1,5;
+       * nummerierte Texte rücken ab dem zweiten Absatz die erste Zeile ein. KEIN „mit nächstem zusammenhalten": Das hielt
+       * den ganzen Text am nächsten Baustein fest, Word schob ihn als Ganzes auf die nächste Seite (Gradnetz-Blatt: Seite 1
+       * leer). Die Vorschau bricht Materialtexte über Seiten um – Word jetzt auch.
+       */
+      const nummeriert = Boolean(block.lineNumbers)
+      const einzug = Math.round(SATZ.einzugFolgeabsatzEm * (ctx.size / 2) * 20)
+      for (const [i, p] of splitParagraphs(anm.anzeige).entries())
         out.push(
           ...(await rich(ctx, luecken(p), {
-            paragraph: { spacing: { after: 0, line: 360 }, keepLines: true, keepNext: true, ...(justify ? { alignment: AlignmentType.JUSTIFIED } : {}) },
+            paragraph: {
+              spacing: { after: 0, ...(nummeriert ? zeilenabstand(ctx, SATZ.zeileNummerierterText) : {}) },
+              ...(nummeriert && i > 0 ? { indent: { firstLine: einzug } } : {}),
+              ...(justify ? { alignment: AlignmentType.JUSTIFIED } : {})
+            },
             hochgestellt
           }))
         )
@@ -243,6 +265,17 @@ export async function blockInhalt(ctx: Ctx, block: WsBlock, numbers: Map<string,
         )
         for (const a of liste) out.push(new Paragraph({ suppressLineNumbers: true, children: anmerkungLaeufe(ctx, block, a, true) }))
       }
+      // Wortzahl rechtsbündig unter dem Material – wie in der Vorschau (dieselbe Zählung, didactics/anmerkungen.ts)
+      const woerter = materialWortzahl(block.body, ctx.ws.meta.labelLanguage)
+      if (woerter > 0)
+        out.push(
+          new Paragraph({
+            suppressLineNumbers: true,
+            alignment: AlignmentType.RIGHT,
+            spacing: { before: 60 },
+            children: [run(`(${wortzahlText(woerter, ctx.ws.meta.labelLanguage)})`, { size: Math.round(ctx.size * SATZ.wortzahlSchrift), color: '555555' })]
+          })
+        )
       if (block.source)
         out.push(new Paragraph({ suppressLineNumbers: true, children: [run(`Quelle: ${block.source}`, { size: ctx.size - 6, color: '555555' })] }))
       out.push(spacer())
@@ -303,7 +336,9 @@ export async function blockInhalt(ctx: Ctx, block: WsBlock, numbers: Map<string,
       }
       if (block.image) {
         const dim = await ctx.deps.sizer(block.image.dataUrl)
-        const maxW = (ctx.contentWidth / 1440) * 96 * (block.widthPercent / 100)
+        // Dieselbe Breitenregel wie die Vorschau (Schilder am Rand → volle Breite)
+        const breiteProzent = bildBreiteProzent(block)
+        const maxW = (ctx.contentWidth / 1440) * 96 * (breiteProzent / 100)
         const maxH = 110 * (96 / 25.4)
         /*
          * Beschriftungen (30.09.2026): Word hat keine Ebene über dem Bild. Statt einer Liste unter
@@ -311,7 +346,7 @@ export async function blockInhalt(ctx: Ctx, block: WsBlock, numbers: Map<string,
          * Setzung wie im PDF, auch mit von Hand verschobenen Punkten. Gerastert mit etwa 380 dpi.
          */
         if (block.labels?.length) {
-          const breiteMm = (ctx.contentWidth / 1440) * 25.4 * (block.widthPercent / 100)
+          const breiteMm = (ctx.contentWidth / 1440) * 25.4 * (breiteProzent / 100)
           const groesse = imageSizeFromDataUrl(block.image.dataUrl) ?? dim
           const b = beschriftetesBildSvg({ dataUrl: block.image.dataUrl, groesse, labels: block.labels, mitLoesung: key, breiteMm })
           const w = (b.breiteMm * 96) / 25.4
@@ -394,14 +429,49 @@ export async function blockInhalt(ctx: Ctx, block: WsBlock, numbers: Map<string,
       if (key) return []
       const inner: Child[] = [new Paragraph({ spacing: { after: 60 }, children: await richRun(ctx, block.title, { bold: true, color: ctx.accent }) })]
       if (block.variant === 'wortspeicher') {
-        inner.push(new Paragraph({ children: block.items.flatMap((it, i) => [...(i ? [run('     ·     ')] : []), run(plainText(it))]) }))
+        /*
+         * Wie die Vorschau (01.12.2026, `.ws-wordbank`: Begriffe nebeneinander, 6 mm Abstand, umbrochen wird nur
+         * ZWISCHEN den Begriffen). Vorher Fließtext mit „·" – Begriffe brachen mitten im Wort um.
+         */
+        const fest = (t: string): string => (t.length <= 60 ? t.replace(/ /g, '\u00A0') : t)
+        inner.push(
+          new Paragraph({
+            // Absatzstil ohne Silbentrennung (diktat.ts \u203a OHNE_TRENNUNG)
+            style: WORTSPEICHER_STIL,
+            children: block.items.flatMap((it, i) => [...(i ? [run('\u2003\u2003 ')] : []), run(fest(plainText(it)))])
+          })
+        )
       } else if (block.variant === 'hilfekarten') {
-        for (let i = 0; i < block.items.length; i++) {
-          inner.push(
-            new Paragraph({ spacing: { before: 60 }, children: [run(`Hilfe ${i + 1}: `, { bold: true, color: ctx.accent, size: ctx.size - 2 })] }),
-            ...(await rich(ctx, block.items[i]))
-          )
-        }
+        /*
+         * Karten im Raster zu zwei Spalten wie die Vorschau (`.ws-helpcards`, `.ws-helpcard`): gerahmt, „Hilfe n" fett in
+         * der Akzentfarbe (0,85em), Text 0,9em. Vorher standen die Karten als Liste untereinander.
+         */
+        const halbe = Math.round((ctx.contentWidth - 400) / 2)
+        const rahmen = { style: BorderStyle.SINGLE, size: 6, color: '999999' }
+        const karte = async (i: number): Promise<TableCell> =>
+          new TableCell({
+            width: { size: halbe, type: WidthType.DXA },
+            borders: { top: rahmen, bottom: rahmen, left: rahmen, right: rahmen },
+            margins: { top: Math.round(1.5 * MM), bottom: Math.round(1.5 * MM), left: Math.round(2.5 * MM), right: Math.round(2.5 * MM) },
+            children:
+              i < block.items.length
+                ? [
+                    new Paragraph({ children: [run(`Hilfe ${i + 1}`, { bold: true, color: ctx.accent, size: Math.round(ctx.size * 0.85) })] }),
+                    ...(await rich(ctx, block.items[i], { size: Math.round(ctx.size * 0.9) }))
+                  ]
+                : [new Paragraph('')]
+          })
+        const zeilen: TableRow[] = []
+        for (let i = 0; i < block.items.length; i += 2) zeilen.push(new TableRow({ cantSplit: true, children: [await karte(i), await karte(i + 1)] }))
+        inner.push(
+          new Table({
+            width: { size: halbe * 2, type: WidthType.DXA },
+            columnWidths: [halbe, halbe],
+            layout: TableLayoutType.FIXED,
+            rows: zeilen
+          }),
+          new Paragraph({ spacing: { before: 0, after: 0 }, children: [] })
+        )
       } else {
         for (const it of block.items)
           inner.push(
@@ -617,7 +687,7 @@ export async function blockInhalt(ctx: Ctx, block: WsBlock, numbers: Map<string,
         new Paragraph({
           keepNext: true,
           spacing: { before: 120, after: 120 },
-          border: { bottom: { style: BorderStyle.SINGLE, size: 8, color: ctx.accent, space: 1 } },
+          border: unterLinie({ style: BorderStyle.SINGLE, size: 8, color: ctx.accent, space: 1 }),
           children: await richRun(ctx, block.title, { bold: true, color: ctx.accent, size: Math.round(ctx.size * 1.1) })
         })
       ]
@@ -710,6 +780,13 @@ export function gridArea(ctx: Ctx, heightMm: number, squares: boolean): Table {
   })
 }
 
+/** Lösungswort in der Lücke: rot, fett, auf einer Linie von mindestens der Lückenbreite (`.ws-gap { min-width: 7em }`) */
+function luecheMitLoesung(wort: string): TextRun {
+  // Breite wie `.ws-gap { min-width: 7em }`: Buchstabe ≈ 0,5em, geschütztes Leerzeichen ≈ 0,23em
+  const fuell = '\u00A0'.repeat(Math.max(3, Math.ceil((7 - 0.5 * wort.length) / 0.23)))
+  return new TextRun({ text: `\u00A0${wort}${fuell}`, color: RED, bold: true, underline: { type: UnderlineType.SINGLE, color: '111111' } })
+}
+
 export async function answerContent(ctx: Ctx, a: Answer, indent: number): Promise<Child[]> {
   const key = ctx.key
   const width = ctx.contentWidth - indent
@@ -745,20 +822,38 @@ export async function answerContent(ctx: Ctx, a: Answer, indent: number): Promis
               indent: { left: indent },
               spacing: { before: 160 },
               tabStops: [{ type: TabStopType.LEFT, position: indent + 360 }],
-              border: key ? undefined : { bottom: { style: BorderStyle.SINGLE, size: 4, color: '666666', space: 1 } },
+              border: key ? undefined : unterLinie({ style: BorderStyle.SINGLE, size: 4, color: '666666', space: 1 }),
               children: [run(`${i + 1}\t`, { bold: true }), ...(key ? await richRun(ctx, a.labels[i] ?? '', { color: RED, bold: true }) : [])]
             })
         )
       )
     case 'gapText': {
-      // [[Lösung]] → Lücke bzw. rote Lösung
-      const parts = a.gapText.split(/\[\[(.+?)\]\]/)
-      const children: ParagraphChild[] = []
-      for (let i = 0; i < parts.length; i++) {
-        if (i % 2 === 1) children.push(key ? run(parts[i], { color: RED, bold: true }) : run('________________'))
-        else if (parts[i]) children.push(...(await richTextRuns(parts[i], { size: ctx.size, raster: ctx.deps.raster })))
+      /*
+       * Wie in der Vorschau (01.12.2026): dieselben Stücke (model/lueckenStuecke.ts) – Absätze fließen, Zeilen einer
+       * Ausfüll-Liste stehen je für sich, Zwischenüberschriften fett –, Zeilenabstand aus render/satzmasse.ts. Im
+       * Lösungsblatt steht das Wort AUF der Linie (unterstrichen, Mindestbreite wie `.ws-gap`), nicht frei im Text.
+       */
+      const absaetze: Paragraph[] = []
+      for (const st of lueckenStuecke(a.gapText)) {
+        const text = st.art === 'absatz' ? st.text.replace(/\s*\n\s*/g, ' ') : st.text
+        const punkt = st.art === 'punkt' && /^\s*[-•*]\s+/.test(text)
+        const parts = (punkt ? text.replace(/^\s*[-•*]\s+/, '') : text).split(/\[\[(.+?)\]\]/)
+        const children: ParagraphChild[] = []
+        for (let i = 0; i < parts.length; i++) {
+          if (i % 2 === 1) children.push(key ? luecheMitLoesung(parts[i]) : run('________________'))
+          else if (parts[i])
+            children.push(...(await richTextRuns(parts[i], { size: ctx.size, raster: ctx.deps.raster, run: st.art === 'titel' ? { bold: true } : {} })))
+        }
+        absaetze.push(
+          new Paragraph({
+            indent: { left: indent },
+            spacing: { ...zeilenabstand(ctx, SATZ.zeileLueckentext), ...(st.art === 'titel' && absaetze.length ? { before: 80 } : {}) },
+            ...(punkt ? { bullet: { level: 0 } } : {}),
+            children
+          })
+        )
       }
-      return [new Paragraph({ indent: { left: indent }, spacing: { line: 400 }, children })]
+      return absaetze.length ? absaetze : [new Paragraph({ indent: { left: indent }, children: [] })]
     }
     case 'matching': {
       const rows = Math.max(a.left.length, a.right.length)

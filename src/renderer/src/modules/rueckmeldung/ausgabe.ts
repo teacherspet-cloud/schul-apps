@@ -29,7 +29,7 @@ import {
   WidthType
 } from 'docx'
 import { kiMetaTag, kiVermerkText, kiWordEigenschaften, vermerkSichtbar } from '@shared/kiKennzeichnung'
-import { A4_WIDTH, imageRun, MM, NO_BORDERS } from '../../shared/export/docxKit'
+import { A4_WIDTH, imageRun, MM, NO_BORDERS, unterLinie } from '../../shared/export/docxKit'
 import type { Korrekturzeichen } from '../../shared/korrekturzeichen'
 import { spracheNach } from '../../shared/familiensprachen'
 import { einstufungVon, hatForm, tabellenSumme, wertText } from './art'
@@ -197,7 +197,7 @@ export async function boegenDocx(r: Rueckmeldung, abgaben: Abgabe[], opt: Ausgab
               textZelle([
                 new Paragraph({
                   spacing: { line: gross ? 440 : 400 },
-                  border: { bottom: linie(LINIE, 4) },
+                  border: unterLinie(linie(LINIE, 4)),
                   children: abs.teile.flatMap((t) => {
                     const s = t.art ? stil(t) : null
                     const farbe = s === 'lob' ? GRUEN : ROT
@@ -425,7 +425,7 @@ export async function boegenDocx(r: Rueckmeldung, abgaben: Abgabe[], opt: Ausgab
                   borders: { top: rahmen, bottom: rahmen, left: rahmen, right: rahmen },
                   margins: { top: 120, bottom: 160, left: 200, right: 200 },
                   children: [
-                    new Paragraph({ border: { bottom: linie('BBBBBB', 4) }, children: [tr(kastenTitel(md.kopf.name), { bold: true, size: pt(26) })] }),
+                    new Paragraph({ border: unterLinie(linie('BBBBBB', 4)), children: [tr(kastenTitel(md.kopf.name), { bold: true, size: pt(26) })] }),
                     ...kasten
                   ]
                 })

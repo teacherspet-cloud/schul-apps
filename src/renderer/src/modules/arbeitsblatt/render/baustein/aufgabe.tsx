@@ -11,16 +11,14 @@ import type { PlacedItem } from '../paginate'
 import { plainText } from '../../../../shared/richtext/parse'
 import { isEditMode, isKeyMode, useWs } from '../WsContext'
 import { VIEWING_PHASES } from '../../didactics/videoTasks'
-import { taskItems } from '../../model/items'
 import { exampleNote } from '../../../../shared/exampleNote'
 import { continuedNote } from '../../../../shared/continuedNote'
 import { bereinigeSkizze } from '../../generation/solution'
 import { loesungsAnzeige } from '../../model/loesungAnzeige'
 import { ankreuzAnzeige, ankreuzTeilung, istAnkreuzAufgabe, istMcListe, mcSpalten, mcZeilen, ohneOperator } from '../mcGrid'
 import { linieGebunden, stars, useSetter } from './hilfen'
-import { stufenZeile } from '../../../../shared/verstehen/anzeige'
-import { fundstellen, hoertextZu, hoerzeit } from '../../../../shared/verstehen/hoerzeit'
 import { briefAbschnitte, erwartungsAbschnitte, Abschnitt, gruppiereAntworten, gruppiereTeilaufgaben } from './brief'
+import { aufgabenAngaben } from '../../model/aufgabenAngaben'
 
 export function TaskView({ block, placed }: { block: TaskBlock; placed?: PlacedItem }): React.JSX.Element {
   const ctx = useWs()
@@ -492,25 +490,9 @@ export function TaskView({ block, placed }: { block: TaskBlock; placed?: PlacedI
       for (const n of erwartungsAbschnitte({ block, edit: keyEdit, set, mitMustertext: !mustertextGezeigt, ohneLernhilfen })) abschnitte.push({ node: n })
     }
     // Schwierigkeitsstufe (29.09.2026): nur hier im Lösungsteil, nie auf dem Schülerblatt
-    const stufe = stufenZeile(block)
-    // Hörverstehen (01.10.2026): wo im Hörtext die Antworten stehen – „a) ab 0:45" aus der Aufnahme, sonst geschätzt
-    const hoertext = blattBausteine ? hoertextZu(block, blattBausteine) : undefined
-    const fund = hoertext ? fundstellen(block, hoertext, hoerzeit(hoertext)) : []
-    if (block.afb || block.operator || taskItems(block) > 1 || stufe || fund.length) {
-      const angaben = [
-        block.afb ? `AFB ${block.afb}` : '',
-        stufe,
-        fund.length ? `Hörtext: ${fund.join(' · ')}` : '',
-        block.operator ? `Operator: ${block.operator}` : '',
-        /* Zahl der einzeln bewerteten Einheiten – sonst muss die Lehrkraft beim
-           Korrigieren nachzählen, ob die Punkte zur Aufgabe passen. Erst ab zwei:
-           Bei einer offenen Aufgabe wäre „1 Item" nur Rauschen. */
-        taskItems(block) > 1 ? `${taskItems(block)} Items` : '',
-        block.points ? `${block.points} Punkte` : '',
-        block.minutes ? `ca. ${block.minutes} Min.` : ''
-      ]
-        .filter(Boolean)
-        .join(' · ')
+    // Dieselbe Zeile wie in Word (model/aufgabenAngaben.ts, 01.12.2026)
+    const angaben = aufgabenAngaben(block, blattBausteine)
+    if (angaben) {
       abschnitte.push({
         node: (
           <div className="ws-teacher-note" data-unit key="hinweis">
