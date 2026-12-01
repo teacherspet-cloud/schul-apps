@@ -144,40 +144,84 @@ export function zellenZeilen(loesung: string, breiteMm: number, regel: SchreibRe
 export const zellenHoeheMm = (loesung: string, breiteMm: number, regel: SchreibRegel): number =>
   zeilenHoehe(zellenZeilen(loesung, breiteMm, regel) * regel.linieMm + regel.polsterMm)
 
-/** Gewünschte Breite (mm) einer Spalte: Vorgaben gedruckt, Ausfüllzellen von Hand geschrieben */
-function spaltenBedarfMm(answer: Answer, c: number, regel: SchreibRegel): { mm: number; schreiben: boolean } {
-  let druck = 12
-  let schreib = 0
-  const gedruckt = (t: string): void => {
-    const f = loesungsForm(t)
-    // Druckschrift ~2 mm je Zeichen; der Text darf auf zwei Zeilen umbrechen, nie mitten im Wort
-    druck = Math.max(druck, Math.min(70, Math.max(f.laengstesWort * 2, f.zeichen) + 4))
+/**
+ * Platzhalter statt einer erwarteten Lösung („individuell", „eigene Lösung", „–") – sagt nichts über die Länge
+ * (01.12.2026, Befund Nordsee-Fehlertabelle: „individuell" in jeder Spalte machte alle Spalten gleich breit).
+ */
+export const istPlatzhalterLoesung = (t: string): boolean =>
+  /^\s*(individuell|eigene (lösung|antwort|beispiele?|ideen?)|beliebig|je nach\b|lösungen variieren|schülerabhängig|siehe\b|[-–—…?]+\s*$|\.\.\.\s*$)/i.test(
+    plainText(t ?? '')
+  )
+
+/**
+ * Mindest- und Wunschbreite (mm) einer Spalte (01.12.2026, Befund der Lehrkraft: „orientiert sich nicht daran, wie viel
+ * Text Schüler hineinschreiben müssen"). Bis dahin bekam jede Schreibspalte den ganzen übrigen Platz – 140 mm für
+ * „looks", 20 mm für die Satzspalte daneben. Jetzt:
+ *  - gedruckt (Kopf, Vorgaben): Mindestbreite = längstes Wort, Wunsch = Vorgabe in einer Zeile, Kopf in höchstens zwei
+ *    (Druckschrift ~2 mm je Zeichen, höchstens 90 mm);
+ *  - geschrieben (leere Zelle): Mindestbreite = Wortzelle bzw. längstes Wort der Lösung in Handschrift; Wunsch = ein Wort
+ *    + 50 % in einer Zeile, ein Stichpunkt + 25 % in einer Zeile, Sätze in etwa zwei Zeilen (höchstens 110 mm) – mehr
+ *    braucht Höhe, nicht Breite. Platzhalter zählen nicht; ohne verwertbare Lösung gilt eine Wortzelle + 50 %.
+ */
+function spaltenBedarfMm(answer: Answer, c: number, regel: SchreibRegel): { min: number; wunsch: number; schreiben: boolean } {
+  let min = 12
+  let wunsch = 12
+  let schreiben = false
+  let ohneLoesung = false
+  const druckWort = (t: string): number => loesungsForm(t).laengstesWort * 2 + 4
+  const kopf = answer.headers[c] ?? ''
+  if (kopf.trim()) {
+    const z = plainText(kopf).length
+    min = Math.max(min, Math.min(60, druckWort(kopf)))
+    wunsch = Math.max(wunsch, Math.min(90, Math.max(druckWort(kopf), z + 4)))
   }
-  if (answer.headers[c]) gedruckt(answer.headers[c])
   answer.rows.forEach((row, r) => {
     const zelle = row[c] ?? ''
-    if (zelle.trim()) return gedruckt(zelle)
-    const f = loesungsForm(answer.solutionRows[r]?.[c] ?? '')
-    const wort = f.art === 'wort' ? f.zeichen * 1.5 * regel.mmProBuchstabe + 4 : f.laengstesWort * 1.2 * regel.mmProBuchstabe + 4
-    // Längere Antworten: so breit, dass sie in zwei bis drei Zeilen passen – höchstens 80 mm
-    const lang = f.art === 'saetze' || f.art === 'stichpunkte' ? Math.min(80, (f.zeichen * regel.mmProBuchstabe) / 3) : 0
-    schreib = Math.max(schreib, regel.minWortZelleMm, wort, lang)
+    if (zelle.trim()) {
+      min = Math.max(min, Math.min(60, druckWort(zelle)))
+      wunsch = Math.max(wunsch, Math.min(90, plainText(zelle).length * 2 + 4))
+      return
+    }
+    schreiben = true
+    const loesung = answer.solutionRows[r]?.[c] ?? ''
+    if (!loesung.trim() || istPlatzhalterLoesung(loesung)) {
+      ohneLoesung = true
+      return
+    }
+    const f = loesungsForm(loesung)
+    const mm = regel.mmProBuchstabe
+    min = Math.max(min, regel.minWortZelleMm, f.laengstesWort * 1.2 * mm + 4)
+    const w =
+      f.art === 'wort'
+        ? f.zeichen * 1.5 * mm + 4
+        : f.art === 'stichpunkte'
+          ? Math.max(...f.punkte) * 1.25 * mm + 4
+          : Math.min(110, (f.zeichen * 1.25 * mm) / 2 + 4)
+    wunsch = Math.max(wunsch, w)
   })
-  return schreib ? { mm: Math.max(druck, schreib), schreiben: true } : { mm: druck, schreiben: false }
+  if (schreiben) {
+    min = Math.max(min, regel.minWortZelleMm)
+    if (ohneLoesung) wunsch = Math.max(wunsch, regel.minWortZelleMm * 1.5)
+  }
+  return { min, wunsch: Math.max(min, wunsch), schreiben }
 }
 
-/** Spaltenbreiten (Prozent, Summe 100) einer Ausfülltabelle nach Regel */
+/**
+ * Spaltenbreiten (Prozent, Summe 100) einer Ausfülltabelle nach Regel: Reicht der Platz nicht für alle Mindestbreiten,
+ * anteilig danach; reicht er für die Mindest-, nicht für die Wunschbreiten, bekommt jede Spalte denselben Anteil ihres
+ * Fehlbetrags; bleibt darüber hinaus Platz, wächst jede Spalte im Verhältnis ihrer Wunschbreite.
+ */
 export function regelSpalten(answer: Answer, breiteMm: number, regel: SchreibRegel): number[] {
   const n = spaltenZahl(answer)
   const bedarf = Array.from({ length: n }, (_, c) => spaltenBedarfMm(answer, c, regel))
-  const summe = bedarf.reduce((s, b) => s + b.mm, 0)
-  let mm = bedarf.map((b) => b.mm)
-  if (summe < breiteMm) {
-    // Der Überschuss geht an die Schreibspalten – dort wird er gebraucht
-    const ziel = bedarf.some((b) => b.schreiben) ? bedarf.map((b) => b.schreiben) : bedarf.map(() => true)
-    const zielSumme = bedarf.reduce((s, b, c) => s + (ziel[c] ? b.mm : 0), 0)
-    mm = bedarf.map((b, c) => (ziel[c] ? b.mm + ((breiteMm - summe) * b.mm) / zielSumme : b.mm))
-  }
+  const summeMin = bedarf.reduce((s, b) => s + b.min, 0)
+  const summeWunsch = bedarf.reduce((s, b) => s + b.wunsch, 0)
+  let mm: number[]
+  if (summeMin >= breiteMm) mm = bedarf.map((b) => b.min)
+  else if (summeWunsch >= breiteMm) {
+    const t = (breiteMm - summeMin) / Math.max(1e-9, summeWunsch - summeMin)
+    mm = bedarf.map((b) => b.min + (b.wunsch - b.min) * t)
+  } else mm = bedarf.map((b) => b.wunsch)
   return prozentNormieren(mm)
 }
 
@@ -207,7 +251,8 @@ export interface AntwortTabellenMasse {
  */
 export function antwortTabellenMasse(answer: Answer, regel: SchreibRegel, breiteMm = TABELLE_BREITE_MM): AntwortTabellenMasse {
   const n = spaltenZahl(answer)
-  const eigene = answer.colWidths
+  // Nur von Hand Gezogenes geht vor (01.12.2026) – Breiten der KI-Prüfrunde ohne Marke gelten nicht mehr
+  const eigene = answer.colWidthsVonHand ? answer.colWidths : undefined
   const colWidths = eigene?.length === n && eigene.every((w) => Number.isFinite(w) && w > 0) ? prozentNormieren(eigene) : regelSpalten(answer, breiteMm, regel)
   const rowHeightsMm = answer.rows.map((row, r) => {
     const hand = answer.rowHeightsMm?.[r] ?? 0
@@ -250,8 +295,8 @@ export interface AntwortRaumVorschlag {
   lines: number
   /** tableFill/space: Mindesthöhe in mm; 0 = passt */
   cellHeightMm: number
-  /** tableFill: Spaltenbreiten in Prozent; leer = passt */
-  colWidths: number[]
+  /** tableFill: Spaltenbreiten in Prozent – seit 01.12.2026 nicht mehr angewendet (die Regel setzt sie) */
+  colWidths?: number[]
   reason: string
 }
 
@@ -356,12 +401,7 @@ export function antwortRaumAnwenden(sheet: Sheet, vorschlaege: AntwortRaumVorsch
         a().cellHeightMm = Math.min(80, soll)
         geaendert = true
       }
-      const n = spaltenZahl(vorher)
-      const w = Array.isArray(v.colWidths) ? v.colWidths.map(Number) : []
-      if (!vorher.colWidths?.length && w.length === n && n > 1 && w.every((x) => Number.isFinite(x) && x > 0)) {
-        a().colWidths = prozentNormieren(w)
-        geaendert = true
-      }
+      // Spaltenbreiten nicht mehr von der KI (01.12.2026): Die Regel richtet sie nach dem, was hineingeschrieben wird
     }
     if (geaendert) merken(i, grund)
   }

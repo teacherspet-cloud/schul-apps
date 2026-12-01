@@ -69,6 +69,8 @@ export function zeilenHoehen(block: Pick<TableBlock, 'rows' | 'rowHeightsMm'>): 
  */
 export interface HandMasse {
   colWidths?: number[]
+  /** Breiten von Hand gezogen (01.12.2026) – Ausfülltabellen: nur dann vor der Regel */
+  colWidthsVonHand?: boolean
   rowHeightsMm?: number[]
   headerHeightMm?: number
 }
@@ -97,13 +99,19 @@ export function eigeneBreiten(m: HandMasse | undefined, n: number): number[] | u
 /** Einen Zug in die Maße übernehmen – EIN Aufruf je Geste, damit es ein Rückgängig-Schritt bleibt */
 export function zugUebernehmen(d: HandMasse, z: Zug, zeilen: number): void {
   if (z.art === 'angleichen') {
-    if (z.colWidths) d.colWidths = z.colWidths
+    if (z.colWidths) {
+      d.colWidths = z.colWidths
+      d.colWidthsVonHand = true
+    }
     for (const zeile of z.zeilen ?? [])
       zugUebernehmen(d, zeile.index === 'kopf' ? { art: 'kopf', index: 0, hoeheMm: zeile.mm } : { art: 'zeile', index: zeile.index, hoeheMm: zeile.mm }, zeilen)
     return
   }
   if (z.art === 'spalte') {
-    if (z.colWidths) d.colWidths = z.colWidths
+    if (z.colWidths) {
+      d.colWidths = z.colWidths
+      d.colWidthsVonHand = true
+    }
   } else if (z.art === 'kopf') {
     if (z.hoeheMm) d.headerHeightMm = z.hoeheMm
     else delete d.headerHeightMm

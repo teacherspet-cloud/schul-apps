@@ -106,7 +106,7 @@ describe('Maße von Hand übernehmen', () => {
     expect(d.rowHeightsMm).toBeUndefined()
     zugUebernehmen(d, { art: 'kopf', index: 0, hoeheMm: 12 }, 3)
     zugUebernehmen(d, { art: 'spalte', index: 0, colWidths: [60, 20, 20] }, 3)
-    expect(d).toEqual({ headerHeightMm: 12, colWidths: [60, 20, 20] })
+    expect(d).toEqual({ headerHeightMm: 12, colWidths: [60, 20, 20], colWidthsVonHand: true })
   })
 })
 

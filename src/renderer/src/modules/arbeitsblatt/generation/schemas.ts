@@ -354,7 +354,6 @@ export const REVIEW_SCHEMA = obj({
       part: int('0 = Antwort der Aufgabe, 1 = Teilaufgabe a), 2 = b) …'),
       lines: int('Schreiblinien: nötige Linienzahl; Ausfülltabelle: nötige Zeilen je Ausfüllzelle; 0 = passt'),
       cellHeightMm: int('Ausfülltabelle bzw. freie Fläche: nötige Mindesthöhe in mm; 0 = passt'),
-      colWidths: arr(int(), 'Ausfülltabelle: Spaltenbreiten in Prozent (Summe 100, eine Zahl je Spalte); leer = passt'),
       reason: str('Kurz: wofür der Platz nicht reicht')
     }),
     'Antwortflächen, die zu klein sind; leere Liste, wenn alle passen'

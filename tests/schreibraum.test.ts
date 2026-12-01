@@ -138,12 +138,63 @@ describe('Maße der Ausfülltabelle', () => {
 
   it('von Hand Gezogenes geht vor, der Vorschlag der Prüfrunde hebt nur an', () => {
     const regel = schreibRegel(8)
-    const hand = antwortTabellenMasse(ausfuell({ colWidths: [30, 70], rowHeightsMm: [8, 0], headerHeightMm: 12 }), regel)
+    const hand = antwortTabellenMasse(ausfuell({ colWidths: [30, 70], colWidthsVonHand: true, rowHeightsMm: [8, 0], headerHeightMm: 12 }), regel)
     expect(hand.colWidths).toEqual([30, 70])
     expect(hand.rowHeightsMm[0]).toBe(8)
     expect(hand.headerHeightMm).toBe(12)
     const ki = antwortTabellenMasse(ausfuell({ cellHeightMm: 60 }), regel)
     expect(ki.rowHeightsMm).toEqual([60, 60])
+  })
+
+  it('Breiten ohne Hand-Marke (alte KI-Vorschläge) gelten nicht mehr – die Regel setzt sie', () => {
+    const regel = schreibRegel(8)
+    const ki = antwortTabellenMasse(ausfuell({ colWidths: [90, 10] }), regel)
+    expect(ki.colWidths).toEqual(antwortTabellenMasse(ausfuell(), regel).colWidths)
+  })
+
+  /*
+   * Befunde 01.12.2026 („orientiert sich nicht daran, wie viel Text Schüler hineinschreiben müssen"): Der ganze übrige
+   * Platz ging an die Schreibspalten – 140 mm für „looks", 20 mm für die Satzspalte; „individuell" zählte wie ein Wort.
+   */
+  it('kurzes Wort zum Eintragen: keine Riesenspalte, die Satzspalte bekommt ihren Platz', () => {
+    const a = ausfuell({
+      headers: ['Sentence part', 'Verb form'],
+      rows: [['He ___ with Mia every morning.', ''], ['She ___ the bus to school.', '']],
+      solutionRows: [['', 'plays'], ['', 'takes']]
+    })
+    const [satz, verb] = regelSpalten(a, 160, schreibRegel(5))
+    expect(satz).toBeGreaterThan(verb)
+    expect((verb / 100) * 160).toBeGreaterThanOrEqual(schreibRegel(5).minWortZelleMm)
+  })
+  it('Begriff zum Eintragen neben gedruckter Erklärung: Begriff passt in Handschrift, die Erklärung wird nicht gequetscht', () => {
+    const a = ausfuell({
+      headers: ['Erklärung', 'Fachbegriff'],
+      rows: [['Ein Adliger erhält von einem höheren Herrn ein Stück Land und schuldet ihm dafür Treue.', ''], ['Ein Bauer, der nicht frei ist und Abgaben leisten muss.', '']],
+      solutionRows: [['', 'Vasall (Lehnsmann)'], ['', 'Höriger']]
+    })
+    const regel = schreibRegel(6)
+    const [erkl, begriff] = regelSpalten(a, 160, regel)
+    expect((begriff / 100) * 160).toBeGreaterThanOrEqual('Vasall (Lehnsmann)'.length * regel.mmProBuchstabe)
+    expect(erkl).toBeGreaterThanOrEqual(45)
+  })
+  it('Begründung in Sätzen bekommt mehr Breite als ein einzelnes Wort', () => {
+    const a = ausfuell({
+      headers: ['Wort', 'verlängerte Form', 'Begründung in einem Satz'],
+      rows: [['Strand', '', ''], ['Berg', '', '']],
+      solutionRows: [['', 'Strände', 'In „Strände" höre ich ein d, also schreibe ich „Strand" mit d.'], ['', 'Berge', 'In „Berge" höre ich ein g, also schreibe ich „Berg" mit g.']]
+    })
+    const [wort, form, begr] = regelSpalten(a, 160, schreibRegel(8))
+    expect(begr).toBeGreaterThan(form)
+    expect(form).toBeGreaterThan(wort)
+  })
+  it('Platzhalter „individuell" zählt nicht: längere Lösungen bekommen die breitere Spalte', () => {
+    const a = ausfuell({
+      headers: ['ä/äu', 'Groß- und Kleinschreibung'],
+      rows: [['', ''], ['', ''], ['', '']],
+      solutionRows: [['Bäume', 'viel Spannendes'], ['Häuser', 'beim Packen'], ['individuell', 'individuell']]
+    })
+    const [kurz, lang] = regelSpalten(a, 160, schreibRegel(8))
+    expect(lang).toBeGreaterThan(kurz)
   })
 
   it('viele Spalten: keine schmaler als das Minimum', () => {
@@ -155,7 +206,7 @@ describe('Maße der Ausfülltabelle', () => {
 })
 
 describe('Vorschläge der Prüfrunde anwenden', () => {
-  it('vergrößert Linien, Zellhöhe und setzt Spaltenbreiten – mit Hinweis für die Lehrkraft', () => {
+  it('vergrößert Linien und Zellhöhe – Spaltenbreiten der KI nicht mehr (01.12.2026) – mit Hinweis für die Lehrkraft', () => {
     const s = blatt(aufgabe({ ...emptyAnswer('lines'), count: 2 }), aufgabe(ausfuell()))
     const neu = antwortRaumAnwenden(
       s,
@@ -169,7 +220,7 @@ describe('Vorschläge der Prüfrunde anwenden', () => {
     const a2 = (neu.blocks[1] as TaskBlock).answer
     expect(a1.count).toBe(6)
     expect(a2.cellHeightMm).toBe(25)
-    expect(a2.colWidths).toEqual([25, 75])
+    expect(a2.colWidths).toBeUndefined()
     expect(neu.blocks[0].warnings?.[0]).toMatch(/^\[Schreibraum\].*Begründung/)
     // Das Original bleibt unverändert
     expect((s.blocks[0] as TaskBlock).answer.count).toBe(2)

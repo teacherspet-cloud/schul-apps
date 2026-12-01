@@ -454,6 +454,11 @@ export interface Answer {
    * erwarteter Lösung (didactics/schreibraum.ts); von Hand Gezogenes geht immer vor.
    */
   colWidths?: number[]
+  /**
+   * Die Spaltenbreiten hat die Lehrkraft GEZOGEN (01.12.2026). Nur dann gehen sie der Regel vor – Breiten ohne diese
+   * Marke stammen aus der KI-Prüfrunde (bis 0.4.345) und gaben oft einem Wort 90 mm und einem Satz 27 mm.
+   */
+  colWidthsVonHand?: boolean
   rowHeightsMm?: number[]
   headerHeightMm?: number
   cellHeightMm?: number

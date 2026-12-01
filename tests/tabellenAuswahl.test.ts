@@ -59,7 +59,7 @@ describe('Speichern über den Zug „angleichen" – ein Schritt, nur markierte 
       },
       4
     )
-    expect(d).toEqual({ colWidths: [50, 50], rowHeightsMm: [0, 8, 11, 0], headerHeightMm: 11 })
+    expect(d).toEqual({ colWidths: [50, 50], colWidthsVonHand: true, rowHeightsMm: [0, 8, 11, 0], headerHeightMm: 11 })
   })
   it('„nach Inhalt" (0) entfernt die Maße wieder', () => {
     const d: HandMasse = { rowHeightsMm: [0, 8] }
