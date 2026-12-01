@@ -18,6 +18,7 @@ import { FortschrittsRing } from '../../shared/components/diagramme'
 import { IconAlertTriangle } from '@tabler/icons-react'
 import { KennzahlenKopf, type Kennzahl } from '../../shared/components/KennzahlenKopf'
 import { useBedarfFenster } from './Handlungsbedarf'
+import { serverJetzt } from '../../shared/serverZeit'
 
 interface FachDaten {
   id: string
@@ -47,7 +48,7 @@ const note = (x: number): string => x.toLocaleString('de-DE', { maximumFractionD
 const kurzTag = (ms: number): string => new Date(ms).toLocaleDateString('de-DE', { weekday: 'short', day: '2-digit', month: '2-digit' })
 
 /** Kennzahlen eines Fachs – rein rechnend (auch für Tests) */
-export function fachKennzahlen(d: FachDaten, jetzt = Date.now()): {
+export function fachKennzahlen(d: FachDaten, jetzt = serverJetzt()): {
   lernende: number
   bedarf: number
   testSchnitt: number | null

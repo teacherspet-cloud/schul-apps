@@ -3,6 +3,8 @@
  * Lerngruppen, Verwaltung. Sitzung per Cookie; die Kopfzeile schützt vor untergeschobenen
  * Formularen (src/server/http.ts). Abgelaufene Sitzung → zurück zur Anmeldung.
  */
+import { serverUhrMerken } from '../../shared/serverZeit'
+
 /** Fehler des Servers – mit Statuscode und Antwort (z. B. 409 mit dem neueren Stand einer Reihe, 08.10.2026) */
 export class ServerFehler extends Error {
   status?: number
@@ -118,6 +120,8 @@ export async function abrufen(pfad: string, init: RequestInit, zeitgrenze?: numb
         // Durchgekommen: Hinweis weg (auch nach einem früheren endgültigen Ausfall)
         const warGestoert = gemeldet || ausgefallen
         ausgefallen = false
+        // Uhr des Servers (01.12.2026): Freigabezeiten mit SEINER Zeit vergleichen (shared/serverZeit.ts)
+        serverUhrMerken(r.headers.get('date'))
         aufraeumen()
         if (warGestoert) melde()
         return r

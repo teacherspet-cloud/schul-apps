@@ -109,6 +109,7 @@ import { HandlungsbedarfFenster, useBedarfFenster, type Bedarf } from './Handlun
 // Freischaltungen planen (09.10.2026): Zeitleiste „Geplant“ und Kennzeichen „geplant ab …“
 import GeplantKarte from './GeplantKarte'
 import { geplantText } from '../../shared/components/FreigabePlanen'
+import { serverJetzt } from '../../shared/serverZeit'
 
 interface FachKurz {
   id: string
@@ -1240,7 +1241,7 @@ function reihenEintraege(d: KlasseDetail, ort: Ort): Eintrag[] {
     datum: ms(r.erstellt),
     frist: null,
     wert: r.schnitt,
-    geplant: Boolean(r.geplantAb && r.geplantAb > Date.now()),
+    geplant: Boolean(r.geplantAb && r.geplantAb > serverJetzt()),
     inhalt: (
       <MaterialKarte
         kennung={`r${r.zid}`}
@@ -1287,7 +1288,7 @@ function reihenEintraege(d: KlasseDetail, ort: Ort): Eintrag[] {
       datum: ms(b.erstellt),
       frist: b.bis,
       wert: b.ergebnis ?? abgegeben,
-      geplant: Boolean(b.geplantAb && b.geplantAb > Date.now()),
+      geplant: Boolean(b.geplantAb && b.geplantAb > serverJetzt()),
       inhalt: (
         <MaterialKarte
           kennung={`b${b.id}`}

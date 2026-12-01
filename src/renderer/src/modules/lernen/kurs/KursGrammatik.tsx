@@ -49,6 +49,7 @@ import { BandGruppe } from '../../../shared/components/BandCover'
 import { extraDocId, mehrAufgabenDocId } from './auftragsZiel'
 import { useAufZu, useOffenGemerkt } from '../../../shared/sitzung'
 import ZahlFeld from '../../../shared/components/ZahlFeld'
+import { serverJetzt } from '../../../shared/serverZeit'
 
 /** Land und Schulform aus den Einstellungen – Maßstab für das Niveau der Grammatikaufgaben (09.10.2026, grammatikNiveau.ts) */
 const niveauOrt = (): { land?: string; schulform?: string } => {
@@ -152,7 +153,7 @@ export function useKursGrammatikStand(vokId: string, stand = 0): GrammatikStandK
         (r) =>
           setListe(
             r.zuweisungen
-              .filter((g) => g.vokId === vokId && g.status !== 'entfernt' && !g.art && !((g.geplantAb ?? 0) > Date.now()))
+              .filter((g) => g.vokId === vokId && g.status !== 'entfernt' && !g.art && !((g.geplantAb ?? 0) > serverJetzt()))
               .map((g) => ({
                 id: g.id,
                 titel: g.titel,
@@ -503,7 +504,7 @@ export function KursGrammatik({
    * lässt, steht unter der Unit, in der es freigegeben wurde. Entwürfe (zum Prüfen) stehen darüber, Geplantes darunter.
    * Die Suche geht über alle Gruppen und öffnet die passenden.
    */
-  const jetzt = Date.now()
+  const jetzt = serverJetzt()
   const entwurfZeilen = gefunden.filter((z): z is Extract<Zeile, { art: 'entwurf' }> => z.art === 'entwurf')
   const freiZeilen = gefunden.filter((z): z is Extract<Zeile, { art: 'frei' }> => z.art === 'frei')
   const geplantZeilen = freiZeilen.filter((z) => (z.g.geplantAb ?? 0) > jetzt)

@@ -96,6 +96,7 @@ import { KlassenspielKnopf } from '../klassenspiel/KlassenspielLehrkraft'
 import { alsFeld, ausFeld, type KursReiter, type Lernende, type Lernstanddaten } from './kursDaten'
 import { entwurfHinweis, geplanteAbschnitte, HINWEIS_FARBE, kursHinweise, kursKennzahlen, type KursBedarf, type KursHinweis } from './kursHinweise'
 import { zumHinweis } from './kursFokus'
+import { serverJetzt } from '../../../shared/serverZeit'
 
 const prozent = (x: number | null | undefined): string => (x == null ? '–' : `${Math.round(x * 100)} %`)
 const kurzTag = (ms: number): string => new Date(ms).toLocaleDateString('de-DE', { weekday: 'short', day: '2-digit', month: '2-digit' })
@@ -263,7 +264,7 @@ export function UnitsKompakt({
   schluessel?: string
 }): React.JSX.Element {
   const baende = useMemo(
-    () => unitsMitGrammatik(nachBaenden(abschnitte.filter((a) => a.zeit <= Date.now())), grammatik, unitFolgeImKatalog),
+    () => unitsMitGrammatik(nachBaenden(abschnitte.filter((a) => a.zeit <= serverJetzt())), grammatik, unitFolgeImKatalog),
     [abschnitte, grammatik]
   )
   // Auf/Zu je Unit (abweichend von der Vorgabe); in „Meine Klassen" dauerhaft je Kurs gemerkt (10.10.2026)
@@ -555,7 +556,7 @@ const unitFolgeImKatalog = (buch: string): string[] =>
 
 /** Kurzzeile der Abschnitte im zugeklappten Kopf (09.10.2026): Umfang, Stand, neuester Abschnitt */
 export function abschnitteKurz(abschnitte: AbschnittStatistik[]): string {
-  const frei = abschnitte.filter((a) => a.zeit <= Date.now())
+  const frei = abschnitte.filter((a) => a.zeit <= serverJetzt())
   const woerter = frei.reduce((s, a) => s + a.woerter, 0)
   const sicher = woerter ? frei.reduce((s, a) => s + a.sicher * a.woerter, 0) / woerter : 0
   const neuester = [...frei].sort((a, b) => b.zeit - a.zeit)[0]
@@ -822,7 +823,7 @@ export function KursSeite({
             <UnitsKompakt abschnitte={statistik?.abschnitte ?? []} grammatik={grammatikStandKurs} schluessel={id} />
           ) : (
             <Stack gap={2}>
-              {(d.teile ?? []).filter((t) => t.zeit <= Date.now()).slice(-6).reverse().map((t, i) => (
+              {(d.teile ?? []).filter((t) => t.zeit <= serverJetzt()).slice(-6).reverse().map((t, i) => (
                 <Text key={i} size="sm">
                   {t.titel}{' '}
                   <Text span size="xs" c="dimmed">

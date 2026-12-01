@@ -32,6 +32,7 @@ import {
 } from '@mantine/core'
 import { IconCalendarEvent, IconChevronDown, IconChevronRight, IconPlus, IconSearch, IconTrash } from '@tabler/icons-react'
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { serverJetzt } from '../../../shared/serverZeit'
 import { testPlanKurz, type TestPlan, type TestPlanMaterial, type TestPlanMaterialQuelle, type TestPlanSeite } from '@shared/testPlan'
 import { useProgrammFarbe } from '../../../shared/components/AppKopf'
 import { BandGruppe } from '../../../shared/components/BandCover'
@@ -366,7 +367,7 @@ export function KursTestFenster({
                                               <span>
                                                 {e.name || e.titel}
                                                 <Text span size="xs" c="dimmed">
-                                                  {[e.anzahl ? ` · ${e.anzahl} Wörter` : '', e.zeit > Date.now() ? ' · geplant' : e.zeit ? ` · frei seit ${tagMonat(e.zeit)}` : ''].join('')}
+                                                  {[e.anzahl ? ` · ${e.anzahl} Wörter` : '', e.zeit > serverJetzt() ? ' · geplant' : e.zeit ? ` · frei seit ${tagMonat(e.zeit)}` : ''].join('')}
                                                 </Text>
                                               </span>
                                             }

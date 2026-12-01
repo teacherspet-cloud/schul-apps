@@ -47,6 +47,7 @@ import { ampel } from '../../meineklassen/MaterialListe'
 import { sprich } from '../VokabelTrainer'
 import { KastenKopf, useGemerkt } from './Kasten'
 import type { Lernstanddaten } from './kursDaten'
+import { serverJetzt } from '../../../shared/serverZeit'
 
 export type AbschnittFrage = { was: 'entfernen' | 'loeschen'; titel: string; index?: number; entfernt?: number }
 
@@ -361,7 +362,8 @@ export function AbschnitteWoerter({
   }
   const medienLagen = admin ? lagenVon(stimmen ?? undefined) : []
   // Neu in den letzten 2 Wochen (geplante zählen erst ab ihrem Zeitpunkt; der erste Abschnitt ist der Anfang des Kurses)
-  const jetzt = Date.now()
+  // Freigabezeiten stammen vom Server – mit seiner Uhr vergleichen (shared/serverZeit.ts)
+  const jetzt = serverJetzt()
   const neu = teile.filter((t, i) => i > 0 && t.zeit > jetzt - NEU_TAGE && t.zeit <= jetzt).reduce((a, t) => a + t.anzahl, 0)
   const los = async (): Promise<void> => {
     if (!frage) return

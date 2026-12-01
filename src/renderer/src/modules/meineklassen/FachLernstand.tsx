@@ -16,6 +16,7 @@ import { holen, senden } from '../onlinetest/serverApi'
 import { notifyError } from '../../shared/util'
 import { useFachFarbe } from '../../shared/components/FachFarbe'
 import { MitlehrkraefteKnopf } from './MitlehrkraefteKnopf'
+import { serverJetzt } from '../../shared/serverZeit'
 
 interface ReiheKurz {
   zid: string
@@ -164,7 +165,8 @@ export function FachLernstand({
   reiheErstellen: () => void
   blattErstellen: () => void
 }): React.JSX.Element {
-  const jetzt = Date.now()
+  // Freigabezeiten vom Server – mit seiner Uhr (shared/serverZeit.ts)
+  const jetzt = serverJetzt()
   const [daten, setDaten] = useState<ThemenAntwort | null>(null)
   const laden = useCallback(() => {
     void holen<ThemenAntwort>(`/server/themen/${encodeURIComponent(gruppeId)}`).then(setDaten, () => setDaten({ themen: [], kandidaten: [], schuljahr: 0 }))

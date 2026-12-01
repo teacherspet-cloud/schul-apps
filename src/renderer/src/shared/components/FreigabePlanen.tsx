@@ -12,13 +12,14 @@ import { IconClock } from '@tabler/icons-react'
 import { abschnittsTermine, kurzDatum, naechsterSchultag, testterminNach } from '@shared/freigabePlan'
 import KalenderHinweis from './KalenderHinweis'
 import ZahlFeld from './ZahlFeld'
+import { serverJetzt } from '../serverZeit'
 
 /** Kurzangabe „geplant ab Mo., 13.10., 07:30" (leer, wenn nichts mehr aussteht) */
-export const geplantText = (ab: number | null | undefined): string => (ab && ab > Date.now() ? `geplant ab ${kurzDatum(ab)}, ${zeitFeld(new Date(ab))}` : '')
+export const geplantText = (ab: number | null | undefined): string => (ab && ab > serverJetzt() ? `geplant ab ${kurzDatum(ab)}, ${zeitFeld(new Date(ab))}` : '')
 
 /** Uhr „geplant ab …" in den Listen der Lehrkraft (Kurs-Abschnitte, Blätter, Reihen, Grammatik) */
 export function GeplantMarke({ ab }: { ab: number | null | undefined }): React.JSX.Element | null {
-  if (!ab || ab <= Date.now()) return null
+  if (!ab || ab <= serverJetzt()) return null
   return (
     <Badge size="sm" variant="light" color="gray" tt="none" leftSection={<IconClock size={12} />} data-geplant-ab={ab}>
       geplant ab {kurzDatum(ab)}, {zeitFeld(new Date(ab))}
