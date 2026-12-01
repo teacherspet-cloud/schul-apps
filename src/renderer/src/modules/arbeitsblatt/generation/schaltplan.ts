@@ -82,7 +82,7 @@ const gleich = (a: string, b: string): boolean => {
 }
 
 /** Text einer Aufgabe, in dem ein Materialverweis stehen kann */
-const aufgabenText = (t: TaskBlock): string => [t.instruction ?? '', ...t.parts.map((p) => p.instruction ?? '')].join(' ')
+export const aufgabenText = (t: TaskBlock): string => [t.instruction ?? '', ...t.parts.map((p) => p.instruction ?? '')].join(' ')
 
 /** Aufgaben, die dieses Bild über nummerierte Beschriftungslinien benennen lassen */
 export function beschriftungsAufgaben(bilder: ImageBlock[], blocks: WsBlock[]): TaskBlock[] {
@@ -97,7 +97,7 @@ export function beschriftungsAufgaben(bilder: ImageBlock[], blocks: WsBlock[]): 
 }
 
 /** Die Begriffe, die eine Aufgabe benennen lässt (Lösungen der nummerierten Linien) */
-function begriffeAus(aufgaben: TaskBlock[]): string[] {
+export function begriffeAus(aufgaben: TaskBlock[]): string[] {
   const alle = aufgaben.flatMap((t) => [t.answer, ...t.parts.map((p) => p.answer)].filter((a) => a?.kind === 'labels').flatMap((a) => a.labels ?? []))
   const out: string[] = []
   for (const b of alle.map((s) => s.trim()).filter(Boolean)) if (!out.some((o) => gleich(o, b))) out.push(b)

@@ -7,7 +7,9 @@ import { GREEN_SCREEN_PROMPT } from '../../../shared/images'
 import type { ImageBlock, ImageItem, ImageLabel, TaskBlock, WorksheetMeta, WsBlock } from '../model/types'
 import { findReusable, type ReusableImage } from '../../../shared/imageReuse'
 import { istZeitleiste, zeitleisteAusBeschreibung } from './zeitleiste'
-import { beschriftungsAufgaben, istSchaltplan, zeichneSchaltplan } from './schaltplan'
+import { aufgabenText, begriffeAus, beschriftungsAufgaben, istSchaltplan, zeichneSchaltplan } from './schaltplan'
+import { anzahlAnpassen, gradnetzBild, istGradnetzSchema } from './gradnetz'
+import { arr, bool, int, obj, str } from '../../../shared/aiSchema'
 
 export interface WorksheetImageDeps {
   ai: AiCall
@@ -45,12 +47,23 @@ export function worksheetImageRules(meta: WorksheetMeta): string {
   ].join('\n')
 }
 
-function needFor(b: ImageBlock, meta: WorksheetMeta, variants: WorksheetImageDeps['variants']): ImageNeed {
+/**
+ * Beschriftungsaufgabe an diesem Bild (01.12.2026, Befund „Gradnetz der Erde"): Die Bildprüfung wusste nicht, welche
+ * Teile die Lernenden benennen sollen – ein Globus ohne hervorgehobenen Äquator und Nullmeridian galt als „brauchbar".
+ * Jetzt gehören die Begriffe zur Anforderung: Ist einer nicht eindeutig zu erkennen, ist das Bild ungeeignet.
+ */
+export function beschriftungsAnforderung(begriffe: string[]): string {
+  return begriffe.length
+    ? ` – BESCHRIFTUNGSAUFGABE: Die Lernenden sollen im Bild benennen: ${begriffe.join(', ')}. Jeder dieser Teile muss im Bild einzeln und eindeutig zu erkennen sein (z. B. hervorgehoben, deutlich abgegrenzt). Ist auch nur einer nicht eindeutig zu erkennen, ist das Bild „ungeeignet“.`
+    : ''
+}
+
+function needFor(b: ImageBlock, meta: WorksheetMeta, variants: WorksheetImageDeps['variants'], begriffe: string[] = []): ImageNeed {
   const search = b.search?.trim() || b.description.split(/[,.;]/)[0]
   const kinds: ImageNeed['kinds'] = b.original ? ['photo'] : meta.grade <= 4 ? ['photo', 'clipart', 'pictogram'] : ['photo', 'clipart']
   return {
     id: b.id,
-    subject: `${b.original ? 'Originalquelle: ' : ''}${b.caption ? `„${b.caption}“ – ` : ''}${b.description}`,
+    subject: `${b.original ? 'Originalquelle: ' : ''}${b.caption ? `„${b.caption}“ – ` : ''}${b.description}${beschriftungsAnforderung(begriffe)}`,
     // Zuletzt auch mit der (deutschen) Bildunterschrift suchen, ohne Materialnummer „M1:“
     queries: [
       ...new Set(
@@ -160,6 +173,54 @@ async function completeTargets(
    * Ein fremder Schaltplan zeigt fast nie genau die beschriebenen Bauteile, und Beschriftungspunkte
    * lassen sich nur an einer eigenen Zeichnung sicher an die Bauteile setzen.
    */
+  const gruppeVon = (rep: ImageBlock): ImageBlock[] => groups.get(`${rep.original ? 'Q' : ''}|${(rep.search || rep.description).toLowerCase()}`)!
+  /** Begriffe der Beschriftungsaufgaben zu diesem Bild – sonst die Texte geschätzter Beschriftungspunkte */
+  const begriffeVon = (rep: ImageBlock): string[] => {
+    const aus = begriffeAus(beschriftungsAufgaben(gruppeVon(rep), blocks))
+    return aus.length ? aus : (rep.labels ?? []).map((l) => l.text.trim()).filter((t) => t && !/^[0-9]+$/.test(t))
+  }
+
+  /*
+   * Gradnetz-Schema (01.12.2026, Befund „Gradnetz der Erde"): zeichnet die App selbst – Äquator und Nullmeridian
+   * hervorgehoben, Beschriftungslinien genau an den gemeinten Linien (generation/gradnetz.ts). VOR Vorrat und Suche:
+   * Freie Globus-Bilder zeigen das Netz schräg und ohne Hervorhebung.
+   */
+  for (const rep of [...pending].filter((r) => !r.original && istGradnetzSchema(r))) {
+    const gruppe = gruppeVon(rep)
+    const aufgaben = beschriftungsAufgaben(gruppe, blocks)
+    const begriffe = begriffeVon(rep)
+    const bild = gradnetzBild(begriffe, 'linien')
+    const gedeckt = begriffe.length > 0 && !bild.fehlend.length
+    if (gedeckt)
+      // Ein Weg: Die Begriffe stehen als Linien am Schema – die Aufgabe verweist darauf statt eigene Nummern zu führen
+      for (const t of aufgaben) {
+        const ref = gruppe.find((g) => g.ref && aufgabenText(t).includes(`M{${g.ref}}`))?.ref
+        if (t.answer?.kind === 'labels') t.answer = { ...t.answer, kind: 'none', count: 0 }
+        for (const p of t.parts) if (p.answer?.kind === 'labels') p.answer = { ...p.answer, kind: 'none', count: 0 }
+        t.instruction = anzahlAnpassen(t.instruction, begriffe.length)
+        for (const p of t.parts) p.instruction = anzahlAnpassen(p.instruction, begriffe.length)
+        if (ref && !t.instruction.includes('Linien an')) t.instruction = `${t.instruction.trim()} (Linien an M{${ref}})`
+      }
+    const nummeriert = gedeckt ? [] : gradnetzBild(begriffe, 'nummeriert').labels
+    for (const b of gruppe) {
+      b.image = { dataUrl: bild.dataUrl, source: 'own' }
+      b.labels = gedeckt ? bild.labels.map((l) => ({ ...l })) : nummeriert.map((l) => ({ ...l }))
+      if (!b.labels.length) delete b.labels
+      b.autoPicked = true
+      if (!b.widthPercent || b.widthPercent > 70) b.widthPercent = 70
+      warn(
+        b,
+        gedeckt
+          ? 'Bild: Gradnetz-Schema gezeichnet – Äquator (rot) und Nullmeridian (blau) hervorgehoben, die Begriffe der Aufgabe stehen als Linien genau an den gemeinten Stellen. Bitte kurz prüfen.'
+          : `Bild: Gradnetz-Schema gezeichnet – Äquator (rot) und Nullmeridian (blau) hervorgehoben.${
+              bild.fehlend.length ? ` Diese Begriffe hat das Schema keine eindeutige Stelle: ${bild.fehlend.join(', ')} – bitte die Aufgabe anpassen.` : ''
+            }`
+      )
+    }
+    pending.delete(rep)
+    stats.gezeichnet++
+  }
+
   const schaltplaene = [...pending].filter((r) => !r.original && istSchaltplan(r))
   if (schaltplaene.length) {
     onProgress?.('Schaltpläne werden gezeichnet …', 0, reps.length)
@@ -181,9 +242,40 @@ async function completeTargets(
    * Lässt eine Aufgabe dieselben Teile schon über Schreiblinien benennen, fallen die Punkte weg
    * (ein Beschriftungsweg); sonst bleiben sie mit der Bitte, ihre Lage zu prüfen.
    */
-  const blindeBeschriftung = (b: ImageBlock): void => {
-    if (!b.labels?.length || b.schaltplan) return
+  const blindeBeschriftung = async (b: ImageBlock): Promise<void> => {
+    if (b.schaltplan || b.image?.source === 'own') return
     const aufgaben = beschriftungsAufgaben([b], blocks)
+    /*
+     * Am GEWÄHLTEN Bild verorten (01.12.2026, Befund „Gradnetz der Erde"): Die Punkte der Text-KI entstehen vor der
+     * Bildwahl und treffen nur zufällig. Die KI sieht jetzt das Bild und zeigt je Begriff die Stelle – nur, wo sie
+     * eindeutig ist. Ziffern in der Reihenfolge der Begriffe; geschrieben wird auf den Linien der Aufgabe.
+     */
+    const begriffe = aufgaben.length ? begriffeAus(aufgaben) : []
+    if (begriffe.length && b.image?.dataUrl) {
+      const stellen = await verorte(b.image.dataUrl, begriffe)
+      if (stellen) {
+        const gefunden = begriffe.map((bg, i) => ({ i, bg, s: stellen.get(bg) })).filter((x) => x.s)
+        b.labels = gefunden.map(({ i, s }) => ({ id: `${b.id}-p${i + 1}`, text: String(i + 1), x: s!.x, y: s!.y, side: s!.x < 50 ? 'left' : 'right', blank: false }))
+        if (!b.labels.length) delete b.labels
+        for (const t of aufgaben) {
+          t.instruction = anzahlAnpassen(t.instruction, begriffe.length)
+          for (const p of t.parts) p.instruction = anzahlAnpassen(p.instruction, begriffe.length)
+        }
+        const fehlt = begriffe.filter((bg) => !stellen.get(bg))
+        warn(
+          b,
+          `${(b.warnings ?? []).find((w) => w.startsWith('Bild:')) ?? 'Bild: automatisch gewählt.'} ${
+            gefunden.length ? `Die Ziffern 1–${begriffe.length} hat die KI am gewählten Bild gesetzt – bitte kurz prüfen.` : ''
+          }${
+            fehlt.length
+              ? ` Im Bild nicht eindeutig zu erkennen: ${fehlt.join(', ')} – Lernende wissen dort nicht, was gemeint ist. Bitte ein anderes Bild wählen oder die Aufgabe kürzen.`
+              : ''
+          }`.trim()
+        )
+        return
+      }
+    }
+    if (!b.labels?.length) return
     if (aufgaben.length) {
       /*
        * Befund „Gradnetz der Erde" (26.11.2026): Die Punkte wurden hier gelöscht, weil die Aufgabe nummerierte
@@ -232,7 +324,7 @@ async function completeTargets(
     onProgress?.(`Passende Bilder werden im Internet gesucht (${searchable.length}) …`, 0, reps.length)
     const gathered = await Promise.all(
       searchable.map(async (rep) => {
-        const need = needFor(rep, meta, deps.variants)
+        const need = needFor(rep, meta, deps.variants, begriffeVon(rep))
         return { rep, need, candidates: await gatherCandidates(need, deps.services, rep.original ? 4 : 3) }
       })
     )
@@ -413,8 +505,53 @@ async function completeTargets(
     }),
     2
   )
-  for (const b of images) if (b.image && b.autoPicked) blindeBeschriftung(b)
+  /** Verortung je Bild und Begriffsliste nur einmal (dieselbe Datei in mehreren Niveaufassungen) */
+  const verortet = new Map<string, Promise<Map<string, { x: number; y: number }> | null>>()
+  const verorte = (bild: string, begriffe: string[]): Promise<Map<string, { x: number; y: number }> | null> => {
+    const k = `${bild.length}:${bild.slice(-64)}|${begriffe.join('|')}`
+    if (!verortet.has(k)) verortet.set(k, verorteBegriffe(bild, begriffe, deps.ai).catch(() => null))
+    return verortet.get(k)!
+  }
+  for (const b of images) if (b.image && b.autoPicked) await blindeBeschriftung(b)
   return stats
+}
+
+const VERORTUNG_SCHEMA = obj({
+  stellen: arr(
+    obj({
+      begriff: str(),
+      eindeutig: bool('true nur, wenn genau dieser Teil im Bild klar zu erkennen ist'),
+      x: int('waagerecht in Prozent der Bildbreite (0 = links, 100 = rechts)'),
+      y: int('senkrecht in Prozent der Bildhöhe (0 = oben, 100 = unten)')
+    })
+  )
+})
+
+/**
+ * Wo im Bild ist jeder Begriff zu sehen? (01.12.2026) Die KI sieht das gewählte Bild; Stellen, die sie nicht eindeutig
+ * erkennt, fehlen im Ergebnis – lieber kein Punkt als einer an der falschen Linie.
+ */
+export async function verorteBegriffe(bild: string, begriffe: string[], ai: WorksheetImageDeps['ai']): Promise<Map<string, { x: number; y: number }>> {
+  const r = await ai<{ stellen: { begriff: string; eindeutig: boolean; x: number; y: number }[] }>({
+    system: 'Du verortest Teile in Abbildungen für Beschriftungsaufgaben auf Arbeitsblättern. Genau und streng. Nur das verlangte JSON.',
+    user: [
+      'Im beigefügten Bild sollen Lernende diese Teile benennen. Gib für JEDEN Begriff die Stelle an, auf die ein Beschriftungspunkt zeigen soll – mitten auf dem gemeinten Teil (bei Linien: auf der Linie, nicht an einer Kreuzung mit anderen Linien).',
+      'eindeutig = false, wenn der Teil im Bild nicht klar zu erkennen ist oder mehrere Stellen gleich gut passen würden (z. B. eine nicht hervorgehobene Linie unter vielen gleichen).',
+      `Begriffe: ${begriffe.map((b) => `„${b}“`).join(', ')}`
+    ].join('\n'),
+    images: [bild],
+    schemaName: 'bild_verortung',
+    schema: VERORTUNG_SCHEMA
+  })
+  const aus = new Map<string, { x: number; y: number }>()
+  for (const s of r?.stellen ?? []) {
+    const begriff = begriffe.find((b) => b.trim().toLowerCase() === String(s.begriff ?? '').trim().toLowerCase())
+    if (!begriff || !s.eindeutig) continue
+    const x = Number(s.x)
+    const y = Number(s.y)
+    if (Number.isFinite(x) && Number.isFinite(y) && x >= 0 && x <= 100 && y >= 0 && y <= 100) aus.set(begriff, { x, y })
+  }
+  return aus
 }
 
 /** Fächer, die mit historischen Bildquellen arbeiten (Geschichte; Politik, Werte und Normen): einmal im Archiv nachsuchen */
