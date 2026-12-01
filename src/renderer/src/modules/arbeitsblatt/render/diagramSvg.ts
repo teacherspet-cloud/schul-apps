@@ -18,7 +18,7 @@
  * Skizze in dieselbe Fläche zeichnen kann (generation/solution.ts).
  */
 import { datumText, datumZahl, sanitizeDiagram } from '../model/diagram'
-import type { DiagramSpec, GridBlock, TimelineSection, TimelineSpec } from '../model/types'
+import type { DiagramPunkt, DiagramSolution, DiagramSpec, GridBlock, TimelineSection, TimelineSpec } from '../model/types'
 import { AXIS, MEDIUM, STRONG, gridDrawing, line, num, plainGrid, round, svgWrap, text } from './gridSvg'
 
 export interface DiagramFrame {
@@ -41,7 +41,23 @@ export interface DiagramDrawing {
   widthMm: number
   heightMm: number
   frame: DiagramFrame
+  /** Abbildung Achsenwerte → Millimeter für die Musterlösung (nicht bei der Zeitleiste – die zeichnet ihre Ereignisse selbst) */
+  abbildung?: Abbildung
 }
+
+/** Wie Werte der Musterlösung in die Fläche kommen (01.12.2026) */
+interface Abbildung {
+  punkt: (p: DiagramPunkt) => { x: number; y: number }
+  /** Säule bei x mit Höhe y: Mitte, Grundlinie und Oberkante in mm */
+  saeule: (x: number, y: number) => { cx: number; y0: number; y1: number; breite: number }
+  /** Lage der Achsen: y-Wert (mm) der x-Achse, x-Wert (mm) der y-Achse */
+  xAchseY: number
+  yAchseX: number
+}
+
+/** Farbe der Musterlösung – wie alle Lösungen rot */
+export const LOESUNG_ROT = '#c62828'
+const rot = (svgText: string): string => svgText.replace(/fill="#[0-9a-f]{6}"/i, `fill="${LOESUNG_ROT}"`)
 
 const steps = (min: number, max: number, step: number): number => Math.max(1, Math.round((max - min) / step))
 const textWidthMm = (s: string, size: number): number => s.length * size * 0.55
@@ -55,10 +71,17 @@ function kartesisch(spec: DiagramSpec, widthMm: number): DiagramDrawing {
   const kategorien = spec.kind === 'spannung' ? spec.xCategories : []
   const stufen = spec.kind === 'spannung' ? spec.yLevels : []
   const zahlen = axes.showNumbers && !stufen.length
-  const padLeft = stufen.length ? Math.min(40, Math.max(...stufen.map((s) => textWidthMm(s, 2.8))) + 6) : zahlen ? 13 : 6
+  /*
+   * Achsenwerte, die die Lernenden selbst schreiben (01.12.2026, Gradnetz: „52° W", „40° N"): Rand dafür freihalten –
+   * auf dem Schülerblatt UND im Lösungsblatt gleich, damit beide Flächen deckungsgleich sind.
+   */
+  const eigeneY = (spec.loesung?.achsenWerte ?? []).filter((a) => a.achse === 'y')
+  const eigeneX = (spec.loesung?.achsenWerte ?? []).some((a) => a.achse === 'x')
+  const randY = eigeneY.length ? Math.min(30, Math.max(...eigeneY.map((a) => textWidthMm(a.text, 2.6))) + 4) : 0
+  const padLeft = Math.max(stufen.length ? Math.min(40, Math.max(...stufen.map((s) => textWidthMm(s, 2.8))) + 6) : zahlen ? 13 : 6, randY)
   const padRight = 6
   const padTop = axes.yLabel ? 8 : 5
-  const padBottom = kategorien.length ? (kategorien.some((k) => k.length > 9) ? 20 : 11) : axes.xLabel || zahlen ? 11 : 5
+  const padBottom = kategorien.length ? (kategorien.some((k) => k.length > 9) ? 20 : 11) : axes.xLabel || zahlen || eigeneX ? 11 : 5
   const cols = steps(axes.xMin, axes.xMax, axes.xStep)
   const rows = stufen.length ? stufen.length : steps(axes.yMin, axes.yMax, axes.yStep)
   const availW = widthMm - padLeft - padRight
@@ -144,7 +167,16 @@ function kartesisch(spec: DiagramSpec, widthMm: number): DiagramDrawing {
   }
   // Nur so breit wie nötig – ein halb leerer Kasten über die ganze Seite sähe unfertig aus
   const breite = round(Math.min(widthMm, right + padRight + (axes.xLabel ? textWidthMm(axes.xLabel, 3.2) : 0) + 4))
-  return { svg: svgWrap(breite, height, parts.join('')), widthMm: breite, heightMm: height, frame }
+  // Musterlösung: Kategorien und Stufen mittig im Kästchen (Nummer ab 0), sonst linear nach Achsenwert
+  const px = (x: number): number => (kategorien.length ? left + (x + 0.5) * cell : left + ((x - axes.xMin) / (axes.xMax - axes.xMin)) * gridW)
+  const py = (y: number): number => (stufen.length ? bottom - (y + 0.5) * cell : bottom - ((y - yMin) / (yMax - yMin)) * gridH)
+  const abbildung: Abbildung = {
+    punkt: (p) => ({ x: px(p.x), y: py(p.y) }),
+    saeule: (x, y) => ({ cx: px(x), y0: xZero, y1: py(y), breite: cell * 0.6 }),
+    xAchseY: xZero,
+    yAchseX: yZero
+  }
+  return { svg: svgWrap(breite, height, parts.join('')), widthMm: breite, heightMm: height, frame, abbildung }
 }
 
 /** Kavalierperspektive: x₂ rechts, x₃ oben, x₁ schräg nach vorn-links (45°, halbe Länge). */
@@ -210,7 +242,17 @@ function schraegbild(spec: DiagramSpec, widthMm: number): DiagramDrawing {
     hinweis: `Ursprung bei (${round(ox)} mm, ${round(oy)} mm); ${axes.xLabel || 'x₂'} nach rechts, 1 Einheit = ${cell} mm; ${axes.yLabel || 'x₃'} nach oben, 1 Einheit = ${cell} mm; ${z.label || 'x₁'} schräg nach unten links (45°), 1 Einheit = ${round(cell * 0.5)} mm`
   }
   const breite = round(Math.min(widthMm, ox + xLen + padRight + 8))
-  return { svg: svgWrap(breite, height, parts.join('')), widthMm: breite, heightMm: height, frame }
+  const tiefe = (zw: number | undefined): number => (((zw ?? z.min) - z.min) / z.step) * cell * k
+  const abbildung: Abbildung = {
+    punkt: (p) => ({
+      x: ox + ((p.x - axes.xMin) / axes.xStep) * cell - tiefe(p.z),
+      y: oy - ((p.y - axes.yMin) / axes.yStep) * cell + tiefe(p.z)
+    }),
+    saeule: (x, y) => ({ cx: ox + ((x - axes.xMin) / axes.xStep) * cell, y0: oy, y1: oy - ((y - axes.yMin) / axes.yStep) * cell, breite: cell * 0.6 }),
+    xAchseY: oy,
+    yAchseX: ox
+  }
+  return { svg: svgWrap(breite, height, parts.join('')), widthMm: breite, heightMm: height, frame, abbildung }
 }
 
 /** Marken eines Abschnitts: Werte in der Einheit des Abschnitts. */
@@ -384,7 +426,8 @@ function zeitleiste(spec: DiagramSpec, widthMm: number, raster = true, extraTop 
   // Die Punkte selbst sind belegt – keine Beschriftung läuft durch einen Punkt (auch nicht durch den eines anderen Ereignisses)
   for (const p of ereignisse) gesetzt.push({ x0: p.cx - 1.6, x1: p.cx + 1.6, y0: p.cy - 1.6, y1: p.cy + 1.6 })
   for (const { e, n, cx, by, cy } of ereignisse) {
-    parts.push(`<circle cx="${round(cx)}" cy="${round(cy)}" r="1.2" fill="${AXIS}"/>`)
+    const farbe = e.loesung ? LOESUNG_ROT : AXIS
+    parts.push(`<circle cx="${round(cx)}" cy="${round(cy)}" r="1.2" fill="${farbe}"/>`)
     if (cy !== by) parts.push(line(cx, cy, cx, by, STRONG, 0.25))
     const breite = textWidthMm(e.text, SCHRIFT)
     const anchor = cx - breite / 2 < padLeft - 2 ? 'start' : cx + breite / 2 > widthMm - 1.5 ? 'end' : 'middle'
@@ -414,7 +457,7 @@ function zeitleiste(spec: DiagramSpec, widthMm: number, raster = true, extraTop 
     if (platz && ((platz.oben && ty < obenStart - 0.1) || (!platz.oben && ty > untenStart + 0.1))) {
       parts.push(line(cx, platz.oben ? cy - 1.4 : cy === by ? by + 7 : cy + 1.4, cx, platz.oben ? ty + 0.8 : ty - SCHRIFT - 0.2, STRONG, 0.25))
     }
-    parts.push(text(tx, ty, e.text, { size: SCHRIFT, anchor }))
+    parts.push(e.loesung ? rot(text(tx, ty, e.text, { size: SCHRIFT, anchor })) : text(tx, ty, e.text, { size: SCHRIFT, anchor }))
   }
   /*
    * Fand eine Beschriftung keinen Platz (dichte Ereignisse auf der obersten Stufe, wie die
@@ -447,13 +490,37 @@ function zeitleiste(spec: DiagramSpec, widthMm: number, raster = true, extraTop 
   return { svg: svgWrap(widthMm, height, parts.join('')), widthMm, heightMm: height, frame }
 }
 
-/** Zeichnet die Fläche einer Diagramm-Antwort in der angegebenen Breite. */
-export function diagramDrawing(roh: DiagramSpec | undefined, widthMm: number, opts: { raster?: boolean } = {}): DiagramDrawing {
+/**
+ * Zeichnet die Fläche einer Diagramm-Antwort in der angegebenen Breite.
+ * `loesung: true` (Lösungsblatt, 01.12.2026): die Musterlösung der Fläche (`spec.loesung`) steht rot darin.
+ */
+export function diagramDrawing(roh: DiagramSpec | undefined, widthMm: number, opts: { raster?: boolean; loesung?: boolean } = {}): DiagramDrawing {
   const spec = sanitizeDiagram(roh)
   const width = Math.max(60, widthMm)
+  const loesung = opts.loesung ? spec.loesung : undefined
+  if (spec.kind === 'zeitleiste') {
+    // Ereignisse der Lösung laufen durch dieselbe Platzsuche wie die vorgegebenen – nur rot
+    const mit = loesung?.ereignisse.length
+      ? { ...spec, timeline: { ...spec.timeline, events: [...spec.timeline.events, ...loesung.ereignisse.map((e) => ({ ...e, loesung: true }))] } }
+      : spec
+    return zeitleiste(mit, width, opts.raster !== false)
+  }
+  const d = flaeche(spec, width)
+  return loesung && d.abbildung ? mitLoesung(d, d.abbildung, loesung) : d
+}
+
+function flaeche(spec: DiagramSpec, width: number): DiagramDrawing {
   if (spec.kind === 'klima') {
     const block = { id: '', type: 'grid', kind: 'klima', title: '', caption: '', heightMm: spec.heightMm, cellMm: 5, axes: spec.axes } as GridBlock
     const g = gridDrawing(block, width)
+    const r = g.rahmen
+    const a = spec.axes
+    const unten = r ? r.top + r.rows * r.cell : g.heightMm - 12
+    const zelle = r?.cell ?? 5
+    const links = r?.left ?? 15
+    const mx = (m: number): number => links + (m - 0.5) * zelle
+    const ty = (t: number): number => unten - ((t - a.yMin) / (a.yStep || 1)) * zelle
+    const ny = (n: number): number => unten - ((n - a.y2Min) / (a.y2Step || 1)) * zelle
     return {
       ...g,
       frame: {
@@ -466,12 +533,121 @@ export function diagramDrawing(roh: DiagramSpec | undefined, widthMm: number, op
         yMin: spec.axes.yMin,
         yMax: spec.axes.yMax,
         hinweis: `Klimadiagramm: Monate Januar bis Dezember von links nach rechts zwischen ${15} mm und ${round(g.widthMm - 17)} mm; Temperatur ${spec.axes.yMin} °C unten (${round(g.heightMm - 12)} mm) bis ${spec.axes.yMax} °C oben (7 mm); Niederschlag rechts im Verhältnis 1 : 2`
+      },
+      // Klima: x = Monat 1–12, Punkte/Linien = Temperatur, Säulen = Niederschlag (rechte Achse)
+      abbildung: {
+        punkt: (p) => ({ x: mx(p.x), y: ty(p.y) }),
+        saeule: (m, n) => ({ cx: mx(m), y0: ny(Math.max(0, a.y2Min)), y1: ny(n), breite: zelle * 0.7 }),
+        xAchseY: unten,
+        yAchseX: links
       }
     }
   }
   if (spec.kind === 'schraegbild') return schraegbild(spec, width)
-  if (spec.kind === 'zeitleiste') return zeitleiste(spec, width, opts.raster !== false)
   return kartesisch(spec, width)
+}
+
+/** Kurve durch die Punkte (Catmull-Rom als kubische Bézierstücke) */
+function glatterPfad(p: { x: number; y: number }[]): string {
+  let d = `M ${round(p[0].x)} ${round(p[0].y)}`
+  for (let i = 0; i < p.length - 1; i++) {
+    const a = p[Math.max(0, i - 1)]
+    const b = p[i]
+    const c = p[i + 1]
+    const e = p[Math.min(p.length - 1, i + 2)]
+    d += ` C ${round(b.x + (c.x - a.x) / 6)} ${round(b.y + (c.y - a.y) / 6)} ${round(c.x - (e.x - b.x) / 6)} ${round(c.y - (e.y - b.y) / 6)} ${round(
+      c.x
+    )} ${round(c.y)}`
+  }
+  return d
+}
+
+/**
+ * Musterlösung rot in die Fläche zeichnen (01.12.2026): Säulen, Linien/Kurven, Punkte mit Kreuz/Kreis/Punkt,
+ * Achsenwerte. Beschriftungen suchen sich – rechts, links, oben, unten – einen freien Platz, damit nebeneinander
+ * liegende Orte (Notposition und Fundort) lesbar bleiben.
+ */
+function mitLoesung(d: DiagramDrawing, abb: Abbildung, l: DiagramSolution): DiagramDrawing {
+  const teile: string[] = []
+  const S = 0.5
+  const SCHRIFT = 2.8
+  const belegt: { x0: number; x1: number; y0: number; y1: number }[] = []
+  const frei = (b: { x0: number; x1: number; y0: number; y1: number }): boolean =>
+    b.x0 >= 0.5 &&
+    b.x1 <= d.widthMm - 0.5 &&
+    b.y0 >= 0.5 &&
+    b.y1 <= d.heightMm - 0.5 &&
+    !belegt.some((g) => b.x0 < g.x1 && b.x1 > g.x0 && b.y0 < g.y1 && b.y1 > g.y0)
+  const beschrifte = (x: number, y: number, wort: string): void => {
+    if (!wort) return
+    const w = textWidthMm(wort, SCHRIFT)
+    const kandidaten: { tx: number; ty: number; anchor: 'start' | 'end' | 'middle' }[] = []
+    for (const abstand of [0, 3.5, 7]) {
+      kandidaten.push(
+        { tx: x + 2.4, ty: y - 1.6 - abstand, anchor: 'start' },
+        { tx: x - 2.4, ty: y - 1.6 - abstand, anchor: 'end' },
+        { tx: x + 2.4, ty: y + 4 + abstand, anchor: 'start' },
+        { tx: x - 2.4, ty: y + 4 + abstand, anchor: 'end' },
+        { tx: x, ty: y - 3 - abstand, anchor: 'middle' },
+        { tx: x, ty: y + 5.2 + abstand, anchor: 'middle' }
+      )
+    }
+    const box = (k: (typeof kandidaten)[number]): { x0: number; x1: number; y0: number; y1: number } => {
+      const x0 = k.anchor === 'start' ? k.tx : k.anchor === 'end' ? k.tx - w : k.tx - w / 2
+      return { x0, x1: x0 + w, y0: k.ty - SCHRIFT, y1: k.ty + 0.6 }
+    }
+    const k = kandidaten.find((c) => frei(box(c))) ?? kandidaten[0]
+    belegt.push(box(k))
+    teile.push(rot(text(k.tx, k.ty, wort, { size: SCHRIFT, anchor: k.anchor, bold: true })))
+  }
+  for (const s of l.saeulen) {
+    const b = abb.saeule(s.x, s.y)
+    const oben = Math.min(b.y0, b.y1)
+    teile.push(
+      `<rect x="${round(b.cx - b.breite / 2)}" y="${round(oben)}" width="${round(b.breite)}" height="${round(
+        Math.abs(b.y1 - b.y0)
+      )}" fill="${LOESUNG_ROT}" fill-opacity="0.25" stroke="${LOESUNG_ROT}" stroke-width="0.35"/>`
+    )
+  }
+  for (const li of l.linien) {
+    const p = li.punkte.map(abb.punkt)
+    const dPfad = li.glatt && p.length > 2 ? glatterPfad(p) : `M ${p.map((q) => `${round(q.x)} ${round(q.y)}`).join(' L ')}`
+    teile.push(`<path d="${dPfad}" fill="none" stroke="${LOESUNG_ROT}" stroke-width="${S}" stroke-linejoin="round" stroke-linecap="round"/>`)
+  }
+  const punkte = l.punkte.map((pt) => ({ ...pt, mm: abb.punkt(pt) }))
+  // Die Zeichen selbst sind belegt – keine Beschriftung läuft durch einen Punkt
+  for (const { mm } of punkte) belegt.push({ x0: mm.x - 1.8, x1: mm.x + 1.8, y0: mm.y - 1.8, y1: mm.y + 1.8 })
+  for (const { mm, zeichen } of punkte) {
+    if (zeichen === 'kreuz')
+      teile.push(line(mm.x - 1.5, mm.y - 1.5, mm.x + 1.5, mm.y + 1.5, LOESUNG_ROT, S), line(mm.x - 1.5, mm.y + 1.5, mm.x + 1.5, mm.y - 1.5, LOESUNG_ROT, S))
+    else if (zeichen === 'kreis')
+      teile.push(`<circle cx="${round(mm.x)}" cy="${round(mm.y)}" r="1.6" fill="none" stroke="${LOESUNG_ROT}" stroke-width="${S}"/>`)
+    else teile.push(`<circle cx="${round(mm.x)}" cy="${round(mm.y)}" r="1.1" fill="${LOESUNG_ROT}"/>`)
+  }
+  for (const a of l.achsenWerte) {
+    if (a.achse === 'x') {
+      const x = abb.punkt({ x: a.wert, y: 0 }).x
+      teile.push(line(x, abb.xAchseY - 1, x, abb.xAchseY + 1, LOESUNG_ROT, 0.35))
+      teile.push(rot(text(x, abb.xAchseY + 4.2, a.text, { size: 2.6 })))
+      belegt.push({ x0: x - textWidthMm(a.text, 2.6) / 2, x1: x + textWidthMm(a.text, 2.6) / 2, y0: abb.xAchseY + 1.5, y1: abb.xAchseY + 5 })
+    } else {
+      const y = abb.punkt({ x: 0, y: a.wert }).y
+      teile.push(line(abb.yAchseX - 1, y, abb.yAchseX + 1, y, LOESUNG_ROT, 0.35))
+      // Links der Achse, solange Platz ist – sonst innen rechts daneben
+      const w = textWidthMm(a.text, 2.6)
+      const links = abb.yAchseX - 1.8 - w >= 0.5
+      teile.push(rot(text(links ? abb.yAchseX - 1.8 : abb.yAchseX + 1.8, y + 1, a.text, { size: 2.6, anchor: links ? 'end' : 'start' })))
+      belegt.push({ x0: links ? abb.yAchseX - 1.8 - w : abb.yAchseX + 1.8, x1: links ? abb.yAchseX - 1.8 : abb.yAchseX + 1.8 + w, y0: y - 1.8, y1: y + 1.6 })
+    }
+  }
+  for (const { mm, text: wort } of punkte) beschrifte(mm.x, mm.y, wort)
+  for (const li of l.linien) {
+    if (!li.text) continue
+    const q = abb.punkt(li.punkte[li.punkte.length - 1])
+    beschrifte(q.x, q.y, li.text)
+  }
+  if (!teile.length) return d
+  return { ...d, svg: d.svg.replace(/<\/svg>$/, `${teile.join('')}</svg>`) }
 }
 
 /** SVG als data:-URL für <img>. */

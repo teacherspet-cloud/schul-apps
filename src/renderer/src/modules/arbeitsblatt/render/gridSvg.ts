@@ -13,6 +13,8 @@ export interface GridDrawing {
   svg: string
   widthMm: number
   heightMm: number
+  /** Klimadiagramm: genaues Raster (für die Musterlösung in diagramSvg.ts) */
+  rahmen?: { left: number; top: number; cell: number; cols: number; rows: number }
 }
 
 export const FINE = '#ccd5dd'
@@ -174,7 +176,7 @@ function climate(block: GridBlock, axes: GridAxes, widthMm: number): GridDrawing
   parts.push(text(f.left, f.top - 2.5, axes.yLabel || 'Temperatur in °C', { anchor: 'start', size: 3, bold: true }))
   parts.push(text(right, f.top - 2.5, axes.y2Label || 'Niederschlag in mm', { anchor: 'end', size: 3, bold: true }))
   parts.push(text((f.left + right) / 2, bottom + 9.5, axes.xLabel || 'Monat', { size: 3 }))
-  return { svg: svgWrap(widthMm, height, parts.join('')), widthMm, heightMm: height }
+  return { svg: svgWrap(widthMm, height, parts.join('')), widthMm, heightMm: height, rahmen: f }
 }
 
 /** Zeichnet das Gitternetz eines Bausteins in der angegebenen Breite. */

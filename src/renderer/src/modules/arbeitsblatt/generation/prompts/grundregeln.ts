@@ -98,6 +98,8 @@ export function systemPrompt(meta: WorksheetMeta, profile: LearnerProfile): stri
     '- Sozialformen wechseln sinnvoll; die Zeitplanung ist realistisch.',
     '- Fachlich korrekt, altersgerecht, inklusiv, ohne Stereotype, keine realen Privatpersonen.',
     '- Zu jeder Aufgabe gibt es eine vollständige Lösung bzw. einen Erwartungshorizont für die Lehrkraft.',
+    // 01.12.2026 (Befund Gradnetz/Titanic): Zeichenaufgaben hatten nur eine Textlösung – die Fläche im Lösungsblatt blieb leer
+    '- Bei Zeichenflächen (answer.kind „diagram“) steht die Lösung zusätzlich als Eintrag in diagram.loesung (Punkte, Kurven, Säulen, Achsenwerte, Ereignisse in Achsenwerten), damit sie im Lösungsblatt in der Fläche erscheint.',
     loesungsspracheRegel(meta),
     '',
     address,

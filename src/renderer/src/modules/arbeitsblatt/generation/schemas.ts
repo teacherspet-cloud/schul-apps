@@ -1,4 +1,4 @@
-import { arr, bool, enumOf, int, obj, str } from '../../../shared/aiSchema'
+import { arr, bool, enumOf, int, num, obj, str } from '../../../shared/aiSchema'
 
 export const BLOCK_TYPES = [
   'learningGoals',
@@ -77,6 +77,40 @@ export const OUTLINE_SCHEMA = obj({
   )
 })
 
+/** Musterlösung einer Zeichenfläche in Achsenwerten (01.12.2026) – auch für „Lösung generieren" (solution.ts) */
+export const DIAGRAM_LOESUNG = obj({
+  punkte: arr(
+    obj({
+      x: num('Wert auf der x-Achse (spannung: Nummer des Schritts ab 0)'),
+      y: num('Wert auf der y-Achse (spannung mit Stufen: Nummer der Stufe ab 0)'),
+      z: num('schraegbild: Wert auf der Tiefenachse x₁, sonst 0'),
+      zeichen: enumOf(['punkt', 'kreuz', 'kreis']),
+      text: str('kurze Beschriftung am Punkt (z. B. „Notposition", „P(2|3)"), sonst leer')
+    }),
+    'LÖSUNG: Punkte, Orte, Messwerte, die die Lernenden eintragen – genau an den richtigen Achsenwerten'
+  ),
+  linien: arr(
+    obj({
+      punkte: arr(obj({ x: num(), y: num(), z: num('schraegbild, sonst 0') }), 'Stützpunkte in Achsenwerten, bei Kurven dicht genug (8–20)'),
+      text: str('Beschriftung des Graphen/der Linie, sonst leer'),
+      glatt: bool('true = gekrümmte Kurve (Parabel, Spannungskurve), false = gerade Strecken')
+    }),
+    'LÖSUNG: Graphen, Ausgleichsgerade, Verbindungen, Temperaturkurve (klima: x = Monat 1–12), Kanten im Schrägbild'
+  ),
+  saeulen: arr(
+    obj({ x: num('klima: Monat 1–12; sonst Mitte der Säule auf der x-Achse'), y: num('Höhe; klima: Niederschlag in mm') }),
+    'LÖSUNG: Säulen (Klimadiagramm-Niederschlag, Säulendiagramm), sonst leer'
+  ),
+  achsenWerte: arr(
+    obj({ achse: enumOf(['x', 'y']), wert: num('Position in Achsenwerten'), text: str('was die Lernenden dort hinschreiben, z. B. „52° W"') }),
+    'LÖSUNG: Achsenbeschriftungen, die die Lernenden selbst eintragen (bei showNumbers=false oder eigener Skala), sonst leer'
+  ),
+  ereignisse: arr(
+    obj({ date: str(), text: str(), strand: int('0-basiert'), level: int('Stufe 0-basiert, -1 = keine') }),
+    'zeitleiste – LÖSUNG: die Ereignisse, die die Lernenden eintragen; sonst leer'
+  )
+})
+
 /*
  * Zeichenfläche mit Achsen als Antwortbereich (26.09.2026). Alle Felder sind Pflicht (strict);
  * nicht benötigte bleiben leer bzw. 0. Die App bereinigt Bereich und Schrittweite
@@ -120,7 +154,9 @@ const DIAGRAM = obj({
       obj({ date: str(), text: str(), strand: int('0-basiert'), level: int('Stufe 0-basiert, -1 = keine') }),
       'zeitleiste: VORGEGEBENE Ereignisse auf dem Schülerblatt; leer, wenn die Lernenden selbst eintragen'
     )
-  })
+  }),
+  // Musterlösung der Fläche (01.12.2026): WAS eingetragen wird, in Achsenwerten – die App zeichnet es rot ins Lösungsblatt
+  loesung: DIAGRAM_LOESUNG
 })
 
 const ANSWER = obj({

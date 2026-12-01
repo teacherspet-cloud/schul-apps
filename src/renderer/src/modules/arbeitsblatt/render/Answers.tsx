@@ -206,9 +206,20 @@ export const diagramWidthMm = (contentWidthMm: number | undefined): number =>
   (contentWidthMm ?? 170) > 200 ? (contentWidthMm ?? 170) - 8.5 : Math.min(160, (contentWidthMm ?? 170) - 8.5)
 
 /** Zeichenfläche mit Achsen (Diagramm-Antwortform); `sketch` = Musterlösung als SVG darüber (Lösungsansicht). */
-export function DiagramView({ spec, widthMm, sketch }: { spec: DiagramSpec | undefined; widthMm: number; sketch?: string }): React.JSX.Element {
+export function DiagramView({
+  spec,
+  widthMm,
+  sketch,
+  loesung
+}: {
+  spec: DiagramSpec | undefined
+  widthMm: number
+  sketch?: string
+  /** Lösungsblatt: die Musterlösung der Fläche (spec.loesung) rot darin zeichnen (01.12.2026) */
+  loesung?: boolean
+}): React.JSX.Element {
   // Die Skizze der Musterlösung ist für 160 mm gezeichnet – mit ihr bleibt die Fläche so breit (auch auf Querseiten)
-  const drawing = diagramDrawing(spec, sketch ? Math.min(160, widthMm) : widthMm)
+  const drawing = diagramDrawing(spec, sketch ? Math.min(160, widthMm) : widthMm, { loesung })
   return (
     <div className="ws-diagram" style={{ width: `${drawing.widthMm}mm`, height: `${drawing.heightMm}mm` }}>
       <img
@@ -604,7 +615,7 @@ export function AnswerView({ answer, onChange }: { answer: Answer; onChange?: (f
     case 'grid':
       return <div className="ws-grid" style={{ height: `${Math.max(1, answer.count) * 5}mm` }} />
     case 'diagram':
-      return <DiagramView spec={answer.diagram} widthMm={diagramWidthMm(contentWidthMm)} />
+      return <DiagramView spec={answer.diagram} widthMm={diagramWidthMm(contentWidthMm)} loesung={key} />
     case 'space':
       return <div className="ws-space" style={{ height: `${Math.max(5, answer.heightMm)}mm` }} />
     case 'gapText': {

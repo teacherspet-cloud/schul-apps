@@ -729,7 +729,8 @@ export async function answerContent(ctx: Ctx, a: Answer, indent: number): Promis
       return [gridArea(ctx, a.count * 5, true)]
     case 'diagram': {
       // Zeichenfläche mit Achsen als maßhaltiges Bild (26.09.2026) – wie der Gitternetz-Baustein
-      const drawing = diagramDrawing(a.diagram, Math.min(160, (ctx.contentWidth - indent) / MM))
+      // Lösungsblatt (01.12.2026): Musterlösung der Fläche rot darin
+      const drawing = diagramDrawing(a.diagram, Math.min(160, (ctx.contentWidth - indent) / MM), { loesung: Boolean(key) })
       const png = await ctx.deps.raster(drawing.svg, drawing.widthMm * PX_PER_MM, drawing.heightMm * PX_PER_MM)
       return [new Paragraph({ indent: { left: indent }, children: [imageRun(png, drawing.widthMm * PX_MM, drawing.heightMm * PX_MM)] })]
     }

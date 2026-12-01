@@ -311,7 +311,7 @@ export function TaskView({ block, placed }: { block: TaskBlock; placed?: PlacedI
       // Zeichenfläche bleibt stehen, die Skizze liegt deckungsgleich darauf, der Text darunter
       return [
         <div className="ws-diagram-muster" data-unit key={`${k}-muster`}>
-          <DiagramView spec={answer.diagram} widthMm={diagramWidthMm(contentWidthMm)} sketch={svg || undefined} />
+          <DiagramView spec={answer.diagram} widthMm={diagramWidthMm(contentWidthMm)} sketch={svg || undefined} loesung />
           {txt && (
             <RichText
               className="ws-muster-text"

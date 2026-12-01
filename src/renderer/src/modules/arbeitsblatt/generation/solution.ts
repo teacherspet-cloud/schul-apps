@@ -21,11 +21,12 @@
 import { spanischeZeichenRegel } from '@shared/feedbackRegeln'
 import { arr, obj, str } from '../../../shared/aiSchema'
 import { plainText } from '../../../shared/richtext/parse'
-import type { Answer, Sheet, TaskBlock, Worksheet } from '../model/types'
+import type { Answer, DiagramSolution, Sheet, TaskBlock, Worksheet } from '../model/types'
+import { sanitizeDiagramSolution } from '../model/diagram'
+import { DIAGRAM_LOESUNG } from './schemas'
 import { describeSheet } from './describe'
 import type { AiCall } from './generate'
 import { materialText } from './prompts'
-import { diagramDrawing } from '../render/diagramSvg'
 import { geschichteLoesungsRegeln, geschichtsStufe, schreibformenIn } from '@shared/operatoren/geschichteSchreibformen'
 import { gehoertZurSekII } from '../didactics/bildungsgang'
 import { istModerneFremdsprache } from '../../klassenarbeit/model/nachweise'
@@ -34,13 +35,15 @@ import { sprachmittlungsRegel } from '../../../shared/sprachmittlung'
 const TEIL = obj({
   solution: str('Erwartungshorizont der Teilaufgabe: knappe Stichpunkte, was eine vollständige und richtige Antwort enthält'),
   model: str('Musterlösung in Schülerform – nur bei Schreiblinien, Rechenkästchen oder freier Fläche; sonst leer'),
-  sketch: str('Nur wenn die Teilaufgabe eine Zeichnung verlangt: die Skizze als SVG; sonst leer')
+  sketch: str('Nur wenn die Teilaufgabe eine Zeichnung auf Kästchen oder freier Fläche verlangt: die Skizze als SVG; sonst leer'),
+  eintraege: DIAGRAM_LOESUNG
 })
 
 const SCHEMA = obj({
   solution: str('Erwartungshorizont der ganzen Aufgabe: knappe Stichpunkte, woran die Lehrkraft eine vollständige Antwort erkennt'),
   model: str('Musterlösung in Schülerform – nur bei Schreiblinien, Rechenkästchen oder freier Fläche ohne Teilaufgaben; sonst leer'),
-  sketch: str('Nur wenn die Aufgabe eine Zeichnung verlangt: die Skizze als SVG; sonst leer'),
+  sketch: str('Nur wenn die Aufgabe eine Zeichnung auf Kästchen oder freier Fläche verlangt: die Skizze als SVG; sonst leer'),
+  eintraege: DIAGRAM_LOESUNG,
   parts: arr(TEIL, 'Je Teilaufgabe ein Eintrag in derselben Reihenfolge; ohne Teilaufgaben leer')
 })
 
@@ -48,7 +51,8 @@ interface KiLoesung {
   solution?: string
   model?: string
   sketch?: string
-  parts?: { solution?: string; model?: string; sketch?: string }[]
+  eintraege?: unknown
+  parts?: { solution?: string; model?: string; sketch?: string; eintraege?: unknown }[]
 }
 
 /** Antwortformen, in die eine Musterlösung in Schülerform gehört. */
@@ -70,12 +74,25 @@ function antwortBeschreibung(a: Answer): string {
     case 'space':
       return `Freie Fläche (${a.heightMm} mm hoch): Musterlösung als Text; bei einer Zeichnung zusätzlich „sketch" als SVG mit viewBox="0 0 170 ${Math.max(5, a.heightMm)}" (Millimeter), nur line, polyline, rect, circle, text, path.`
     case 'diagram': {
-      // Dieselbe Breite wie die Darstellung (Answers.tsx: diagramWidthMm) – Skizze und Fläche müssen deckungsgleich sein
-      const d = diagramDrawing(a.diagram, 160)
+      /*
+       * Zeichenfläche mit Achsen (01.12.2026): Einträge in ACHSENWERTEN, die App zeichnet sie selbst rot in die Fläche
+       * (render/diagramSvg.ts) – genauer als eine SVG in Millimetern, die die KI umrechnen müsste.
+       */
+      const d = a.diagram
+      const achsen = d
+        ? d.kind === 'zeitleiste'
+          ? `Zeitleiste von ${d.timeline.from} bis ${d.timeline.to} (Einheit ${d.timeline.unit})${
+              d.timeline.strands.length ? `, Stränge ${d.timeline.strands.join(', ')}` : ''
+            }${d.timeline.yLevels.length ? `, Stufen ${d.timeline.yLevels.join(', ')}` : ''}`
+          : `x „${d.axes.xLabel}" von ${d.axes.xMin} bis ${d.axes.xMax} (Schritt ${d.axes.xStep}), y „${d.axes.yLabel}" von ${d.axes.yMin} bis ${
+              d.axes.yMax
+            } (Schritt ${d.axes.yStep})${d.xCategories.length ? `; Schritte ${d.xCategories.map((k, i) => `${i} = ${k}`).join(', ')}` : ''}${
+              d.yLevels.length ? `; Stufen ${d.yLevels.map((k, i) => `${i} = ${k}`).join(', ')}` : ''
+            }${d.axes.showNumbers ? '' : '; ohne Zahlen an den Achsen'}`
+        : ''
       return [
-        `Zeichenfläche mit Achsen (${a.diagram?.kind ?? 'koordinaten'}), ${d.widthMm} × ${d.heightMm} mm.`,
-        `Abbildung der Werte auf Millimeter (y wächst nach UNTEN, Ursprung links oben): ${d.frame.hinweis}.`,
-        `Musterlösung ZWINGEND als „sketch": SVG mit viewBox="0 0 ${d.widthMm} ${d.heightMm}" (Einheiten = Millimeter), nur line, polyline, circle, text, path; Strichstärke 0.5, Farbe #c62828, Schriftgröße 3; Punkte/Ereignisse als Kreise r=1.2 mit kurzer Beschriftung; Kurven als polyline durch die berechneten Millimeterkoordinaten. Dazu „model" als kurze Beschreibung der Eintragung (Werte, Verlauf).`
+        `Zeichenfläche mit Achsen (${d?.kind ?? 'koordinaten'}): ${achsen}.`,
+        'Musterlösung ZWINGEND als „eintraege" in Achsenwerten der Fläche (nicht in Millimetern): Punkte/Orte mit Zeichen und kurzer Beschriftung, Graphen und Kurven als Stützpunkte, Säulen, Achsenwerte, die die Lernenden selbst schreiben, Zeitleisten-Ereignisse. „sketch" bleibt leer; „model" kurz: was eingetragen wird (Werte, Verlauf).'
       ].join(' ')
     }
     case 'none':
@@ -141,7 +158,8 @@ export async function generateSolution(block: TaskBlock, sheet: Sheet, ws: Works
         'Verbindlich:',
         '- „solution": Erwartungshorizont als knappe Stichpunkte (je Zeile ein Punkt, mit „- " beginnend), fachlich richtig und vollständig, ohne Einleitung.',
         '- „model": nur bei Schreiblinien, Rechenkästchen oder freier Fläche. Genau das, was eine gute Schülerin an dieser Stelle schreiben würde – fertig ausformuliert bzw. ausgerechnet, ohne Kommentar an die Lehrkraft. Absätze durch Leerzeile trennen.',
-        '- „sketch": nur bei Zeichenaufgaben, sonst leer.',
+        '- „sketch": nur bei Zeichenaufgaben auf Kästchen oder freier Fläche, sonst leer.',
+        '- „eintraege": nur bei einer Zeichenfläche mit Achsen (siehe Antwortbereich), sonst alle Listen leer.',
         mitTeilen
           ? '- Auf Aufgabenebene bleibt „model" leer; die Musterlösungen stehen bei den Teilaufgaben. „solution" auf Aufgabenebene nennt nur, was übergreifend gilt (darf leer sein).'
           : '- „parts" bleibt leer.',
@@ -165,28 +183,43 @@ export async function generateSolution(block: TaskBlock, sheet: Sheet, ws: Works
     schema: SCHEMA
   })
 
+  /** Zeichenfläche mit Achsen: Einträge der KI als Musterlösung der Fläche; sonst null */
+  const eintraegeFuer = (a: Answer, roh: unknown): DiagramSolution | null =>
+    a.kind === 'diagram' && a.diagram ? sanitizeDiagramSolution(roh, a.diagram.timeline) ?? null : null
+  const mitEintraegen = (a: Answer, l: DiagramSolution | null): Answer => (l && a.diagram ? { ...a, diagram: { ...a.diagram, loesung: l } } : a)
+
   const parts = block.parts.map((p, i) => {
     const t = data.parts?.[i]
     const model = MUSTER_FORMEN.includes(p.answer.kind) ? text(t?.model) : ''
-    const sketch = SKIZZEN_FORMEN.includes(p.answer.kind) ? bereinigeSkizze(t?.sketch) : ''
+    const eintraege = eintraegeFuer(p.answer, t?.eintraege)
+    // Zeichenfläche mit Achsen: keine freie SVG mehr, die Einträge zeichnet die App
+    const sketch = SKIZZEN_FORMEN.includes(p.answer.kind) && !eintraege ? bereinigeSkizze(t?.sketch) : ''
     return {
       ...p,
+      answer: mitEintraegen(p.answer, eintraege),
       solution: text(t?.solution) || p.solution,
       ...(model ? { modelAnswer: model } : {}),
-      ...(sketch ? { modelSketch: sketch } : {})
+      ...(sketch ? { modelSketch: sketch } : eintraege ? { modelSketch: undefined } : {})
     }
   })
   const model = !mitTeilen && MUSTER_FORMEN.includes(block.answer.kind) ? text(data.model) : ''
-  const sketch = !mitTeilen && SKIZZEN_FORMEN.includes(block.answer.kind) ? bereinigeSkizze(data.sketch) : ''
+  const eintraege = mitTeilen ? null : eintraegeFuer(block.answer, data.eintraege)
+  const sketch = !mitTeilen && SKIZZEN_FORMEN.includes(block.answer.kind) && !eintraege ? bereinigeSkizze(data.sketch) : ''
   const solution = text(data.solution)
-  const etwas = solution || model || sketch || parts.some((p, i) => p.solution !== block.parts[i].solution || p.modelAnswer || p.modelSketch)
+  const etwas =
+    solution ||
+    model ||
+    sketch ||
+    eintraege ||
+    parts.some((p, i) => p.solution !== block.parts[i].solution || p.modelAnswer || p.modelSketch || p.answer !== block.parts[i].answer)
   if (!etwas) throw new Error('Die KI hat keine Lösung geliefert.')
 
   return {
     ...block,
     parts,
+    answer: mitEintraegen(block.answer, eintraege),
     solution: solution || block.solution,
     ...(model ? { modelAnswer: model } : {}),
-    ...(sketch ? { modelSketch: sketch } : {})
+    ...(sketch ? { modelSketch: sketch } : eintraege ? { modelSketch: undefined } : {})
   }
 }

@@ -379,6 +379,8 @@ export interface TimelineEvent {
   strand?: number
   /** Stufe der y-Achse (0 = unterste), wenn Stufen vorgegeben sind */
   level?: number
+  /** Nur beim Zeichnen: Eintrag der Musterlösung (rot) */
+  loesung?: boolean
 }
 
 /** Abschnitt einer Zeitleiste mit eigener Skala – zwischen den Abschnitten ein Bruchzeichen */
@@ -419,6 +421,36 @@ export interface DiagramSpec {
   /** Spannungskurve: Stufen der y-Achse von unten nach oben; leer = Zahlen nach `axes` */
   yLevels: string[]
   timeline: TimelineSpec
+  /**
+   * MUSTERLÖSUNG der Zeichenfläche (01.12.2026, Befund Gradnetz-Blatt „Titanic": im Lösungsblatt stand nur Text,
+   * Kreuz, Kreis und Achsenwerte fehlten in der Fläche). Die KI liefert beim Erzeugen, WAS eingetragen wird – in
+   * Achsenwerten, nicht in Millimetern –, und die App zeichnet es selbst rot in dieselbe Fläche (diagramSvg.ts).
+   * Nur im Lösungsblatt sichtbar; fehlt es, bleibt die Fläche leer wie bisher.
+   */
+  loesung?: DiagramSolution
+}
+
+/** Markierung eines eingetragenen Punkts */
+export type DiagramZeichen = 'punkt' | 'kreuz' | 'kreis'
+
+/** Ein Punkt in Achsenwerten (spannung: x/y = Nummer von Schritt/Stufe ab 0; schraegbild: z = Tiefe x₁) */
+export interface DiagramPunkt {
+  x: number
+  y: number
+  z?: number
+}
+
+export interface DiagramSolution {
+  /** Eingetragene Punkte (Wertepaare, Orte, Messwerte) mit Zeichen und kurzer Beschriftung */
+  punkte: (DiagramPunkt & { zeichen: DiagramZeichen; text: string })[]
+  /** Graphen, Kurven, Verbindungen, Kanten (Schrägbild) – Punkte in Achsenwerten, `glatt` = gekrümmte Kurve */
+  linien: { punkte: DiagramPunkt[]; text: string; glatt: boolean }[]
+  /** Säulen: Klimadiagramm-Niederschlag (x = Monat 1–12, y = mm) oder Säulen über x (y = Höhe) */
+  saeulen: { x: number; y: number }[]
+  /** Achsenwerte, die die Lernenden selbst an die Achsen schreiben (bei Flächen ohne vorgegebene Zahlen) */
+  achsenWerte: { achse: 'x' | 'y'; wert: number; text: string }[]
+  /** Zeitleiste: Ereignisse, die die Lernenden eintragen */
+  ereignisse: TimelineEvent[]
 }
 
 export interface Answer {

@@ -7,7 +7,18 @@
  * „-500" für 500 v. Chr.) und werden hier in Zahlen der jeweiligen Einheit übersetzt.
  */
 import { defaultAxes, sanitizeAxes } from './grid'
-import type { DiagramKind, DiagramSpec, GridAxes, TimelineEvent, TimelineSection, TimelineSpec, TimelineUnit } from './types'
+import type {
+  DiagramKind,
+  DiagramPunkt,
+  DiagramSolution,
+  DiagramSpec,
+  DiagramZeichen,
+  GridAxes,
+  TimelineEvent,
+  TimelineSection,
+  TimelineSpec,
+  TimelineUnit
+} from './types'
 
 export const DIAGRAM_KINDS: { value: DiagramKind; label: string; hint: string }[] = [
   { value: 'koordinaten', label: 'Koordinatensystem', hint: 'Graphen zeichnen, Wertepaare eintragen' },
@@ -180,6 +191,7 @@ export function sanitizeDiagram(d: Partial<DiagramSpec> | undefined): DiagramSpe
     const mindest = timeline.strands.length > 1 ? 22 * timeline.strands.length + 16 : timeline.yLevels.length ? 8 * timeline.yLevels.length + 26 : 45
     heightMm = Math.max(heightMm, mindest)
   }
+  const loesung = sanitizeDiagramSolution(d?.loesung, timeline)
   return {
     kind,
     heightMm,
@@ -187,6 +199,76 @@ export function sanitizeDiagram(d: Partial<DiagramSpec> | undefined): DiagramSpe
     z,
     xCategories: kind === 'spannung' ? (xCategories.length ? xCategories : base.xCategories) : xCategories,
     yLevels,
-    timeline
+    timeline,
+    ...(loesung ? { loesung } : {})
   }
+}
+
+const ZEICHEN: DiagramZeichen[] = ['punkt', 'kreuz', 'kreis']
+const zahl = (v: unknown): number | null => {
+  const n = typeof v === 'string' ? Number(v.replace(',', '.')) : v
+  return typeof n === 'number' && Number.isFinite(n) ? n : null
+}
+const punktAus = (p: unknown): DiagramPunkt | null => {
+  const o = (p ?? {}) as Record<string, unknown>
+  const x = zahl(o.x)
+  const y = zahl(o.y)
+  if (x === null || y === null) return null
+  const z = zahl(o.z)
+  return { x, y, ...(z !== null && z !== 0 ? { z } : {}) }
+}
+const liste = (v: unknown): unknown[] => (Array.isArray(v) ? v : [])
+
+/**
+ * Musterlösung einer Zeichenfläche bereinigen (01.12.2026). Unlesbares fällt heraus; Ereignisse gehen durch dieselbe
+ * Prüfung wie vorgegebene (Datum lesbar, Strang/Stufe im Bereich). Liefert undefined, wenn nichts übrig bleibt.
+ */
+export function sanitizeDiagramSolution(roh: unknown, timeline: TimelineSpec): DiagramSolution | undefined {
+  if (!roh || typeof roh !== 'object') return undefined
+  const l = roh as Record<string, unknown>
+  const punkte = liste(l.punkte)
+    .map((p) => {
+      const pt = punktAus(p)
+      if (!pt) return null
+      const o = p as Record<string, unknown>
+      const zeichen = ZEICHEN.includes(o.zeichen as DiagramZeichen) ? (o.zeichen as DiagramZeichen) : 'punkt'
+      return { ...pt, zeichen, text: text(o.text).slice(0, 60) }
+    })
+    .filter((p): p is NonNullable<typeof p> => Boolean(p))
+    .slice(0, 40)
+  const linien = liste(l.linien)
+    .map((li) => {
+      const o = (li ?? {}) as Record<string, unknown>
+      const pts = liste(o.punkte)
+        .map(punktAus)
+        .filter((p): p is DiagramPunkt => Boolean(p))
+        .slice(0, 200)
+      return pts.length >= 2 ? { punkte: pts, text: text(o.text).slice(0, 60), glatt: o.glatt === true } : null
+    })
+    .filter((li): li is NonNullable<typeof li> => Boolean(li))
+    .slice(0, 20)
+  const saeulen = liste(l.saeulen)
+    .map(punktAus)
+    .filter((p): p is DiagramPunkt => Boolean(p))
+    .map(({ x, y }) => ({ x, y }))
+    .slice(0, 24)
+  const achsenWerte = liste(l.achsenWerte)
+    .map((a) => {
+      const o = (a ?? {}) as Record<string, unknown>
+      const wert = zahl(o.wert)
+      const t = text(o.text)
+      return (o.achse === 'x' || o.achse === 'y') && wert !== null && t ? { achse: o.achse as 'x' | 'y', wert, text: t.slice(0, 20) } : null
+    })
+    .filter((a): a is NonNullable<typeof a> => Boolean(a))
+    .slice(0, 60)
+  // Ereignisse: wie vorgegebene bereinigen (level -1 = keine Stufe)
+  const ereignisse = sanitizeTimeline({
+    ...timeline,
+    events: liste(l.ereignisse).map((e) => {
+      const o = (e ?? {}) as Record<string, unknown>
+      return { ...o, level: typeof o.level === 'number' && o.level >= 0 ? o.level : undefined } as TimelineEvent
+    })
+  }).events
+  if (!punkte.length && !linien.length && !saeulen.length && !achsenWerte.length && !ereignisse.length) return undefined
+  return { punkte, linien, saeulen, achsenWerte, ereignisse }
 }
