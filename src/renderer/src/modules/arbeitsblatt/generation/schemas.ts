@@ -263,13 +263,18 @@ export const FLAT_BLOCK = obj({
   socialForm: enumOf(SOCIAL_FORMS),
   minutes: int(),
   points: int('Immer 0 – auf Arbeitsblättern werden keine Punkte vergeben'),
-  solution: str('task: Lösung / Erwartungshorizont'),
+  // Keine Dopplung im Lösungsblatt (01.12.2026, Entscheidung der Lehrkraft)
+  solution: str(
+    'task: Lösung / Erwartungshorizont. Mit Teilaufgaben NUR Übergreifendes (sonst leer) – die Lösungen stehen bei den Teilaufgaben. Steht die Lösung schon im Antwortfeld (Lücken, Tabelle, Beschriftung, Ankreuzen, Zeichenfläche mit loesung): nur Zusatzhinweise wie Alternativen oder Toleranzen, sonst leer'
+  ),
   answer: ANSWER,
   parts: arr(
     obj({
       instruction: str(),
       answer: ANSWER,
-      solution: str(),
+      solution: str(
+        'Lösung der Teilaufgabe. Steht sie schon im Antwortfeld (Lücken, Tabelle, Beschriftung, Ankreuzen, Zeichenfläche mit loesung): nur Zusatzhinweise wie „auch umgekehrt richtig" oder Toleranzen, sonst leer'
+      ),
       stufe: int('Verstehensaufgabe: Schwierigkeitsstufe 1–5 dieser Teilaufgabe nach dem Raster, sonst 0'),
       stufeGrund: str('Verstehensaufgabe: kurze Begründung der Stufe, sonst leer')
     }),

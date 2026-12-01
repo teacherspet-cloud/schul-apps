@@ -12,6 +12,7 @@ import type { Sheet, WorksheetMeta, WsBlock } from '../model/types'
 import { DURING_ANSWER_KINDS, duringPolicy } from './videoTasks'
 import { verweiseUmschreiben } from './aufgabenVerweise'
 import { fehlenderAufgabeninhalt } from './antwortInhalt'
+import { feldLoesungText, zeigtLoesungImFeld } from '../model/loesungAnzeige'
 
 export interface IntegrityFinding {
   /** Baustein, der nachgebessert werden muss */
@@ -134,7 +135,8 @@ export function checkListening(sheet: Sheet): IntegrityFinding[] {
     // Ohne Zuordnung bleibt nur der Abgleich mit allen Skripten (ältere Blätter)
     const inScript = (task.audioId && scripts.get(task.audioId)) || allWords
     for (const part of task.parts) {
-      const answer = part.solution?.trim()
+      // Steht die Lösung im Antwortfeld, trägt der Text nur noch Zusatzhinweise (01.12.2026) – dann die Feldlösung prüfen
+      const answer = (zeigtLoesungImFeld(part.answer) ? feldLoesungText(part.answer) : part.solution)?.trim()
       if (!answer || answer.length < 8) continue
       const words = wordsOf(answer)
       if (words.length < 3) continue

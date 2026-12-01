@@ -14,8 +14,11 @@ import { subjectById } from '../../model/subjects'
 import { Child, Ctx } from './grundlagen'
 import { rich, richRun } from './kopf'
 import { spacer, answerContent } from './bausteine'
+import { loesungsAnzeige } from '../../model/loesungAnzeige'
 
 export async function taskContent(ctx: Ctx, block: TaskBlock, number?: number): Promise<Child[]> {
+  // Lösungstexte ohne Dopplung – wie am Bildschirm (01.12.2026, model/loesungAnzeige.ts)
+  const anzeige = loesungsAnzeige(block)
   const out: Child[] = []
   const indent = 480
   const style = ctx.ws.design.tasks
@@ -235,8 +238,8 @@ export async function taskContent(ctx: Ctx, block: TaskBlock, number?: number): 
                           )
                         })
                       }
-                      if (ctx.key && eintrag.part.solution) {
-                        kinder.push(new Paragraph({ indent: { left: 200 }, children: [run(plainText(eintrag.part.solution), { color: RED })] }))
+                      if (ctx.key && anzeige.teile[eintrag.i]) {
+                        kinder.push(new Paragraph({ indent: { left: 200 }, children: [run(plainText(anzeige.teile[eintrag.i]), { color: RED })] }))
                       }
                     } else {
                       kinder.push(new Paragraph({ children: [] }))
@@ -269,7 +272,7 @@ export async function taskContent(ctx: Ctx, block: TaskBlock, number?: number): 
         if (p.answer.kind === 'diagram') out.push(...(await answerContent(ctx, p.answer, indent * 2)))
         out.push(...(await rich(ctx, p.modelAnswer, { run: { color: RED }, paragraph: { indent: { left: indent * 2 } } })))
       } else out.push(...(await answerContent(ctx, p.answer, indent * 2)))
-      if (ctx.key && p.solution) out.push(...(await rich(ctx, p.solution, { run: { color: RED }, paragraph: { indent: { left: indent * 2 } } })))
+      if (ctx.key && anzeige.teile[i]) out.push(...(await rich(ctx, anzeige.teile[i], { run: { color: RED }, paragraph: { indent: { left: indent * 2 } } })))
     }
   } else {
     /*
@@ -286,8 +289,8 @@ export async function taskContent(ctx: Ctx, block: TaskBlock, number?: number): 
       out.push(...(await rich(ctx, block.modelAnswer, { run: { color: RED }, paragraph: { indent: { left: indent } } })))
     } else out.push(...(await answerContent(ctx, block.answer, indent)))
   }
-  if (ctx.key && block.solution)
-    out.push(...(await rich(ctx, `**Lösung:** ${block.solution}`, { run: { color: RED }, paragraph: { indent: { left: indent } } })))
+  if (ctx.key && anzeige.aufgabe)
+    out.push(...(await rich(ctx, `**Lösung:** ${anzeige.aufgabe}`, { run: { color: RED }, paragraph: { indent: { left: indent } } })))
 
   /*
    * Erwartungshorizont einer Schreibaufgabe – wie am Bildschirm, nur auf dem Lösungsblatt.

@@ -15,6 +15,7 @@ import { taskItems } from '../../model/items'
 import { exampleNote } from '../../../../shared/exampleNote'
 import { continuedNote } from '../../../../shared/continuedNote'
 import { bereinigeSkizze } from '../../generation/solution'
+import { loesungsAnzeige } from '../../model/loesungAnzeige'
 import { ankreuzAnzeige, ankreuzTeilung, istAnkreuzAufgabe, istMcListe, mcSpalten, mcZeilen, ohneOperator } from '../mcGrid'
 import { linieGebunden, stars, useSetter } from './hilfen'
 import { stufenZeile } from '../../../../shared/verstehen/anzeige'
@@ -44,6 +45,11 @@ export function TaskView({ block, placed }: { block: TaskBlock; placed?: PlacedI
   const schreiben = isEditMode(mode)
   const key = isKeyMode(mode)
   const keyEdit = mode === 'keyEdit'
+  /*
+   * Lösungstexte ohne Dopplung (01.12.2026, Entscheidung der Lehrkraft): Lösung nur bei der Teilaufgabe, und wo sie im
+   * Antwortfeld steht, nur Zusatzhinweise. Bearbeitet die Lehrkraft einen Text, wird das Gezeigte gespeichert.
+   */
+  const anzeige = loesungsAnzeige(block)
   const set = useSetter(block)
   const number = taskNumbers.get(block.id)
   const onAnswer = (path: (d: TaskBlock) => Answer) => (update ? (fn: (a: Answer) => void) => update(block.id, (d) => fn(path(d as TaskBlock))) : undefined)
@@ -172,7 +178,7 @@ export function TaskView({ block, placed }: { block: TaskBlock; placed?: PlacedI
                         <McOptions answer={eintrag.part.answer} onChange={onAnswer((d) => d.parts[eintrag.i].answer)} />
                         {key &&
                           loesungsKnoten(
-                            eintrag.part.solution,
+                            anzeige.teile[eintrag.i],
                             set((d, v) => ((d as TaskBlock).parts[eintrag.i].solution = v)),
                             'Lösung',
                             'loesung',
@@ -379,7 +385,7 @@ export function TaskView({ block, placed }: { block: TaskBlock; placed?: PlacedI
     )
     const schluss = key
       ? loesungsKnoten(
-          part.solution,
+          anzeige.teile[i],
           set((d, v) => ((d as TaskBlock).parts[i].solution = v)),
           'Lösung',
           `${part.id}-loesung`,
@@ -474,7 +480,7 @@ export function TaskView({ block, placed }: { block: TaskBlock; placed?: PlacedI
   if (key) {
     abschnitte.push({
       node: loesungsKnoten(
-        block.solution,
+        anzeige.aufgabe,
         set((d, v) => ((d as TaskBlock).solution = v)),
         'Lösung / Erwartungshorizont',
         'loesung',

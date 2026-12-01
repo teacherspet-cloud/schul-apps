@@ -769,16 +769,24 @@
   list-style: none;
 }
 /* Innenabstand, damit er beim Messen mitzählt – siehe `.ws-parts` */
+/*
+ * Der Buchstabe steht links neben der ERSTEN Zeile, alles andere bündig eingerückt (01.12.2026).
+ *
+ * Bis dahin hing er über `text-indent: -8.5mm` heraus. Der Einzug wird aber vererbt: Die Anweisung (ein eigener
+ * Absatz) begann wieder 8,5 mm weiter links, „a)" stand allein in einer Zeile – und jede Lücke (inline-block) zog
+ * ihr Lösungswort 8,5 mm nach links aus der Linie auf das Wort davor (Befund Gradnetz-Blatt, Aufgabe 1b). Jetzt
+ * sitzt der Buchstabe absolut im Innenabstand; einen Einzug zum Erben gibt es nicht mehr.
+ */
 .ws-part-kopf {
+  position: relative;
   padding-top: 2mm;
-  /* Der Buchstabe hängt links heraus wie ein Listenzeichen */
   padding-left: 8.5mm;
-  text-indent: -8.5mm;
 }
 .ws-part-letter {
+  position: absolute;
+  left: 0;
+  top: 2mm;
   font-weight: 700;
-  /* Der Einzug gilt nur für die erste Zeile; der Buchstabe füllt ihn aus */
-  margin-right: 2mm;
 }
 /*
  * Die Fortsetzung einer Teilaufgabe auf der nächsten Seite.
@@ -900,7 +908,9 @@
   border: 0.25mm solid #bbb;
   border-radius: 1.5mm;
 }
+/* Eine Lücke erbt nie einen Absatzeinzug (01.12.2026) – sonst steht ihr Lösungswort neben der Linie statt darauf */
 .ws-gap {
+  text-indent: 0;
   display: inline-block;
   min-width: 7em;
   border-bottom: 0.25mm solid #111;
@@ -1158,6 +1168,17 @@
   bottom: 0;
   min-width: 30%;
   text-align: right;
+  /*
+   * Erst beim Zeigen auf die Aufgabe (01.12.2026): Seit Lösungen, die im Antwortfeld stehen, keinen Text mehr
+   * brauchen, sind leere Lösungen häufig – die Platzhalter lagen dann überall über der Zeile davor.
+   */
+  opacity: 0;
+  background: #fff;
+  transition: opacity 0.15s;
+}
+.ws-task:hover .ws-solution-leer > *,
+.ws-solution-leer > *:focus-within {
+  opacity: 1;
 }
 .ws-teacher-note {
   margin: 1mm 0 0 8.5mm;

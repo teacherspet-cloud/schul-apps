@@ -71,6 +71,7 @@ import { linkVideoTasks, sortViewingTasks } from './video'
 import { mitVerbAufgabe } from './verbAufgabe'
 
 import { blindprobeAktiv, blindprobeBloecke } from '../../../shared/verstehen/blindprobe'
+import { zeigtLoesungImFeld } from '../model/loesungAnzeige'
 
 export type AiCall = <T>(req: StructuredRequest) => Promise<T>
 export type Progress = (message: string, done: number, total: number) => void
@@ -333,7 +334,8 @@ export function localChecks(sheet: Sheet, profile: LearnerProfile, meta?: Worksh
       taskNo++
       const instructions = [b.instruction, ...b.parts.map((p) => p.instruction)].join(' ')
       warnings.push(...checkOperators(instructions, profile, `Aufgabe ${taskNo}`))
-      if (!b.solution.trim() && !b.parts.some((p) => p.solution.trim())) warnings.push({ kind: 'scaffold', message: `Aufgabe ${taskNo}: Lösung fehlt.` })
+      if (!b.solution.trim() && !zeigtLoesungImFeld(b.answer) && !b.parts.some((p) => p.solution.trim() || zeigtLoesungImFeld(p.answer)))
+        warnings.push({ kind: 'scaffold', message: `Aufgabe ${taskNo}: Lösung fehlt.` })
     }
     // Nur die EIGENEN Hinweise ersetzen: Befunde der Vollständigkeitsprüfung und der
     // KI-Prüfung bleiben stehen, sonst gingen sie beim nächsten Lauf verloren.

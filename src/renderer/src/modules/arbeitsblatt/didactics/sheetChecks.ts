@@ -19,6 +19,7 @@ import { checkSourceHeaders } from './sourceHeader'
 import { checkNarration } from './narration'
 import { bilingualAktiv, checkBilingual } from './bilingual'
 import { checkAnrede } from './anrede'
+import { zeigtLoesungImFeld } from '../model/loesungAnzeige'
 
 const tasks = (sheet: Sheet): TaskBlock[] => sheet.blocks.filter((b): b is TaskBlock => b.type === 'task')
 
@@ -178,7 +179,8 @@ export function checkInstructions(sheet: Sheet): DidacticWarning[] {
       out.push({ kind: 'instruction', message: `Aufgabe ${i + 1}: Arbeitsanweisung mit ${words} Wörtern – kürzer fassen oder in Teilaufgaben gliedern.` })
     if (words > 90 && situated)
       out.push({ kind: 'instruction', message: `Aufgabe ${i + 1}: Die Situation ist mit ${words} Wörtern zu ausführlich – zwei bis vier Sätze genügen.` })
-    if (!t.solution.trim() && t.parts.every((p) => !p.solution.trim()))
+    // Eine im Antwortfeld eingetragene Lösung zählt (Lücken, Tabelle … – der Text trägt dort nur Zusatzhinweise)
+    if (!t.solution.trim() && !zeigtLoesungImFeld(t.answer) && t.parts.every((p) => !p.solution.trim() && !zeigtLoesungImFeld(p.answer)))
       out.push({ kind: 'instruction', message: `Aufgabe ${i + 1}: keine Lösung bzw. kein Erwartungshorizont hinterlegt.` })
   })
   return out
