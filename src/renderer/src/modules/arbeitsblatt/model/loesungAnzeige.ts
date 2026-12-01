@@ -91,7 +91,7 @@ function sichtbareWerte(a: Answer | undefined, out: string[]): void {
  * „Toleranz ±1°", „Wichtig ist jeweils …", „Zusatz (nicht verlangt)").
  */
 const HINWEIS =
-  /\bauch\b[^.;]*\b(richtig|möglich|akzeptiert|zulässig|korrekt|gültig)|\b(richtig|möglich|zulässig)\b[^.;]*\bauch\b|abweich|toleranz|toleriert|akzeptier|je nach|±|gilt auch|ebenfalls|wichtig ist|entscheidend|nicht verlangt|zusatz|alternativ|sinngemäß|gleichwertig|individuell/i
+  /\bauch\b[^.;]*\b(richtig|möglich|akzeptiert|zulässig|korrekt|gültig)|\b(richtig|möglich|zulässig)\b[^.;]*\bauch\b|abweich|toleranz|toleriert|akzeptier|je nach|±|gilt auch|ebenfalls|wichtig ist|entscheidend|nicht verlangt|zusatz|alternativ|sinngemäß|gleichwertig|individuell|typische[rn]? fehler|häufige[rn]? fehler|achtung|beachte/i
 
 /** Füllwörter, die nach dem Herausnehmen der sichtbaren Werte nichts mehr aussagen */
 const FUELL = new Set(
@@ -132,7 +132,16 @@ export function nurZusatzhinweise(text: string, werte: string[], gezeichnet = fa
   const sauber = werte.map((w) => String(w ?? '').trim()).filter((w) => w.length > 0)
   // Längere Werte zuerst, damit „52° N" nicht als „52°" + „N" zerfällt
   sauber.sort((a, b) => b.length - a.length)
-  const behalten = klauseln(text).filter((k) => HINWEIS.test(k) || (!gezeichnet && restWoerter(k, sauber, bekannt).length >= 3))
+  const behalten: string[] = []
+  let nachHinweis = false
+  for (const k of klauseln(text)) {
+    const hinweis: boolean = HINWEIS.test(k)
+    // Fortsetzung eines Hinweises nach „;" („Typischer Fehler: 52° W rechts …; westliche Länge nimmt nach links zu.") gehört
+    // dazu, solange sie mehr als die eingetragenen Werte sagt – „…(auch umgekehrt richtig); kleiner." endet dagegen dort
+    const fortsetzung: boolean = nachHinweis && /^[a-zäöüß]/.test(k) && restWoerter(k, sauber, bekannt).length >= 2
+    if (hinweis || fortsetzung || (!gezeichnet && restWoerter(k, sauber, bekannt).length >= 3)) behalten.push(k)
+    nachHinweis = (hinweis || fortsetzung) && k.endsWith(';')
+  }
   if (!behalten.length) return ''
   return behalten
     .join(' ')

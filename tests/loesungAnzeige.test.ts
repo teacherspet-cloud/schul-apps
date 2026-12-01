@@ -133,3 +133,14 @@ describe('Lösung schon im Antwortfeld: nur Zusatzhinweise', () => {
     expect(feldLoesungText(antwort('multipleChoice', { options: ['a dog', 'a cat'], correct: [1] }))).toBe('a cat')
   })
 })
+
+describe('Hinweise mit Fortsetzung', () => {
+  it('„Typischer Fehler: …; Fortsetzung" bleibt ganz, „…richtig); kleiner." nicht', () => {
+    expect(
+      nurZusatzhinweise('Punkt bei 106′. Typischer Fehler: 52° W rechts anzuordnen; westliche Länge nimmt nach Westen, also nach links, zu.', ['52° W'], true)
+    ).toBe('Typischer Fehler: 52° W rechts anzuordnen; westliche Länge nimmt nach Westen, also nach links, zu.')
+    expect(nurZusatzhinweise('Nordpol – Südpol (auch umgekehrt richtig); kleiner.', ['Nordpol', 'Südpol', 'kleiner'])).toBe(
+      'Nordpol – Südpol (auch umgekehrt richtig).'
+    )
+  })
+})
