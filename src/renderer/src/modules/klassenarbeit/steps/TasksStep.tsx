@@ -61,7 +61,7 @@ import PrintPreview from '../../../shared/components/PrintPreview'
 import { AusgabeDialog, type AusgabeModus } from '../../../shared/components/LoesungsWahl'
 import { useDruck } from '../../../shared/navigation'
 import { contextFor, pageInfoFor, SheetPages, useSheetLayouts } from '../../arbeitsblatt/render/SheetPages'
-import { DiktatEditorSeiten, diktateDerBlaetter } from '../../arbeitsblatt/render/DiktatSeiten'
+import { DiktatEditorSeiten, diktateDerBlaetter, diktatNurVorlesen } from '../../arbeitsblatt/render/DiktatSeiten'
 import { buildWorksheetHtml } from '../../arbeitsblatt/render/printHtml'
 import { useDruckFuerWachen } from '../../../shared/render/druckFuerWachen'
 import { BausteinRahmen } from '../../arbeitsblatt/render/BausteinRahmen'
@@ -632,6 +632,8 @@ function TasksInhalt({ exam }: { exam: Exam }): React.JSX.Element {
   const wrapBlock = (block: WsBlock, placed: PlacedItem, content: React.ReactNode): React.ReactNode => {
     // Kopfkasten: bearbeitbar (Titel und Wortlaut landen in der Arbeit); Teil-Überschriften bleiben berechnet
     if (block.id === 'exam-head') return <WsContext.Provider value={loesung ? nurLesen : kopfBearbeiten}>{content}</WsContext.Provider>
+    // Diktat ohne Schülerteil: kein leerer Rahmen im Blatt, nur die Randmarke (bearbeitet auf der Vorleseseite)
+    if (!loesung && diktatNurVorlesen(block)) return content
     /*
      * Operatorenliste (01.10.2026): berechnet, also nicht zu bearbeiten – aber im Blatt nach oben
      * oder unten zu ziehen. Die übrigen Bausteine rücken nach; gespeichert wird der Baustein davor.
@@ -1184,6 +1186,7 @@ function TasksInhalt({ exam }: { exam: Exam }): React.JSX.Element {
                     meta={worksheet.meta}
                     fontFamily={worksheet.design.page.fontFamily}
                     aendern={(id, fn) => editContext.update?.(id, (b) => b.type === 'diktat' && fn(b))}
+                    entfernen={(id) => bausteinLoeschen(id)}
                   />
                 )}
                 <SheetPages

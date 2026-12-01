@@ -10,8 +10,16 @@
 import { notenvorschlag } from '@shared/diktat'
 import { RichText } from '../../../shared/richtext/RichText'
 import { Feld } from './baustein/hilfen'
-import { diktatInfoTeile, fetteZielwoerter, vorleseAbsaetze, vorleseAnzeige, vorleseStuecke } from '../didactics/diktat'
-import type { DiktatBlock, Sheet, WorksheetMeta } from '../model/types'
+import { diktatInfoTeile, diktatInhalt, fetteZielwoerter, vorleseAbsaetze, vorleseAnzeige, vorleseStuecke } from '../didactics/diktat'
+import type { DiktatBlock, Sheet, WorksheetMeta, WsBlock } from '../model/types'
+
+/**
+ * Ein Diktat, das auf dem Schülerblatt NICHTS zeigt (klassisches Diktat, Lückendiktat ohne Streifen, „nur Vorleseseite")
+ * – 01.12.2026, Befund LZK „Gewitter im Wald": Im Editor stand dafür ein leerer Rahmen mit Werkzeugleiste mitten im
+ * Blatt. Die Editoren setzen solche Diktate ohne Rahmen (nur die Randmarke); bearbeitet und entfernt wird auf der
+ * Vorleseseite (DiktatEditorSeiten).
+ */
+export const diktatNurVorlesen = (b: WsBlock): boolean => b.type === 'diktat' && diktatInhalt(b, false, notenvorschlag).length === 0
 
 /** Diktate eines Blattes – derselbe Text in mehreren Blättern (Fassungen) nur einmal */
 export function diktateDerBlaetter(sheets: Sheet[]): DiktatBlock[] {
@@ -63,12 +71,15 @@ export function DiktatEditorSeiten({
   bloecke,
   meta,
   fontFamily,
-  aendern
+  aendern,
+  entfernen
 }: {
   bloecke: DiktatBlock[]
   meta: WorksheetMeta
   fontFamily: string
   aendern: (id: string, fn: (b: DiktatBlock) => void) => void
+  /** Den Diktat-Baustein aus dem Blatt nehmen – nötig, weil ein Diktat ohne Schülerteil im Blatt keinen Rahmen hat */
+  entfernen?: (id: string) => void
 }): React.JSX.Element | null {
   if (!bloecke.length) return null
   return (
@@ -109,6 +120,11 @@ export function DiktatEditorSeiten({
                   />{' '}
                   Zielwörter fett
                 </label>
+              )}
+              {entfernen && (
+                <button type="button" className="ws-diktat-entfernen" data-diktat-entfernen onClick={() => entfernen(b.id)} title="Den Diktat-Baustein aus dem Blatt nehmen (Rückgängig mit Strg+Z)">
+                  Diktat entfernen
+                </button>
               )}
               <span>„/" im Text = Diktierpause{b.zielwoerter.length ? ` · ${b.zielwoerterFett === false ? 'Zielwörter' : 'fett = Zielwörter'} (${b.zielwoerter.join(', ')})` : ''}</span>
             </div>

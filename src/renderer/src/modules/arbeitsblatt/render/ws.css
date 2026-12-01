@@ -3573,3 +3573,14 @@ html[data-griff-zug] * {
 .ws-diktat-editor-fuss label {
   cursor: pointer;
 }
+/* Diktat entfernen (01.12.2026) – ein Diktat ohne Schülerteil hat im Blatt keinen Rahmen mit Menü */
+.ws-diktat-entfernen {
+  font: inherit;
+  font-size: 0.9em;
+  color: #b42318;
+  background: none;
+  border: 1px solid currentColor;
+  border-radius: 4px;
+  padding: 0.5mm 2.5mm;
+  cursor: pointer;
+}

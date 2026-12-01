@@ -90,8 +90,16 @@ try {
   await page.locator('[data-diktat-editor] [data-diktat-zielfett]').uncheck()
   await page.waitForTimeout(500)
   pruefe(await page.locator('[data-diktat-editor] [data-diktat-vorlesen] .ws-vorlesetext strong').count() === 0, 'Fettdruck der Zielwörter abschaltbar')
+  // Kein leerer Rahmen im Blatt (01.12.2026, Befund LZK „Gewitter im Wald"): klassisches Diktat zeigt Lernenden nichts
+  const rahmen = await page.evaluate(() => Array.from(document.querySelectorAll('.ws-editor-pages .editor-block')).filter((r) => r.querySelector('[data-diktat-marke]')).length)
+  pruefe(rahmen === 0, `kein leerer Bausteinrahmen für das Diktat im Blatt (${rahmen})`)
+  pruefe(await page.locator('[data-diktat-marke]').count() === 1, 'Randmarke „Diktat" bleibt')
   await page.locator('[data-diktat-editor]').first().scrollIntoViewIfNeeded()
   await page.screenshot({ path: join(out, 'diktat-editor.png'), fullPage: true })
+  // Entfernen über die Vorleseseite
+  await page.locator('[data-diktat-entfernen]').click()
+  await page.waitForTimeout(800)
+  pruefe((await page.locator('[data-diktat-editor]').count()) === 0 && (await page.locator('[data-diktat-marke]').count()) === 0, 'Diktat lässt sich auf der Vorleseseite entfernen')
 } catch (e) {
   problems.push(String(e?.stack ?? e))
 } finally {

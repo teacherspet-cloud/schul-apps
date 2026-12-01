@@ -20,7 +20,7 @@ import { meldeAblage } from '../../../shared/export/ausgabe'
 import PrintPreview from '../../../shared/components/PrintPreview'
 import { AusgabeDialog, type AusgabeModus } from '../../../shared/components/LoesungsWahl'
 import { contextFor, pageInfoFor, SheetPages, useSheetLayouts } from '../../arbeitsblatt/render/SheetPages'
-import { DiktatEditorSeiten, diktateDerBlaetter } from '../../arbeitsblatt/render/DiktatSeiten'
+import { DiktatEditorSeiten, diktateDerBlaetter, diktatNurVorlesen } from '../../arbeitsblatt/render/DiktatSeiten'
 import { buildWorksheetHtml } from '../../arbeitsblatt/render/printHtml'
 import { useDruckFuerWachen } from '../../../shared/render/druckFuerWachen'
 import { BausteinRahmen } from '../../arbeitsblatt/render/BausteinRahmen'
@@ -257,7 +257,9 @@ function EditorInhalt(): React.JSX.Element {
       if (liste && i >= 0) fn(liste, i)
     })
 
-  const wrapBlock = (block: WsBlock, placed: PlacedItem, content: React.ReactNode): React.ReactNode => (
+  // Diktat ohne Schülerteil: kein leerer Rahmen im Blatt, nur die Randmarke (bearbeitet auf der Vorleseseite)
+  const wrapBlock = (block: WsBlock, placed: PlacedItem, content: React.ReactNode): React.ReactNode =>
+    !loesung && diktatNurVorlesen(block) ? content : (
     <BausteinRahmen
       block={block}
       placed={placed}
@@ -603,6 +605,7 @@ function EditorInhalt(): React.JSX.Element {
                       if (block?.type === 'diktat') fn(block)
                     })
                   }
+                  entfernen={(id) => anDerStelle(id, (liste, i) => void liste.splice(i, 1))}
                 />
               )}
               <SheetPages

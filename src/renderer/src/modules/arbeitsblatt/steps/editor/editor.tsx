@@ -60,7 +60,7 @@ import { buildWorksheetHtml } from '../../render/printHtml'
 import { useDruckFuerWachen } from '../../../../shared/render/druckFuerWachen'
 import { tafelbildZiel } from '../../export/tafelbildZiel'
 import { contextFor, layoutKey, pageInfoFor, profileFromMeta, SheetPages, useSheetLayouts } from '../../render/SheetPages'
-import { DiktatEditorSeiten, diktateDerBlaetter } from '../../render/DiktatSeiten'
+import { DiktatEditorSeiten, diktateDerBlaetter, diktatNurVorlesen } from '../../render/DiktatSeiten'
 import { deckblattVorschau } from '../../render/deckblattVorschau'
 import { deckblattBilder } from '../../render/deckblattBilder'
 import { DeckblattSeitenwahl, DeckblattWerkzeuge } from '../DeckblattWerkzeuge'
@@ -478,7 +478,9 @@ function EditorInhalt(): React.JSX.Element {
       Object.assign(d, next)
     })
 
-  const wrapBlock = (block: WsBlock, placed: PlacedItem, content: React.ReactNode): React.ReactNode => (
+  // Diktat ohne Schülerteil: kein leerer Rahmen im Blatt, nur die Randmarke (bearbeitet auf der Vorleseseite)
+  const wrapBlock = (block: WsBlock, placed: PlacedItem, content: React.ReactNode): React.ReactNode =>
+    !key && diktatNurVorlesen(block) ? content : (
     <BausteinRahmen
       block={block}
       placed={placed}
@@ -921,6 +923,7 @@ function EditorInhalt(): React.JSX.Element {
                   meta={ws.meta}
                   fontFamily={ws.design.page.fontFamily}
                   aendern={(id, fn) => updateBlock(sheet.id, id, (b) => fn(b as DiktatBlock))}
+                  entfernen={(id) => update((d) => void (d.sheets.find((s) => s.id === sheet.id)!.blocks = d.sheets.find((s) => s.id === sheet.id)!.blocks.filter((b) => b.id !== id)))}
                 />
               )}
               <SheetPages
