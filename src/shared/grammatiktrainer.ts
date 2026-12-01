@@ -632,24 +632,71 @@ export function ohneDoppeltenAnfang(antwort: string, anfang: string | undefined)
   return a
 }
 
+/*
+ * Satzteile vertauscht (01.12.2026, Befund der Lehrkraft: bei if-clauses galten grammatisch richtige Sätze als falsch,
+ * weil der Hauptsatz VOR dem if-Satz stand). Die Musterlösungen nennen oft nur „If A, B." – „B if A." ist genauso
+ * richtig. Erzeugt aus einer (normierten) Lösung die Fassung mit vertauschten Teilsätzen; steht im einen Teil ein
+ * Pronomen (he/she/it/they) und im anderen ein Name bzw. Nomen („If Tom eats …, he feels cold"), auch die Fassung mit
+ * getauschtem Bezug („Tom feels cold if he eats …"). Nur englische Konjunktionen; eine Fassung zählt nur, wenn ein Kind
+ * sie wörtlich so schreibt – unsinnige Nebenprodukte schaden also nicht.
+ */
+const KONJUNKTION = "(?:even if|only if|as long as|in case|provided that|providing that|as soon as|whenever|unless|if|when)"
+const PRONOMEN = /^(he|she|it|they)\s/
+
+/** Bezug tauschen: erster Teil beginnt mit Pronomen, zweiter mit einem Nomen aus 1–3 Wörtern */
+function bezugGetauscht(erster: string, zweiter: string, verbinde: (x: string, y: string) => string): string[] {
+  const p = PRONOMEN.exec(erster)
+  if (!p) return []
+  const w = zweiter.split(' ')
+  if (PRONOMEN.test(zweiter) || /^(i|you|we)\b/.test(zweiter)) return []
+  const aus: string[] = []
+  for (let k = 1; k <= Math.min(3, w.length - 1); k++) aus.push(verbinde(`${w.slice(0, k).join(' ')} ${erster.slice(p[0].length)}`, `${p[1]} ${w.slice(k).join(' ')}`))
+  return aus
+}
+
+export function teilsaetzeVertauscht(l: string, frage = false): string[] {
+  const aus: string[] = []
+  const vorn = new RegExp(`^(${KONJUNKTION}) (.+?), (.+)$`).exec(l)
+  if (vorn) {
+    const [, k, neben, haupt] = vorn
+    const v = (h: string, n: string): string => `${h} ${k} ${n}`
+    aus.push(v(haupt, neben), ...bezugGetauscht(haupt, neben, v))
+  } else {
+    const mitte = new RegExp(`^(.+?),? (${KONJUNKTION}) (.+)$`).exec(l)
+    // Fragen („What happens if …?") bleiben, wie sie sind – „If …, what happens?" nennt die Lösung meist selbst
+    if (mitte && !frage) {
+      const [, haupt, k, neben] = mitte
+      const v = (n: string, h: string): string => `${k} ${n}, ${h}`
+      aus.push(v(neben, haupt), ...bezugGetauscht(neben, haupt, v))
+    }
+  }
+  return aus
+}
+
+/** Übt die Aufgabe gerade die Stellung der Teilsätze? Dann zählt nur die verlangte Reihenfolge */
+export const stellungVerlangt = (a: Pick<GrammatikAufgabe, 'anweisung'>): boolean =>
+  /an den anfang|ans ende|an das ende|stelle den|stelle die|beginne mit|vorgegebenen (?:satz)?anfang|reihenfolge|stellung|start with|begin with|at the (?:beginning|end)/i.test(a.anweisung ?? '')
+
 export function pruefeGrammatik(
   a: GrammatikAufgabe,
   antwort: string,
   gewaehltesWort?: string,
   selbst?: Urteil
 ): { urteil: Urteil; richtig: string; hinweis?: string } {
-  const e = pruefeGrammatikOhneHinweis(a, antwort, gewaehltesWort, selbst)
-  const hinweis = e.urteil === 'richtig' ? satzzeichenHinweis(a, antwort) : ''
+  const { hinweis: stellung, ...e } = pruefeGrammatikOhneHinweis(a, antwort, gewaehltesWort, selbst)
+  const hinweis = e.urteil === 'richtig' ? [stellung, satzzeichenHinweis(a, antwort)].filter(Boolean).join(' ') : ''
   return hinweis ? { ...e, hinweis } : e
 }
 
-function pruefeGrammatikOhneHinweis(a: GrammatikAufgabe, antwort: string, gewaehltesWort?: string, selbst?: Urteil): { urteil: Urteil; richtig: string } {
+function pruefeGrammatikOhneHinweis(a: GrammatikAufgabe, antwort: string, gewaehltesWort?: string, selbst?: Urteil): { urteil: Urteil; richtig: string; hinweis?: string } {
   const richtig = a.loesungen[0] ?? ''
   // Kurz- und Langform gleichwertig (29.10.2026, Blindprobe: „isn't" ohne „is not", „Don't" ohne „Do not") – außer die
   // Aufgabe übt gerade die Kurz- bzw. Langform
   const kt = kurzformTolerant(a)
   const nv = (x: string): string => (kt ? ohneKurzformen(normiert(x)) : normiert(x))
   const gl = (x: string, y: string): boolean => nv(x) === nv(y)
+  // Lösungen mit vertauschten Teilsätzen („B if A" zu „If A, B") – nicht, wenn die Aufgabe die Stellung übt
+  const vertauscht = (): string[] => (stellungVerlangt(a) ? [] : a.loesungen.flatMap((l) => teilsaetzeVertauscht(nv(l), /\?\s*$/.test(l))))
   if (a.art === 'bestimmen') {
     const angegeben = jsonListe(antwort)
       .filter(Array.isArray)
@@ -722,17 +769,28 @@ function pruefeGrammatikOhneHinweis(a: GrammatikAufgabe, antwort: string, gewaeh
     // Überlesener Satzanfang (29.10.2026, Befund der Lehrkraft): steht er doppelt da, zählt er einmal
     antwort = ohneDoppeltenAnfang(antwort, a.anfang)
     const voll = anfang && !normiert(antwort).startsWith(normiert(anfang)) ? `${anfang} ${antwort}` : antwort
-    const ohne = (x: string): string => (a.kommaPruefen ? nv(x) : nv(x).replace(/\s*,\s*/g, ' ').replace(/\s+/g, ' ').trim())
+    const komma = (x: string): string => (a.kommaPruefen ? x : x.replace(/\s*,\s*/g, ' ').replace(/\s+/g, ' ').trim())
+    const ohne = (x: string): string => komma(nv(x))
     const ant = ohne(voll)
     if (!normiert(antwort)) return { urteil: 'falsch', richtig }
     if (a.loesungen.some((l) => ohne(l) === ant)) return { urteil: 'richtig', richtig }
-    if (ant.length > 12 && a.loesungen.some((l) => abstand(ohne(l), ant) === 1)) return { urteil: 'fast', richtig }
+    /*
+     * Hauptsatz zuerst (01.12.2026): auch mit vorgegebenem Satzanfang („If Tom …") schreiben Lernende oft den ganzen Satz
+     * selbst – „Tom feels cold if he eats …". Dann zählt die Eingabe für sich (ohne den davorgesetzten Anfang).
+     */
+    const andere = vertauscht().map(komma)
+    const eingaben = [...new Set([ant, ohne(antwort)])]
+    if (eingaben.some((e) => andere.includes(e)))
+      return { urteil: 'richtig', richtig, ...(anfang ? { hinweis: `Auch richtig! Vorgesehen war der Satzanfang „${anfang} …".` } : {}) }
+    const alle = [...a.loesungen.map(ohne), ...andere]
+    if (ant.length > 12 && eingaben.some((e) => alle.some((l) => abstand(l, e) === 1))) return { urteil: 'fast', richtig }
     return { urteil: 'falsch', richtig }
   }
   if (a.art === 'fehler' && gewaehltesWort !== undefined && a.fehlerWort && !gl(gewaehltesWort, a.fehlerWort)) return { urteil: 'falsch', richtig }
   const ant = nv(antwort)
   if (!ant) return { urteil: 'falsch', richtig }
   if (a.loesungen.some((l) => nv(l) === ant)) return { urteil: 'richtig', richtig }
+  if (a.art === 'fehler' && vertauscht().includes(ant)) return { urteil: 'richtig', richtig }
   if (a.art === 'umformen' && ant.length > 12 && a.loesungen.some((l) => abstand(normiert(l), ant) === 1)) return { urteil: 'fast', richtig }
   return { urteil: 'falsch', richtig }
 }
