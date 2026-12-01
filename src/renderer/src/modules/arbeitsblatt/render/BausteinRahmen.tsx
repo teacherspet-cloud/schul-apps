@@ -4,6 +4,12 @@ import { useEffect, useRef, useState } from 'react'
 import type { PlacedItem } from './paginate'
 import { leisteAusrichten } from '../../../shared/touch/leistenLage'
 import type { WsBlock } from '../model/types'
+/*
+ * Die Leisten-Regeln gehören zum Rahmen (01.12.2026, Befund LZK „Gewitter im Wald"): Eingebunden waren sie nur im
+ * Arbeitsblatt- und Vokabeltest-Editor. Wer Lernzielkontrolle oder Klassenarbeit direkt öffnete, sah jede Leiste
+ * ungestylt und dauerhaft mitten im Blatt – nicht zuzuordnen, zu welchem Baustein sie gehört.
+ */
+import '../../vokabeltest/steps/editor.css'
 
 /**
  * Rahmen um einen Baustein im Editor: Anfassen, Ziehen, Ordnen.
