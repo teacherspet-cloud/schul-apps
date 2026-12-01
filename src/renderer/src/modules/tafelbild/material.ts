@@ -97,7 +97,8 @@ export function inhaltAusBoardPlan(b: BoardPlan): TbInhalt {
     farbe: 'grund',
     niveau: 1,
     schritt: i + 2,
-    lueckenWoerter: []
+    lueckenWoerter: [],
+    ...(s.fromTasks?.trim() ? { ausAufgaben: s.fromTasks.trim() } : {})
   }))
   if (!knoten.length) throw new Error('Das Tafelbild des Arbeitsblatts ist leer.')
   return {
@@ -111,7 +112,7 @@ export function inhaltAusBoardPlan(b: BoardPlan): TbInhalt {
     hausaufgabe: '',
     zeichnungen: [],
     farbLegende: [],
-    schritte: b.steps.map((s, i) => ({ nr: i + 1, phase: s.phase, impuls: s.impulse }))
+    schritte: b.steps.map((s, i) => ({ nr: i + 1, phase: s.phase, impuls: s.impulse, ...(s.expected?.trim() ? { erwartet: s.expected.trim() } : {}) }))
   }
 }
 

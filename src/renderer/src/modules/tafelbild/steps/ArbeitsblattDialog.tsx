@@ -7,7 +7,9 @@ import { legeArbeitsblattAb } from '../../arbeitsblatt/library'
 import type { Worksheet } from '../../arbeitsblatt/model/types'
 import { pngDataUrl } from '../ausgabe'
 import { formatInfo, type FormatId } from '../formate'
-import { boardPlanAus, insArbeitsblatt } from '../material'
+import { insArbeitsblatt } from '../material'
+import { tafelbildAblegen, useTafelbild } from '../store'
+import { boardsAusTafelbild } from '../../arbeitsblatt/generation/tafelbildApp'
 import type { Tafelbild } from '../model'
 
 /**
@@ -29,7 +31,13 @@ export default function ArbeitsblattDialog({ t, offen, schliessen }: { t: Tafelb
     setLaeuft(true)
     try {
       const gespeichert = await window.api.sheets.get(blatt.id)
-      const plan = boardPlanAus(t.inhalt, tafel)
+      /*
+       * Gezeichnet übernehmen (01.12.2026): bisher kam nur der Text an – auf dem Blatt erschien er in den drei Feldern der
+       * Klapptafel, gleich welches Format gewählt war. Jetzt das Bild der gewählten Tafel, verknüpft mit diesem Tafelbild.
+       */
+      const { docId, docName } = useTafelbild.getState()
+      await tafelbildAblegen(docId, t, docName || undefined)
+      const [plan] = await boardsAusTafelbild(t.inhalt, [tafel], docId)
       const bild = alsBild ? { dataUrl: await pngDataUrl(tafel, luecke ? { luecke: true, wortspeicher: true } : {}, 1600), titel: t.inhalt.titel, luecke } : undefined
       await legeArbeitsblattAb(blatt.id, gespeichert.payload as Worksheet, (ws) => insArbeitsblatt(ws, plan, bild))
       notifySuccess(`Tafelbild in „${blatt.name}" übernommen.`)

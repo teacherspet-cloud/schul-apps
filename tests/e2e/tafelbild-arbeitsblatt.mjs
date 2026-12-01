@@ -79,9 +79,27 @@ try {
   // Reiter „Tafelbild"
   await page.locator('label').filter({ hasText: /^Tafelbild/ }).first().click()
   await page.waitForTimeout(800)
-  const knopf = page.locator('[data-tafelbild-wie-app], [data-tafelbild-erstellen]').first()
-  pruefe(await knopf.isVisible().catch(() => false), 'Knopf „Wie in der Tafelbild-App neu erstellen" beim alten Tafelbild')
+  /*
+   * Befund 01.12.2026 (Erdkunde „Gradnetz"): alte Stichpunkt-Tafelbilder sahen auf JEDER Fläche aus wie die Klapptafel.
+   * Beim Öffnen werden sie jetzt ohne KI wie in der Tafelbild-App gesetzt – alle vier Formate, verknüpft.
+   */
+  const gesetzt = page.locator('[data-board-bild] img')
+  await gesetzt.first().waitFor({ timeout: 30000 }).catch(() => undefined)
+  pruefe((await gesetzt.count()) === 1, 'Altes Stichpunkt-Tafelbild von selbst wie in der App gesetzt (Bild statt Textfelder)')
+  pruefe(!anfragen().length, `Dafür keine KI-Anfrage (${anfragen().length})`)
+  const ws0 = await page.evaluate(() => window.__selftest.wsJetzt())
+  const f0 = (ws0.boards ?? []).map((b) => b.bild?.format)
+  pruefe(['klapptafel', 'whiteboard', 'flipchart', 'heft'].every((f) => f0.includes(f)), `Alle vier Formate aus dem alten Tafelbild (${f0.join(', ')})`)
+  const heft0 = (ws0.boards ?? []).find((b) => b.bild?.format === 'heft')
+  pruefe(Boolean(heft0 && heft0.bild.seitenverhaeltnis < 1), 'Heft hochkant gesetzt, nicht wie die Klapptafel')
+  pruefe(Boolean(ws0.boards?.[0]?.bild?.tafelbildId), 'Mit einem Tafelbild in „Meine Tafelbilder" verknüpft')
+  const g0 = ws0.boards?.[0]?.bild?.tafelbildId ? await page.evaluate(async (x) => (await window.api.tafelbilder.get(x)).payload, ws0.boards[0].bild.tafelbildId).catch(() => null) : null
+  pruefe((g0?.inhalt?.knoten ?? []).some((k) => k.titel === 'Check four criteria'), 'Inhalt des alten Tafelbilds übernommen')
+  await page.screenshot({ path: join(out, '0-alt-gesetzt.png') })
+  const knopf = page.locator('[data-tafelbild-neu]').first()
+  pruefe(await knopf.isVisible().catch(() => false), 'Knopf „Neu erstellen" (Pipeline der App)')
   await knopf.click()
+  await page.waitForFunction(() => window.__selftest.wsJetzt().boards?.[0]?.steps?.[0]?.expected === 'Wörter aus A1', null, { timeout: 60000 }).catch(() => undefined)
   const bild = page.locator('[data-board-bild] img')
   await bild.first().waitFor({ timeout: 60000 }).catch(() => undefined)
   pruefe((await bild.count()) === 1, 'Gezeichnete Tafel als Bild statt Textspalten')

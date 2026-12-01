@@ -1,17 +1,15 @@
-import { ActionIcon, Alert, MultiSelect, SegmentedControl, Button, Card, Group, Popover, Select, Stack, Text, Textarea, Title, Tooltip } from '@mantine/core'
+import { ActionIcon, Alert, SegmentedControl, Button, Card, Group, Popover, Stack, Text, Textarea, Title, Tooltip } from '@mantine/core'
 import { formatInfo, type FormatId } from '../../tafelbild/formate'
-import { AUFTRAEGE_STATT_FRAGEN } from '../generation/board'
 import { IconChalkboard, IconExternalLink, IconRefresh, IconSparkles, IconTrash } from '@tabler/icons-react'
 import { openDocument } from '../../../shared/navigation'
-import { tafelbildAktualisieren, tafelbildFuerBlatt, verknuepftesTafelbild } from '../generation/tafelbildApp'
-import { useState } from 'react'
+import { istStichpunktTafelbild, tafelbildAktualisieren, tafelbildAusStichpunkten, tafelbildFuerBlatt, verknuepftesTafelbild } from '../generation/tafelbildApp'
+import { useEffect, useRef, useState } from 'react'
 import { notifyError } from '../../../shared/util'
 import type { LearnerProfile } from '../didactics/profile'
-import { BOARD_LAYOUTS, generateBoard } from '../generation/board'
-import type { BoardLayout, Worksheet } from '../model/types'
+import type { Worksheet } from '../model/types'
 import { BoardPage } from '../render/BoardView'
 import { aiCall, useArbeitsblatt } from '../store'
-import { BOARD_FORMATS, boardFormatInfo, boardList, checkBoard } from '../didactics/boardDesign'
+import { boardFormatInfo, boardList } from '../didactics/boardDesign'
 import type { BoardFormat } from '../didactics/boardDesign'
 import type { BoardPlan } from '../model/types'
 import { druckAkzent } from '../../../shared/fachfarben'
@@ -20,10 +18,10 @@ import { druckAkzent } from '../../../shared/fachfarben'
  * Reiter „Tafelbild“ im Editor: erstellen, bearbeiten, mit KI überarbeiten.
  * Seit 28.11.2026 entsteht das Tafelbild wie in der Tafelbild-App (generation/tafelbildApp.ts) – Klapptafel und Heftbild
  * als gezeichnete Tafeln, das Tafelbild liegt zusätzlich in „Meine Tafelbilder" und wird dort bearbeitet. Ältere
- * Tafelbilder in Stichpunkten bleiben hier bearbeitbar.
+ * Stichpunkt-Tafelbilder werden beim Öffnen ohne KI wie in der App gesetzt (01.12.2026).
  */
 
-export function BoardPanel({ ws, profile }: { ws: Worksheet; profile: LearnerProfile }): React.JSX.Element {
+export function BoardPanel({ ws }: { ws: Worksheet; profile?: LearnerProfile }): React.JSX.Element {
   const update = useArbeitsblatt((s) => s.update)
   const [busy, setBusy] = useState(false)
   const [wish, setWish] = useState('')
@@ -82,25 +80,34 @@ export function BoardPanel({ ws, profile }: { ws: Worksheet; profile: LearnerPro
   const boards = boardList(ws)
   const active = boards.find((b) => (b.format ?? 'mitteltafel') === activeFormat) ?? boards[0]
 
-  /** Erzeugt das Tafelbild für eine Fläche und legt es an ihrer Stelle ab. */
-  const run = async (text: string, keepExisting: boolean, format: BoardFormat = activeFormat): Promise<void> => {
+  /** Altes Stichpunkt-Tafelbild ohne KI wie in der Tafelbild-App setzen (generation/tafelbildApp.ts) */
+  const umsetzen = async (): Promise<void> => {
     setBusy(true)
+    setStand('Wird wie in der Tafelbild-App gesetzt …')
     try {
-      const base = keepExisting ? ws : { ...ws, board: null, boards: boards.filter((b) => (b.format ?? 'mitteltafel') !== format) }
-      const board = await generateBoard(base, profile, aiCall, text, format)
+      const r = await tafelbildAusStichpunkten(ws, boards)
       update((d) => {
-        const list = boardList(d).filter((b) => (b.format ?? 'mitteltafel') !== format)
-        d.boards = [...list, board].sort((a, b) => boardFormatInfo(a.format).ratio - boardFormatInfo(b.format).ratio)
-        // Das erste Tafelbild bleibt zusätzlich im alten Feld: Export und ältere Dateien lesen es dort
-        d.board = d.boards[0]
+        d.boards = r.boards
+        d.board = r.boards[0] ?? null
       })
-      setActiveFormat(format)
+      setActiveFormat((r.boards[0]?.format ?? 'mitteltafel') as BoardFormat)
     } catch (e) {
-      notifyError(e, 'Tafelbild konnte nicht erstellt werden')
+      notifyError(e, 'Tafelbild konnte nicht umgesetzt werden')
     } finally {
       setBusy(false)
+      setStand('')
     }
   }
+  const umgesetzt = useRef('')
+  const alt = boards.length > 0 && boards.every(istStichpunktTafelbild)
+  useEffect(() => {
+    // Einmal je Blatt von selbst; schlägt es fehl, bleibt der Knopf
+    const schluessel = ws.createdAt ?? ws.meta.title
+    if (!alt || busy || umgesetzt.current === schluessel) return
+    umgesetzt.current = schluessel
+    void umsetzen()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [alt])
 
   if (!boards.length) {
     return (
@@ -191,7 +198,7 @@ export function BoardPanel({ ws, profile }: { ws: Worksheet; profile: LearnerPro
               </Stack>
             </Popover.Dropdown>
           </Popover>
-          <Button size="xs" variant="default" loading={busy} onClick={() => void appWeg('', 'neu')}>
+          <Button size="xs" variant="default" loading={busy} onClick={() => void appWeg('', 'neu')} data-tafelbild-neu>
             Neu erstellen
           </Button>
           <Tooltip label="Tafelbild vom Arbeitsblatt entfernen (in „Meine Tafelbilder“ bleibt es)">
@@ -225,132 +232,36 @@ export function BoardPanel({ ws, profile }: { ws: Worksheet; profile: LearnerPro
       </Stack>
     )
 
+  /*
+   * Stichpunkt-Tafelbild aus dem alten Weg (01.12.2026, Befund Erdkunde „Gradnetz": alle Flächen sahen aus wie die
+   * Klapptafel). Es wird beim Öffnen ohne KI wie in der Tafelbild-App gesetzt; die alten Erzeugungsknöpfe (Neu erstellen,
+   * Format-Auswahl, Überarbeiten) gibt es nicht mehr – sie erzeugten wieder die drei Felder der Klapptafel.
+   */
   return (
     <Stack gap="xs" align="center">
-      <Group gap="xs" w="297mm" maw="100%">
-        <Button size="xs" leftSection={<IconChalkboard size={14} />} loading={busy} onClick={() => void appWeg('', 'neu')} data-tafelbild-wie-app>
-          Wie in der Tafelbild-App neu erstellen
-        </Button>
-        <Select
-          size="xs"
-          w={230}
-          data={BOARD_LAYOUTS}
-          value={active.layout}
-          allowDeselect={false}
-          onChange={(v) => v && update((d) => setActive(d, (b) => (b.layout = v as BoardLayout)))}
-        />
-        <MultiSelect
-          size="xs"
-          w={320}
-          title="Für welche Flächen? Jede bekommt ein eigenes Tafelbild."
-          placeholder="Tafelformat"
-          data={BOARD_FORMATS.map((f) => ({ value: f.value, label: f.label }))}
-          value={boards.map((b) => b.format ?? 'mitteltafel')}
-          onChange={(v) => {
-            const wanted = (v.length ? v : ['mitteltafel']) as BoardFormat[]
-            // Abgewählte Flächen fallen weg; neu gewählte werden gleich erzeugt
-            update((d) => {
-              d.boards = boardList(d).filter((b) => wanted.includes(b.format ?? 'mitteltafel'))
-              d.board = d.boards[0] ?? null
-            })
-            const fehlend = wanted.filter((f) => !boards.some((b) => (b.format ?? 'mitteltafel') === f))
-            if (fehlend[0]) void run('', true, fehlend[0])
-            else if (!wanted.includes(activeFormat)) setActiveFormat(wanted[0])
-          }}
-        />
-        {/*
-         * Bestehende Tafelbilder mit Fragen als Impulsen (vor 27.09.2026) auf einen Klick in
-         * Arbeitsaufträge mit Operator umformulieren – neue Tafelbilder entstehen so von selbst.
-         */}
-        {active &&
-          active.steps.some((st) => /^\s*(was|wer|wie|welche|welcher|welches|wo|wann|warum|wozu|woran|wofür|inwiefern)(?![a-zäöüß])/i.test(st.impulse)) && (
-            <Button size="xs" variant="light" loading={busy} onClick={() => void run(AUFTRAEGE_STATT_FRAGEN, true)}>
-              Impulse als Aufträge formulieren
+      <Alert color="blue" w="297mm" maw="100%" p="xs" title="Tafelbild im alten Format" data-tafelbild-alt>
+        <Stack gap={6}>
+          <Text size="xs">
+            Dieses Tafelbild stammt aus einer älteren Fassung und steht nur als Stichpunkte in den Feldern der Klapptafel. Es wird gerade wie in der
+            Tafelbild-App gesetzt – für Klapptafel, Whiteboard, Flipchart und Heft.
+          </Text>
+          <Group gap="xs">
+            <Button size="xs" leftSection={<IconChalkboard size={14} />} loading={busy} onClick={() => void umsetzen()} data-tafelbild-umsetzen>
+              Wie in der Tafelbild-App setzen (ohne KI)
             </Button>
-          )}
-        <Popover opened={reviseOpen} onChange={setReviseOpen} width={340} position="bottom-start" withArrow shadow="md" trapFocus>
-          <Popover.Target>
-            <Button size="xs" variant="light" leftSection={<IconSparkles size={14} />} loading={busy} onClick={() => setReviseOpen((o) => !o)}>
-              Mit KI überarbeiten
+            <Button size="xs" variant="light" leftSection={<IconSparkles size={14} />} loading={busy} onClick={() => void appWeg('', 'neu')} data-tafelbild-wie-app>
+              Mit KI neu erstellen
             </Button>
-          </Popover.Target>
-          <Popover.Dropdown>
-            <Stack gap="xs">
-              <Textarea
-                placeholder="Was soll geändert werden? z. B. „weniger Stichpunkte“, „Ursache → Wirkung darstellen“"
-                autosize
-                minRows={2}
-                value={instruction}
-                onChange={(e) => setInstruction(e.currentTarget.value)}
-                data-autofocus
-              />
-              <Button
-                size="xs"
-                disabled={!instruction.trim()}
-                onClick={() => {
-                  setReviseOpen(false)
-                  void run(instruction.trim(), true).then(() => setInstruction(''))
-                }}
-              >
-                Überarbeiten
-              </Button>
-            </Stack>
-          </Popover.Dropdown>
-        </Popover>
-        <Button size="xs" variant="default" loading={busy} onClick={() => run('', false)}>
-          Neu erstellen
-        </Button>
-        <Tooltip label="Tafelbild entfernen">
-          <ActionIcon
-            variant="subtle"
-            color="red"
-            onClick={() =>
-              update((d) => {
-                d.boards = boardList(d).filter((b) => (b.format ?? 'mitteltafel') !== activeFormat)
-                d.board = d.boards[0] ?? null
-              })
-            }
-            aria-label="Tafelbild entfernen"
-          >
-            <IconTrash size={16} />
-          </ActionIcon>
-        </Tooltip>
-        <Text size="xs" c="dimmed" style={{ flex: 1, textAlign: 'right' }}>
-          Texte anklicken zum Bearbeiten · Strg+Z macht KI-Änderungen rückgängig
-        </Text>
-      </Group>
-      {(() => {
-        // Passt das Tafelbild überhaupt an eine Tafel? Die Grenzen kommen aus der Schriftgröße.
-        const notes = checkBoard(active)
-        if (!notes.length) return null
-        return (
-          <Alert color="orange" w="297mm" maw="100%" p="xs" title="Hinweise zur Tafelfläche">
-            <Stack gap={2}>
-              {notes.map((n, i) => (
-                <Text size="xs" key={i}>
-                  {n}
-                </Text>
-              ))}
-            </Stack>
-          </Alert>
-        )
-      })()}
-      {boards.length > 1 && (
-        <SegmentedControl
-          size="xs"
-          value={activeFormat}
-          onChange={(v) => setActiveFormat(v as BoardFormat)}
-          data={boards.map((b) => ({ value: b.format ?? 'mitteltafel', label: boardFormatInfo(b.format).label }))}
-        />
-      )}
+            {stand && (
+              <Text size="xs" c="dimmed">
+                {stand}
+              </Text>
+            )}
+          </Group>
+        </Stack>
+      </Alert>
       <div className="ws-editor-pages">
-        <BoardPage
-          board={active}
-          meta={ws.meta}
-          accent={druckAkzent(ws)}
-          fontFamily={ws.design.page.fontFamily}
-          onChange={(fn) => update((d) => setActive(d, fn))}
-        />
+        <BoardPage board={active} meta={ws.meta} accent={druckAkzent(ws)} fontFamily={ws.design.page.fontFamily} />
       </div>
     </Stack>
   )

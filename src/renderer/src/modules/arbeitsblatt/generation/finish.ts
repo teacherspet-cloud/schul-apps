@@ -1,5 +1,5 @@
 import type { LearnerProfile } from '../didactics/profile'
-import { tafelbildFuerBlatt } from './tafelbildApp'
+import { tafelbildAusStichpunkten, tafelbildFuerBlatt } from './tafelbildApp'
 import { platziereIllustrationen } from './illustrationen'
 import type { Worksheet, WsBlock } from '../model/types'
 import { generateBoard } from './board'
@@ -164,8 +164,13 @@ export async function finishWorksheet(
       // Rückfall: das einfache Tafelbild in Stichpunkten
       try {
         const board = await generateBoard(result, profile, deps.ai)
-        result.boards = [board]
-        result.board = board
+        // Auch der Rückfall wird wie in der Tafelbild-App gesetzt (01.12.2026) – nicht die drei Felder der Klapptafel
+        try {
+          result.boards = (await tafelbildAusStichpunkten(result, [board])).boards
+        } catch {
+          result.boards = [board]
+        }
+        result.board = result.boards[0] ?? null
         addNote(result, `Das Tafelbild entstand nur in der einfachen Form (${e instanceof Error ? e.message : String(e)}) – im Editor unter „Tafelbild“ neu erstellen.`)
       } catch (e2) {
         addNote(result, `Tafelbild konnte nicht erstellt werden: ${e2 instanceof Error ? e2.message : String(e2)} – im Editor unter „Tafelbild“ erneut versuchen.`)

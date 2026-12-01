@@ -13,7 +13,7 @@
  * Auf dem Arbeitsblatt steht je Format ein `BoardPlan` mit dem gezeichneten Bild (`bild`) und dem Text als Rückfall
  * (Word-Ausgabe ohne Bild, Hinweise, ältere Programme).
  */
-import { boardPlanAus } from '../../tafelbild/material'
+import { boardPlanAus, inhaltAusBoardPlan } from '../../tafelbild/material'
 import { tafelbildRechnen } from '../../tafelbild/auftrag'
 import { pngDataUrl } from '../../tafelbild/ausgabe'
 import { FORMAT_IDS, formatInfo } from '../../tafelbild/formate'
@@ -161,6 +161,33 @@ export async function tafelbildAktualisieren(tafelbildId: string): Promise<Board
     return boardsAusTafelbild(inhalt, tafeln, tafelbildId)
   }
   return boardsAusTafelbild(t.inhalt, t.tafeln, tafelbildId)
+}
+
+/** Ein Stichpunkt-Tafelbild ohne Verknüpfung zur Tafelbild-App (alter Weg bis 0.4.334 bzw. einfacher Rückfall) */
+export const istStichpunktTafelbild = (b: BoardPlan): boolean => !b.bild
+
+/**
+ * Stichpunkt-Tafelbilder OHNE KI so setzen wie die Tafelbild-App (01.12.2026, Befund der Lehrkraft: beim Erdkunde-Blatt
+ * „Gradnetz" sahen alle Tafelbilder aus wie die Klapptafel – drei Textfelder links/Mitte/rechts, auch Heft, Whiteboard
+ * und Flipchart). Ursache: Diese Tafelbilder kamen noch aus dem alten Erzeugungsweg (generateBoard, Felder der
+ * Klapptafel für jede Fläche); der Editor bot ihn weiter an („Neu erstellen", Format-Auswahl), ebenso der Rückfall beim
+ * Erzeugen und „Ins Arbeitsblatt übernehmen" der App (ohne Bild). Jetzt: Inhalt übernehmen (inhaltAusBoardPlan), für
+ * alle Formate mit dem Layout der App setzen, in „Meine Tafelbilder" ablegen, als Bild aufs Blatt.
+ * Bei mehreren alten Flächen zählt die Klapptafel (sonst die mit dem meisten Inhalt).
+ */
+export async function tafelbildAusStichpunkten(ws: Worksheet, alt: BoardPlan[]): Promise<{ boards: BoardPlan[]; tafelbildId: string }> {
+  const umfang = (b: BoardPlan): number => b.sections.reduce((n, s) => n + s.points.length + 1, 0)
+  const quelle = alt.find((b) => b.format === 'volltafel') ?? [...alt].sort((a, b) => umfang(b) - umfang(a))[0]
+  if (!quelle) throw new Error('Kein Tafelbild vorhanden.')
+  const inhalt = inhaltAusBoardPlan(quelle)
+  const t: Tafelbild = { ...leeresTafelbild(), meta: tafelbildMetaFuer(ws) }
+  const o = { regler: t.meta.regler, varianten: t.meta.varianten, zeitachse: t.meta.zeitachse }
+  const tafeln = FORMAT_IDS.map((f) => setzeLayout(inhalt, f, o).tafel)
+  const id = neueId('tb')
+  await tafelbildAblegen(id, { ...t, inhalt, tafeln, pruefung: [] })
+  const boards = await boardsAusTafelbild(inhalt, tafeln, id)
+  // Hier bearbeiteter Ablauf (Impuls/Erwartung) bleibt
+  return { boards: boards.map((b) => (b.steps.length ? b : { ...b, steps: quelle.steps })), tafelbildId: id }
 }
 
 /** Kennung des verknüpften Tafelbilds (aus einem der Bausteine) */
