@@ -2,7 +2,7 @@
  * Maße eines Text-Elements (Kasten, Text, Merksatz) – dieselbe Rechnung für Layout, Zeichnung und
  * Prüfung, damit nie etwas anderes gezeichnet wird, als das Layout eingeplant hat.
  */
-import { ZEILENHOEHE, type Schriftart } from './formate'
+import { formatInfo, ZEILENHOEHE, type FormatId, type Schriftart } from './formate'
 import type { TbElement } from './model'
 import { umbrechen } from './textsatz'
 
@@ -48,3 +48,54 @@ export const kastenInhalt = (e: TbElement): KastenInhalt => ({
   mitIcon: Boolean(e.typ === 'kasten' && (e.symbol || e.bild)),
   typ: e.typ
 })
+
+/**
+ * Nach einer Textänderung: Schrift so wählen, dass der Text in den Kasten passt (nicht unter die
+ * Notfallschrift); reicht das nicht, wächst der Kasten nach unten.
+ */
+export function passeEin(e: TbElement, format: FormatId, schrift: Schriftart): TbElement {
+  if (e.typ !== 'kasten' && e.typ !== 'text' && e.typ !== 'merksatz') return e
+  const f = formatInfo(format)
+  const W = f.breite
+  const H = f.hoehe
+  const start = Math.max(e.schrift ?? f.schrift.text, f.schrift.notfall)
+  let g = Math.min(start, f.schrift.text * (e.typ === 'text' && !e.titel ? 1.4 : 1))
+  let s = kastenSatz(kastenInhalt(e), e.w * W, g * H, schrift)
+  // Kleiner bis zur Notfallschrift; reicht das nicht, wächst der Kasten (höchstens bis zum Rand)
+  while (s.hoehe > e.h * H && g > f.schrift.notfall) {
+    g = Math.max(f.schrift.notfall, g * 0.94)
+    s = kastenSatz(kastenInhalt(e), e.w * W, g * H, schrift)
+  }
+  return { ...e, schrift: g, h: Math.min(Math.max(e.h, s.hoehe / H), Math.max(e.h, 1 - e.y)) }
+}
+
+/**
+ * Passt der Inhalt nicht mehr in den gespeicherten Kasten? (02.12.2026, Befund Flipchart „Dreiecke sicher konstruieren":
+ * Das nachträglich gesetzte Blitz-Symbol nahm der Überschrift Breite, sie brach um, der letzte Stichpunkt stand unter dem
+ * Rahmen.) Jede Änderung am Inhalt ohne `passeEin` – Heilung beim Öffnen, ältere Programme, Übernahmen – fängt das ab.
+ */
+export function passtNicht(e: TbElement, format: FormatId, schrift: Schriftart): boolean {
+  if ((e.typ !== 'kasten' && e.typ !== 'text' && e.typ !== 'merksatz') || !e.h) return false
+  const f = formatInfo(format)
+  const g = (e.schrift ?? f.schrift.text) * f.hoehe
+  return kastenSatz(kastenInhalt(e), e.w * f.breite, g, schrift).hoehe > e.h * f.hoehe + 0.5
+}
+
+/**
+ * Inhalt in den VORHANDENEN Kasten bringen, ohne das Layout zu stören (02.12.2026): nur die Schrift dieses Kastens
+ * verkleinern – nie vergrößern (anders als `passeEin`, das bis zur Notfallschrift des Formats anhebt und den Kasten dann
+ * wachsen lässt; auf einer schon eng gesetzten Flipchart wuchs er so in den Kasten darunter). Erst wenn auch die halbe
+ * Schrift nicht reicht, wächst der Kasten nach unten (bis zum Rand der Fläche).
+ */
+export function einpassen(e: TbElement, format: FormatId, schrift: Schriftart): TbElement {
+  if (!passtNicht(e, format, schrift)) return e
+  const f = formatInfo(format)
+  const start = e.schrift ?? f.schrift.text
+  let g = start
+  let s = kastenSatz(kastenInhalt(e), e.w * f.breite, g * f.hoehe, schrift)
+  while (s.hoehe > e.h * f.hoehe && g > start * 0.5) {
+    g *= 0.95
+    s = kastenSatz(kastenInhalt(e), e.w * f.breite, g * f.hoehe, schrift)
+  }
+  return { ...e, schrift: g, h: Math.min(Math.max(e.h, s.hoehe / f.hoehe), Math.max(e.h, 1 - e.y)) }
+}

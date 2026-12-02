@@ -15,7 +15,7 @@ import { stoffBilder } from '../../shared/files/stoffQuelle'
 import type { WunschArt } from '../../shared/kiWunsch'
 import { formatInfo, worteJeElement, type FormatId } from './formate'
 import { knotenText, setzeLayout } from './layout'
-import { kastenInhalt, kastenSatz } from './kasten'
+import { passeEin } from './kasten'
 import { elementText, type Befund, type Tafelbild, type TafelbildMeta, type TbElement, type TbInhalt, type TbTafel } from './model'
 import {
   bildStil,
@@ -238,25 +238,8 @@ export function ganzesTafelbild(t: Tafelbild, docId: string, art: WunschArt, wun
   })
 }
 
-/**
- * Nach einer Textänderung: Schrift so wählen, dass der Text in den Kasten passt (nicht unter die
- * Notfallschrift); reicht das nicht, wächst der Kasten nach unten.
- */
-export function passeEin(e: TbElement, format: FormatId, schrift: TbTafel['schrift']): TbElement {
-  if (e.typ !== 'kasten' && e.typ !== 'text' && e.typ !== 'merksatz') return e
-  const f = formatInfo(format)
-  const W = f.breite
-  const H = f.hoehe
-  const start = Math.max(e.schrift ?? f.schrift.text, f.schrift.notfall)
-  let g = Math.min(start, f.schrift.text * (e.typ === 'text' && !e.titel ? 1.4 : 1))
-  let s = kastenSatz(kastenInhalt(e), e.w * W, g * H, schrift)
-  // Kleiner bis zur Notfallschrift; reicht das nicht, wächst der Kasten (höchstens bis zum Rand)
-  while (s.hoehe > e.h * H && g > f.schrift.notfall) {
-    g = Math.max(f.schrift.notfall, g * 0.94)
-    s = kastenSatz(kastenInhalt(e), e.w * W, g * H, schrift)
-  }
-  return { ...e, schrift: g, h: Math.min(Math.max(e.h, s.hoehe / H), Math.max(e.h, 1 - e.y)) }
-}
+// passeEin steht seit 02.12.2026 in kasten.ts (auch normalisiere braucht es) – hier weitergereicht
+export { passeEin }
 
 /** Zauberstab/Kreis an einem Element; der Text gilt in allen Formaten, die denselben Knoten zeigen */
 export function elementBearbeiten(t: Tafelbild, docId: string, format: FormatId, elementId: string, art: WunschArt, wunsch: string): void {

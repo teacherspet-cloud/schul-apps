@@ -14,6 +14,7 @@ import type { StoffQuelle } from '../../shared/files/stoffQuelle'
 import type { BilingualVorgaben } from '../arbeitsblatt/model/types'
 import type { SchaltplanSpec } from '../arbeitsblatt/render/schaltplanSvg'
 import { FORMAT_IDS, standardSchrift, type Farbe, type FormatId, type Schriftart } from './formate'
+import { einpassen } from './kasten'
 import { symbolAusText } from './symbole'
 import type { ZeitMassstab } from './zeitleiste'
 
@@ -372,10 +373,12 @@ export function normalisiere(t: Tafelbild): Tafelbild {
    * wenn er noch keins hat (symbolAusText, symbole.ts). Neue Tafelbilder bereinigt schon prompt.ts.
    */
   const elementOhneName = (e: TbElement): TbElement => {
-    if (!istTextElement(e) || !e.text) return e
+    if (!istTextElement(e) || (!e.text && !e.titel)) return e
     const r = symbolAusText(e.text)
-    if (!r.symbol) return e
-    return { ...e, text: r.text, ...(e.typ === 'kasten' && !e.symbol && !e.bild ? { symbol: r.symbol } : {}) }
+    const t = symbolAusText(e.titel ?? '')
+    const symbol = r.symbol ?? t.symbol
+    if (!symbol) return e
+    return { ...e, text: r.text, ...(t.symbol ? { titel: t.text } : {}), ...(e.typ === 'kasten' && !e.symbol && !e.bild ? { symbol } : {}) }
   }
   const knotenOhneName = (k: TbKnoten): TbKnoten => {
     let symbol: string | undefined
@@ -384,9 +387,16 @@ export function normalisiere(t: Tafelbild): Tafelbild {
       symbol ??= r.symbol
       return r.text
     })
-    return symbol ? { ...k, punkte, ...(k.symbol ? {} : { symbol }) } : k
+    const kopf = symbolAusText(k.titel ?? '')
+    symbol ??= kopf.symbol
+    return symbol ? { ...k, punkte, ...(kopf.symbol ? { titel: kopf.text } : {}), ...(k.symbol ? {} : { symbol }) } : k
   }
-  const tafeln = (t.tafeln ?? []).map((x) => ({ ...x, schrift: x.schrift ?? standardSchrift(x.format), elemente: (x.elemente ?? []).map(elementOhneName) }))
+  const tafeln = (t.tafeln ?? []).map((x) => {
+    const schrift = x.schrift ?? standardSchrift(x.format)
+    // Text, der nicht (mehr) in seinen Kasten passt, beim Öffnen einpassen (kasten.ts) – gleich, wodurch er zu lang wurde
+    const elemente = (x.elemente ?? []).map(elementOhneName).map((e) => einpassen(e, x.format, schrift))
+    return { ...x, schrift, elemente }
+  })
   const inhalt = t.inhalt ? { ...t.inhalt, knoten: (t.inhalt.knoten ?? []).map(knotenOhneName) } : null
   return { ...leer, ...t, meta, tafeln, inhalt }
 }

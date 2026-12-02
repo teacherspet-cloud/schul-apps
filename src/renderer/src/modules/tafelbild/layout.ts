@@ -8,7 +8,7 @@
  * Whiteboard, dem Flipchart und im Heft jeweils passend aus.
  */
 import { formatInfo, standardSchrift, ZEILENHOEHE, zonen, type Farbe, type FormatId, type Schriftart, type Zone, type Zonen } from './formate'
-import { kastenSatz } from './kasten'
+import { einpassen, kastenSatz, passtNicht } from './kasten'
 import { textBreite } from './textsatz'
 import {
   achsenMass,
@@ -1257,6 +1257,13 @@ function setzeEinmal(inhalt: TbInhalt, format: FormatId, o: LayoutOptionen, fakt
   else nummeriereSchritte(el)
   entzerre(el, u)
   if (format === 'heft') sicherungHeranruecken(el, u)
+  /*
+   * Kein Text unter dem Rahmen (02.12.2026, Befund Flipchart „Dreiecke sicher konstruieren"): Jeder Kasten wird mit seinem
+   * endgültigen Inhalt (Symbol, Titel, Stichpunkte) nachgemessen. Passt er nicht, zählt das als Überlauf – setzeLayout
+   * versucht dann die nächstkleinere Schrift –, und der Kasten selbst wird eingepasst (kleiner, sonst höher).
+   */
+  if (el.some((e) => passtNicht(e, format, schrift))) u.ueberlauf.push('Ein Text passte nicht in seinen Kasten.')
+  for (const [i, e] of el.entries()) el[i] = einpassen(e, format, schrift)
   if (el.some((e) => e.typ !== 'verbinder' && (e.y + e.h > 1.002 || e.x + e.w > 1.002))) u.ueberlauf.push('Nicht alles passt auf die Fläche.')
   return { tafel: { format, elemente: el, schrift }, ueberlauf: u.ueberlauf }
 }
