@@ -28,6 +28,32 @@ export interface MathSvg {
   valignEx: number
 }
 
+/*
+ * Verlorene Backslashes heilen (02.12.2026, Befund Mathe „Dreiecke sicher konstruieren": auf dem Blatt stand
+ * „a = 6, mathrmcm" statt „a = 6 cm"). Zwei Wege, auf denen ein „\" verloren geht:
+ * 1. Er wird weggelassen oder beim Weiterreichen geschluckt („6,mathrm{cm}") – MathJax setzt das als Buchstaben.
+ * 2. Ein einfacher „\" im JSON wird zum Steuerzeichen („\frac" → Seitenvorschub + „rac", „\text" → Tab + „ext",
+ *    „\beta" → Rückschritt + „eta", „\right" → Wagenrücklauf + „ight") – früher still entfernt.
+ * Geheilt wird nur, was in einer Formel nie gemeint ist.
+ */
+const STEUERZEICHEN: Record<string, string> = { '\b': '\\b', '\f': '\\f', '\t': '\\t', '\r': '\\r', '\v': '\\v' }
+const MIT_KLAMMER = 'mathrm|mathbf|mathit|text|textbf|frac|dfrac|tfrac|sqrt|vec|overline|underline|overrightarrow|operatorname|boxed'
+// Nur Namen, die als Variablenfolge nie vorkommen (nicht „pm", „div", „pi" – „p·m" usw. wären möglich)
+const OHNE_KLAMMER = 'cdot|times|approx|circ|leq|geq|neq|Rightarrow|Leftrightarrow|infty'
+
+export function heileTex(tex: string): string {
+  return (
+    tex
+      // 2. Steuerzeichen vor Buchstaben waren ein Befehl („\f" + „rac" = „\frac"); \n nur vor bekannten Befehlen
+      .replace(/[\b\f\t\r\v](?=[a-zA-Z])/g, (z) => STEUERZEICHEN[z])
+      .replace(/\n(?=(?:eq|eg|abla|u|ot|i|ewline|leq|geq|exists|mid|parallel)(?![a-zA-Z]))/g, '\\n')
+      // 1. Befehl ohne Backslash: „6,mathrm{cm}" → „6\,\mathrm{cm}"
+      .replace(new RegExp(`(\\d),(${MIT_KLAMMER})\\{`, 'g'), '$1\\,\\$2{')
+      .replace(new RegExp(`(^|[^\\\\a-zA-Z])(${MIT_KLAMMER})\\{`, 'g'), '$1\\$2{')
+      .replace(new RegExp(`(^|[^\\\\a-zA-Z])(${OHNE_KLAMMER})(?![a-zA-Z])`, 'g'), '$1\\$2')
+  )
+}
+
 /** Wandelt TeX in SVG um; Fehler erscheinen rot in der Formel statt einer Ausnahme. */
 export function texToSvg(tex: string, display = false): MathSvg {
   const key = `${display ? 'D' : 'I'}:${tex}`
@@ -36,7 +62,7 @@ export function texToSvg(tex: string, display = false): MathSvg {
   let svg: string
   try {
     // Steuerzeichen (z. B. aus KI-Antworten) bringen MathJax zum Absturz
-    const clean = tex.replace(/[\x00-\x08\x0b-\x1f]/g, '')
+    const clean = heileTex(tex).replace(/[\x00-\x08\x0b-\x1f]/g, '')
     svg = adaptor.innerHTML(doc.convert(clean, { display }))
   } catch {
     svg = errorSvg(tex)
