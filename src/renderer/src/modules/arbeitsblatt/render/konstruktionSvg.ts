@@ -14,13 +14,11 @@ const r2 = (n: number): number => Math.round(n * 100) / 100
 const esc = (s: string): string => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
 /** Beschriftung in der Farbe der Konstruktion, mit weißem Rand (lesbar über dem Gitter) */
 const schriftIn =
-  (farbe: string) =>
+  (farbe: string, rand = '#ffffff') =>
   (x: number, y: number, t: string, anker = 'middle', groesse = 3.2): string =>
-    `<text x="${r2(x)}" y="${r2(
-      y
-    )}" font-family="Arial, Helvetica, sans-serif" font-size="${groesse}" fill="${farbe}" text-anchor="${anker}" stroke="#ffffff" stroke-width="0.6" paint-order="stroke">${esc(
-      t
-    )}</text>`
+    `<text x="${r2(x)}" y="${r2(y)}" font-family="Arial, Helvetica, sans-serif" font-size="${groesse}" fill="${farbe}" text-anchor="${anker}"${
+      rand === 'none' ? '' : ` stroke="${rand}" stroke-width="0.6" paint-order="stroke"`
+    }>${esc(t)}</text>`
 
 /** Farbe einer vorgegebenen Figur (Material) – wie Achsen und Beschriftungen der Flächen */
 export const FIGUR_FARBE = '#1f2937'
@@ -38,7 +36,9 @@ export function konstruktionTeile(
   /** Rot im Lösungsblatt; vorgegebene Figuren (Material) dunkel */
   farbe = LOESUNG_ROT,
   /** Gitterlinien der Fläche (gridSvg.ts) – der Ursprung (0|0) der Figur rastet auf eine Linie ein */
-  raster?: { ursprung: number; zelle: number }
+  raster?: { ursprung: number; zelle: number },
+  /** Tafelbild (02.12.2026): ohne Hinweis „verkleinert" – an der Tafel ist die Figur nie maßstabsgetreu */
+  o: { ohneMassstabHinweis?: boolean; schriftRand?: string } = {}
 ): { svg: string; massstab: number } {
   const p = new Map(k.punkte.map((q) => [q.name, q]))
   // Ausdehnung in cm: Punkte, ganze Kreise, Bogenenden
@@ -71,7 +71,7 @@ export function konstruktionTeile(
   const sy = k.punkte.reduce((s, q) => s + Y(q.y), 0) / k.punkte.length
   const teile: string[] = []
   const strich = (w: number): string => `stroke="${farbe}" stroke-width="${w}" fill="none" stroke-linecap="round"`
-  const schrift = schriftIn(farbe)
+  const schrift = schriftIn(farbe, o.schriftRand)
 
   // Zirkel: dünn, unter den Strecken
   for (const c of k.kreise) {
@@ -131,7 +131,7 @@ export function konstruktionTeile(
     const l = Math.hypot(dx, dy) || 1
     teile.push(schrift(x + (dx / l) * 3.4, y + (dy / l) * 3.4 + 1.2, q.name, 'middle', 3.4))
   }
-  if (massstab < 10) teile.push(schrift(f.x + f.w - 2, f.y + f.h - 2, `verkleinert, 1 cm ≙ ${String(massstab).replace('.', ',')} mm`, 'end', 2.6))
+  if (massstab < 10 && !o.ohneMassstabHinweis) teile.push(schrift(f.x + f.w - 2, f.y + f.h - 2, `verkleinert, 1 cm ≙ ${String(massstab).replace('.', ',')} mm`, 'end', 2.6))
   return { svg: `<g data-konstruktion="">${teile.join('')}</g>`, massstab }
 }
 
@@ -156,4 +156,21 @@ export function mitKonstruktion<T extends { svg: string; widthMm: number; height
   const { svg } = konstruktionTeile(k, { x: 0, y: 0, w: zeichnung.widthMm, h: zeichnung.heightMm }, farbe, zeichnung.raster)
   const ende = zeichnung.svg.lastIndexOf('</svg>')
   return ende < 0 ? zeichnung : { ...zeichnung, svg: `${zeichnung.svg.slice(0, ende)}${svg}</svg>` }
+}
+
+/**
+ * Konstruktion auf der Tafel (02.12.2026, tafelbild/svg.ts): in ein Feld beliebiger Einheiten eingepasst, Schrift etwa
+ * `schrift` Einheiten hoch (Tafelschrift), in der Farbe der Tafel. Gezeichnet wird wie im Lösungsblatt (Millimeter), dann
+ * als Ganzes skaliert – Striche und Beschriftungen bleiben im Verhältnis zur Schrift.
+ */
+export function konstruktionAufTafel(k: Konstruktion, f: { x: number; y: number; w: number; h: number }, schrift: number, farbe: string): string {
+  const s = Math.max(0.01, (schrift * 0.8) / 3.2)
+  const { svg } = konstruktionTeile(k, { x: 0, y: 0, w: f.w / s, h: f.h / s }, farbe, undefined, { ohneMassstabHinweis: true, schriftRand: 'none' })
+  return `<g transform="translate(${r2(f.x)} ${r2(f.y)}) scale(${Math.round(s * 10000) / 10000})">${svg}</g>`
+}
+
+/** Seitenverhältnis (Breite/Höhe) und Größe in mm, wie die Konstruktion in Originalgröße mit Rand gezeichnet würde */
+export function konstruktionMass(k: Konstruktion): { wMm: number; hMm: number } {
+  const { minX, maxX, minY, maxY } = konstruktionAusdehnung(k)
+  return { wMm: (maxX - minX) * 10 + 12, hMm: (maxY - minY) * 10 + 12 }
 }

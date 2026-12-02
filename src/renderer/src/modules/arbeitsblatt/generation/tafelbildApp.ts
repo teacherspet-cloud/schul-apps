@@ -20,7 +20,7 @@ import { FORMAT_IDS, formatInfo } from '../../tafelbild/formate'
 import { setzeLayout } from '../../tafelbild/layout'
 import { leeresTafelbild, neueId, normalisiere, type Tafelbild, type TbInhalt, type TbTafel } from '../../tafelbild/model'
 import { tafelbildAblegen } from '../../tafelbild/store'
-import type { BoardPlan, Worksheet } from '../model/types'
+import type { BoardPlan, Konstruktion, Worksheet } from '../model/types'
 import { describeSheetForBoard } from './board'
 import type { AiCall } from './generate'
 
@@ -40,6 +40,46 @@ export const BLATT_WUNSCH =
   '(z. B. „A2, A3"). Die Schritte führen durch die Besprechung: je Schritt ein Arbeitsauftrag mit Operator als Impuls und in „erwartet" ' +
   'die erwarteten Beiträge der Lernenden.'
 
+/**
+ * Konstruktionen des Blatts für das Tafelbild (02.12.2026, Wunsch der Lehrkraft: „sinnvolle Zeichnungen aus den
+ * Lösungsblättern auch auf den Tafelbildern"): Musterkonstruktionen der Aufgaben und Zeichenflächen, vorgegebene
+ * Figuren – je Fassung, Doppeltes einmal, höchstens sechs. Kennungen K1, K2 … wählt die KI als Zeichnung „konstruktion".
+ */
+export function blattKonstruktionen(ws: Worksheet): NonNullable<Tafelbild['meta']['konstruktionen']> {
+  const ohneTex = (t: string): string =>
+    t
+      .replace(/\\mathrm\{([^}]*)\}/g, '$1')
+      .replace(/\\[,;!]/g, ' ')
+      .replace(/[$\\{}]/g, '')
+      .replace(/\s+/g, ' ')
+      .trim()
+  const aus: NonNullable<Tafelbild['meta']['konstruktionen']> = []
+  const gesehen = new Set<string>()
+  const dazu = (k: Konstruktion | undefined, titel: string): void => {
+    if (!k || k.punkte.length < 2 || aus.length >= 6) return
+    const schluessel = JSON.stringify(k)
+    if (gesehen.has(schluessel)) return
+    gesehen.add(schluessel)
+    aus.push({ id: `K${aus.length + 1}`, titel: ohneTex(titel).slice(0, 140), konstruktion: k })
+  }
+  for (const s of ws.sheets) {
+    let nr = 0
+    const fassung = ws.sheets.length > 1 ? ` (Fassung ${s.label || ''})`.replace(' ()', '') : ''
+    for (const b of s.blocks) {
+      if (b.type === 'task') {
+        nr++
+        const kurz = ohneTex(b.instruction ?? '').slice(0, 90)
+        dazu(b.answer?.konstruktion, `Musterkonstruktion zu Aufgabe ${nr}${fassung}: ${kurz}`)
+        for (const p of b.parts ?? []) dazu(p.answer?.konstruktion, `Musterkonstruktion zu Aufgabe ${nr}${fassung}: ${ohneTex(p.instruction ?? '').slice(0, 90)}`)
+      } else if (b.type === 'grid') {
+        dazu(b.konstruktion, `Musterkonstruktion in „${b.title || 'Zeichenfläche'}"${fassung}`)
+        dazu(b.figur, `Vorgegebene Figur „${b.title || 'Figur'}"${fassung}`)
+      }
+    }
+  }
+  return aus
+}
+
 /** Tafelbild-Einstellungen aus dem Arbeitsblatt */
 export function tafelbildMetaFuer(ws: Worksheet, wunsch = ''): Tafelbild['meta'] {
   const m = ws.meta
@@ -52,6 +92,7 @@ export function tafelbildMetaFuer(ws: Worksheet, wunsch = ''): Tafelbild['meta']
     grade: m.grade
   })
   const ziele = [m.learningGoals?.trim(), ...(ws.outline?.learningGoals ?? [])].filter(Boolean).join('\n')
+  const konstruktionen = blattKonstruktionen(ws)
   return {
     ...t.meta,
     title: `Tafelbild: ${m.title || m.topic || 'Arbeitsblatt'}`.slice(0, 120),
@@ -70,7 +111,8 @@ export function tafelbildMetaFuer(ws: Worksheet, wunsch = ''): Tafelbild['meta']
       aktiv: true
     })),
     wuensche: [BLATT_WUNSCH, wunsch.trim()].filter(Boolean).join('\n'),
-    ...(m.ueberthema ? { ueberthema: m.ueberthema } : {})
+    ...(m.ueberthema ? { ueberthema: m.ueberthema } : {}),
+    ...(konstruktionen.length ? { konstruktionen } : {})
   }
 }
 
@@ -102,7 +144,7 @@ async function alsJpeg(png: string): Promise<string> {
  * Text unter dem Kastenrand blieb, obwohl 0.4.361 das Einpassen behob). Bei jeder solchen Änderung hochzählen – ältere
  * Bilder zeichnet der Tafelbild-Bereich beim Öffnen von selbst neu (ohne KI).
  */
-export const TAFEL_BILD_STAND = 1
+export const TAFEL_BILD_STAND = 2
 
 /** Bild älter als der aktuelle Zeichenstand? */
 export const tafelBildVeraltet = (b: BoardPlan): boolean => Boolean(b.bild) && (b.bild?.stand ?? 0) < TAFEL_BILD_STAND
@@ -139,7 +181,17 @@ export async function tafelbildFuerBlatt(
       const alt = normalisiere((await window.api.tafelbilder.get(id)).payload as Tafelbild)
       // Formate: die des Tafelbilds und alle der App (ältere Tafelbilder zum Blatt hatten nur Klapptafel und Heft)
       const formate = FORMAT_IDS.filter((f) => alt.meta.formate.includes(f) || t.meta.formate.includes(f))
-      t = { ...alt, meta: { ...alt.meta, formate, appMaterial: t.meta.appMaterial, wuensche: [BLATT_WUNSCH, o.wunsch?.trim()].filter(Boolean).join('\n') } }
+      t = {
+        ...alt,
+        meta: {
+          ...alt.meta,
+          formate,
+          appMaterial: t.meta.appMaterial,
+          wuensche: [BLATT_WUNSCH, o.wunsch?.trim()].filter(Boolean).join('\n'),
+          // Konstruktionen immer frisch aus dem Blatt (02.12.2026)
+          konstruktionen: t.meta.konstruktionen
+        }
+      }
     } catch {
       id = ''
     }

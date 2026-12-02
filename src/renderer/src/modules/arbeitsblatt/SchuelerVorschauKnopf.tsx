@@ -15,8 +15,9 @@ import { IconEye } from '@tabler/icons-react'
 import { useState } from 'react'
 import { notifyError } from '../../shared/util'
 import { Ausfuellen, type BlattDaten, type ProbeFeedback } from '../onlinetest/BlattAusfuellen'
-import { aufgabenFeedbackAnfrage, aufgabenFeedbackAus, blattAbgabeText, type BlattAufgabe } from '@shared/blattFreigabe'
+import { aufgabenFeedbackAnfrage, aufgabenFeedbackAus, blattAbgabeText, ohneScheinfehler, type BlattAufgabe } from '@shared/blattFreigabe'
 import { autoBefund } from '@shared/blattPruefung'
+import { objekteText } from '@shared/blattObjekte'
 import { feedbackOhneLeck } from '@shared/blattKiSchutz'
 import { zeichenFuer } from '../../shared/korrekturzeichen'
 import { blattAufgaben } from './BlattFreigabeKnopf'
@@ -43,12 +44,13 @@ export default function SchuelerVorschauKnopf({
   const [daten, setDaten] = useState<BlattDaten | null>(null)
   const [aufgaben, setAufgaben] = useState<BlattAufgabe[]>([])
   const [laeuft, setLaeuft] = useState(false)
-  const probe: ProbeFeedback = async ({ nr, antworten, felder, material }) => {
+  const probe: ProbeFeedback = async ({ nr, antworten, felder, material, objekte }) => {
     const a = aufgaben.find((x) => x.nr === nr)
     if (!a) throw new Error('Zu dieser Aufgabe gibt es kein Feedback.')
     const eigene = felder.filter((f) => f.nr === nr)
-    const text = blattAbgabeText([a], eigene, antworten)
-    if (!text.trim()) throw new Error('Bitte zuerst etwas eintragen (Text, Kästchen oder Linien).')
+    // Kästchen, Linien, Lineal und Zirkel im Bereich der Aufgabe zählen mit (02.12.2026, wie am Server)
+    const text = [blattAbgabeText([a], eigene, antworten), objekteText(objekte ?? [])].filter(Boolean).join('\n')
+    if (!text.trim()) throw new Error('Bitte zuerst etwas eintragen (Text, Kästchen, Linien, Lineal oder Zirkel).')
     const auto = autoBefund(a, eigene, antworten)
     const anfrage = aufgabenFeedbackAnfrage(a, text, [], subjectById(ws.meta.subjectId).foreignLanguage ?? 'de', {
       zeichen: zeichenFuer(ws.meta.subjectId),
@@ -57,7 +59,7 @@ export default function SchuelerVorschauKnopf({
     })
     // Probe der Lehrkraft: nicht von Lernenden ausgelöst (kein Lernenden-Budget)
     const roh = await window.api.ai.structured<unknown>({ ...anfrage, vonLernenden: false })
-    const fb0 = aufgabenFeedbackAus(roh)
+    const fb0 = ohneScheinfehler(aufgabenFeedbackAus(roh), text)
     const fb = auto?.einschaetzung ? { ...fb0, einschaetzung: auto.einschaetzung } : fb0
     return feedbackOhneLeck(fb, a.erwartung ?? '', text).fb
   }

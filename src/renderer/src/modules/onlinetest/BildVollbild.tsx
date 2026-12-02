@@ -11,14 +11,35 @@
  * Die Zeichenfläche hat eine feste logische Breite (1000 px) und wird mit `transform: scale` auf den Bildschirm
  * gebracht – so passen gespeicherte Striche auf jedem Gerät. Schließen: Knopf, Esc oder Tipp auf den dunklen Rand.
  */
-import { Button, Group, Modal, Stack, Text } from '@mantine/core'
+import { ActionIcon, Button, Group, Modal, Stack, Text } from '@mantine/core'
 import { IconX } from '@tabler/icons-react'
 import { useEffect, useState } from 'react'
 import { BILD_SEITE } from '@shared/blattBilder'
-import type { BlattObjekt, FormArt } from '@shared/blattObjekte'
+import { objekteSvg, type BlattObjekt, type FormArt } from '@shared/blattObjekte'
 import { ObjektEbene, Werkzeugleiste, type Vorgaben, type VorgabeArt, type Werkzeug } from './blattWerkzeuge'
 import type { Stil } from './objektOptionen'
 import { TintenSeite } from './tintenSeite'
+
+/**
+ * Einträge der Blattseite im Ausschnitt des Bilds: die ganze Seite (Stift-PNG + Objekte in Seitenpixeln) so verschoben
+ * und skaliert, dass der Bildausschnitt die Fläche w × h füllt – außerhalb abgeschnitten.
+ */
+function SeitenEintraege(p: { bild: BildLage; seite: NonNullable<Parameters<typeof BildVollbild>[0]['seite']>; w: number; h: number }): React.JSX.Element | null {
+  const { lage, objekte, tinte } = p.seite
+  const f = p.w / Math.max(1, p.bild.w)
+  const bx = p.bild.x - lage.x
+  const by = p.bild.y - lage.y
+  const hier = objekte.filter((o) => o.y >= by - 400 && o.y <= by + p.bild.h + 400)
+  if (!tinte && !hier.length) return null
+  return (
+    <div style={{ position: 'absolute', left: 0, top: 0, width: p.w, height: p.h, overflow: 'hidden', pointerEvents: 'none' }} data-seiten-eintraege>
+      <div style={{ position: 'absolute', left: -bx * f, top: -by * f, width: lage.w, height: lage.h, transform: `scale(${f})`, transformOrigin: 'top left' }}>
+        {tinte && <img src={tinte} alt="" aria-hidden style={{ position: 'absolute', left: 0, top: 0, width: lage.w, height: lage.h }} draggable={false} />}
+        {hier.length > 0 && <div dangerouslySetInnerHTML={{ __html: objekteSvg(hier, lage.w, lage.h) }} />}
+      </div>
+    </div>
+  )
+}
 
 /** Logische Breite der Zeichenfläche – Tinte wird in dieser Auflösung gespeichert */
 export const BILD_LOGISCH = 1000
@@ -51,6 +72,12 @@ export function BildVollbild(p: {
   setVorgabe?: (art: VorgabeArt, patch: Partial<Stil>) => void
   /** Nach dem Einreichen bzw. in der Lehrkraft-Sicht: nur ansehen */
   gesperrt: boolean
+  /**
+   * Was auf der Blattseite über dem Bild liegt (02.12.2026, Befund der Lehrkraft: Lineal- und Zirkel-Einträge in der
+   * Zeichenfläche fehlten in der vergrößerten Ansicht). Die Vollansicht hat eigene Markierungen (BILD_SEITE); die
+   * Einträge der Seite selbst – Objekte und Stift – zeigt sie jetzt an derselben Stelle mit, nur zum Ansehen.
+   */
+  seite?: { lage: { x: number; y: number; w: number; h: number }; objekte: BlattObjekt[]; tinte?: string }
   schliessen: () => void
 }): React.JSX.Element {
   const [werkzeug, setWerkzeug] = useState<Werkzeug>('stift')
@@ -79,12 +106,20 @@ export function BildVollbild(p: {
   return (
     <Modal opened onClose={p.schliessen} fullScreen withCloseButton={false} padding={0} data-bild-vollbild={p.bild.id}>
       <Stack gap={0} style={{ height: '100dvh' }}>
-        <Group p="xs" justify="space-between" wrap="nowrap" style={{ borderBottom: '1px solid var(--mantine-color-default-border)' }}>
+        {/*
+         * „Schließen" immer sichtbar (02.12.2026, Befund der Lehrkraft: in der vergrößerten Zeichenfläche gab es keinen
+         * Knopf zum Schließen). Ursache: Die Leiste stand mit dem Knopf in einer Zeile ohne Umbruch; ein Flex-Kind
+         * schrumpft nie unter seine Inhaltsbreite – seit Lineal und Zirkel (0.4.357) war die Leiste auf dem iPad breiter
+         * als der Bildschirm und schob den Knopf hinaus. Jetzt bricht die Leiste um (minWidth 0), und zusätzlich steht
+         * oben rechts in der Bildfläche ein runder Schließen-Knopf, unabhängig von der Leiste.
+         */}
+        <Group p="xs" justify="space-between" wrap="nowrap" align="start" style={{ borderBottom: '1px solid var(--mantine-color-default-border)' }}>
           {p.gesperrt ? (
             <Text size="sm" c="dimmed">
               Markierungen auf dem Bild – nur ansehen
             </Text>
           ) : (
+            <div style={{ flex: 1, minWidth: 0 }}>
             <Werkzeugleiste
               werkzeug={werkzeug}
               setWerkzeug={setWerkzeug}
@@ -97,6 +132,7 @@ export function BildVollbild(p: {
               vorgaben={p.vorgaben}
               setVorgabe={p.setVorgabe}
             />
+            </div>
           )}
           <Button variant="default" leftSection={<IconX size={16} />} onClick={p.schliessen} style={{ flexShrink: 0 }} data-bild-schliessen>
             Schließen
@@ -111,9 +147,22 @@ export function BildVollbild(p: {
           style={{ flex: 1, position: 'relative', overflow: 'hidden', background: '#1f2328', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
           data-bild-rand
         >
+          <ActionIcon
+            size={44}
+            radius="xl"
+            variant="filled"
+            color="dark"
+            onClick={p.schliessen}
+            aria-label="Vergrößerte Ansicht schließen"
+            style={{ position: 'absolute', top: 10, right: 10, zIndex: 40, border: '2px solid #fff', boxShadow: '0 2px 8px rgba(0,0,0,.4)' }}
+            data-bild-schliessen-ecke
+          >
+            <IconX size={24} />
+          </ActionIcon>
           <div style={{ width: w * massstab, height: h * massstab, position: 'relative', background: '#fff', boxShadow: '0 4px 24px rgba(0,0,0,.5)' }}>
             <div style={{ width: w, height: h, transform: `scale(${massstab})`, transformOrigin: 'top left', position: 'absolute', left: 0, top: 0 }}>
               <img src={p.bild.src} alt="Bild aus dem Arbeitsblatt, zum Markieren vergrößert" style={{ width: w, height: h, display: 'block', userSelect: 'none', pointerEvents: 'none' }} draggable={false} />
+              {p.seite && <SeitenEintraege bild={p.bild} seite={p.seite} w={w} h={h} />}
               <TintenSeite
                 seite={seite}
                 lage={lage}

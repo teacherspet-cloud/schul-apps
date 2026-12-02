@@ -528,10 +528,27 @@ try {
   const lupe = s.locator('[data-bild-zoom]').first()
   pruefe(await da(lupe, 10000), 'Lupe am Bild des Blatts')
   await lupe.scrollIntoViewIfNeeded()
+  // 02.12.2026: Was auf dem Blatt über dem Bild liegt (hier eine Lineal-Strecke), erscheint auch vergrößert
+  {
+    const bildBox = await s.locator('[data-bild-zoom]').first().boundingBox()
+    await s.locator('[data-werkzeug="lineal"]').click()
+    await s.mouse.move(bildBox.x - 220, bildBox.y - 60)
+    await s.mouse.down()
+    await s.mouse.move(bildBox.x - 60, bildBox.y - 60, { steps: 6 })
+    await s.mouse.up()
+    await s.waitForTimeout(300)
+  }
   await lupe.click()
   // Das Mantine-Fenster selbst hat keine Ausdehnung – sichtbar ist sein Inhalt
   const voll = s.locator('[data-bild-vollbild]')
   pruefe(await da(voll.locator('[data-bild-schliessen]')), 'Bild bildschirmfüllend mit Werkzeugen')
+  // 02.12.2026: „Schließen" lag rechts außerhalb des Bildschirms (Leiste mit Lineal/Zirkel breiter als das iPad)
+  pruefe((await voll.locator('[data-seiten-eintraege] [data-geometrie-strecke], [data-seiten-eintraege] line').count()) > 0, 'Lineal-Strecke des Blatts auch in der Vollansicht')
+  const breite = s.viewportSize().width
+  for (const sel of ['[data-bild-schliessen]', '[data-bild-schliessen-ecke]']) {
+    const b = await voll.locator(sel).boundingBox()
+    pruefe(Boolean(b) && b.x >= 0 && b.x + b.width <= breite && b.y >= 0, `${sel} vollständig sichtbar (${b ? Math.round(b.x + b.width) : '–'} von ${breite} px)`)
+  }
   await voll.locator('[data-werkzeug="stift"]').click()
   const lw = await voll.locator('[data-tinte]').boundingBox()
   // Das Bild füllt die Breite (1024 px breites iPad): vorher blieb es beim Startmaßstab 0,5 stehen

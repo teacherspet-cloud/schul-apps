@@ -6,8 +6,8 @@
  * 0°/45°/90° genau dort); Enden rasten an Fangpunkten ein (Enden, Einstiche, Schnittpunkte von Zirkelbögen).
  *
  * ZIRKEL „wie echt": 1. Einstich setzen und nach außen ziehen – der Zirkel spreizt sich, „r = 5,0 cm" (auf Millimeter;
- * an einem Fangpunkt genau dessen Abstand). 2. Der Zirkel bleibt stehen. Am Bogen entlang (oder am Griff oben) ziehen
- * zeichnet den Bogen, so weit gedreht wird – einmal herum = ganzer Kreis. 3. Nadel ziehen = Zirkel versetzen (Radius
+ * an einem Fangpunkt genau dessen Abstand). 2. Der Zirkel bleibt stehen. Irgendwo im Kreis (oder am Griff oben)
+ * ansetzen und herumziehen zeichnet den Bogen, so weit gedreht wird – einmal herum = ganzer Kreis. 3. Nadel ziehen = Zirkel versetzen (Radius
  * bleibt, wie beim echten Zirkel), Mine ziehen = Radius ändern. Daneben in der Leiste: Radius eintippen, ganzer Kreis.
  *
  * Gezeichnete Strecken und Bögen sind Objekte (shared/blattObjekte.ts) – die Objektebene zeigt sie, radiert sie und
@@ -43,7 +43,7 @@ type Zug =
   | { art: 'lineal'; von: { x: number; y: number }; nach: { x: number; y: number }; fang?: boolean }
   | { art: 'aufziehen' | 'spreizen'; fang?: boolean }
   | { art: 'versetzen'; dx: number; dy: number }
-  | { art: 'drehen'; start: number; letzt: number; summe: number }
+  | { art: 'drehen'; start: number; letzt: number; summe: number; tipp?: { x: number; y: number }; weg?: number }
 
 /** Ereignis der Leiste: ganzen Kreis mit dem gestellten Zirkel zeichnen */
 export const VOLLKREIS_EREIGNIS = 'blatt-zirkel-vollkreis'
@@ -138,11 +138,22 @@ export function GeometrieEbene(p: {
       if (Math.hypot(q.x - z.x, q.y - z.y) <= nah) return setZug({ art: 'versetzen', dx: z.x - q.x, dy: z.y - q.y })
       if (Math.hypot(q.x - mine.x, q.y - mine.y) <= nah) return setZug({ art: 'spreizen' })
       const griff = griffVon(z)
-      const amBogen = Math.abs(Math.hypot(q.x - z.x, q.y - z.y) - z.r) <= nah * 1.6
-      if (amBogen || Math.hypot(q.x - griff.x, q.y - griff.y) <= nah) {
-        const w = amBogen ? grad(Math.atan2(q.y - z.y, q.x - z.x)) : z.mine
+      /*
+       * Zeichnen = irgendwo IM Kreis oder knapp außerhalb ansetzen und herumziehen (02.12.2026, Befund der Lehrkraft: „mit
+       * dem Zirkel kann man keinen Kreis einzeichnen"). Vorher zählte nur ein Ansetzen genau auf der gestrichelten
+       * Kreislinie (± etwa 2 mm am Bildschirm); jeder andere Druck setzte still einen NEUEN Einstich – mit Maus und Stift
+       * entstand so nie ein Bogen. Ein neuer Einstich entsteht jetzt nur deutlich außerhalb des Kreises.
+       */
+      const abstand = Math.hypot(q.x - z.x, q.y - z.y)
+      const imKreis = abstand <= z.r + nah * 2.5
+      // Auf einem anderen Fangpunkt (z. B. B bei SSS – liegt oft im ersten Kreis) = dort neu einstechen
+      const fp = gefangen(q)
+      const andererPunkt = fp && Math.hypot(fp.x - z.x, fp.y - z.y) > nah
+      if (!andererPunkt && (imKreis || Math.hypot(q.x - griff.x, q.y - griff.y) <= nah)) {
+        const w = imKreis ? grad(Math.atan2(q.y - z.y, q.x - z.x)) : z.mine
         setZirkel({ ...z, mine: w })
-        return setZug({ art: 'drehen', start: w, letzt: w, summe: 0 })
+        // Kurz antippen ohne zu drehen = Nadel dorthin versetzen (hoch)
+        return setZug({ art: 'drehen', start: w, letzt: w, summe: 0, tipp: q, weg: 0 })
       }
     }
     // Neuer Einstich: Radius aus der Leiste, bis aufgezogen wird
@@ -189,7 +200,8 @@ export function GeometrieEbene(p: {
     if (d > 180) d -= 360
     if (d < -180) d += 360
     const summe = Math.max(-360, Math.min(360, zug.summe + d))
-    setZug({ ...zug, letzt: w, summe })
+    const weg = Math.max(zug.weg ?? 0, zug.tipp ? Math.hypot(q.x - zug.tipp.x, q.y - zug.tipp.y) : 0)
+    setZug({ ...zug, letzt: w, summe, weg })
     setZirkel({ ...zirkel, mine: zug.start + summe })
   }
 
@@ -209,7 +221,14 @@ export function GeometrieEbene(p: {
     if (!zirkel) return
     if (z.art === 'aufziehen' || z.art === 'spreizen') {
       p.setZirkelCm(Math.round((zirkel.r / PX_JE_CM) * 100) / 100)
-      ansagen(`Zirkel steht, r = ${cmText(zirkel.r)}. Jetzt am Bogen entlang ziehen.`)
+      ansagen(`Zirkel steht, r = ${cmText(zirkel.r)}. Jetzt im Kreis herumziehen.`)
+      return
+    }
+    // Nur angetippt (kaum bewegt): Nadel an diese Stelle, Radius bleibt – wie den Zirkel umsetzen
+    if (z.art === 'drehen' && z.tipp && (z.weg ?? 0) < fangRadius() * 0.6 && Math.abs(z.summe) < 3) {
+      const f = gefangen(z.tipp)
+      setZirkel({ ...zirkel, x: (f ?? z.tipp).x, y: (f ?? z.tipp).y })
+      ansagen(`Zirkel versetzt, r = ${cmText(zirkel.r)}`)
       return
     }
     if (z.art === 'drehen' && Math.abs(z.summe) >= 3) {
@@ -307,6 +326,25 @@ export function GeometrieEbene(p: {
                 drehen ? `r = ${cmText(zirkel.r)} · ${Math.round(Math.abs(drehen.summe))}°` : `r = ${cmText(zirkel.r)}`
               )}
           </>
+        )}
+        {/* Zirkel steht: sichtbar sagen, wie es weitergeht (vorher nur für Bildschirmleser angesagt) */}
+        {aktiv && !zug && zirkel && p.werkzeug === 'zirkel' && (
+          <text
+            x={zirkel.x}
+            y={zirkel.y + zirkel.r + 22}
+            textAnchor="middle"
+            fontSize={13}
+            fontWeight={600}
+            fill="#0ca678"
+            stroke="#fff"
+            strokeWidth={3}
+            paintOrder="stroke"
+            fontFamily="system-ui, sans-serif"
+            style={{ pointerEvents: 'none' }}
+            data-zirkel-hinweis
+          >
+            Im Kreis herumziehen = zeichnen · Nadel ziehen = versetzen
+          </text>
         )}
         {/* Hinweis am Zeiger, solange noch nichts gestellt ist */}
         {aktiv && !zug && zeiger && p.werkzeug === 'zirkel' && !zirkel && (

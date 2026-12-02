@@ -213,6 +213,18 @@ try {
   }
   const nachher = await fenster.boundingBox()
   pruefe(Boolean(vorher && nachher && Math.abs(nachher.x - vorher.x) > 60 && Math.abs(nachher.y - vorher.y) > 60), `Hilfefenster lässt sich verschieben (${JSON.stringify([vorher?.x, vorher?.y, nachher?.x, nachher?.y])})`)
+  // 02.12.2026: ganz im Bild und an der Ecke größer ziehbar
+  const vh = s.viewportSize().height
+  pruefe(Boolean(nachher && nachher.y + nachher.height <= vh + 1), `Hilfefenster endet über dem unteren Rand (${Math.round((nachher?.y ?? 0) + (nachher?.height ?? 0))} von ${vh})`)
+  const eckeBox = await fenster.locator('[data-schwebefenster-ecke]').boundingBox()
+  if (eckeBox) {
+    await s.mouse.move(eckeBox.x + 13, eckeBox.y + 13)
+    await s.mouse.down()
+    await s.mouse.move(eckeBox.x + 113, eckeBox.y + 13, { steps: 6 })
+    await s.mouse.up()
+  }
+  const gross = await fenster.boundingBox()
+  pruefe(Boolean(nachher && gross && gross.width > nachher.width + 60), `Hilfefenster an der Ecke breiter gezogen (${Math.round(nachher?.width ?? 0)} → ${Math.round(gross?.width ?? 0)} px)`)
   await s.screenshot({ path: join(out, '2b-hilfefenster.png') })
   // Mitlaufen: weiter unten im Feld bleibt das ? im Bild
   const hilfeKnopf = s.locator('[data-hilfe-nr="1"]')

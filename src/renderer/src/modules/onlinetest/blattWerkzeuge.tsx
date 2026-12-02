@@ -208,7 +208,7 @@ export function Werkzeugleiste(p: {
     punkt: 'Auf die Stelle im Diagramm tippen, dann den Wert eintragen',
     form: 'Form aufziehen (oder antippen); mit dem Radierer wieder entfernen',
     lineal: 'Vom Anfangs- zum Endpunkt ziehen – Länge und Winkel stehen daneben; Enden rasten an Punkten ein',
-    zirkel: 'Einstich setzen und nach außen ziehen (Radius), dann am Bogen entlang ziehen; Nadel ziehen = versetzen'
+    zirkel: 'Einstich setzen und nach außen ziehen (Radius), dann im Kreis herumziehen = zeichnen; antippen oder Nadel ziehen = versetzen'
   }
   return (
     <Paper withBorder shadow="sm" p={6} radius="md" style={{ position: 'sticky', top: 8, zIndex: 30 }} data-werkzeuge>

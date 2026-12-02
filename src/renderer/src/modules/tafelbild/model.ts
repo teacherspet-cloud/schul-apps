@@ -11,14 +11,14 @@
  */
 import type { KiHerkunft, KiVermerk } from '@shared/kiKennzeichnung'
 import type { StoffQuelle } from '../../shared/files/stoffQuelle'
-import type { BilingualVorgaben } from '../arbeitsblatt/model/types'
+import type { BilingualVorgaben, Konstruktion } from '../arbeitsblatt/model/types'
 import type { SchaltplanSpec } from '../arbeitsblatt/render/schaltplanSvg'
 import { FORMAT_IDS, standardSchrift, type Farbe, type FormatId, type Schriftart } from './formate'
 import { einpassen } from './kasten'
 import { symbolAusText } from './symbole'
 import type { ZeitMassstab } from './zeitleiste'
 
-export type ElementTyp = 'text' | 'kasten' | 'pfeil' | 'verbinder' | 'symbol' | 'skizze' | 'bild' | 'diagramm' | 'formel' | 'merksatz'
+export type ElementTyp = 'text' | 'kasten' | 'pfeil' | 'verbinder' | 'symbol' | 'skizze' | 'bild' | 'diagramm' | 'formel' | 'merksatz' | 'konstruktion'
 
 export const ELEMENT_NAMEN: Record<ElementTyp, string> = {
   text: 'Text',
@@ -30,7 +30,8 @@ export const ELEMENT_NAMEN: Record<ElementTyp, string> = {
   bild: 'Bild',
   diagramm: 'Diagramm',
   formel: 'Formel',
-  merksatz: 'Merksatz'
+  merksatz: 'Merksatz',
+  konstruktion: 'Konstruktion'
 }
 
 /** Seite eines Rechtecks (Anschlussstelle eines Verbinders) */
@@ -113,6 +114,8 @@ export interface TbElement {
   bildPrompt?: string
   diagramm?: Diagramm
   tex?: string
+  /** Konstruktion aus dem Arbeitsblatt (Punkte in cm), maßstäblich eingepasst in Tafelfarbe gezeichnet */
+  konstruktion?: Konstruktion
   /** Knoten des Inhalts, aus dem das Element entstand (für Neu-Setzen und KI-Überarbeiten) */
   knoten?: string
 }
@@ -175,7 +178,7 @@ export interface TbBeziehung {
   art: PfeilArt
 }
 
-export type ZeichnungArt = 'symbol' | 'skizze' | 'openmoji' | 'kibild' | 'diagramm' | 'formel'
+export type ZeichnungArt = 'symbol' | 'skizze' | 'openmoji' | 'kibild' | 'diagramm' | 'formel' | 'konstruktion'
 
 export interface TbZeichnung {
   art: ZeichnungArt
@@ -187,6 +190,8 @@ export interface TbZeichnung {
   prompt?: string
   tex?: string
   diagramm?: Diagramm
+  /** Geometrische Konstruktion aus dem Arbeitsblatt (02.12.2026), Punkte in cm */
+  konstruktion?: Konstruktion
   beschriftung?: string
   schritt: number
   /** Nach dem Auflösen (OpenMoji, KI-Bild): das Bild */
@@ -268,6 +273,11 @@ export interface TafelbildMeta {
   modus: 'neu' | 'foto'
   stoffQuellen: StoffQuelle[]
   appMaterial: AppMaterial[]
+  /**
+   * Konstruktionen des Arbeitsblatts (02.12.2026, Wunsch der Lehrkraft: Zeichnungen aus dem Lösungsblatt auch an der
+   * Tafel): Musterkonstruktionen und vorgegebene Figuren mit Kennung K1, K2 … – die KI wählt sie als Zeichnung „konstruktion“.
+   */
+  konstruktionen?: { id: string; titel: string; konstruktion: Konstruktion }[]
   /** Weitere Wünsche an die KI */
   wuensche: string
   ueberthema?: string

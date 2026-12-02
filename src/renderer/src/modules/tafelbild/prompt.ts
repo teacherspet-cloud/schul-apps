@@ -34,7 +34,7 @@ const num = (description?: string): Schema => ({ type: 'number', ...(description
 
 const STRUKTUR_WERTE: StrukturArt[] = ['netz', 'tabelle', 'fluss', 'zeitleiste', 'kreislauf', 'gliederung']
 const ROLLEN: TbKnoten['rolle'][] = ['zentrum', 'aspekt', 'schritt', 'ereignis', 'spalte', 'beispiel']
-const ZEICHNUNG_ARTEN: ZeichnungArt[] = ['symbol', 'skizze', 'openmoji', 'kibild', 'diagramm', 'formel']
+const ZEICHNUNG_ARTEN: ZeichnungArt[] = ['symbol', 'skizze', 'openmoji', 'kibild', 'diagramm', 'formel', 'konstruktion']
 const DIAGRAMM_ARTEN: DiagrammArt[] = ['zeitstrahl', 'koordinatensystem', 'schaltplan', 'kreislauf', 'kartenskizze', 'tabelle']
 
 const LAGE = obj({ x: num('links, 0–1; -1 = keine Angabe'), y: num('oben, 0–1'), w: num('Breite 0–1'), h: num('Höhe 0–1') })
@@ -80,7 +80,7 @@ export const INHALT_SCHEMA = obj({
     obj({
       art: enumOf(ZEICHNUNG_ARTEN),
       bezug: str('id des Knotens oder leer'),
-      name: str('Symbolname, Skizzenvorlage oder Suchwort'),
+      name: str('Symbolname, Skizzenvorlage, Suchwort oder Kennung der Konstruktion (K1 …)'),
       prompt: str('nur kibild'),
       tex: str('nur formel'),
       diagramm: DIAGRAMM_SCHEMA,
@@ -390,7 +390,7 @@ const farbe = (x: unknown, d: Farbe = 'grund'): Farbe => (FARBEN.includes(x as F
 const niveau = (x: unknown): Niveau => Math.min(3, Math.max(1, Math.round(zahl(x, 1)))) as Niveau
 
 /** Antwort der KI prüfen und in einen sauberen Inhalt bringen */
-export function inhaltAus(daten: unknown, meta: Pick<TafelbildMeta, 'struktur' | 'varianten' | 'regler' | 'quellen' | 'modus'>): TbInhalt {
+export function inhaltAus(daten: unknown, meta: Pick<TafelbildMeta, 'struktur' | 'varianten' | 'regler' | 'quellen' | 'modus' | 'konstruktionen'>): TbInhalt {
   const d = (daten ?? {}) as Record<string, unknown>
   const roh = Array.isArray(d.knoten) ? d.knoten : []
   const ids = new Set<string>()
@@ -469,6 +469,11 @@ export function inhaltAus(daten: unknown, meta: Pick<TafelbildMeta, 'struktur' |
       } else if (art === 'diagramm') {
         const dg = diagrammAus(o.diagramm)
         if (dg) zeichnungen.push({ ...basis, bezug: '', diagramm: dg })
+      } else if (art === 'konstruktion') {
+        // Nur Konstruktionen, die das Arbeitsblatt wirklich hat (Kennung K1 …), höchstens zwei
+        const k = (meta.konstruktionen ?? []).find((x) => x.id.toLowerCase() === text(o.name).toLowerCase())
+        if (k && zeichnungen.filter((x) => x.art === 'konstruktion').length < 2)
+          zeichnungen.push({ ...basis, bezug: '', konstruktion: k.konstruktion, ...(basis.beschriftung ? {} : { beschriftung: k.titel }) })
       }
     }
   // Höchstens zwei KI-Bilder (Kosten, Wartezeit)

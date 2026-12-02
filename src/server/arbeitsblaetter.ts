@@ -71,6 +71,7 @@ import {
   ampelVon,
   aufgabenFeedbackAnfrage,
   aufgabenFeedbackAus,
+  ohneScheinfehler,
   blattAbgabeText,
   sichtbarBis,
   type Ampel,
@@ -871,13 +872,17 @@ export function blaetterRoute(aufruf: Aufruf, adresse = ''): (k: Anfrage) => Pro
           if (pruefRunden(liste) >= e.aufgabenRunden)
             return (json(res, 409, { fehler: `Zu dieser Aufgabe gab es schon ${e.aufgabenRunden}× Feedback. Reiche das Blatt ein, wenn du fertig bist.` }), true)
           // Bereich der Aufgabe (Zeitleiste & Co. ohne Schreibfelder): ihre Seite und die Objekte darin zählen mit
-          const b0 = (k0.bereich ?? {}) as { seite?: unknown; von?: unknown; bis?: unknown }
-          const bereich =
+          // Dazu weitere Bereiche (02.12.2026, BlattAusfuellen aufgabenBereiche): Folgeseite und verwiesene Materialien –
+          // Lineal und Zirkel in der Zeichenfläche „M3" zählten sonst nicht („Bitte zuerst etwas eintragen")
+          const alsBereich = (b0: { seite?: unknown; von?: unknown; bis?: unknown }): { seite: number; von: number; bis: number } | null =>
             Number.isInteger(b0.seite) && Number(b0.seite) >= 0 && Number(b0.seite) < seitenVon(z)
               ? { seite: Number(b0.seite), von: Number(b0.von) || 0, bis: Number(b0.bis) || 1e6 }
               : null
-          const seiten = [...new Set([...felder.map((f) => f.seite), ...(bereich ? [bereich.seite] : [])])]
-          const imBereich = bereich ? blattExtra(antworten).objekte.filter((o) => o.s === bereich.seite && o.y >= bereich.von && o.y <= bereich.bis) : []
+          const bereiche = [k0.bereich ?? {}, ...(Array.isArray(k0.bereiche) ? k0.bereiche.slice(0, 8) : [])]
+            .map((b) => alsBereich((b ?? {}) as { seite?: unknown; von?: unknown; bis?: unknown }))
+            .filter((b): b is { seite: number; von: number; bis: number } => Boolean(b))
+          const seiten = [...new Set([...felder.map((f) => f.seite), ...bereiche.map((b) => b.seite)])]
+          const imBereich = blattExtra(antworten).objekte.filter((o) => bereiche.some((b) => o.s === b.seite && o.y >= b.von && o.y <= b.bis))
           const roherText = [blattAbgabeText([aufgabe], felder, antworten), objekteText(imBereich)].filter(Boolean).join('\n')
           // Höchstens etwa 20 000 Zeichen je Anfrage (22.10.2026) – deutlich sagen statt still abschneiden
           if (roherText.length > TEXT_HOECHSTENS) {
@@ -887,7 +892,7 @@ export function blaetterRoute(aufruf: Aufruf, adresse = ''): (k: Anfrage) => Pro
           const mitTinte = Object.fromEntries(seiten.filter((s) => tinte[String(s)]).map((s) => [String(s), tinte[String(s)]]))
           const ex = blattExtra(antworten)
           const bilder =
-            e.stift || Object.keys(mitTinte).length || k0.nurZeichenflaeche === true
+            e.stift || Object.keys(mitTinte).length || k0.nurZeichenflaeche === true || imBereich.some((o) => o.t === 'strecke' || o.t === 'bogen')
               ? await seitenMitTinte(z.html, mitTinte, { zusatz: ex.zusatz, objekte: ex.objekte.filter((o) => seiten.includes(o.s)) }).catch(() => [] as string[])
               : []
           // Eigene und fremde Namen im Text durch Kürzel ersetzen (wie beim Bogen); der Namensfilter greift zusätzlich
@@ -938,7 +943,8 @@ export function blaetterRoute(aufruf: Aufruf, adresse = ''): (k: Anfrage) => Pro
               { namen: namenFuerKi(z, ich), sprache: e.sprache, material: `${material} ${aufgabe.anweisung ?? ''} ${aufgabe.erwartung ?? ''}` },
               () => imNutzer(alsNutzer(lehrkraft), () => aufruf('ai:structured', [aufgabenFeedbackAnfrage(aufgabe, text, bilder, e.sprache, zusatz)]))
             )
-            const roh0 = aufgabenFeedbackAus(antwort)
+            // Scheinfehler gegen den getippten Text prüfen (02.12.2026, „Satzzeichen fehlt“ trotz Punkt)
+            const roh0 = ohneScheinfehler(aufgabenFeedbackAus(antwort), text)
             // Alle Felder automatisch geprüft: die Einschätzung folgt dem Schlüssel, nicht der KI (03.11.2026)
             const roh = auto?.einschaetzung ? { ...roh0, einschaetzung: auto.einschaetzung } : roh0
             const fb0 = befund ? { ...roh, einschaetzung: deckeln(roh.einschaetzung, befund) } : roh

@@ -129,6 +129,8 @@ function bildText(e: TbElement): string {
       return `Skizze${e.vorlage ? `: ${e.vorlage}` : ''}${dazu}`
     case 'formel':
       return `Formel: ${e.tex ?? ''}${dazu}`
+    case 'konstruktion':
+      return `Konstruktion: ${e.text || 'geometrische Figur'}${dazu}`
     case 'diagramm':
       return `${DIAGRAMM_NAMEN[e.diagramm?.art ?? ''] ?? 'Diagramm'}: ${kurz(elementText(e), 400)}`
   }
@@ -315,6 +317,7 @@ async function folieFuer(
       case 'bild':
       case 'skizze':
       case 'formel':
+      case 'konstruktion':
         bild(e, bildText(e), nr, g * 0.3)
         break
     }

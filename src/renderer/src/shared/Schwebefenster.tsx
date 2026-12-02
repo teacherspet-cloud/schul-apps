@@ -55,6 +55,26 @@ function merke(k: string | undefined, p: { x: number; y: number }): void {
   }
 }
 
+function gemerkteGroesse(k?: string): { w: number; h: number } | null {
+  if (!k) return null
+  try {
+    const roh = localStorage.getItem(`${SCHLUESSEL}${k}-groesse`)
+    const g = roh ? (JSON.parse(roh) as { w?: unknown; h?: unknown }) : null
+    return g && typeof g.w === 'number' && typeof g.h === 'number' ? { w: g.w, h: g.h } : null
+  } catch {
+    return null
+  }
+}
+
+function merkeGroesse(k: string | undefined, g: { w: number; h: number }): void {
+  if (!k) return
+  try {
+    localStorage.setItem(`${SCHLUESSEL}${k}-groesse`, JSON.stringify(g))
+  } catch {
+    /* ohne Speicher: nicht merken */
+  }
+}
+
 /** In den sichtbaren Bereich klemmen */
 export function geklemmt(p: { x: number; y: number }, w: number, h: number, fw = window.innerWidth, fh = window.innerHeight): { x: number; y: number } {
   return {
@@ -71,16 +91,39 @@ export function Schwebefenster({ titel, children, schliessen, start, merken, bre
   })
   const [z, setZ] = useState(() => ++ebeneOben)
   const zug = useRef<{ dx: number; dy: number; id: number } | null>(null)
+  /*
+   * Größe ziehen (02.12.2026, Wunsch der Lehrkraft: „den Hilfekasten verkleinern und vergrößern, per Ziehen an einer
+   * Ecke"): Griff unten rechts, mit Maus, Stift und Finger; Breite und Inhaltshöhe werden je Art im Gerät gemerkt.
+   */
+  const [groesse, setGroesse] = useState<{ w: number; h: number } | null>(() => gemerkteGroesse(merken))
+  const ecke = useRef<{ x: number; y: number; w: number; h: number; id: number } | null>(null)
 
-  // Nach dem ersten Zeichnen mit der echten Höhe klemmen; bei Größenänderung des Fensters ebenso
+  /*
+   * Ganz im Bild (02.12.2026, Befund der Lehrkraft: weitere Hilfekarten freigeschaltet → unten vom Browserrand
+   * abgeschnitten, kein Rollen möglich). Vorher blieb nur der Kopf sicher im Bild; der Inhalt durfte 60vh ab der Lage
+   * hoch werden und ragte samt Rollbalken unter den Rand. Jetzt: Wächst das Fenster (neue Karte, Fenstergröße), rückt es
+   * hoch, bis es ganz sichtbar ist; der Inhalt ist nie höher als der Platz bis zum unteren Rand und rollt darin.
+   */
+  const [platz, setPlatz] = useState(() => window.innerHeight)
   useLayoutEffect(() => {
     const klemmen = (): void => {
+      setPlatz(window.innerHeight)
       const r = box.current?.getBoundingClientRect()
-      if (r) setLage((l) => geklemmt(l, r.width, r.height))
+      if (!r) return
+      setLage((l) => {
+        const g = geklemmt(l, r.width, r.height)
+        const ganz = { ...g, y: Math.max(RAND, Math.min(g.y, window.innerHeight - r.height - RAND)) }
+        return ganz.x === l.x && ganz.y === l.y ? l : ganz
+      })
     }
     klemmen()
     window.addEventListener('resize', klemmen)
-    return () => window.removeEventListener('resize', klemmen)
+    const beobachter = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(klemmen) : null
+    if (box.current && beobachter) beobachter.observe(box.current)
+    return () => {
+      window.removeEventListener('resize', klemmen)
+      beobachter?.disconnect()
+    }
   }, [])
 
   useEffect(() => {
@@ -112,6 +155,28 @@ export function Schwebefenster({ titel, children, schliessen, start, merken, bre
     zug.current = null
     merke(merken, lage)
   }
+  const inhalt = useRef<HTMLDivElement>(null)
+  const eckeRunter = (e: React.PointerEvent<HTMLDivElement>): void => {
+    e.preventDefault()
+    e.stopPropagation()
+    const r = box.current?.getBoundingClientRect()
+    const ih = inhalt.current?.getBoundingClientRect().height ?? 200
+    ecke.current = { x: e.clientX, y: e.clientY, w: r?.width ?? breite, h: ih, id: e.pointerId }
+    e.currentTarget.setPointerCapture(e.pointerId)
+  }
+  const eckeZiehen = (e: React.PointerEvent<HTMLDivElement>): void => {
+    const g = ecke.current
+    if (!g || g.id !== e.pointerId) return
+    setGroesse({
+      w: Math.round(Math.max(240, Math.min(g.w + e.clientX - g.x, window.innerWidth - lage.x - RAND))),
+      h: Math.round(Math.max(80, Math.min(g.h + e.clientY - g.y, window.innerHeight - lage.y - 40 - RAND)))
+    })
+  }
+  const eckeLos = (e: React.PointerEvent<HTMLDivElement>): void => {
+    if (!ecke.current || ecke.current.id !== e.pointerId) return
+    ecke.current = null
+    if (groesse) merkeGroesse(merken, groesse)
+  }
 
   return (
     <Portal>
@@ -124,7 +189,7 @@ export function Schwebefenster({ titel, children, schliessen, start, merken, bre
           position: 'fixed',
           left: lage.x,
           top: lage.y,
-          width: `min(${breite}px, calc(100vw - ${2 * RAND}px))`,
+          width: `min(${groesse?.w ?? breite}px, calc(100vw - ${2 * RAND}px))`,
           zIndex: z,
           background: 'var(--mantine-color-body)',
           color: 'var(--mantine-color-text)',
@@ -157,7 +222,38 @@ export function Schwebefenster({ titel, children, schliessen, start, merken, bre
             <CloseButton size="sm" variant="transparent" c="white" onClick={schliessen} aria-label="Schließen" data-schwebefenster-zu />
           </Group>
         </div>
-        <div style={{ maxHeight: hoehe, overflowY: 'auto', overscrollBehavior: 'contain', padding: 10 }}>{children}</div>
+        {/* Kopf ≈ 40 px: der Inhalt endet über dem unteren Rand und rollt (auch mit dem Finger) */}
+        <div
+          style={{
+            ...(groesse
+              ? { height: Math.max(80, Math.min(groesse.h, platz - lage.y - 40 - RAND)) }
+              : { maxHeight: `min(${hoehe}, ${Math.max(120, platz - lage.y - 40 - RAND)}px)` }),
+            overflowY: 'auto',
+            overscrollBehavior: 'contain',
+            touchAction: 'pan-y',
+            WebkitOverflowScrolling: 'touch',
+            padding: 10
+          }}
+          ref={inhalt}
+          data-schwebefenster-inhalt
+        >
+          {children}
+        </div>
+        {/* Griff zum Größerziehen unten rechts */}
+        <div
+          onPointerDown={eckeRunter}
+          onPointerMove={eckeZiehen}
+          onPointerUp={eckeLos}
+          onPointerCancel={eckeLos}
+          title="Zum Vergrößern oder Verkleinern ziehen"
+          aria-hidden
+          style={{ position: 'absolute', right: 0, bottom: 0, width: 26, height: 26, cursor: 'nwse-resize', touchAction: 'none', zIndex: 2 }}
+          data-schwebefenster-ecke
+        >
+          <svg width={26} height={26} viewBox="0 0 26 26" style={{ display: 'block' }}>
+            <path d="M24 10 L10 24 M24 16 L16 24 M24 22 L22 24" stroke={farbe} strokeWidth={2} strokeLinecap="round" />
+          </svg>
+        </div>
       </div>
     </Portal>
   )

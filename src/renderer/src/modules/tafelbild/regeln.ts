@@ -64,7 +64,7 @@ const ZEICHNUNG: Record<0 | 1 | 2, string> = {
 }
 
 /** Welche Zeichnungsarten erlaubt sind – nach den gewählten Quellen */
-export function erlaubteZeichnungen(meta: Pick<TafelbildMeta, 'quellen'>): string[] {
+export function erlaubteZeichnungen(meta: Pick<TafelbildMeta, 'quellen' | 'konstruktionen'>): string[] {
   const a = new Set<string>()
   if (meta.quellen.includes('skizzen')) {
     a.add('symbol')
@@ -79,6 +79,8 @@ export function erlaubteZeichnungen(meta: Pick<TafelbildMeta, 'quellen'>): strin
     a.add('diagramm')
     a.add('formel')
   }
+  // Konstruktionen des Arbeitsblatts (02.12.2026): immer erlaubt, wenn es welche gibt – sie kommen aus dem Blatt
+  if (meta.konstruktionen?.length) a.add('konstruktion')
   return [...a]
 }
 
@@ -115,6 +117,10 @@ export function inhaltsRegeln(meta: TafelbildMeta): string[] {
         '  diagramm: art zeitstrahl (eintraege: label + wert = Jahr), koordinatensystem (funktionen als Terme in x wie „0.5*x^2-1", bereich, eintraege = Punkte mit x/y), schaltplan (schaltplan = JSON-Netzliste {"version":2,"kreise":[{"titel":"","bauteile":[{"id":"B1","art":"batterie","von":"a","nach":"b"},{"id":"L1","art":"lampe","von":"b","nach":"a"}]}]}), kreislauf (eintraege = Stationen), kartenskizze (eintraege = Orte mit x/y 0–1), tabelle (spalten, zeilen). Felder, die nicht passen, leer bzw. 0.'
       )
     if (erlaubt.includes('formel')) aus.push('  formel: tex = LaTeX ohne $-Zeichen (Chemie mit \\ce{…}).')
+    if (erlaubt.includes('konstruktion'))
+      aus.push(
+        `  konstruktion: name = Kennung einer Konstruktion des Arbeitsblatts – die App zeichnet sie maßstäblich mit Strecken, Zirkelbögen und Maßen (keine Formel und kein Text statt der Zeichnung): ${(meta.konstruktionen ?? []).map((k) => `${k.id} (${k.titel})`).join('; ')}. Bei Geometrie-Ergebnissen (z. B. einer Dreieckskonstruktion) gehört die zentrale Musterkonstruktion als Zeichnung an die Tafel; höchstens 2.`
+      )
   }
   const v = meta.varianten
   if (v.luecke)

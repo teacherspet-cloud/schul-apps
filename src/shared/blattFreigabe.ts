@@ -165,6 +165,8 @@ export function aufgabenFeedbackAnfrage(a: BlattAufgabe, antwort: string, bilder
       '- schritt: EIN machbarer nächster Schritt mit Beispiel, Satzanfang oder Leitfrage, der zeigt, WIE es weitergeht („Lies Z. 5–9 noch einmal: Welche Folge nennt der Autor? Beginne mit: Eine Folge war …").',
       '- INHALT VOR FORM: Prüfe, ob der Operator erfüllt ist („nenne" = Stichpunkte genügen; „erkläre", „beschreibe", „beurteile" = Zusammenhänge). Bemängle die Form (Fließtext, Stichpunkte) NUR, wenn die Aufgabe sie ausdrücklich verlangt.',
       '- Keine Allgemeinplätze („Schau noch einmal in die Quelle", „Achte auf Genauigkeit") ohne zu sagen, WORAUF genau.',
+      // 02.12.2026, Befund Mathe 4b: „a (= 6 cm) nicht korrekt eingezeichnet" mal als unklar markiert, mal nicht
+      '- FACHLICH RICHTIG BLEIBT RICHTIG: Eine inhaltlich richtige Aussage markierst du nie als Fehler oder „hinweis", nur weil sie Bezeichnungen anders verwendet als die Musterlösung (z. B. Seitenname a statt Strecke BC), solange die Zuordnung aus Aufgabe und Material eindeutig ist. Prüfe Zahlen und Zuordnungen gegen ERWARTUNG UND LÖSUNG, bevor du sie bemängelst. Gleiche Antwort = gleiches Urteil.',
       '- markierungen: Stellen der Antwort mit wörtlichem Zitat (1–8 Wörter, genau wie geschrieben): art „lob" für Gelungenes, „fehler" für Falsches, „hinweis" für Unvollständiges; text = kurzer Randkommentar ohne die Lösung. Inhaltlich 1–6 Stellen.',
       sinn ? '' : '- SPRACHE WIE IN EINER KORRIGIERTEN ARBEIT: Markiere JEDEN sprachlichen Fehler einzeln (Rechtschreibung, Zeichensetzung, Grammatik, Satzbau, Ausdruck …) als eigene Markierung mit art „fehler", dem Korrekturzeichen im Feld „zeichen" und als Zitat genau das fehlerhafte Wort bzw. die kurze Wortgruppe; text = kurz, was falsch ist (z. B. „das/dass", „Komma vor dem Nebensatz", „falsche Präposition"); verbesserung = genau das Zitat in berichtigter Form (Rechtschreibung, Zeichensetzung, Grammatik, Präposition; bei Ausdruck/Wortwahl ein passender Vorschlag), nur diese Stelle, keine weiteren Inhalte. Höchstens 15 Sprachmarkierungen. Inhaltliche Markierungen: „zeichen" leer oder „Inh", verbesserung leer.',
       zeichen.length ? `- Korrekturzeichen (nur diese verwenden): ${zeichen.map((z) => `${z.zeichen} = ${z.bedeutung}`).join('; ')}.` : '',
@@ -191,6 +193,10 @@ export function aufgabenFeedbackAnfrage(a: BlattAufgabe, antwort: string, bilder
         ? '- Mit dem Stift Eingetragenes, Textkästchen und Linien stehen auf den beigefügten Seitenbildern; beziehe nur ein, was zu dieser Aufgabe gehört.'
         : '',
       bilder.length ? '- HANDSCHRIFT: Was in den Schreiblinien oder Feldern dieser Aufgabe mit dem Stift geschrieben steht, IST die Antwort (auch zusätzlich zu Getipptem). Lies es auf dem Seitenbild Wort für Wort ab und bewerte es genau wie getippten Text – nie als „leer“ oder „nichts eingetragen“. Ist eine Stelle unleserlich, sag das freundlich und bitte um deutlichere Schrift. Zitate in Markierungen nur, wenn sie wörtlich getippt sind.' : '',
+      // 02.12.2026 (Befund „Satzzeichen fehlt" an „wurde." – getippter Text in Schreibschrift sah auf dem Bild wie Handschrift aus)
+      bilder.length
+        ? '- GETIPPTER TEXT: Was unter ANTWORT DER PERSON steht, ist getippt – auch wenn es auf dem Seitenbild in einer Schreibschrift wie Handschrift aussieht. Rechtschreibung und Zeichensetzung beurteilst du für diesen Text NUR nach dem Text unter ANTWORT, nie nach dem Bild.'
+        : '',
       zusatz.material
         ? `${'MATERIAL DES BLATTS MIT ZEILENNUMMERN (genau so gedruckt; verbindlich für jede Zeilenangabe – prüfe Zeilenangaben und Belege der Person NUR hieran; was du hier nicht eindeutig widerlegen kannst, bemängelst du nicht; eigenes Wissen über das Material hinaus ist erlaubt (siehe Regel EIGENES WISSEN); eine um eine Zeile abweichende Zeilenangabe (Zeilenumbruch, Zählweise) gilt als richtig; ein sinngemäßer Beleg ohne wörtliches Zitat gilt, wenn die genannte Stelle den Gedanken trägt; nicht Teil der Antwort):'}\n${zusatz.material}`
         : '',
@@ -291,6 +297,37 @@ export function aufgabenFeedbackAus(roh: unknown): AufgabenFeedback {
     ...(markierungen.length ? { markierungen } : {}),
     ...(r.krise === true ? { krise: true } : {})
   }
+}
+
+/** Nur Buchstaben und Ziffern, klein – zum Vergleich ohne Satzzeichen und Leerraum */
+const ohneZeichen = (s: string): string => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '')
+const SATZZEICHEN = /[.!?…:;,]/
+
+/**
+ * Scheinfehler entfernen (02.12.2026, Befund der Lehrkraft, Mathe Aufgabe 4b: „Satzzeichen am Satzende fehlt" an
+ * „wurde." – der Punkt stand da). Die KI liest bei freigegebenem Stift auch die Seitenbilder; getippter Text in
+ * Schreibschrift sieht dort aus wie Handschrift, ein kleiner Punkt geht verloren. Geprüft wird gegen den getippten Text:
+ *  - Eine Sprachmarkierung, deren Verbesserung sich nur in Satzzeichen vom Zitat unterscheidet und so schon in der
+ *    Antwort steht, ist kein Fehler.
+ *  - „Satzzeichen/Punkt fehlt" an einer Stelle, auf die in der Antwort ein Satzzeichen folgt, ebenso nicht.
+ */
+export function ohneScheinfehler(fb: AufgabenFeedback, antwort: string): AufgabenFeedback {
+  if (!fb.markierungen?.length || !antwort.trim()) return fb
+  const text = antwort.replace(/\s+/g, ' ')
+  const markierungen = fb.markierungen.filter((m) => {
+    if (m.art !== 'fehler') return true
+    const zitat = m.zitat.replace(/\s+/g, ' ').trim()
+    const v = (m.verbesserung ?? '').replace(/\s+/g, ' ').trim()
+    if (v && zitat && ohneZeichen(v) === ohneZeichen(zitat) && v !== zitat && text.includes(v)) return false
+    if (/satzzeichen|punkt|zeichensetzung/i.test(m.text) && /fehlt|vergessen|setzen/i.test(m.text) && zitat) {
+      if (SATZZEICHEN.test(zitat.slice(-1))) return false
+      const i = text.indexOf(zitat)
+      if (i >= 0 && SATZZEICHEN.test(text.slice(i + zitat.length).trimStart().charAt(0))) return false
+    }
+    return true
+  })
+  if (markierungen.length === fb.markierungen.length) return fb
+  return { ...fb, ...(markierungen.length ? { markierungen } : { markierungen: undefined }) }
 }
 
 /*

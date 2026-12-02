@@ -177,6 +177,28 @@ try {
   pruefe(/^r = 6,0 cm$/.test(r6 ?? ''), `Zweiter Zirkel um B: „${r6}"`)
   await s.screenshot({ path: join(out, '2-zirkel.png') })
   pruefe((await s.locator('[data-objekt-geometrie="bogen"]').count()) === 2, 'Zwei Zirkelbögen gezeichnet')
+  // 02.12.2026, Befund der Lehrkraft („mit dem Zirkel kann man keinen Kreis einzeichnen"): im Kreis herumziehen – nicht
+  // genau auf der gestrichelten Linie – zeichnet; vorher setzte das still einen neuen Einstich
+  pruefe(await s.locator('[data-zirkel-hinweis]').isVisible(), 'Gestellter Zirkel sagt sichtbar, wie man zeichnet')
+  {
+    const Bx = Ax + cm(4)
+    const innen = (w) => [Bx + cm(2.4) * Math.cos((w * Math.PI) / 180), Ay + cm(2.4) * Math.sin((w * Math.PI) / 180)]
+    const boegenVorher = (await objekteHolen()).filter((o) => o.t === 'bogen').length
+    await s.mouse.move(...innen(20))
+    await s.mouse.down()
+    // Nur ein Teil des Kreises (Wunsch der Lehrkraft: kein Vollkreis nötig) – 60° herum
+    for (let w = 20; w <= 80; w += 5) await s.mouse.move(...innen(w))
+    await s.mouse.up()
+    const kreise = await objekteHolen()
+    const boegen = kreise.filter((o) => o.t === 'bogen')
+    const neu = boegen.at(-1)
+    pruefe(
+      boegen.length === boegenVorher + 1 && neu && Math.abs(Math.abs(neu.a2) - 60) < 6 && Math.abs(neu.r / PX_JE_CM - 6) < 0.02,
+      `Teilbogen durch Herumziehen im Kreis (${boegenVorher} → ${boegen.length}, ${neu ? `${Math.round(Math.abs(neu.a2))}°, r ${(neu.r / PX_JE_CM).toFixed(2)} cm` : '–'})`
+    )
+    await s.locator('[data-rueckgaengig]').click()
+    await s.waitForTimeout(400)
+  }
 
   // ---------- Seiten b und a: Lineal rastet am Schnittpunkt der Bögen ein
   const cx = (16 + 25 - 36) / 8

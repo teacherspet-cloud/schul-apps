@@ -10,6 +10,8 @@
 import { formatInfo, standardSchrift, ZEILENHOEHE, zonen, type Farbe, type FormatId, type Schriftart, type Zone, type Zonen } from './formate'
 import { einpassen, kastenSatz, passtNicht } from './kasten'
 import { textBreite } from './textsatz'
+import { formelBedarf, formelVerhaeltnis } from './formelSatz'
+import { konstruktionMass } from '../arbeitsblatt/render/konstruktionSvg'
 import {
   achsenMass,
   beschriftungFrei,
@@ -906,7 +908,13 @@ const diagrammElement = (d: Diagramm, r: Rechteck, u: Umgebung, schritt: number,
 
 /** Seitenverhältnis (Breite/Höhe), das eine Zeichnung gern hätte */
 function wunschVerhaeltnis(z: TbZeichnung): number {
-  if (z.art === 'formel') return 3.2
+  // Echtes Seitenverhältnis (02.12.2026: fest 3,2 machte lange Formeln winzig, formelSatz.ts)
+  if (z.art === 'formel') return formelVerhaeltnis(z.tex ?? '')
+  // Konstruktion aus dem Arbeitsblatt (02.12.2026): ihre echte Ausdehnung
+  if (z.art === 'konstruktion' && z.konstruktion) {
+    const m = konstruktionMass(z.konstruktion)
+    return Math.min(4, Math.max(0.4, m.wMm / Math.max(1, m.hMm)))
+  }
   if (z.art === 'diagramm') {
     const a = z.diagramm?.art
     if (a === 'zeitstrahl') return 4
@@ -922,6 +930,8 @@ function zeichnungElement(z: TbZeichnung, r: Rechteck, u: Umgebung): TbElement {
   switch (z.art) {
     case 'formel':
       return { ...basis, typ: 'formel', tex: z.tex ?? '' }
+    case 'konstruktion':
+      return { ...basis, typ: 'konstruktion', ...(z.konstruktion ? { konstruktion: z.konstruktion } : {}) }
     case 'diagramm':
       return { ...basis, typ: 'diagramm', diagramm: z.diagramm }
     case 'skizze':
@@ -951,6 +961,13 @@ function zeichnungenSetzen(liste: TbZeichnung[], z: Rechteck, u: Umgebung): TbEl
       h = zelle.h
       // Ein Zeitstrahl darf sich strecken (die Achse wird länger, die Schrift bleibt)
       w = zz.diagramm?.art === 'zeitstrahl' ? zelle.w : Math.min(zelle.w, (h - unter) * v)
+    }
+    // Formel: so groß wie die Tafelschrift (höchstens), mit Platz für Beschriftung und Abstand (formelSatz.ts)
+    if (zz.art === 'formel') {
+      const b = formelBedarf(zz.tex ?? '', zz.beschriftung ?? '', u.text, zelle.w, u.schrift)
+      const s = b.h > zelle.h ? zelle.h / b.h : 1
+      w = s < 1 ? formelBedarf(zz.tex ?? '', zz.beschriftung ?? '', u.text * s, zelle.w, u.schrift).w : b.w
+      h = Math.min(zelle.h, b.h)
     }
     const x0 = quer ? z.x + i * (zelle.w + luft) : z.x
     const y0 = quer ? z.y : z.y + i * (zelle.h + luft)
@@ -1145,8 +1162,11 @@ function setzeEinmal(inhalt: TbInhalt, format: FormatId, o: LayoutOptionen, fakt
       const bedarf = Math.max(
         ...freieZeichnungen.map((z) => {
           const eigen = zelleW / wunschVerhaeltnis(z)
-          if (z.art === 'formel') return Math.min(eigen, u.text * 3)
+          if (z.art === 'formel') return formelBedarf(z.tex ?? '', z.beschriftung ?? '', u.text, zelleW, u.schrift).h
           if (z.diagramm?.art === 'zeitstrahl') return Math.min(eigen, u.text * 5.5)
+          // Konstruktion: so groß, dass ihre Beschriftungen etwa Tafelschrift haben (svg.ts konstruktionAufTafel)
+          if (z.art === 'konstruktion' && z.konstruktion)
+            return Math.min(eigen, konstruktionMass(z.konstruktion).hMm * 0.25 * u.text) + (z.beschriftung ? u.text * 1.4 : 0)
           return eigen + (z.beschriftung ? u.text * 1.4 : 0)
         })
       )

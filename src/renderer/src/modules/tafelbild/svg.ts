@@ -7,6 +7,8 @@
  * kariertem Papier. Gelb auf hellem Grund ist ein Textmarker hinter dunkler Schrift (R22).
  */
 import { texToSvg } from '../../shared/richtext/math'
+import { formelLuft } from './formelSatz'
+import { konstruktionAufTafel } from '../arbeitsblatt/render/konstruktionSvg'
 import { schaltplanZeichnen } from '../arbeitsblatt/render/schaltplanSvg'
 import { farbwert, formatInfo, PALETTEN, SCHRIFTEN, ZEILENHOEHE, type Farbe, type Medium } from './formate'
 import { funktionsPunkte, parseFunktion } from './funktion'
@@ -463,13 +465,15 @@ function formelSvg(k: Kontext, e: TbElement, x: number, y: number, w: number, h:
   const farbe = k.farbe(e.farbe)
   // Seitenverhältnis der Formel erhalten, mittig in die Fläche
   const v = m.widthEx / Math.max(0.5, m.heightEx)
+  // Abstand zur Beschriftung (02.12.2026: die Formel stieß an sie, formelSatz.ts)
+  const platz = unten.svg ? Math.max(unten.h * 0.5, unten.h - formelLuft((e.schrift ?? 0.04) * k.H)) : unten.h
   let fw = w
   let fh = fw / v
-  if (fh > unten.h) {
-    fh = unten.h
+  if (fh > platz) {
+    fh = platz
     fw = fh * v
   }
-  return eingebettet(m.svg, x + (w - fw) / 2, y + (unten.h - fh) / 2, fw, fh, farbe) + unten.svg
+  return eingebettet(m.svg, x + (w - fw) / 2, y + (platz - fh) / 2, fw, fh, farbe) + unten.svg
 }
 
 /** Seite eines Rechtecks, an der ein Punkt liegt (Anschlussstelle eines Verbinders in PowerPoint) */
@@ -578,6 +582,12 @@ function elementSvg(k: Kontext, e: TbElement, alle: Map<string, TbElement>): str
       return diagrammSvg(k, e, x, y, w, h)
     case 'formel':
       return formelSvg(k, e, x, y, w, h)
+    case 'konstruktion': {
+      // Konstruktion aus dem Arbeitsblatt (02.12.2026): maßstäblich eingepasst, in der Grundfarbe der Tafel
+      if (!e.konstruktion) return ''
+      const unten = beschriftungUnten(k, e, x, y, w, h)
+      return konstruktionAufTafel(e.konstruktion, { x, y, w, h: unten.h }, (e.schrift ?? 0.04) * k.H, k.farbe('grund')) + unten.svg
+    }
   }
   return ''
 }

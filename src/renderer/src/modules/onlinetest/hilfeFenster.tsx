@@ -10,7 +10,7 @@
 import { sicheresHtml } from '../../shared/sicheresHtml'
 import { Badge, Button, Group, Paper, Stack, Text } from '@mantine/core'
 import { IconBulb, IconChevronRight } from '@tabler/icons-react'
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Schwebefenster } from '../../shared/Schwebefenster'
 
 export interface Hilfekarten {
@@ -39,6 +39,16 @@ export function HilfeFenster({
     if (z > offen) queueMicrotask(() => gezeigt(z))
     return z
   })
+  // Neu geöffnete Karte in den Blick rollen (02.12.2026: weitere Karten lagen unter dem Rand)
+  const liste = useRef<HTMLDivElement>(null)
+  const erstes = useRef(true)
+  useEffect(() => {
+    if (erstes.current) {
+      erstes.current = false
+      return
+    }
+    liste.current?.querySelector(`[data-karte="${zahl}"]`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+  }, [zahl])
   return (
     <Schwebefenster
       titel={`Hilfe zu Aufgabe ${h.nr}`}
@@ -49,7 +59,7 @@ export function HilfeFenster({
       farbe="var(--mantine-color-yellow-6)"
       kennung={{ 'data-hilfe-fenster': String(h.nr) }}
     >
-      <Stack gap="sm">
+      <Stack gap="sm" ref={liste}>
         {h.titel && (
           <Text size="sm" c="dimmed">
             {h.titel}

@@ -49,6 +49,7 @@ import type { Andock, Vorgaben, VorgabeArt } from './blattWerkzeuge'
 import { kriseVerdacht } from '@shared/krise'
 import { KrisenHilfe } from '../../shared/KrisenHilfe'
 import { objekteAus, OBJEKTE_SCHLUESSEL, type BlattObjekt } from '@shared/blattObjekte'
+import { aufgabenBereiche, type MaterialLage } from './aufgabenBereiche'
 import { MARKER_FARBEN, ObjektEbene, STIFT_FARBEN, Werkzeugleiste, type Werkzeug } from './blattWerkzeuge'
 // Stift-Ebene in eigener Datei – mit Tastaturbedienung (23.10.2026, Barrierefreiheit)
 import { TintenSeite } from './tintenSeite'
@@ -351,7 +352,7 @@ function ohneZoom<T>(doc: Document, messung: () => T): T {
   }
 }
 
-function messen(doc: Document): { felder: Feld[]; seiten: Seite[]; aufgaben: AufgabeInfo[]; bilder: BildLage[] } {
+function messen(doc: Document): { felder: Feld[]; seiten: Seite[]; aufgaben: AufgabeInfo[]; bilder: BildLage[]; materialien: MaterialLage[] } {
   const seiten: Seite[] = []
   const roh: Omit<Feld, 'id'>[] = []
   const aufgaben: AufgabeInfo[] = []
@@ -556,8 +557,21 @@ function messen(doc: Document): { felder: Feld[]; seiten: Seite[]; aufgaben: Auf
     const r = b.el.getBoundingClientRect()
     return { id: `b${i}`, seite: b.seite, x: r.left, y: r.top, w: r.width, h: r.height, src: b.el.currentSrc || b.el.src, natW: b.el.naturalWidth, natH: b.el.naturalHeight }
   })
-  return { felder: ohneDoppelte, seiten, aufgaben, bilder }
+  // Materialien mit Nummer (02.12.2026): Was in einer Zeichenfläche „M3" eingezeichnet wird, gehört zu der Aufgabe, die
+  // auf M3 verweist – auch wenn die Fläche auf der nächsten Seite oder über der Aufgabe steht (aufgabePruefen)
+  const materialien: MaterialLage[] = []
+  doc.querySelectorAll('.ws-page').forEach((p, i) =>
+    p.querySelectorAll('.ws-material-no').forEach((el) => {
+      const nr = text(el)
+      const block = el.closest('.ws-block') ?? el.parentElement
+      if (!/^M\d+$/.test(nr) || !block) return
+      const r = block.getBoundingClientRect()
+      materialien.push({ nr, seite: i, y: r.top, h: r.height })
+    })
+  )
+  return { felder: ohneDoppelte, seiten, aufgaben, bilder, materialien }
 }
+
 
 export default function BlattAusfuellen({ id }: { id: string }): React.JSX.Element {
   const [d, setD] = useState<BlattDaten | null | undefined>(undefined)
@@ -592,6 +606,8 @@ export type ProbeFeedback = (x: {
   antworten: Record<string, string>
   felder: { id: string; nr: number; art: string; seite: number; text?: string; bezug?: string }[]
   material: string
+  /** Kästchen, Linien, Lineal und Zirkel im Bereich der Aufgabe (02.12.2026) */
+  objekte?: BlattObjekt[]
 }) => Promise<{ einschaetzung: string; text: string; krise?: boolean }>
 
 export function Ausfuellen(p: { d: BlattDaten; lehrkraft?: { zurueck: () => void }; probe?: ProbeFeedback }): React.JSX.Element {
@@ -609,7 +625,7 @@ function AusfuellenInnen({ d, lehrkraft, probe }: { d: BlattDaten; lehrkraft?: {
   const imOrdner = Boolean(ordnerBlatt)
   // Zwei-Finger-Zoom und Zoom-Knöpfe am Handy/iPad (25.10.2026, Wunsch der Lehrkraft) – shared/touch/zoom.tsx
   const [tinte, setTinte] = useState<Record<string, string>>(d.tinte)
-  const [gemessen, setGemessen] = useState<{ felder: Feld[]; seiten: Seite[]; aufgaben: AufgabeInfo[]; bilder: BildLage[]; hoehe: number } | null>(null)
+  const [gemessen, setGemessen] = useState<{ felder: Feld[]; seiten: Seite[]; aufgaben: AufgabeInfo[]; bilder: BildLage[]; materialien?: MaterialLage[]; hoehe: number } | null>(null)
   // Bild bildschirmfüllend mit Werkzeugen (25.10.2026): Nummer des geöffneten Bilds
   const [bildOffen, setBildOffen] = useState<number | null>(null)
   const [breite, setBreite] = useState(BREITE)
@@ -998,19 +1014,26 @@ function AusfuellenInnen({ d, lehrkraft, probe }: { d: BlattDaten; lehrkraft?: {
     // Bereich der Aufgabe auf ihrer Seite (bis zur nächsten Aufgabe): Kästchen, Linien, Stift darin zählen mit
     const liste = gemessen?.aufgaben ?? []
     const a = liste.find((x) => x.nr === nr)
-    const naechste = a ? liste.find((x) => x.seite === a.seite && x.y > a.y) : undefined
-    const s0 = a ? gemessen?.seiten[a.seite] : undefined
-    const bereich = a && s0 ? { seite: a.seite, von: a.y - s0.y - 10, bis: naechste ? naechste.y - s0.y - 10 : s0.h } : undefined
+    // … dazu Folgeseite und verwiesene Materialien (aufgabenBereiche, 02.12.2026)
+    const bereiche = aufgabenBereiche(nr, liste, gemessen?.seiten ?? [], gemessen?.materialien)
+    const bereich = bereiche[0]
     if (kriseVerdacht(eigeneEintraege())) setHilfe(true)
     try {
       const fb = probe
-        ? await probe({ nr, antworten, felder: felderAlsDaten(), material: iframe.current?.contentDocument ? materialMitZeilen(iframe.current.contentDocument) : '' })
+        ? await probe({
+            nr,
+            antworten,
+            felder: felderAlsDaten(),
+            material: iframe.current?.contentDocument ? materialMitZeilen(iframe.current.contentDocument) : '',
+            objekte: objekte.filter((o) => bereiche.some((b) => o.s === b.seite && o.y >= b.von && o.y <= b.bis))
+          })
         : await senden<{ einschaetzung: string; text: string; krise?: boolean }>('/s/api/blatt/aufgabe', {
             id: d.id,
             nr,
             antworten,
             felder: felderAlsDaten(),
             ...(bereich ? { bereich } : {}),
+            ...(bereiche.length > 1 ? { bereiche } : {}),
             ...(a?.zeichnen ? { nurZeichenflaeche: true } : {}),
             ...(stand.current.tinteGeaendert ? { tinte } : {})
           })
@@ -1536,6 +1559,12 @@ function AusfuellenInnen({ d, lehrkraft, probe }: { d: BlattDaten; lehrkraft?: {
                 setVorgabe={setVorgabe}
                 gesperrt={!schreibbar}
                 schliessen={() => setBildOffen(null)}
+                seite={(() => {
+                  // Einträge der Blattseite über dem Bild mit anzeigen (02.12.2026: Lineal/Zirkel in der Zeichenfläche)
+                  const b = gemessen.bilder[bildOffen]
+                  const s = gemessen.seiten[b.seite]
+                  return s ? { lage: { x: s.x, y: s.y, w: s.w, h: s.h }, objekte: objekte.filter((o) => o.s === b.seite), tinte: tinte[String(b.seite)] } : undefined
+                })()}
               />
             )}
             {woerterbuchAuf && woerterbuecher.length > 0 && (
