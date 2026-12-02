@@ -36,7 +36,9 @@ export function konstruktionTeile(
   k: Konstruktion,
   f: { x: number; y: number; w: number; h: number },
   /** Rot im Lösungsblatt; vorgegebene Figuren (Material) dunkel */
-  farbe = LOESUNG_ROT
+  farbe = LOESUNG_ROT,
+  /** Gitterlinien der Fläche (gridSvg.ts) – der Ursprung (0|0) der Figur rastet auf eine Linie ein */
+  raster?: { ursprung: number; zelle: number }
 ): { svg: string; massstab: number } {
   const p = new Map(k.punkte.map((q) => [q.name, q]))
   // Ausdehnung in cm: Punkte, ganze Kreise, Bogenenden
@@ -45,9 +47,23 @@ export function konstruktionTeile(
   const verfuegbarW = Math.max(10, f.w - 2 * rand)
   const verfuegbarH = Math.max(10, f.h - 2 * rand)
   const massstab = MASSSTAEBE.find((m) => (maxX - minX) * m <= verfuegbarW && (maxY - minY) * m <= verfuegbarH) ?? 1
-  // Mittig in der Fläche
-  const x0 = f.x + (f.w - (maxX - minX) * massstab) / 2
-  const y0 = f.y + (f.h - (maxY - minY) * massstab) / 2
+  // Mittig in der Fläche …
+  let x0 = f.x + (f.w - (maxX - minX) * massstab) / 2
+  let y0 = f.y + (f.h - (maxY - minY) * massstab) / 2
+  /*
+   * … und auf dem Karo eingerastet (02.12.2026, Befund ★★★ „Konstruktion zum Prüfen": die Grundseite lag zwischen
+   * zwei Karolinien). Zentriert wurde nach der Ausdehnung der Figur; ragt sie links oder oben über die Grundseite
+   * hinaus (C bei x = −1, Bögen), verschob sich alles um Bruchteile eines Kästchens. Jetzt rastet nur die
+   * Grundseite ein – die Strecke, die die Lernenden zuerst zeichnen (erste waagerechte Strecke, sonst (0|0)):
+   * ihr Anfangspunkt liegt auf einem Gitterpunkt. Die übrigen Punkte liegen, wo ihre Maße sie hinlegen.
+   */
+  if (raster && raster.zelle > 0 && massstab === 10) {
+    const grund = k.strecken.map((s) => [p.get(s.von), p.get(s.bis)]).find(([a, b]) => a && b && Math.abs(a.y - b.y) < 1e-6)?.[0]
+    const g = grund ?? { x: 0, y: 0 }
+    const rasten = (v: number): number => raster.ursprung + Math.round((v - raster.ursprung) / raster.zelle) * raster.zelle - v
+    x0 += rasten(x0 + (g.x - minX) * massstab)
+    y0 += rasten(y0 + (maxY - g.y) * massstab)
+  }
   const X = (x: number): number => x0 + (x - minX) * massstab
   const Y = (y: number): number => y0 + (maxY - y) * massstab
   // Schwerpunkt: Beschriftungen rücken von ihm weg (außen an die Figur)
@@ -131,13 +147,13 @@ export function konstruktionSkizze(k: Konstruktion, breiteMm: number, hoeheMm: n
 }
 
 /** In eine fertige Zeichnung (Gitternetz in mm) einsetzen – gleiche Koordinaten */
-export function mitKonstruktion<T extends { svg: string; widthMm: number; heightMm: number }>(
+export function mitKonstruktion<T extends { svg: string; widthMm: number; heightMm: number; raster?: { ursprung: number; zelle: number } }>(
   zeichnung: T,
   k: Konstruktion | undefined,
   farbe = LOESUNG_ROT
 ): T {
   if (!k) return zeichnung
-  const { svg } = konstruktionTeile(k, { x: 0, y: 0, w: zeichnung.widthMm, h: zeichnung.heightMm }, farbe)
+  const { svg } = konstruktionTeile(k, { x: 0, y: 0, w: zeichnung.widthMm, h: zeichnung.heightMm }, farbe, zeichnung.raster)
   const ende = zeichnung.svg.lastIndexOf('</svg>')
   return ende < 0 ? zeichnung : { ...zeichnung, svg: `${zeichnung.svg.slice(0, ende)}${svg}</svg>` }
 }

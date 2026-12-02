@@ -15,6 +15,8 @@ export interface GridDrawing {
   heightMm: number
   /** Klimadiagramm: genaues Raster (für die Musterlösung in diagramSvg.ts) */
   rahmen?: { left: number; top: number; cell: number; cols: number; rows: number }
+  /** Karo/Millimeter: Lage der Gitterlinien (erste Linie, Abstand in mm) – Figuren rasten darauf ein */
+  raster?: { ursprung: number; zelle: number }
 }
 
 export const FINE = '#ccd5dd'
@@ -195,7 +197,8 @@ export function gridDrawing(block: GridBlock, widthMm: number): GridDrawing {
     plainGrid(0.3, 0.3, cols * cell, rows * cell, cell, kind === 'mm'),
     `<rect x="0.3" y="0.3" width="${round(cols * cell)}" height="${round(rows * cell)}" fill="none" stroke="${STRONG}" stroke-width="0.3"/>`
   ].join('')
-  return { svg: svgWrap(width, rows * cell + 0.6, body), widthMm: width, heightMm: rows * cell + 0.6 }
+  // Millimeterpapier: auf die kräftigen Zentimeterlinien
+  return { svg: svgWrap(width, rows * cell + 0.6, body), widthMm: width, heightMm: rows * cell + 0.6, raster: { ursprung: 0.3, zelle: kind === 'mm' ? 10 : cell } }
 }
 
 /** SVG als data:-URL für <img>. */

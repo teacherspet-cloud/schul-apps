@@ -151,3 +151,60 @@ describe('Musterkonstruktion', () => {
     expect(konstruktionTeile(a.konstruktion!, { x: 0, y: 0, w: 160, h: a.heightMm }).massstab).toBe(10)
   })
 })
+
+describe('Grundseite rastet auf dem Karo ein', () => {
+  // Befund ★★★ (02.12.2026): C links von A (x = −1) – die Grundseite lag zwischen zwei Karolinien
+  const figur = sanitizeKonstruktion({
+    punkte: [
+      { name: 'A', x: 0, y: 0 },
+      { name: 'B', x: 4, y: 0 },
+      { name: 'C', x: -1, y: 4.899 }
+    ],
+    strecken: [
+      { von: 'A', bis: 'B', text: '4 cm' },
+      { von: 'A', bis: 'C', text: '' },
+      { von: 'B', bis: 'C', text: '' }
+    ],
+    kreise: [
+      { mitte: 'A', radius: 5, durch: 'C', text: '' },
+      { mitte: 'B', radius: 7, durch: 'C', text: '' }
+    ],
+    winkel: []
+  })!
+  for (const kind of ['karo', 'mm'] as const)
+    it(`${kind}: Grundseite AB liegt auf einer Gitterlinie, A auf einem Gitterpunkt`, () => {
+      const block = { kind, cellMm: 5, heightMm: 79, axes: {} } as unknown as GridBlock
+      const z = mitKonstruktion(gridDrawing(block, 170), figur, FIGUR_FARBE)
+      const m = /<line x1="([\d.]+)" y1="([\d.]+)" x2="([\d.]+)" y2="([\d.]+)"[^>]*stroke="#1f2937"/.exec(z.svg)!
+      const zelle = kind === 'mm' ? 10 : 5
+      for (const v of m.slice(1).map(Number)) {
+        const rest = (((v - 0.3) % zelle) + zelle) % zelle
+        expect(Math.min(rest, zelle - rest)).toBeLessThan(0.02)
+      }
+    })
+})
+
+describe('Grundseite außerhalb des Ursprungs', () => {
+  it('rastet die erste waagerechte Strecke ein, nicht (0|0)', () => {
+    const k = sanitizeKonstruktion({
+      punkte: [
+        { name: 'C', x: 1.3, y: 4.2 },
+        { name: 'A', x: 0.37, y: 0.21 },
+        { name: 'B', x: 4.37, y: 0.21 }
+      ],
+      strecken: [
+        { von: 'A', bis: 'B', text: '' },
+        { von: 'A', bis: 'C', text: '' },
+        { von: 'B', bis: 'C', text: '' }
+      ],
+      kreise: [],
+      winkel: []
+    })!
+    const z = mitKonstruktion(gridDrawing({ kind: 'karo', cellMm: 5, heightMm: 70, axes: {} } as unknown as GridBlock, 170), k, FIGUR_FARBE)
+    const m = /<line x1="([\d.]+)" y1="([\d.]+)"[^>]*stroke="#1f2937"/.exec(z.svg)!
+    for (const v of [Number(m[1]), Number(m[2])]) {
+      const rest = (((v - 0.3) % 5) + 5) % 5
+      expect(Math.min(rest, 5 - rest)).toBeLessThan(0.02)
+    }
+  })
+})
