@@ -3,6 +3,7 @@ import { formatInfo, type FormatId } from '../../tafelbild/formate'
 import { IconChalkboard, IconExternalLink, IconRefresh, IconSparkles, IconTrash } from '@tabler/icons-react'
 import { openDocument } from '../../../shared/navigation'
 import { istStichpunktTafelbild, tafelbildAktualisieren, tafelbildAusStichpunkten, tafelbildFuerBlatt, verknuepftesTafelbild } from '../generation/tafelbildApp'
+import { symbolAusText } from '../../tafelbild/symbole'
 import { useEffect, useRef, useState } from 'react'
 import { notifyError } from '../../../shared/util'
 import type { LearnerProfile } from '../didactics/profile'
@@ -108,6 +109,22 @@ export function BoardPanel({ ws }: { ws: Worksheet; profile?: LearnerProfile }):
     void umsetzen()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [alt])
+
+  /*
+   * Symbolname als Wort im Tafeltext (02.12.2026, „blitz 2+3<6: unmöglich"): Das Tafelbild der App heilt beim Öffnen
+   * (tafelbild/model.ts › normalisiere), auf dem Blatt aber liegt ein fertig gezeichnetes Bild – Neuladen änderte
+   * nichts. Deshalb einmal je Blatt von selbst aus dem verknüpften Tafelbild neu zeichnen, ohne KI.
+   */
+  const geheilt = useRef('')
+  const verknuepftesBild = verknuepftesTafelbild(boards)
+  const mitSymbolwort = Boolean(verknuepftesBild) && boards.some((b) => b.sections.some((s) => s.points.some((p) => symbolAusText(p).symbol)))
+  useEffect(() => {
+    const schluessel = `${ws.createdAt ?? ws.meta.title}:${verknuepftesBild}`
+    if (!mitSymbolwort || !verknuepftesBild || busy || geheilt.current === schluessel) return
+    geheilt.current = schluessel
+    void aktualisieren(verknuepftesBild)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mitSymbolwort, verknuepftesBild])
 
   if (!boards.length) {
     return (
