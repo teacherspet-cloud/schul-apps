@@ -9,7 +9,7 @@ import { newId, Rng, shuffle } from '../../vokabeltest/model/random'
 import type { Stars } from '../didactics/differentiation'
 import { emptyAnswer } from '../model/factory'
 import { sanitizeDiagram } from '../model/diagram'
-import { sanitizeKonstruktion } from '../model/konstruktion'
+import { konstruktionHoeheMm, sanitizeKonstruktion } from '../model/konstruktion'
 import { anredeText, type Anrede } from '../../../shared/anrede'
 import { korrigiereOperatorformen } from '@shared/operatoren/satzbau'
 import { defaultAxes, gridDefaults, sanitizeAxes } from '../model/grid'
@@ -154,7 +154,12 @@ export function convertAnswer(a: any, rng: Rng): Answer {
   // Kästchen bzw. freie Fläche: Musterkonstruktion fürs Lösungsblatt (02.12.2026)
   if (out.kind === 'grid' || out.kind === 'space') {
     const k = sanitizeKonstruktion(a?.konstruktion)
-    if (k) out.konstruktion = k
+    if (k) {
+      out.konstruktion = k
+      // Platz für die Figur in Originalgröße – die Lernenden zeichnen sie so groß
+      if (out.kind === 'space') out.heightMm = Math.max(out.heightMm, konstruktionHoeheMm(k))
+      else out.count = Math.max(out.count, Math.ceil(konstruktionHoeheMm(k) / 5))
+    }
   }
   switch (out.kind) {
     case 'matching': {
@@ -444,7 +449,13 @@ function convertBlockRoh(b: any, rng: Rng, images: { index: number; dataUrl: str
         title: text(b.title),
         caption: text(b.body),
         cellMm: Math.max(1, Math.min(10, Number(b.cellMm) || preset.cellMm)),
-        heightMm: diagram ? diagram.heightMm : Math.max(20, Math.min(220, Number(b.heightMm) || preset.heightMm)),
+        heightMm: diagram
+          ? diagram.heightMm
+          : Math.max(
+              Math.max(20, Math.min(220, Number(b.heightMm) || preset.heightMm)),
+              // Figur bzw. Musterkonstruktion in Originalgröße (02.12.2026): die Fläche wächst, die Figur schrumpft nicht
+              ...[sanitizeKonstruktion(b.figur), sanitizeKonstruktion(b.konstruktion)].filter(Boolean).map((k) => konstruktionHoeheMm(k!))
+            ),
         axes: sanitizeAxes({ ...defaultAxes(kind), ...(b.axes ?? {}) }, kind),
         ...(diagram && diagram.timeline.events.length ? { diagram } : {}),
         // Zeichenfläche, auf der konstruiert wird: Musterkonstruktion fürs Lösungsblatt (02.12.2026)

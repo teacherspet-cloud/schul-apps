@@ -81,7 +81,12 @@ describe('Musterkonstruktion', () => {
   })
 
   it('vorgegebene Figur (Material) steht dunkel auf dem Schülerblatt, die Lösung rot nur im Lösungsblatt', () => {
-    const g = convertBlock({ type: 'grid', variant: 'karo', ref: 'fehler', title: 'Fehlerhafte Konstruktion', heightMm: 80, figur: SSS }, createRng(1), [], 'du')
+    const g = convertBlock(
+      { type: 'grid', variant: 'karo', ref: 'fehler', title: 'Fehlerhafte Konstruktion', heightMm: 80, figur: SSS },
+      createRng(1),
+      [],
+      'du'
+    )
     expect(g && g.type === 'grid' && g.figur?.strecken).toHaveLength(3)
     const k = sanitizeKonstruktion(SSS)!
     const z = mitKonstruktion({ svg: '<svg></svg>', widthMm: 160, heightMm: 80 }, k, FIGUR_FARBE)
@@ -91,7 +96,27 @@ describe('Musterkonstruktion', () => {
 
   it('bleibt gültiges SVG – als Bild im Browser und in Word (Attribut ohne Wert brach die ganze Fläche)', async () => {
     const k = sanitizeKonstruktion(SSS)!
-    const g = { kind: 'karo', cellMm: 5, heightMm: 80, axes: { xLabel: '', yLabel: '', y2Label: '', xMin: 0, xMax: 10, xStep: 1, yMin: 0, yMax: 10, yStep: 1, y2Min: 0, y2Max: 0, y2Step: 0, showNumbers: false, months: false } } as unknown as GridBlock
+    const g = {
+      kind: 'karo',
+      cellMm: 5,
+      heightMm: 80,
+      axes: {
+        xLabel: '',
+        yLabel: '',
+        y2Label: '',
+        xMin: 0,
+        xMax: 10,
+        xStep: 1,
+        yMin: 0,
+        yMax: 10,
+        yStep: 1,
+        y2Min: 0,
+        y2Max: 0,
+        y2Step: 0,
+        showNumbers: false,
+        months: false
+      }
+    } as unknown as GridBlock
     const z = mitKonstruktion(mitKonstruktion(gridDrawing(g, 170), k, FIGUR_FARBE), k)
     await expect(sharp(Buffer.from(z.svg)).metadata()).resolves.toMatchObject({ format: 'svg' })
     await expect(sharp(Buffer.from(konstruktionSkizze(k, 160, 80))).metadata()).resolves.toMatchObject({ format: 'svg' })
@@ -105,5 +130,24 @@ describe('Musterkonstruktion', () => {
       1123
     )
     await expect(sharp(Buffer.from(schueler)).metadata()).resolves.toMatchObject({ format: 'svg' })
+  })
+
+  it('Flächen mit Figur oder Musterkonstruktion wachsen, bis sie in Originalgröße passt (nie verkleinert, weil zu niedrig)', () => {
+    // ★★★-Befund: Radien vertauscht, die Bögen ragen über C hinaus – 70 mm reichten nicht
+    const x = (16 + 36 - 25) / 8
+    const vertauscht = {
+      ...SSS,
+      punkte: [SSS.punkte[0], SSS.punkte[1], { name: 'C', x, y: Math.sqrt(36 - x * x) }],
+      kreise: [
+        { mitte: 'A', radius: 6, durch: 'C', text: '' },
+        { mitte: 'B', radius: 5, durch: 'C', text: '' }
+      ]
+    }
+    const g = convertBlock({ type: 'grid', variant: 'karo', ref: 'f', title: 'Figur', heightMm: 40, figur: vertauscht }, createRng(1), [], 'du')
+    expect(g?.type === 'grid' && g.heightMm).toBeGreaterThan(60)
+    if (g?.type !== 'grid') throw new Error('kein Gitter')
+    expect(konstruktionTeile(g.figur!, { x: 0, y: 0, w: 170, h: g.heightMm }).massstab).toBe(10)
+    const a = convertAnswer({ kind: 'space', heightMm: 20, konstruktion: SSS }, createRng(1))
+    expect(konstruktionTeile(a.konstruktion!, { x: 0, y: 0, w: 160, h: a.heightMm }).massstab).toBe(10)
   })
 })

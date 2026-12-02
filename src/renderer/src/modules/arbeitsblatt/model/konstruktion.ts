@@ -74,3 +74,40 @@ export function winkelGrad(k: Konstruktion, w: Konstruktion['winkel'][number]): 
   if (d > 180) d = 360 - d
   return d
 }
+
+/** Halber Öffnungswinkel eines Zirkelbogens um seinen Punkt (Grad) – so zeichnet ihn render/konstruktionSvg.ts */
+export const BOGEN_HALB = 22
+
+/** Ausdehnung in cm: Punkte, ganze Kreise, Enden und Mitte der Zirkelbögen */
+export function konstruktionAusdehnung(k: Konstruktion): { minX: number; maxX: number; minY: number; maxY: number } {
+  const p = new Map(k.punkte.map((q) => [q.name, q]))
+  const xs: number[] = []
+  const ys: number[] = []
+  for (const q of k.punkte) xs.push(q.x), ys.push(q.y)
+  for (const c of k.kreise) {
+    const m = p.get(c.mitte)!
+    if (!c.durch) {
+      xs.push(m.x - c.radius, m.x + c.radius)
+      ys.push(m.y - c.radius, m.y + c.radius)
+      continue
+    }
+    const d = p.get(c.durch)!
+    const t = Math.atan2(d.y - m.y, d.x - m.x)
+    for (let s = -1; s <= 1; s += 0.25) {
+      const a = t + (s * BOGEN_HALB * Math.PI) / 180
+      xs.push(m.x + c.radius * Math.cos(a))
+      ys.push(m.y + c.radius * Math.sin(a))
+    }
+  }
+  return { minX: Math.min(...xs), maxX: Math.max(...xs), minY: Math.min(...ys), maxY: Math.max(...ys) }
+}
+
+/**
+ * Höhe (mm), in der die Konstruktion in ORIGINALGRÖSSE Platz hat: Figur + 6 mm Rand oben und unten + Beschriftung.
+ * Flächen mit Figur oder Musterkonstruktion wachsen darauf (generation/convert.ts) – verkleinert wird nur, was auch
+ * dann nicht passt (breiter als der Satzspiegel).
+ */
+export function konstruktionHoeheMm(k: Konstruktion): number {
+  const a = konstruktionAusdehnung(k)
+  return Math.max(30, Math.min(200, Math.ceil((a.maxY - a.minY) * 10 + 20)))
+}

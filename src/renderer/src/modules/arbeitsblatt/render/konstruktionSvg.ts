@@ -7,7 +7,7 @@
  * vorgegebene Figur (Material, `GridBlock.figur`) steht dunkel auf dem Schülerblatt.
  */
 import type { Konstruktion } from '../model/types'
-import { winkelGrad } from '../model/konstruktion'
+import { BOGEN_HALB, konstruktionAusdehnung, konstruktionHoeheMm, winkelGrad } from '../model/konstruktion'
 import { LOESUNG_ROT } from './diagramSvg'
 
 const r2 = (n: number): number => Math.round(n * 100) / 100
@@ -16,13 +16,15 @@ const esc = (s: string): string => s.replace(/&/g, '&amp;').replace(/</g, '&lt;'
 const schriftIn =
   (farbe: string) =>
   (x: number, y: number, t: string, anker = 'middle', groesse = 3.2): string =>
-    `<text x="${r2(x)}" y="${r2(y)}" font-family="Arial, Helvetica, sans-serif" font-size="${groesse}" fill="${farbe}" text-anchor="${anker}" stroke="#ffffff" stroke-width="0.6" paint-order="stroke">${esc(t)}</text>`
+    `<text x="${r2(x)}" y="${r2(
+      y
+    )}" font-family="Arial, Helvetica, sans-serif" font-size="${groesse}" fill="${farbe}" text-anchor="${anker}" stroke="#ffffff" stroke-width="0.6" paint-order="stroke">${esc(
+      t
+    )}</text>`
 
 /** Farbe einer vorgegebenen Figur (Material) – wie Achsen und Beschriftungen der Flächen */
 export const FIGUR_FARBE = '#1f2937'
 
-/** Halber Öffnungswinkel eines Zirkelbogens um seinen Punkt (Grad) */
-const BOGEN_HALB = 22
 /** Maßstäbe, auf die verkleinert wird (mm je cm) */
 const MASSSTAEBE = [10, 8, 7.5, 5, 4, 2.5, 2, 1]
 
@@ -38,28 +40,7 @@ export function konstruktionTeile(
 ): { svg: string; massstab: number } {
   const p = new Map(k.punkte.map((q) => [q.name, q]))
   // Ausdehnung in cm: Punkte, ganze Kreise, Bogenenden
-  const xs: number[] = []
-  const ys: number[] = []
-  for (const q of k.punkte) xs.push(q.x), ys.push(q.y)
-  for (const c of k.kreise) {
-    const m = p.get(c.mitte)!
-    if (!c.durch) {
-      xs.push(m.x - c.radius, m.x + c.radius)
-      ys.push(m.y - c.radius, m.y + c.radius)
-      continue
-    }
-    const d = p.get(c.durch)!
-    const t = Math.atan2(d.y - m.y, d.x - m.x)
-    for (const s of [-1, 0, 1]) {
-      const a = t + (s * BOGEN_HALB * Math.PI) / 180
-      xs.push(m.x + c.radius * Math.cos(a))
-      ys.push(m.y + c.radius * Math.sin(a))
-    }
-  }
-  const minX = Math.min(...xs)
-  const maxX = Math.max(...xs)
-  const minY = Math.min(...ys)
-  const maxY = Math.max(...ys)
+  const { minX, maxX, minY, maxY } = konstruktionAusdehnung(k)
   const rand = 6
   const verfuegbarW = Math.max(10, f.w - 2 * rand)
   const verfuegbarH = Math.max(10, f.h - 2 * rand)
@@ -138,13 +119,8 @@ export function konstruktionTeile(
   return { svg: `<g data-konstruktion="">${teile.join('')}</g>`, massstab }
 }
 
-/** Höhe eines eigenen Rahmens für die Konstruktion in Originalgröße (mm): Figur + Rand und Beschriftung */
-export function konstruktionHoeheMm(k: Konstruktion): number {
-  const ys = k.punkte.map((q) => q.y)
-  const p = new Map(k.punkte.map((q) => [q.name, q]))
-  for (const c of k.kreise) if (!c.durch) ys.push(p.get(c.mitte)!.y - c.radius, p.get(c.mitte)!.y + c.radius)
-  return Math.max(30, Math.min(170, Math.round((Math.max(...ys) - Math.min(...ys)) * 10 + 24)))
-}
+/** Höhe für die Konstruktion in Originalgröße (model/konstruktion.ts) */
+export { konstruktionHoeheMm }
 
 /** Ganze Fläche als eigene SVG (liegt im Lösungsblatt über Kästchen bzw. freier Fläche) */
 export function konstruktionSkizze(k: Konstruktion, breiteMm: number, hoeheMm: number): string {
@@ -155,7 +131,11 @@ export function konstruktionSkizze(k: Konstruktion, breiteMm: number, hoeheMm: n
 }
 
 /** In eine fertige Zeichnung (Gitternetz in mm) einsetzen – gleiche Koordinaten */
-export function mitKonstruktion<T extends { svg: string; widthMm: number; heightMm: number }>(zeichnung: T, k: Konstruktion | undefined, farbe = LOESUNG_ROT): T {
+export function mitKonstruktion<T extends { svg: string; widthMm: number; heightMm: number }>(
+  zeichnung: T,
+  k: Konstruktion | undefined,
+  farbe = LOESUNG_ROT
+): T {
   if (!k) return zeichnung
   const { svg } = konstruktionTeile(k, { x: 0, y: 0, w: zeichnung.widthMm, h: zeichnung.heightMm }, farbe)
   const ende = zeichnung.svg.lastIndexOf('</svg>')
