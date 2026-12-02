@@ -428,6 +428,37 @@ export function aufgabeOhneInhalt(block: WsBlock, dokument: WsBlock[]): string[]
   return fehlenderAufgabeninhalt(block, material.some((m) => /_{3,}|\[\[/.test(JSON.stringify(m))))
 }
 
+/** Felder, die die Lernenden nicht sehen (Lösung, Prüfhinweise, Musterkonstruktion) */
+const UNSICHTBAR = new Set(['warnings', 'solution', 'konstruktion', 'loesung', 'afbReason', 'model', 'expected', 'correct', 'solutionRows', 'id', 'ref'])
+const sichtbareTexte = (wert: unknown, aus: string[] = []): string[] => {
+  if (typeof wert === 'string') aus.push(wert)
+  else if (Array.isArray(wert)) for (const w of wert) sichtbareTexte(w, aus)
+  else if (wert && typeof wert === 'object') for (const [k, v] of Object.entries(wert)) if (!UNSICHTBAR.has(k) && !KEINE_TEXTE.has(k)) sichtbareTexte(v, aus)
+  return aus
+}
+const BERUFT_SICH_AUF_WERTE =
+  /\b(?:angegeben|vorgegeben|gegeben|genannt|gefordert|verlangt)\w*\s+(?:Seitenlängen|Seiten|Längen|Maßen?|Werten?|Winkeln?|Radien|Daten|Größen|Abmessungen|Zahlen)\b/i
+
+/**
+ * Aufgabe beruft sich auf Werte, die weder sie noch ihr Material nennt (02.12.2026, Befund Mathe „Dreiecke sicher
+ * konstruieren", Aufgabe 5: „Beurteile mithilfe von M4, ob die Konstruktion ein Dreieck mit den angegebenen
+ * Seitenlängen beweist" – die Sollmaße standen nur in Aufgabe 3, M4 trug allein „4 cm"; ohne sie war die Figur ein
+ * fehlerfreies Dreieck). Gezählt werden verschiedene Zahlen in dem, was die Lernenden bei dieser Aufgabe sehen.
+ */
+export function sollwerteFehlen(block: WsBlock, dokument: WsBlock[]): string[] {
+  if (block.type !== 'task') return []
+  const eigen = [block.instruction ?? '', block.brief?.situation ?? '', ...block.parts.map((p) => p.instruction ?? '')].join('\n')
+  const treffer = eigen.match(BERUFT_SICH_AUF_WERTE)
+  if (!treffer) return []
+  const material = verwieseneMaterialien(block, dokument, materialNummern(dokument))
+  const sichtbar = [eigen, ...material.flatMap((m) => sichtbareTexte(m))].join('\n').replace(/M\{[^}]*\}|\bM\d+\b/g, ' ')
+  const zahlen = new Set([...sichtbar.matchAll(/\d+(?:[.,]\d+)?/g)].map((m) => m[0].replace(',', '.')))
+  if (zahlen.size >= 2) return []
+  return [
+    `Die Aufgabe beruft sich auf „${treffer[0]}“, aber weder sie noch ihr Material nennt diese Werte – die Sollwerte in die Aufgabe oder ins Material schreiben, nie nur in eine andere Aufgabe.`
+  ]
+}
+
 export function checkIntegrity(sheet: Sheet, dokument: WsBlock[] = sheet.blocks): IntegrityFinding[] {
   const findings: IntegrityFinding[] = []
   const nummern = materialNummern(dokument)
@@ -467,6 +498,8 @@ export function checkIntegrity(sheet: Sheet, dokument: WsBlock[] = sheet.blocks)
 
     // 3c. Aufgabe ohne ihre Items (18.11.2026, Befund 5b: „Complete the statements …" ohne einen einzigen Satz)
     for (const m of aufgabeOhneInhalt(block, dokument)) findings.push({ blockId: block.id, severity: 'hoch', message: m })
+    // 3d. Werte, auf die sich die Aufgabe beruft, stehen nirgends, wo die Lernenden sie sehen (02.12.2026)
+    for (const m of sollwerteFehlen(block, dokument)) findings.push({ blockId: block.id, severity: 'hoch', message: m })
 
     // 4. Gleiche Reihenfolge in zwei Aufzählungen (Vergleichsaufgaben)
     if (block.type === 'text') {

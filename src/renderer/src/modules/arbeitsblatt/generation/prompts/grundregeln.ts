@@ -103,6 +103,8 @@ export function systemPrompt(meta: WorksheetMeta, profile: LearnerProfile): stri
     // 01.12.2026 (Befund Gradnetz/Titanic): Zeichenaufgaben hatten nur eine Textlösung – die Fläche im Lösungsblatt blieb leer
     '- Bei Zeichenflächen (answer.kind „diagram“) steht die Lösung zusätzlich als Eintrag in diagram.loesung (Punkte, Kurven, Säulen, Achsenwerte, Ereignisse in Achsenwerten), damit sie im Lösungsblatt in der Fläche erscheint.',
     '- Bei Konstruktionen und geometrischen Zeichnungen steht die Musterlösung zusätzlich in answer.konstruktion (Punkte in cm, Strecken, Zirkelbögen, Winkel), damit sie maßstabsgetreu im Lösungsblatt erscheint.',
+    // 02.12.2026, Befund „Dreiecke sicher konstruieren": Sollmaße nur in einer anderen Aufgabe
+    '- Beruft sich eine Aufgabe auf Vorgaben („die angegebenen Seitenlängen", „die geforderten Werte"), stehen diese Werte in ihr selbst oder in ihrem Material – nie nur in einer anderen Aufgabe.',
     loesungsspracheRegel(meta),
     '',
     address,
