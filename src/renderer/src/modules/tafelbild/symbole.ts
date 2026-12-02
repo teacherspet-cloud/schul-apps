@@ -103,6 +103,37 @@ export function symbolFuer(wort?: string): string | undefined {
   return treffer?.[0]
 }
 
+/** Symbolnamen, die auch als gewöhnliches Wort am Zeilenanfang stehen können („plus 3", „minus 2") – nie herauslösen */
+const AUCH_WORT = new Set(['plus', 'minus'])
+const NAME_IM_TEXT = /^[[(<:]?([a-zäöüß]+)[\])>:]?$/
+
+/**
+ * Symbolname, den die KI in einen TEXT geschrieben hat (02.12.2026, Befund Tafelbild „Dreiecke sicher konstruieren":
+ * Stichpunkt „blitz 2+3<6: unmöglich" – gemeint war das Blitz-Symbol an diesem Stichpunkt, auf der Tafel stand das
+ * Wort). Erkannt wird der Name aus dem Vorrat, klein geschrieben (so heißen die Kennungen; ein deutsches Nomen stünde
+ * groß), als erstes oder letztes Wort einer Zeile, auch in Klammern oder mit Doppelpunkt („[blitz]", „:blitz:").
+ * Liefert den Text ohne den Namen und das Symbol; Aufzählungszeichen am Zeilenanfang bleiben stehen.
+ */
+export function symbolAusText(s: string): { text: string; symbol?: string } {
+  let symbol: string | undefined
+  const zeilen = s.split('\n').map((zeile) => {
+    const m = /^(\s*(?:[•\-–*]\s+)?)(.*)$/.exec(zeile)!
+    const woerter = m[2].split(/\s+/).filter(Boolean)
+    if (woerter.length < 2) return zeile
+    const name = (w: string): string | undefined => {
+      const n = NAME_IM_TEXT.exec(w)?.[1]
+      return n && SYMBOLE[n] && !AUCH_WORT.has(n) ? n : undefined
+    }
+    const vorn = name(woerter[0])
+    const hinten = vorn ? undefined : name(woerter[woerter.length - 1])
+    if (!vorn && !hinten) return zeile
+    symbol ??= vorn ?? hinten
+    const rest = vorn ? woerter.slice(1) : woerter.slice(0, -1)
+    return m[1] + rest.join(' ').replace(/^[:–-]\s*/, '')
+  })
+  return symbol ? { text: zeilen.join('\n'), symbol } : { text: s }
+}
+
 /** Skizzenvorlagen – Fläche 0 … 200 × 0 … 140 */
 export const SKIZZEN: Record<string, Zeichen> = {
   becherglas: {

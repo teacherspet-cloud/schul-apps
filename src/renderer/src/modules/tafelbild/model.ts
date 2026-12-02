@@ -14,6 +14,7 @@ import type { StoffQuelle } from '../../shared/files/stoffQuelle'
 import type { BilingualVorgaben } from '../arbeitsblatt/model/types'
 import type { SchaltplanSpec } from '../arbeitsblatt/render/schaltplanSvg'
 import { FORMAT_IDS, standardSchrift, type Farbe, type FormatId, type Schriftart } from './formate'
+import { symbolAusText } from './symbole'
 import type { ZeitMassstab } from './zeitleiste'
 
 export type ElementTyp = 'text' | 'kasten' | 'pfeil' | 'verbinder' | 'symbol' | 'skizze' | 'bild' | 'diagramm' | 'formel' | 'merksatz'
@@ -365,8 +366,29 @@ export function normalisiere(t: Tafelbild): Tafelbild {
   meta.appMaterial = meta.appMaterial ?? []
   meta.operatoren = meta.operatoren ?? []
   meta.quellen = meta.quellen ?? leer.meta.quellen
-  const tafeln = (t.tafeln ?? []).map((x) => ({ ...x, schrift: x.schrift ?? standardSchrift(x.format), elemente: x.elemente ?? [] }))
-  return { ...leer, ...t, meta, tafeln, inhalt: t.inhalt ?? null }
+  /*
+   * Symbolnamen im Text (02.12.2026, Befund „Dreiecke sicher konstruieren": Stichpunkt „blitz 2+3<6: unmöglich"): beim
+   * Öffnen auch in schon gespeicherten Tafelbildern herauslösen – das Wort verschwindet, der Kasten bekommt das Symbol,
+   * wenn er noch keins hat (symbolAusText, symbole.ts). Neue Tafelbilder bereinigt schon prompt.ts.
+   */
+  const elementOhneName = (e: TbElement): TbElement => {
+    if (!istTextElement(e) || !e.text) return e
+    const r = symbolAusText(e.text)
+    if (!r.symbol) return e
+    return { ...e, text: r.text, ...(e.typ === 'kasten' && !e.symbol && !e.bild ? { symbol: r.symbol } : {}) }
+  }
+  const knotenOhneName = (k: TbKnoten): TbKnoten => {
+    let symbol: string | undefined
+    const punkte = (k.punkte ?? []).map((p) => {
+      const r = symbolAusText(p)
+      symbol ??= r.symbol
+      return r.text
+    })
+    return symbol ? { ...k, punkte, ...(k.symbol ? {} : { symbol }) } : k
+  }
+  const tafeln = (t.tafeln ?? []).map((x) => ({ ...x, schrift: x.schrift ?? standardSchrift(x.format), elemente: (x.elemente ?? []).map(elementOhneName) }))
+  const inhalt = t.inhalt ? { ...t.inhalt, knoten: (t.inhalt.knoten ?? []).map(knotenOhneName) } : null
+  return { ...leer, ...t, meta, tafeln, inhalt }
 }
 
 /** Anzahl Präsentationsschritte einer Tafel */

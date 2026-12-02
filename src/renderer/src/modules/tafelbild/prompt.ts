@@ -27,7 +27,7 @@ import {
 } from './model'
 import { lernzielZeilen } from './lernziele'
 import { erlaubteZeichnungen, fachRegeln, inhaltsRegeln, strukturRegel, SYSTEM_GRUNDSAETZE, wortGrenze } from './regeln'
-import { skizzeFuer, symbolFuer } from './symbole'
+import { skizzeFuer, symbolAusText, symbolFuer } from './symbole'
 import { massstabPasst, ohneAspektPraefix, ordneEreignisse, ordneFluss, ordneKreislauf, pruefeTabelle, pruefeZeitleiste, zeitWert, type InhaltsProblem } from './zeitleiste'
 
 const num = (description?: string): Schema => ({ type: 'number', ...(description ? { description } : {}) })
@@ -246,14 +246,16 @@ export interface ElementAntwort {
 export function elementAus(d: unknown, e: TbElement): ElementAntwort {
   const o = (d ?? {}) as Record<string, unknown>
   const t = (x: unknown): string => String(x ?? '').trim()
-  const text = t(o.text)
+  // Symbolname im Text (02.12.2026): heraus und als Symbol des Elements
+  const ausText = symbolAusText(t(o.text))
+  const text = ausText.text
   if (!text && !t(o.tex) && !o.mitDiagramm && !t(o.prompt)) throw new Error('Die KI hat kein Element geliefert.')
   const woerter = Array.isArray(o.lueckenWoerter) ? o.lueckenWoerter.map(t).filter(Boolean) : []
   return {
     ...(t(o.titel) || e.titel ? { titel: t(o.titel) } : {}),
     text: text || e.text,
     lueckenWoerter: woerter.filter((w) => `${t(o.titel)} ${text}`.toLowerCase().includes(w.toLowerCase())),
-    ...(symbolFuer(t(o.symbol)) ? { symbol: symbolFuer(t(o.symbol)) } : {}),
+    ...(symbolFuer(t(o.symbol)) ?? ausText.symbol ? { symbol: symbolFuer(t(o.symbol)) ?? ausText.symbol } : {}),
     ...(t(o.tex) ? { tex: t(o.tex) } : {}),
     ...(t(o.prompt) ? { prompt: t(o.prompt) } : {}),
     ...(o.mitDiagramm && o.diagramm ? { diagramm: diagrammAus(o.diagramm) ?? undefined } : {})
@@ -398,9 +400,17 @@ export function inhaltAus(daten: unknown, meta: Pick<TafelbildMeta, 'struktur' |
     let id = text(o.id) || `k${i + 1}`
     while (ids.has(id)) id = `${id}_`
     ids.add(id)
-    const punkte = (Array.isArray(o.punkte) ? o.punkte : []).map(text).filter(Boolean)
-    const titel = text(o.titel)
+    // Symbolnamen, die die KI in Titel oder Stichpunkte geschrieben hat („blitz 2+3<6"): Wort weg, Symbol an den Kasten
+    const imText: string[] = []
+    const ohneName = (x: string): string => {
+      const r = symbolAusText(x)
+      if (r.symbol) imText.push(r.symbol)
+      return r.text
+    }
+    const punkte = (Array.isArray(o.punkte) ? o.punkte : []).map(text).map(ohneName).filter(Boolean)
+    const titel = ohneName(text(o.titel))
     if (!titel && !punkte.length) continue
+    const symbol = symbolFuer(text(o.symbol)) ?? imText[0]
     const l = (o.lage ?? {}) as Record<string, unknown>
     const lage = zahl(l.x, -1) >= 0 && zahl(l.w, -1) > 0 ? { x: zahl(l.x), y: zahl(l.y), w: zahl(l.w), h: Math.max(0, zahl(l.h)) } : undefined
     const woerter = (Array.isArray(o.lueckenWoerter) ? o.lueckenWoerter : []).map(text).filter(Boolean)
@@ -411,7 +421,7 @@ export function inhaltAus(daten: unknown, meta: Pick<TafelbildMeta, 'struktur' |
       punkte,
       rolle: ROLLEN.includes(o.rolle as TbKnoten['rolle']) ? (o.rolle as TbKnoten['rolle']) : 'aspekt',
       farbe: farbe(o.farbe),
-      ...(symbolFuer(text(o.symbol)) && meta.regler.zeichnungen > 0 ? { symbol: symbolFuer(text(o.symbol)) } : {}),
+      ...(symbol && meta.regler.zeichnungen > 0 ? { symbol } : {}),
       ...(text(o.zeit) ? { zeit: text(o.zeit) } : {}),
       niveau: meta.varianten.niveaus ? niveau(o.niveau) : 1,
       schritt: Math.max(1, Math.round(zahl(o.schritt, 2))),
@@ -434,7 +444,7 @@ export function inhaltAus(daten: unknown, meta: Pick<TafelbildMeta, 'struktur' |
     })
     .filter((b) => ids.has(b.von) && ids.has(b.nach) && b.von !== b.nach)
   const m = (d.merksatz ?? {}) as Record<string, unknown>
-  const merksatzText = text(m.text)
+  const merksatzText = symbolAusText(text(m.text)).text
   const erlaubt = erlaubteZeichnungen(meta)
   const zeichnungen: TbZeichnung[] = []
   if (meta.regler.zeichnungen > 0)

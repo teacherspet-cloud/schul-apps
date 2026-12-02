@@ -105,7 +105,7 @@ export function inhaltsRegeln(meta: TafelbildMeta): string[] {
   if (r.zeichnungen > 0) {
     aus.push(`- Erlaubte Zeichnungsarten: ${erlaubt.join(', ') || 'keine'}.`)
     if (erlaubt.includes('symbol'))
-      aus.push(`  symbol: name aus dem Vorrat: ${SYMBOL_NAMEN.map((n) => `${n} (${SYMBOLE[n].label})`).join(', ')}. Ein Symbol an einem Knoten steht im Feld „symbol" des Knotens.`)
+      aus.push(`  symbol: name aus dem Vorrat: ${SYMBOL_NAMEN.map((n) => `${n} (${SYMBOLE[n].label})`).join(', ')}. Ein Symbol an einem Knoten steht im Feld „symbol" des Knotens (oder als zeichnung art symbol mit bezug) – NIE als Wort in Titel, Stichpunkten oder Merksatz („blitz 2+3<6" erscheint an der Tafel als Wort, nicht als Blitz). Gehört ein Symbol nur zu einem Stichpunkt, mach daraus einen eigenen Kasten mit diesem Symbol.`)
     if (erlaubt.includes('skizze')) aus.push(`  skizze: name aus den Vorlagen: ${SKIZZEN_NAMEN.map((n) => `${n} (${SKIZZEN[n].label})`).join(', ')}.`)
     if (erlaubt.includes('openmoji')) aus.push('  openmoji: name = ein deutsches oder englisches Suchwort für ein Piktogramm (z. B. „castle", „Fabrik").')
     if (erlaubt.includes('kibild'))
