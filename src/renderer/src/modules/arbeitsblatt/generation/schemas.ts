@@ -111,6 +111,48 @@ export const DIAGRAM_LOESUNG = obj({
   )
 })
 
+/**
+ * Musterkonstruktion (02.12.2026, Befund Mathe „Dreiecke sicher konstruieren": Lösungsblatt ohne Zeichnung) – Geometrie
+ * in Zentimetern, die App zeichnet sie maßstabsgetreu (model/konstruktion.ts). Auch für „Lösung generieren" (solution.ts).
+ */
+export const KONSTRUKTION = obj({
+  punkte: arr(
+    obj({ name: str('Punktname wie auf dem Blatt: A, B, C, M …'), x: num('x in cm'), y: num('y in cm (nach oben)') }),
+    'LÖSUNG einer Konstruktion/geometrischen Zeichnung: alle Punkte in cm, eine Seite meist auf der x-Achse ab (0|0) – genau nachgerechnet; sonst leer'
+  ),
+  strecken: arr(
+    obj({ von: str('Punktname'), bis: str('Punktname'), text: str('Beschriftung, z. B. „c = 4 cm", sonst leer') }),
+    'gezeichnete Strecken, sonst leer'
+  ),
+  kreise: arr(
+    obj({
+      mitte: str('Einstich (Punktname)'),
+      radius: num('Radius in cm'),
+      durch: str('Zirkelbogen nur um diesen Punkt herum (z. B. der Schnittpunkt C); leer = ganzer Kreis'),
+      text: str('Beschriftung, z. B. „r = 5 cm", sonst leer')
+    }),
+    'Kreise und Zirkelbögen der Konstruktion, sonst leer'
+  ),
+  winkel: arr(
+    obj({ scheitel: str('Punktname'), von: str('Punktname auf dem 1. Schenkel'), bis: str('Punktname auf dem 2. Schenkel'), text: str('z. B. „α = 50°"') }),
+    'eingezeichnete Winkel, sonst leer'
+  )
+})
+
+/** Vorgegebene geometrische Figur als MATERIAL (02.12.2026) – gleicher Aufbau, steht auf dem Schülerblatt */
+export const KONSTRUKTIONS_FIGUR = obj({
+  punkte: arr(
+    obj({ name: str('Punktname wie auf dem Blatt'), x: num('x in cm'), y: num('y in cm (nach oben)') }),
+    'grid als MATERIAL: vorgegebene Figur bzw. Konstruktion, die die Lernenden ansehen, ausmessen oder beurteilen (z. B. eine fehlerhafte Konstruktion) – Punkte in cm, genau nachgerechnet; sonst leer'
+  ),
+  strecken: arr(obj({ von: str(), bis: str(), text: str('Beschriftung oder leer') }), 'Strecken der Figur, sonst leer'),
+  kreise: arr(
+    obj({ mitte: str(), radius: num('cm'), durch: str('Bogen nur um diesen Punkt; leer = ganzer Kreis'), text: str() }),
+    'Kreise/Zirkelbögen der Figur, sonst leer'
+  ),
+  winkel: arr(obj({ scheitel: str(), von: str(), bis: str(), text: str() }), 'eingezeichnete Winkel, sonst leer')
+})
+
 /*
  * Zeichenfläche mit Achsen als Antwortbereich (26.09.2026). Alle Felder sind Pflicht (strict);
  * nicht benötigte bleiben leer bzw. 0. Die App bereinigt Bereich und Schrittweite
@@ -162,6 +204,7 @@ const DIAGRAM = obj({
 const ANSWER = obj({
   kind: enumOf(ANSWER_KINDS),
   diagram: DIAGRAM,
+  konstruktion: KONSTRUKTION,
   count: int('lines/labels: Anzahl Linien; grid: Kästchenzeilen'),
   heightMm: int('space: Höhe in mm'),
   gapText: str('gapText: der VOLLSTÄNDIGE Lückentext – jeder Satz bzw. Satzanfang (eigene Zeile) mit [[Lösung]] je Lücke; bei kind gapText nie leer'),
@@ -287,6 +330,8 @@ export const FLAT_BLOCK = obj({
   rows: arr(arr(str()), 'table: Zeilen'),
   heightMm: int('workspace/grid: Höhe in mm'),
   cellMm: int('grid: Kästchenweite in mm (Karo 5, Millimeterpapier 1)'),
+  konstruktion: KONSTRUKTION,
+  figur: KONSTRUKTIONS_FIGUR,
   axes: obj({
     xLabel: str('grid koordinaten: Beschriftung der x-Achse mit Einheit, z. B. „Zeit t in s“'),
     yLabel: str('grid: Beschriftung der y-Achse mit Einheit'),

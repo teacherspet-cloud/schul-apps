@@ -8,9 +8,14 @@
 import { FORMEN, formGeometrie, formMasse, linieSvg, randStil, schriftVon, staerkeVon, strichMuster, type FormArt } from '@shared/blattObjekte'
 import { datumText } from '../arbeitsblatt/model/diagram'
 import { KontextMenue, LoeschFrage, OptionenInhalt, type Stil } from './objektOptionen'
-import { ActionIcon, ColorSwatch, Group, Menu, Paper, Text, Tooltip } from '@mantine/core'
+import { ActionIcon, ColorSwatch, Group, Menu, NumberInput, Paper, Text, Tooltip } from '@mantine/core'
+import { VOLLKREIS_EREIGNIS } from './geometrieWerkzeuge'
+import { bogenSvg, cmWert, PX_JE_CM, streckenLaenge, streckeSvg } from '@shared/blattGeometrie'
 import {
   IconArrowBackUp,
+  IconArrowForwardUp,
+  IconCircle,
+  IconRuler2,
   IconArrowsDiagonal2,
   IconArrowsMove,
   IconCircleDot,
@@ -29,7 +34,7 @@ import { linieMitziehen, verbindungsPunkte, werkzeugKuerzel, zeichenHilfe, type 
 import { Fadenkreuz, useZeichenTastatur } from '../../shared/useZeichenTastatur'
 import { ansagen } from '../../shared/ansage'
 
-export type Werkzeug = 'tastatur' | 'stift' | 'marker' | 'radierer' | 'text' | 'linie' | 'punkt' | 'form'
+export type Werkzeug = 'tastatur' | 'stift' | 'marker' | 'radierer' | 'text' | 'linie' | 'punkt' | 'form' | 'lineal' | 'zirkel'
 
 export const STIFT_FARBEN = ['#1d4ed8', '#111827', '#dc2626', '#16a34a', '#9333ea']
 export const MARKER_FARBEN = ['#facc15', '#4ade80', '#f472b6', '#60a5fa', '#fb923c']
@@ -58,7 +63,10 @@ export const WERKZEUG_KUERZEL: Record<string, Werkzeug | `form:${FormArt}`> = {
   f: 'form',
   r: 'form:rechteck',
   k: 'form:kreis',
-  p: 'form:pfeil'
+  p: 'form:pfeil',
+  // Lineal und Zirkel (02.12.2026): G wie Gerade, Z wie Zirkel
+  g: 'lineal',
+  z: 'zirkel'
 }
 /** Taste eines Werkzeugs für Tooltip und aria-keyshortcuts */
 const kuerzelVon = (w: string): string | undefined =>
@@ -67,7 +75,24 @@ const kuerzelVon = (w: string): string | undefined =>
     .toUpperCase()
 
 /** Bei Zeichenaufgaben ohne erlaubten Stift (05.10.2026): nur, was zum Zeichnen und Beschriften gehört */
-const ZEICHEN_WERKZEUGE = new Set<Werkzeug>(['tastatur', 'stift', 'radierer', 'text', 'linie', 'punkt'])
+const ZEICHEN_WERKZEUGE = new Set<Werkzeug>(['tastatur', 'stift', 'radierer', 'text', 'linie', 'punkt', 'lineal', 'zirkel'])
+
+/** Lineal und Zirkel (02.12.2026) – rechts neben den Formen */
+const GEOMETRIE_WERKZEUGE: { w: Werkzeug; name: string; icon: React.ReactNode }[] = [
+  { w: 'lineal', name: 'Lineal: gerade Strecke ziehen', icon: <IconRuler2 size={20} /> },
+  { w: 'zirkel', name: 'Zirkel: Kreis oder Bogen zeichnen', icon: <ZirkelSymbol /> }
+]
+
+/** Zirkel-Symbol (Tabler hat keins): zwei Schenkel mit Griff und Bogen */
+function ZirkelSymbol(): React.JSX.Element {
+  return (
+    <svg width={20} height={20} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <circle cx={12} cy={4} r={1.6} />
+      <path d="M11.2 5.5 6 19M12.8 5.5 18 19" />
+      <path d="M4 15.5c2.2 2.4 4.9 3.5 8 3.5s5.8-1.1 8-3.5" strokeDasharray="2 2.2" />
+    </svg>
+  )
+}
 
 /** Symbol einer Form (für das Menü und den Knopf) */
 export function FormSymbol({ art, groesse = 20, farbe = 'currentColor' }: { art: FormArt; groesse?: number; farbe?: string }): React.JSX.Element {
@@ -105,6 +130,13 @@ export function Werkzeugleiste(p: {
   markerFarbe: string
   setMarkerFarbe: (f: string) => void
   rueckgaengig?: () => void
+  /** Wiederherstellen (02.12.2026): macht das Rückgängigmachen rückgängig */
+  wiederherstellen?: () => void
+  kannRueckgaengig?: boolean
+  kannWiederherstellen?: boolean
+  /** Zirkel: Radius in cm (Feld in der Leiste) */
+  zirkelCm?: number
+  setZirkelCm?: (cm: number) => void
   /** Gewählte Form (Werkzeug „Formen", 05.10.2026) */
   form: FormArt
   setForm: (f: FormArt) => void
@@ -174,11 +206,46 @@ export function Werkzeugleiste(p: {
     text: 'Auf die Stelle tippen, an die das Kästchen soll – ein Klick daneben beendet das Schreiben',
     linie: 'Von einem Punkt zum anderen ziehen',
     punkt: 'Auf die Stelle im Diagramm tippen, dann den Wert eintragen',
-    form: 'Form aufziehen (oder antippen); mit dem Radierer wieder entfernen'
+    form: 'Form aufziehen (oder antippen); mit dem Radierer wieder entfernen',
+    lineal: 'Vom Anfangs- zum Endpunkt ziehen – Länge und Winkel stehen daneben; Enden rasten an Punkten ein',
+    zirkel: 'Einstich setzen und nach außen ziehen (Radius), dann am Bogen entlang ziehen; Nadel ziehen = versetzen'
   }
   return (
     <Paper withBorder shadow="sm" p={6} radius="md" style={{ position: 'sticky', top: 8, zIndex: 30 }} data-werkzeuge>
       <Group gap={4} wrap="wrap">
+        {/* Ganz links (02.12.2026): Rückgängig und Wiederherstellen – Strg+Z bzw. Strg+Y */}
+        {p.rueckgaengig && (
+          <Group gap={2} wrap="nowrap" mr={4} data-verlauf-knoepfe>
+            <Tooltip label="Rückgängig (Strg+Z)">
+              <ActionIcon
+                size="lg"
+                variant="subtle"
+                color="gray"
+                onClick={p.rueckgaengig}
+                disabled={p.kannRueckgaengig === false}
+                aria-label="Rückgängig"
+                aria-keyshortcuts="Control+Z"
+                data-rueckgaengig
+              >
+                <IconArrowBackUp size={20} />
+              </ActionIcon>
+            </Tooltip>
+            <Tooltip label="Wiederherstellen (Strg+Y)">
+              <ActionIcon
+                size="lg"
+                variant="subtle"
+                color="gray"
+                onClick={p.wiederherstellen}
+                disabled={!p.wiederherstellen || p.kannWiederherstellen === false}
+                aria-label="Wiederherstellen"
+                aria-keyshortcuts="Control+Y"
+                data-wiederherstellen
+              >
+                <IconArrowForwardUp size={20} />
+              </ActionIcon>
+            </Tooltip>
+          </Group>
+        )}
         {WERKZEUGE.filter((x) => !p.nurZeichnen || ZEICHEN_WERKZEUGE.has(x.w)).map((x) => {
           const aktiv = p.werkzeug === x.w
           const farbe = x.w === 'stift' ? p.stiftFarbe : x.w === 'marker' ? p.markerFarbe : undefined
@@ -239,6 +306,55 @@ export function Werkzeugleiste(p: {
             ))}
           </Menu.Dropdown>
         </Menu>
+        {GEOMETRIE_WERKZEUGE.map((x) => {
+          const aktiv = p.werkzeug === x.w
+          const kuerzel = kuerzelVon(x.w)
+          return (
+            <Tooltip key={x.w} label={`${x.name} (Taste ${kuerzel})`}>
+              <ActionIcon
+                size="lg"
+                variant={aktiv ? 'filled' : 'subtle'}
+                color={aktiv ? 'blue' : 'gray'}
+                onClick={() => p.setWerkzeug(x.w)}
+                aria-label={x.name}
+                aria-pressed={aktiv}
+                aria-keyshortcuts={kuerzel}
+                data-werkzeug={x.w}
+              >
+                {x.icon}
+              </ActionIcon>
+            </Tooltip>
+          )
+        })}
+        {/* Zirkel: Radius eintippen, ganzer Kreis mit dem gestellten Zirkel */}
+        {p.werkzeug === 'zirkel' && p.setZirkelCm && (
+          <Group gap={4} wrap="nowrap" ml={2} data-zirkel-leiste>
+            <NumberInput
+              size="xs"
+              w={92}
+              value={p.zirkelCm ?? 3}
+              min={0.1}
+              max={25}
+              step={0.1}
+              decimalScale={1}
+              fixedDecimalScale
+              decimalSeparator=","
+              leftSection={<Text size="xs">r</Text>}
+              rightSection={<Text size="xs">cm</Text>}
+              onChange={(v) => {
+                const n = typeof v === 'number' ? v : Number(String(v).replace(',', '.'))
+                if (n >= 0.1 && n <= 25) p.setZirkelCm!(n)
+              }}
+              aria-label="Radius des Zirkels in cm"
+              data-zirkel-radius
+            />
+            <Tooltip label="Ganzen Kreis mit dem gestellten Zirkel zeichnen">
+              <ActionIcon size="lg" variant="light" onClick={() => window.dispatchEvent(new Event(VOLLKREIS_EREIGNIS))} aria-label="Ganzen Kreis zeichnen" data-zirkel-kreis>
+                <IconCircle size={18} />
+              </ActionIcon>
+            </Tooltip>
+          </Group>
+        )}
         {(p.werkzeug === 'stift' || p.werkzeug === 'marker') && (
           <Group gap={5} ml={4} data-farben>
             {(p.werkzeug === 'stift' ? STIFT_FARBEN : MARKER_FARBEN).map((f) => {
@@ -259,13 +375,6 @@ export function Werkzeugleiste(p: {
               )
             })}
           </Group>
-        )}
-        {p.rueckgaengig && (
-          <Tooltip label="Rückgängig">
-            <ActionIcon size="lg" variant="subtle" color="gray" onClick={p.rueckgaengig} aria-label="Rückgängig" data-rueckgaengig>
-              <IconArrowBackUp size={20} />
-            </ActionIcon>
-          </Tooltip>
         )}
         <Text size="xs" c="dimmed" ml={4} className="werkzeug-hinweis" truncate="end" style={{ flex: '1 1 0', minWidth: 60 }} title={hinweis[p.werkzeug]}>
           {hinweis[p.werkzeug]}
@@ -544,6 +653,10 @@ export function ObjektEbene(p: {
         if (abstand(q.x, q.y, { x: o.x, y: o.y, x2: o.x2 ?? o.x, y2: o.y2 ?? o.y }) < 9) return o
       } else if (o.t === 'form') {
         if (q.x >= o.x - 6 && q.x <= o.x + (o.w ?? 90) + 6 && q.y >= o.y - 6 && q.y <= o.y + (o.h ?? 70) + 6) return o
+      } else if (o.t === 'strecke') {
+        if (abstand(q.x, q.y, { x: o.x, y: o.y, x2: o.x2 ?? o.x, y2: o.y2 ?? o.y }) < 9) return o
+      } else if (o.t === 'bogen') {
+        if (Math.abs(Math.hypot(q.x - o.x, q.y - o.y) - (o.r ?? 0)) < 9) return o
       }
     }
     return null
@@ -734,7 +847,14 @@ export function ObjektEbene(p: {
     const rest = eigene.filter((x) => x.id !== id)
     setzeEigene(vorne ? [...rest, o] : [o, ...rest])
   }
-  const MENUE_TITEL: Record<BlattObjekt['t'], string> = { text: 'Textkästchen', linie: 'Verbindungslinie', form: 'Form', punkt: 'Punkt' }
+  const MENUE_TITEL: Record<BlattObjekt['t'], string> = {
+    text: 'Textkästchen',
+    linie: 'Verbindungslinie',
+    form: 'Form',
+    punkt: 'Punkt',
+    strecke: 'Strecke (Lineal)',
+    bogen: 'Kreis/Bogen (Zirkel)'
+  }
 
   /** Neue Form aus Anfang und Ecke (Zeiger und Tastatur): nur angetippt = Standardgröße mittig um die Stelle */
   function formAus(zug: { x: number; y: number; x2: number; y2: number }): BlattObjekt {
@@ -1034,6 +1154,38 @@ export function ObjektEbene(p: {
             <g dangerouslySetInnerHTML={{ __html: linieSvg(o) }} />
           </g>
         ))}
+        {/* Lineal und Zirkel (02.12.2026): wie im Druck; mit dem Radierer antippbar */}
+        {eigene
+          .filter((o) => o.t === 'strecke' || o.t === 'bogen')
+          .map((o) => (
+            <g key={o.id} data-objekt-geometrie={o.t}>
+              {radiert &&
+                (o.t === 'strecke' ? (
+                  <line
+                    x1={o.x}
+                    y1={o.y}
+                    x2={o.x2}
+                    y2={o.y2}
+                    stroke="transparent"
+                    strokeWidth={18}
+                    style={{ pointerEvents: 'stroke', cursor: 'pointer' }}
+                    onPointerDown={(e) => (e.stopPropagation(), entfernen(o.id))}
+                  />
+                ) : (
+                  <circle
+                    cx={o.x}
+                    cy={o.y}
+                    r={o.r}
+                    fill="none"
+                    stroke="transparent"
+                    strokeWidth={18}
+                    style={{ pointerEvents: 'stroke', cursor: 'pointer' }}
+                    onPointerDown={(e) => (e.stopPropagation(), entfernen(o.id))}
+                  />
+                ))}
+              <g dangerouslySetInnerHTML={{ __html: o.t === 'strecke' ? streckeSvg(o) : bogenSvg(o) }} />
+            </g>
+          ))}
         {eigene
           .filter((o) => o.t === 'punkt')
           .map((o) => (
@@ -1208,6 +1360,25 @@ export function ObjektEbene(p: {
             art={menueObjekt.t}
             wert={menueObjekt}
             mitJahr={Boolean(menueObjekt.jahr1 || menueObjekt.jahr2)}
+            mass={
+              menueObjekt.t === 'strecke'
+                ? {
+                    titel: 'Länge',
+                    cm: cmWert(streckenLaenge(menueObjekt)),
+                    // Anfang und Richtung bleiben, das Ende rückt
+                    setze: (cm) => {
+                      const l = streckenLaenge(menueObjekt) || 1
+                      const f = (cm * PX_JE_CM) / l
+                      aendereObjekt(menueObjekt.id, {
+                        x2: Math.round((menueObjekt.x + ((menueObjekt.x2 ?? menueObjekt.x) - menueObjekt.x) * f) * 10) / 10,
+                        y2: Math.round((menueObjekt.y + ((menueObjekt.y2 ?? menueObjekt.y) - menueObjekt.y) * f) * 10) / 10
+                      })
+                    }
+                  }
+                : menueObjekt.t === 'bogen'
+                  ? { titel: 'Radius', cm: cmWert(menueObjekt.r ?? 0), setze: (cm) => aendereObjekt(menueObjekt.id, { r: Math.round(cm * PX_JE_CM * 10) / 10 }) }
+                  : undefined
+            }
             aendern={(patch) => aendereObjekt(menueObjekt.id, patch)}
             aktionen={{
               duplizieren: () => {
@@ -1220,7 +1391,9 @@ export function ObjektEbene(p: {
                     id: neueId(),
                     x: kopie.x + d,
                     y: kopie.y + d,
-                    ...(kopie.t === 'linie' ? { x2: (kopie.x2 ?? kopie.x) + d, y2: (kopie.y2 ?? kopie.y) + d, jahr1: undefined, jahr2: undefined } : {})
+                    ...(kopie.t === 'linie' || kopie.t === 'strecke'
+                      ? { x2: (kopie.x2 ?? kopie.x) + d, y2: (kopie.y2 ?? kopie.y) + d, jahr1: undefined, jahr2: undefined }
+                      : {})
                   }
                 ])
                 setMenue(null)

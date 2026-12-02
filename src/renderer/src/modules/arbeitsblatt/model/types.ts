@@ -453,6 +453,26 @@ export interface DiagramSolution {
   ereignisse: TimelineEvent[]
 }
 
+/**
+ * MUSTERKONSTRUKTION (02.12.2026, Befund Mathe „Dreiecke sicher konstruieren": zu „Zeichne ein Dreieck mit a = 6 cm …"
+ * stand im Lösungsblatt nur Text, die Zeichenfläche blieb leer). Geometrie in ZENTIMETERN, y nach oben; die App
+ * zeichnet sie maßstabsgetreu (1 cm = 10 mm auf dem Blatt, nur wenn sie nicht passt verkleinert) rot in die Fläche
+ * (render/konstruktionSvg.ts). Die KI liefert nur Punkte und Beziehungen – Längen und Bögen rechnet die App.
+ */
+export interface Konstruktion {
+  /** Benannte Punkte (A, B, C, M …) in cm */
+  punkte: { name: string; x: number; y: number }[]
+  /** Strecken zwischen zwei Punkten; `text` z. B. „c = 4 cm" (leer = keine Beschriftung) */
+  strecken: { von: string; bis: string; text: string }[]
+  /**
+   * Kreise und Zirkelbögen um einen Punkt; Radius in cm. `durch` = Name eines Punkts: nur ein Bogen um diesen Punkt
+   * herum (wie beim Konstruieren); leer = ganzer Kreis.
+   */
+  kreise: { mitte: string; radius: number; durch: string; text: string }[]
+  /** Winkel am Scheitel zwischen zwei Schenkeln (Punktnamen); `text` z. B. „α = 50°" */
+  winkel: { scheitel: string; von: string; bis: string; text: string }[]
+}
+
 export interface Answer {
   kind: AnswerKind
   /** lines/labels: Anzahl; grid: Kästchenzeilen */
@@ -498,6 +518,8 @@ export interface Answer {
   labels: string[]
   /** diagram: die Zeichenfläche mit Achsen (26.09.2026) */
   diagram?: DiagramSpec
+  /** grid/space: Musterkonstruktion für das Lösungsblatt (02.12.2026) */
+  konstruktion?: Konstruktion
 }
 
 export interface TaskPart {
@@ -909,6 +931,14 @@ export interface GridBlock extends BaseBlock {
    * Baustein diese Zeichnung statt des Gitternetzes (generation/zeitleiste.ts).
    */
   diagram?: DiagramSpec
+  /** Zeichenfläche, auf der konstruiert wird: Musterkonstruktion für das Lösungsblatt (02.12.2026) */
+  konstruktion?: Konstruktion
+  /**
+   * Vorgegebene Figur als MATERIAL (02.12.2026, Befund „Dreiecke sicher konstruieren": die KI plante eine „fehlerhafte
+   * Konstruktion" zum Beurteilen, konnte sie aber nirgends zeichnen – der Verweis lief ins Leere). Steht auf dem
+   * Schülerblatt, dunkel und maßstabsgetreu (render/konstruktionSvg.ts).
+   */
+  figur?: Konstruktion
 }
 
 export interface SelfCheckBlock extends BaseBlock {

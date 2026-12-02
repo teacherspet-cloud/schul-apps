@@ -37,19 +37,25 @@ const labelsOf = (block: WsBlock): string[] => {
   return texts.flatMap((t) => [...String(t).matchAll(/\b([MQB]\s?\d+)\b/g)].map((m) => m[1].replace(/\s+/g, '')))
 }
 
-/** Verweise in einer Aufgabe („anhand von M3", „in M5"). */
+/**
+ * Verweise eines Bausteins („anhand von M3", „in M5", gespeichert „M{karte}").
+ *
+ * Kennungen „M{…}" in JEDEM Baustein (02.12.2026, Befund Mathe „Dreiecke sicher konstruieren": der Lernzielkasten
+ * zeigte „M{fehlerhafte-konstruktion}" im Druck – geprüft wurden bis dahin nur Aufgaben; Lernziele, Merkkästen,
+ * Hilfen und Materialtexte nie). Sichtbare Nummern („M3") nur in Aufgaben: In Materialtexten können „B12" oder „M4"
+ * etwas anderes meinen (Vitamin, Autobahn).
+ */
 const referencesOf = (block: WsBlock): string[] => {
-  if (block.type !== 'task') return []
+  const kennungen: string[] = []
+  // Hinweise und frühere Fassungen zitieren Verweise nur – sie stehen nicht auf dem Blatt
+  wandleTexte({ ...block, warnings: undefined, versions: undefined }, (s) => {
+    // Nicht aufgelöste Kennungen („M{karte}" ohne Material dieser Kennung) sind tote Verweise
+    if (s.includes('M{')) for (const m of s.matchAll(MATERIAL_VERWEIS)) kennungen.push(m[0])
+    return s
+  })
+  if (block.type !== 'task') return [...new Set(kennungen)]
   const texts = [block.instruction ?? '', block.brief?.situation ?? '', ...block.parts.map((p) => p.instruction ?? '')]
-  return [
-    ...new Set(
-      texts.flatMap((t) => [
-        ...[...String(t).matchAll(/\b([MQB]\s?\d+)\b/g)].map((m) => m[1].replace(/\s+/g, '')),
-        // Nicht aufgelöste Kennungen („M{karte}" ohne Material dieser Kennung) sind ebenfalls tote Verweise
-        ...[...String(t).matchAll(MATERIAL_VERWEIS)].map((m) => m[0])
-      ])
-    )
-  ]
+  return [...new Set([...texts.flatMap((t) => [...String(t).matchAll(/\b([MQB]\s?\d+)\b/g)].map((m) => m[1].replace(/\s+/g, ''))), ...kennungen])]
 }
 
 /** Eine Zeile „Alex: Buch, Stift, Heft" → die aufgezählten Dinge. */
@@ -298,6 +304,84 @@ const verschluesseleText = (s: string, nachNummer: Map<string, string>): string 
   /\bM\d/.test(s) ? s.replace(MATERIAL_NUMMER, (ganz, n: string) => (nachNummer.has(`M${n}`) ? `M{${nachNummer.get(`M${n}`)}}` : ganz)) : s
 
 /**
+ * Material, das eine tote Kennung eindeutig meint: JEDES Wort der Kennung beginnt wie ein Wort der Kennung des
+ * Materials (gemeinsamer Anfang ≥ 5 Zeichen und ≥ 60 % des Worts) – „konstruktionsdaten" → „konstruktionsflaeche"
+ * (★★★ hatte die Fläche anders benannt). „fehlerhafte-konstruktion" trifft nichts: „fehlerhafte" steht in keiner.
+ * Mehrere Treffer = nicht eindeutig = keiner.
+ */
+function gemeintesMaterial(kennung: string, materialien: string[]): string | null {
+  const woerter = (k: string): string[] => k.split('-').filter((w) => w.length >= 3)
+  const anfang = (a: string, b: string): number => {
+    let i = 0
+    while (i < a.length && i < b.length && a[i] === b[i]) i++
+    return i
+  }
+  const gesucht = woerter(kennung)
+  if (!gesucht.length) return null
+  const treffer = materialien.filter((m) =>
+    gesucht.every((w) => woerter(m).some((x) => anfang(w, x) >= Math.max(5, Math.ceil(0.6 * Math.min(w.length, x.length)))))
+  )
+  return treffer.length === 1 ? treffer[0] : null
+}
+
+/** Wendungen, die mit einem toten Verweis wegfallen („anhand von M{x}", „(siehe M{x})", „based on M{x}") */
+function ohneVerweis(s: string, kennung: string): string {
+  const k = kennung.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  const v = `M\\{${k}\\}`
+  return s
+    .replace(new RegExp(`\\s*\\((?:siehe|vgl\\.|see)?\\s*${v}\\)`, 'gi'), '')
+    .replace(
+      new RegExp(
+        `\\s*(?:(?:anhand|mithilfe|mit Hilfe|ausgehend|auf der Grundlage|auf Grundlage)\\s+(?:von\\s+|des\\s+|der\\s+)?|(?:mit|in|aus|zu|nach|laut|gemäß|siehe|vgl\\.|using|based on|from|with|in|see)\\s+)(?:(?:dem|das|den|der|the)\\s+)?(?:Material\\s+)?${v}`,
+        'gi'
+      ),
+      ''
+    )
+    .replace(new RegExp(`(?:(?:das|dem|im)\\s+)?(?:Material\\s+)?${v}`, 'gi'), '')
+    .replace(/[ \t]{2,}/g, ' ')
+    .replace(/\s+([,.;:!?)])/g, '$1')
+    .replace(/\(\s*\)/g, '')
+    .replace(/,\s*([.;:!?])/g, '$1')
+    .replace(/^\s*,\s*/, '')
+}
+
+/**
+ * Tote Kennungen OHNE KI bereinigen (02.12.2026, Befund Mathe „Dreiecke sicher konstruieren": „M{fehlerhafte-
+ * konstruktion}" stand nach der Nachbesserung weiter im Lernzielkasten – die Nachbesserung erzeugt nur Aufgaben neu,
+ * und ein neu erzeugter Baustein kann wieder auf Erfundenes verweisen). Letzter Schritt jeder Blatterzeugung:
+ * meint die Kennung eindeutig ein Material (`gemeintesMaterial`), wird sie dessen Kennung; sonst fällt der Verweis
+ * samt seiner Wendung weg. Auf dem Blatt steht danach nie „M{…}". Hinweise und Fassungen bleiben unberührt.
+ */
+export function toteVerweiseBereinigen(
+  sheet: Sheet,
+  dokument: WsBlock[] = sheet.blocks,
+  /** Nur diese Bausteine (Nachbesserung: Aufgaben bekommt zuerst die KI) */
+  nur: (b: WsBlock) => boolean = () => true
+): { sheet: Sheet; bereinigt: string[] } {
+  const da = new Set(dokument.filter(isMaterial).map((b) => bereinigeKennung(refOf(b))))
+  const bereinigt: string[] = []
+  const blocks = sheet.blocks.map((b) => {
+    if (!nur(b)) return b
+    const { warnings, versions, ...rest } = b
+    const neu = wandleTexte(rest, (s) => {
+      if (!s.includes('M{')) return s
+      let t = s
+      for (const [, roh] of [...s.matchAll(MATERIAL_VERWEIS)]) {
+        const k = bereinigeKennung(roh)
+        if (da.has(k)) continue
+        const ziel = gemeintesMaterial(k, [...da])
+        bereinigt.push(ziel ? `„M{${roh}}“ → „M{${ziel}}“` : `„M{${roh}}“ entfernt (kein solches Material)`)
+        t = ziel ? t.split(`M{${roh}}`).join(`M{${ziel}}`) : ohneVerweis(t, roh)
+      }
+      return t
+    })
+    if (neu === rest) return b
+    return { ...(neu as WsBlock), ...(warnings ? { warnings } : {}), ...(versions ? { versions } : {}) } as WsBlock
+  })
+  return bereinigt.length ? { sheet: { ...sheet, blocks }, bereinigt: [...new Set(bereinigt)] } : { sheet, bereinigt }
+}
+
+/**
  * Für den Editor: Ein gerade geänderter Baustein (Entwurf des Speichers) wird an Ort und
  * Stelle verschlüsselt. Die Anzeige zeigt „M3", gespeichert wird „M{zeitleiste}" – tippt die
  * Lehrkraft „M3", meint sie das Material, das jetzt so heißt.
@@ -359,7 +443,7 @@ export function checkIntegrity(sheet: Sheet, dokument: WsBlock[] = sheet.blocks)
         blockId: block.id,
         severity: 'hoch',
         message: ref.startsWith('M{')
-          ? `Die Aufgabe verweist auf „${ref}“, aber kein Material trägt diese Kennung – die Kennung des gemeinten Materials verwenden.`
+          ? `${block.type === 'task' ? 'Die Aufgabe' : 'Der Baustein'} verweist auf „${ref}“, aber kein Material trägt diese Kennung – die Kennung des gemeinten Materials verwenden.`
           : present.size
             ? `Die Aufgabe verweist auf „${ref}“, im Material gibt es aber nur ${[...present].sort(nachNummer).join(', ')}.`
             : `Die Aufgabe verweist auf „${ref}“, es gibt aber kein Material so bezeichnet.`

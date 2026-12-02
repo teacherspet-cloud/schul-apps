@@ -9,6 +9,7 @@
  *  - `blattAbgabeText`: macht aus den Feldern einen lesbaren Text je Aufgabe (für Bogen und KI).
  *  - `aufgabenFeedbackAnfrage`: kurzes Feedback zu EINER Aufgabe, ohne die Lösung zu verraten.
  */
+import { GEOMETRIE_MARKE, KONSTRUKTIONS_REGEL } from './blattGeometrie'
 import { sinngemaesseLuecken } from './blattPruefung'
 import { NICHT_IM_TEXT_REGEL } from './nichtImTextRegel'
 import type { StructuredRequest } from './types'
@@ -178,6 +179,8 @@ export function aufgabenFeedbackAnfrage(a: BlattAufgabe, antwort: string, bilder
       zusatz.nurZeichenflaeche
         ? '- ANTWORTFORM: Diese Aufgabe hat nur eine Zeichenfläche (z. B. Zeitleiste) und KEINE Schreiblinien. Beurteile das Eintragen/Zuordnen/Zeichnen. Verlangt die Anweisung zusätzlich eine Erklärung, bemängle deren Fehlen NICHT – dafür war kein Platz vorgesehen.'
         : '',
+      // Lineal und Zirkel (02.12.2026, abgestimmt: Rückmeldung als Text mit Messwerten, Toleranz ±1 mm bzw. ±1°)
+      antwort.includes(GEOMETRIE_MARKE) ? KONSTRUKTIONS_REGEL : '',
       abgeschrieben
         ? `- BEFUND (automatisch gezählt, verlässlich): ${Math.round(ab.anteil * 100)} % der Antwort stehen wörtlich im Material des Blatts (längste übernommene Stelle: ${ab.laengste} Wörter). Behandle das als Abschrift: einschaetzung höchstens „teilweise", ab 70 % „noch nicht"; sage das freundlich, aber klar.`
         : '',

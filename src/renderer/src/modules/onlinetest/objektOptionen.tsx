@@ -9,7 +9,7 @@
  *  - Duplizieren, nach vorne/hinten, Löschen (beschriftetes Kästchen nur nach Rückfrage)
  */
 import type { BlattObjekt, LinienArt } from '@shared/blattObjekte'
-import { ActionIcon, Button, Divider, Group, Modal, Paper, Portal, SegmentedControl, Stack, Text, Tooltip, UnstyledButton } from '@mantine/core'
+import { ActionIcon, Button, Divider, Group, Modal, NumberInput, Paper, Portal, SegmentedControl, Stack, Text, Tooltip, UnstyledButton } from '@mantine/core'
 import {
   IconArrowNarrowRight,
   IconArrowsHorizontal,
@@ -23,10 +23,13 @@ import {
 } from '@tabler/icons-react'
 import { useEffect, useRef } from 'react'
 
-export type OptionenArt = 'text' | 'linie' | 'form' | 'punkt' | 'stift' | 'marker'
+export type OptionenArt = 'text' | 'linie' | 'form' | 'punkt' | 'stift' | 'marker' | 'strecke' | 'bogen'
 
 /** Was das Menü ändern kann */
-export type Stil = Pick<BlattObjekt, 'farbe' | 'rand' | 'fuellung' | 'textFarbe' | 'linienArt' | 'staerke' | 'pfeil' | 'groesse' | 'fett' | 'ohneJahr'>
+export type Stil = Pick<
+  BlattObjekt,
+  'farbe' | 'rand' | 'fuellung' | 'textFarbe' | 'linienArt' | 'staerke' | 'pfeil' | 'groesse' | 'fett' | 'ohneJahr' | 'ohneMass'
+>
 
 export const FARBEN = ['#1d4ed8', '#111827', '#dc2626', '#16a34a', '#9333ea', '#ea580c', '#0891b2', '#ca8a04']
 export const FUELLUNGEN = ['#ffffff', '#fef9c3', '#dcfce7', '#dbeafe', '#fce7f3', '#ede9fe', '#ffedd5', '#f1f5f9']
@@ -109,7 +112,8 @@ export function OptionenInhalt({
   wert,
   aendern,
   aktionen,
-  mitJahr
+  mitJahr,
+  mass
 }: {
   art: OptionenArt
   wert: Stil
@@ -117,8 +121,11 @@ export function OptionenInhalt({
   aktionen?: { duplizieren?: () => void; vorne?: () => void; hinten?: () => void; loeschen?: () => void }
   /** Linie liegt auf einer Zeitleiste (Jahreszahl schaltbar) */
   mitJahr?: boolean
+  /** Lineal/Zirkel (02.12.2026): Länge bzw. Radius in cm genau eintippen */
+  mass?: { titel: string; cm: number; setze: (cm: number) => void }
 }): React.JSX.Element {
   const linien = art === 'linie' || art === 'form' || art === 'text' || art === 'stift'
+  const geometrie = art === 'strecke' || art === 'bogen'
   return (
     <Stack gap={10} data-optionen={art}>
       {art === 'text' ? (
@@ -181,7 +188,30 @@ export function OptionenInhalt({
           />
         </div>
       )}
-      {(linien || art === 'marker') && (
+      {mass && (
+        <NumberInput
+          size="xs"
+          label={`${mass.titel} in cm`}
+          value={mass.cm}
+          min={0.1}
+          max={30}
+          step={0.1}
+          decimalScale={1}
+          fixedDecimalScale
+          decimalSeparator=","
+          onChange={(v) => {
+            const n = typeof v === 'number' ? v : Number(String(v).replace(',', '.'))
+            if (n >= 0.1 && n <= 30) mass.setze(n)
+          }}
+          data-mass-eingabe
+        />
+      )}
+      {geometrie && (
+        <Button size="xs" variant="light" onClick={() => aendern({ ohneMass: wert.ohneMass ? undefined : true })} data-mass-umschalten>
+          {wert.ohneMass ? (art === 'strecke' ? 'Länge anzeigen' : 'Radius anzeigen') : art === 'strecke' ? 'Länge ausblenden' : 'Radius ausblenden'}
+        </Button>
+      )}
+      {(linien || geometrie || art === 'marker') && (
         <div>
           <Text size="xs" c="dimmed" mb={4}>
             Strichstärke

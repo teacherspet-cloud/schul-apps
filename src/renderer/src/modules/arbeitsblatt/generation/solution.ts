@@ -21,9 +21,10 @@
 import { spanischeZeichenRegel } from '@shared/feedbackRegeln'
 import { arr, obj, str } from '../../../shared/aiSchema'
 import { plainText } from '../../../shared/richtext/parse'
-import type { Answer, DiagramSolution, Sheet, TaskBlock, Worksheet } from '../model/types'
+import type { Answer, DiagramSolution, Konstruktion, Sheet, TaskBlock, Worksheet } from '../model/types'
 import { sanitizeDiagramSolution } from '../model/diagram'
-import { DIAGRAM_LOESUNG } from './schemas'
+import { DIAGRAM_LOESUNG, KONSTRUKTION } from './schemas'
+import { sanitizeKonstruktion } from '../model/konstruktion'
 import { describeSheet } from './describe'
 import type { AiCall } from './generate'
 import { materialText } from './prompts'
@@ -35,15 +36,17 @@ import { sprachmittlungsRegel } from '../../../shared/sprachmittlung'
 const TEIL = obj({
   solution: str('Erwartungshorizont der Teilaufgabe: knappe Stichpunkte, was eine vollständige und richtige Antwort enthält'),
   model: str('Musterlösung in Schülerform – nur bei Schreiblinien, Rechenkästchen oder freier Fläche; sonst leer'),
-  sketch: str('Nur wenn die Teilaufgabe eine Zeichnung auf Kästchen oder freier Fläche verlangt: die Skizze als SVG; sonst leer'),
-  eintraege: DIAGRAM_LOESUNG
+  sketch: str('Nur wenn die Teilaufgabe eine Zeichnung auf Kästchen oder freier Fläche verlangt, die KEINE geometrische Konstruktion ist: die Skizze als SVG; sonst leer'),
+  eintraege: DIAGRAM_LOESUNG,
+  konstruktion: KONSTRUKTION
 })
 
 const SCHEMA = obj({
   solution: str('Erwartungshorizont der ganzen Aufgabe: knappe Stichpunkte, woran die Lehrkraft eine vollständige Antwort erkennt'),
   model: str('Musterlösung in Schülerform – nur bei Schreiblinien, Rechenkästchen oder freier Fläche ohne Teilaufgaben; sonst leer'),
-  sketch: str('Nur wenn die Aufgabe eine Zeichnung auf Kästchen oder freier Fläche verlangt: die Skizze als SVG; sonst leer'),
+  sketch: str('Nur wenn die Aufgabe eine Zeichnung auf Kästchen oder freier Fläche verlangt, die KEINE geometrische Konstruktion ist: die Skizze als SVG; sonst leer'),
   eintraege: DIAGRAM_LOESUNG,
+  konstruktion: KONSTRUKTION,
   parts: arr(TEIL, 'Je Teilaufgabe ein Eintrag in derselben Reihenfolge; ohne Teilaufgaben leer')
 })
 
@@ -52,7 +55,8 @@ interface KiLoesung {
   model?: string
   sketch?: string
   eintraege?: unknown
-  parts?: { solution?: string; model?: string; sketch?: string; eintraege?: unknown }[]
+  konstruktion?: unknown
+  parts?: { solution?: string; model?: string; sketch?: string; eintraege?: unknown; konstruktion?: unknown }[]
 }
 
 /** Antwortformen, in die eine Musterlösung in Schülerform gehört. */
@@ -96,7 +100,7 @@ function antwortBeschreibung(a: Answer): string {
       ].join(' ')
     }
     case 'none':
-      return 'Kein Antwortbereich (mündlich): nur der Erwartungshorizont, „model" leer.'
+      return 'Kein eigener Antwortbereich: nur der Erwartungshorizont, „model" leer. Wird auf einer Zeichenfläche des Blatts KONSTRUIERT oder geometrisch gezeichnet, zusätzlich „konstruktion" (Musterkonstruktion in cm).'
     default:
       return `Antwortform „${a.kind}": Die Lösung steckt bereits in der Aufgabe (Kreuze, Lücken, Zuordnung …) – nur der Erwartungshorizont, „model" leer.`
   }
@@ -160,6 +164,8 @@ export async function generateSolution(block: TaskBlock, sheet: Sheet, ws: Works
         '- „model": nur bei Schreiblinien, Rechenkästchen oder freier Fläche. Genau das, was eine gute Schülerin an dieser Stelle schreiben würde – fertig ausformuliert bzw. ausgerechnet, ohne Kommentar an die Lehrkraft. Absätze durch Leerzeile trennen.',
         '- „sketch": nur bei Zeichenaufgaben auf Kästchen oder freier Fläche, sonst leer.',
         '- „eintraege": nur bei einer Zeichenfläche mit Achsen (siehe Antwortbereich), sonst alle Listen leer.',
+        // Geometrische Konstruktionen (02.12.2026): exakt in cm, die App zeichnet maßstabsgetreu – keine freie SVG
+        '- „konstruktion": nur bei geometrischen Konstruktionen und maßstäblichen Zeichnungen (Dreieck aus drei Seiten, Kreis, Winkel, Senkrechte …): alle Punkte in cm (eine Seite auf der x-Achse ab (0|0)), Strecken mit Beschriftung, Zirkelbögen (Einstich, Radius in cm, durch = der markierte Schnittpunkt) bzw. ganze Kreise, Winkel. Jede Koordinate nachrechnen. Dann bleibt „sketch" leer. Sonst alle Listen leer.',
         mitTeilen
           ? '- Auf Aufgabenebene bleibt „model" leer; die Musterlösungen stehen bei den Teilaufgaben. „solution" auf Aufgabenebene nennt nur, was übergreifend gilt (darf leer sein).'
           : '- „parts" bleibt leer.',
@@ -187,16 +193,21 @@ export async function generateSolution(block: TaskBlock, sheet: Sheet, ws: Works
   const eintraegeFuer = (a: Answer, roh: unknown): DiagramSolution | null =>
     a.kind === 'diagram' && a.diagram ? sanitizeDiagramSolution(roh, a.diagram.timeline) ?? null : null
   const mitEintraegen = (a: Answer, l: DiagramSolution | null): Answer => (l && a.diagram ? { ...a, diagram: { ...a.diagram, loesung: l } } : a)
+  /** Kästchen, freie Fläche oder Aufgabe ohne eigenen Bereich: Musterkonstruktion (02.12.2026) */
+  const konstruktionFuer = (a: Answer, roh: unknown): Konstruktion | undefined =>
+    a.kind === 'grid' || a.kind === 'space' || a.kind === 'none' ? sanitizeKonstruktion(roh) : undefined
+  const mitKonstruktion = (a: Answer, k: Konstruktion | undefined): Answer => (k ? { ...a, konstruktion: k } : a)
 
   const parts = block.parts.map((p, i) => {
     const t = data.parts?.[i]
     const model = MUSTER_FORMEN.includes(p.answer.kind) ? text(t?.model) : ''
     const eintraege = eintraegeFuer(p.answer, t?.eintraege)
-    // Zeichenfläche mit Achsen: keine freie SVG mehr, die Einträge zeichnet die App
-    const sketch = SKIZZEN_FORMEN.includes(p.answer.kind) && !eintraege ? bereinigeSkizze(t?.sketch) : ''
+    const konstruktion = konstruktionFuer(p.answer, t?.konstruktion)
+    // Zeichenfläche mit Achsen bzw. Konstruktion: keine freie SVG, die App zeichnet selbst
+    const sketch = SKIZZEN_FORMEN.includes(p.answer.kind) && !eintraege && !konstruktion ? bereinigeSkizze(t?.sketch) : ''
     return {
       ...p,
-      answer: mitEintraegen(p.answer, eintraege),
+      answer: mitKonstruktion(mitEintraegen(p.answer, eintraege), konstruktion),
       solution: text(t?.solution) || p.solution,
       ...(model ? { modelAnswer: model } : {}),
       ...(sketch ? { modelSketch: sketch } : eintraege ? { modelSketch: undefined } : {})
@@ -204,20 +215,22 @@ export async function generateSolution(block: TaskBlock, sheet: Sheet, ws: Works
   })
   const model = !mitTeilen && MUSTER_FORMEN.includes(block.answer.kind) ? text(data.model) : ''
   const eintraege = mitTeilen ? null : eintraegeFuer(block.answer, data.eintraege)
-  const sketch = !mitTeilen && SKIZZEN_FORMEN.includes(block.answer.kind) && !eintraege ? bereinigeSkizze(data.sketch) : ''
+  const konstruktion = mitTeilen ? undefined : konstruktionFuer(block.answer, data.konstruktion)
+  const sketch = !mitTeilen && SKIZZEN_FORMEN.includes(block.answer.kind) && !eintraege && !konstruktion ? bereinigeSkizze(data.sketch) : ''
   const solution = text(data.solution)
   const etwas =
     solution ||
     model ||
     sketch ||
     eintraege ||
+    konstruktion ||
     parts.some((p, i) => p.solution !== block.parts[i].solution || p.modelAnswer || p.modelSketch || p.answer !== block.parts[i].answer)
   if (!etwas) throw new Error('Die KI hat keine Lösung geliefert.')
 
   return {
     ...block,
     parts,
-    answer: mitEintraegen(block.answer, eintraege),
+    answer: mitKonstruktion(mitEintraegen(block.answer, eintraege), konstruktion),
     solution: solution || block.solution,
     ...(model ? { modelAnswer: model } : {}),
     ...(sketch ? { modelSketch: sketch } : eintraege ? { modelSketch: undefined } : {})

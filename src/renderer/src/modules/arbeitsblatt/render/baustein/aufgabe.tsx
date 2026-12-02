@@ -1,6 +1,7 @@
 import { RichText } from '../../../../shared/richtext/RichText'
 import { lueckenAlsBeispiel } from '@shared/luecken'
-import type { Answer, TaskBlock, TaskPart } from '../../model/types'
+import type { Answer, Konstruktion, TaskBlock, TaskPart } from '../../model/types'
+import { konstruktionHoeheMm, konstruktionSkizze } from '../konstruktionSvg'
 import { AnswerView, DiagramView, McOptions, Spalten, TabellenGriffe, antwortRaum, diagramWidthMm, teilbareAntwort } from '../Answers'
 import { eigeneBreiten, zugUebernehmen } from '../tabelleMasse'
 import type { ZugErgebnis } from '../tabelleZiehen'
@@ -19,6 +20,10 @@ import { ankreuzAnzeige, ankreuzTeilung, istAnkreuzAufgabe, istMcListe, mcSpalte
 import { linieGebunden, stars, useSetter } from './hilfen'
 import { briefAbschnitte, erwartungsAbschnitte, Abschnitt, gruppiereAntworten, gruppiereTeilaufgaben } from './brief'
 import { aufgabenAngaben } from '../../model/aufgabenAngaben'
+
+/** Musterkonstruktion einer Kästchen- oder Freifläche (02.12.2026) */
+const konstruktionIn = (a: Answer | undefined): Konstruktion | undefined =>
+  a && (a.kind === 'grid' || a.kind === 'space' || a.kind === 'none') ? a.konstruktion : undefined
 
 export function TaskView({ block, placed }: { block: TaskBlock; placed?: PlacedItem }): React.JSX.Element {
   const ctx = useWs()
@@ -285,7 +290,8 @@ export function TaskView({ block, placed }: { block: TaskBlock; placed?: PlacedI
       ))
 
   /** Hat die Aufgabe bzw. Teilaufgabe eine Musterlösung in Schülerform? */
-  const hatMuster = (p: { modelAnswer?: string; modelSketch?: string }): boolean => Boolean(p.modelAnswer?.trim() || bereinigeSkizze(p.modelSketch))
+  const hatMuster = (p: { modelAnswer?: string; modelSketch?: string; answer?: Answer }): boolean =>
+    Boolean(p.modelAnswer?.trim() || bereinigeSkizze(p.modelSketch) || konstruktionIn(p.answer))
 
   /*
    * MUSTERLÖSUNG in Schülerform – nur in der Lösungsansicht (26.09.2026).
@@ -307,7 +313,11 @@ export function TaskView({ block, placed }: { block: TaskBlock; placed?: PlacedI
     k: string,
     schreiben: (d: TaskBlock, v: string) => void
   ): React.JSX.Element[] => {
-    const svg = bereinigeSkizze(skizze)
+    // Musterkonstruktion (02.12.2026): die App zeichnet sie maßstabsgetreu – vor einer freien Skizze der KI
+    const kon = konstruktionIn(answer)
+    const svg = kon
+      ? konstruktionSkizze(kon, diagramWidthMm(contentWidthMm), answer.kind === 'grid' ? Math.max(1, answer.count) * 5 : answer.kind === 'none' ? konstruktionHoeheMm(kon) : Math.max(5, answer.heightMm))
+      : bereinigeSkizze(skizze)
     const txt = (text ?? '').trim()
     if (!txt && !svg) return []
     const skizzeKnoten = svg ? <div className="ws-muster-skizze" dangerouslySetInnerHTML={{ __html: svg }} /> : null
@@ -328,9 +338,10 @@ export function TaskView({ block, placed }: { block: TaskBlock; placed?: PlacedI
         </div>
       ]
     }
-    if (answer.kind === 'grid' || answer.kind === 'space') {
+    // Ohne Antwortbereich (gezeichnet wird auf einer Fläche daneben): die Musterkonstruktion in eigenem Rahmen
+    if (answer.kind === 'grid' || answer.kind === 'space' || (answer.kind === 'none' && kon)) {
       const klasse = answer.kind === 'grid' ? 'ws-grid ws-grid-muster' : 'ws-space ws-space-muster'
-      const hoehe = answer.kind === 'grid' ? `${Math.max(1, answer.count) * 5}mm` : `${Math.max(5, answer.heightMm)}mm`
+      const hoehe = answer.kind === 'grid' ? `${Math.max(1, answer.count) * 5}mm` : `${answer.kind === 'none' && kon ? konstruktionHoeheMm(kon) : Math.max(5, answer.heightMm)}mm`
       return [
         <div className={klasse} style={{ minHeight: hoehe }} data-unit key={`${k}-muster`}>
           {skizzeKnoten}
@@ -417,7 +428,7 @@ export function TaskView({ block, placed }: { block: TaskBlock; placed?: PlacedI
         {/* In der Lösungsansicht tritt die Musterlösung an die Stelle von Kästchen und Fläche */}
         {!zeilen &&
           part.answer.kind !== 'lines' &&
-          !(key && hatMuster(part) && (part.answer.kind === 'grid' || part.answer.kind === 'space' || part.answer.kind === 'diagram')) && (
+          !(key && hatMuster(part) && (part.answer.kind === 'grid' || part.answer.kind === 'space' || part.answer.kind === 'diagram' || part.answer.kind === 'none')) && (
             <AnswerView answer={part.answer} onChange={onAnswer((d) => d.parts[i].answer)} />
           )}
       </div>
@@ -452,7 +463,11 @@ export function TaskView({ block, placed }: { block: TaskBlock; placed?: PlacedI
     if (mustertextGezeigt) for (const n of mustertextAbschnitte(block.brief!.model!)) abschnitte.push({ node: n })
     else
       for (const n of musterKnoten(block.answer, block.modelAnswer, block.modelSketch, 'aufgabe', (d, v) => (d.modelAnswer = v))) abschnitte.push({ node: n })
-  } else if (key && (block.answer.kind === 'grid' || block.answer.kind === 'space' || block.answer.kind === 'diagram') && hatMuster(block)) {
+  } else if (
+    key &&
+    (block.answer.kind === 'grid' || block.answer.kind === 'space' || block.answer.kind === 'diagram' || (block.answer.kind === 'none' && konstruktionIn(block.answer))) &&
+    hatMuster(block)
+  ) {
     // Kästchen bzw. Fläche bleiben stehen und tragen die Musterlösung
     for (const n of musterKnoten(block.answer, block.modelAnswer, block.modelSketch, 'aufgabe', (d, v) => (d.modelAnswer = v))) abschnitte.push({ node: n })
   } else if (block.answer.kind === 'lines' && block.answer.count > LINIEN_PRO_EINHEIT)

@@ -7,6 +7,7 @@ import { ImageLabelLayer } from '../ImageLabels'
 import { schaltplanEinrasten } from '../schaltplanSvg'
 import { imageSizeFromDataUrl } from '../../../../shared/imageSize'
 import { gridDataUrl, gridDrawing } from '../gridSvg'
+import { FIGUR_FARBE, mitKonstruktion } from '../konstruktionSvg'
 import { diagramDrawing } from '../diagramSvg'
 import { qrDataUrl } from '../qr'
 import { INFO_VARIANTS } from '../icons'
@@ -443,7 +444,8 @@ export function BlockInhalt({ block, placed }: { block: WsBlock; placed?: Placed
       // Fertig gezeichnete Zeitleiste (Material) oder leeres Gitternetz (Zeichenfläche)
       const drawing = block.diagram
         ? diagramDrawing(block.diagram, ctx.contentWidthMm ?? 170, { raster: false })
-        : gridDrawing(block, ctx.contentWidthMm ?? 170)
+        : // Lösungsblatt: Musterkonstruktion rot in der Fläche (02.12.2026)
+          mitKonstruktion(mitKonstruktion(gridDrawing(block, ctx.contentWidthMm ?? 170), block.figur, FIGUR_FARBE), isKeyMode(mode) ? block.konstruktion : undefined)
       return (
         <div className="ws-block ws-grid-block">
           {(block.title || ctx.materialNumbers?.get(block.id)) && (

@@ -9,6 +9,7 @@ import { newId, Rng, shuffle } from '../../vokabeltest/model/random'
 import type { Stars } from '../didactics/differentiation'
 import { emptyAnswer } from '../model/factory'
 import { sanitizeDiagram } from '../model/diagram'
+import { sanitizeKonstruktion } from '../model/konstruktion'
 import { anredeText, type Anrede } from '../../../shared/anrede'
 import { korrigiereOperatorformen } from '@shared/operatoren/satzbau'
 import { defaultAxes, gridDefaults, sanitizeAxes } from '../model/grid'
@@ -149,6 +150,11 @@ export function convertAnswer(a: any, rng: Rng): Answer {
       ? roh.timeline.events.map((e: any) => ({ ...e, level: typeof e?.level === 'number' && e.level >= 0 ? e.level : undefined }))
       : []
     out.diagram = sanitizeDiagram({ ...roh, timeline: { ...(roh?.timeline ?? {}), events: ev } })
+  }
+  // Kästchen bzw. freie Fläche: Musterkonstruktion fürs Lösungsblatt (02.12.2026)
+  if (out.kind === 'grid' || out.kind === 'space') {
+    const k = sanitizeKonstruktion(a?.konstruktion)
+    if (k) out.konstruktion = k
   }
   switch (out.kind) {
     case 'matching': {
@@ -440,7 +446,11 @@ function convertBlockRoh(b: any, rng: Rng, images: { index: number; dataUrl: str
         cellMm: Math.max(1, Math.min(10, Number(b.cellMm) || preset.cellMm)),
         heightMm: diagram ? diagram.heightMm : Math.max(20, Math.min(220, Number(b.heightMm) || preset.heightMm)),
         axes: sanitizeAxes({ ...defaultAxes(kind), ...(b.axes ?? {}) }, kind),
-        ...(diagram && diagram.timeline.events.length ? { diagram } : {})
+        ...(diagram && diagram.timeline.events.length ? { diagram } : {}),
+        // Zeichenfläche, auf der konstruiert wird: Musterkonstruktion fürs Lösungsblatt (02.12.2026)
+        ...(!diagram && sanitizeKonstruktion(b.konstruktion) ? { konstruktion: sanitizeKonstruktion(b.konstruktion) } : {}),
+        // Vorgegebene Figur als Material (z. B. eine fehlerhafte Konstruktion zum Beurteilen)
+        ...(!diagram && sanitizeKonstruktion(b.figur) ? { figur: sanitizeKonstruktion(b.figur) } : {})
       }
     }
     case 'audio': {

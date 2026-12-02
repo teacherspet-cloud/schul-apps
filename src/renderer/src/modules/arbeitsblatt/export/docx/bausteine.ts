@@ -22,7 +22,8 @@ import { diagramDrawing } from '../../render/diagramSvg'
 import { imageRun, MM, NO_BORDERS, RED, run, writingLines, unterLinie } from '../../../../shared/export/docxKit'
 import { richTextRuns } from '../../../../shared/richtext/docx'
 import { plainText } from '../../../../shared/richtext/parse'
-import type { Answer, WsBlock } from '../../model/types'
+import type { Answer, GridBlock, Konstruktion, WsBlock } from '../../model/types'
+import { defaultAxes } from '../../model/grid'
 import { INFO_VARIANTS } from '../../render/icons'
 import { galleryColumns, LONG_TEXT_CHARS, shortLink, splitParagraphs } from '../../render/BlockView'
 import { COPYRIGHT_NOTE, QR_NOTE, videoKindById } from '../../didactics/videoTasks'
@@ -31,6 +32,7 @@ import { headerLine } from '../../didactics/sourceHeader'
 import { AMPEL_KOPF, EINSCHAETZUNG_KOPF, kopfSpracheVon, wortzahlText } from '../../../../shared/kopfSprache'
 import { anmerkungenVon, anmerkungsArt, materialWortzahl, type Anmerkung } from '../../didactics/anmerkungen'
 import { gridDrawing } from '../../render/gridSvg'
+import { FIGUR_FARBE, konstruktionHoeheMm, konstruktionSkizze, mitKonstruktion } from '../../render/konstruktionSvg'
 import { qrSvg } from '../../render/qr'
 import { justifyText } from '../../render/SheetPages'
 import { stripMaterialNo } from '../../render/BlockView'
@@ -517,7 +519,10 @@ export async function blockInhalt(ctx: Ctx, block: WsBlock, numbers: Map<string,
     }
     case 'grid': {
       // Das Gitternetz wird als Bild in exakter Millimetergröße eingebettet, damit der Ausdruck maßhaltig bleibt
-      const drawing = block.diagram ? diagramDrawing(block.diagram, ctx.contentWidth / MM, { raster: false }) : gridDrawing(block, ctx.contentWidth / MM)
+      const drawing = block.diagram
+        ? diagramDrawing(block.diagram, ctx.contentWidth / MM, { raster: false })
+        : // Lösungsblatt: Musterkonstruktion wie in der Vorschau (02.12.2026)
+          mitKonstruktion(mitKonstruktion(gridDrawing(block, ctx.contentWidth / MM), block.figur, FIGUR_FARBE), ctx.key ? block.konstruktion : undefined)
       const png = await ctx.deps.raster(drawing.svg, drawing.widthMm * PX_PER_MM, drawing.heightMm * PX_PER_MM)
       const out: Child[] = []
       if (block.title) out.push(new Paragraph({ keepNext: true, children: await richRun(ctx, block.title, { bold: true }) }))
@@ -787,12 +792,24 @@ function luecheMitLoesung(wort: string): TextRun {
   return new TextRun({ text: `\u00A0${wort}${fuell}`, color: RED, bold: true, underline: { type: UnderlineType.SINGLE, color: '111111' } })
 }
 
+/** Kästchen bzw. freie Fläche mit der Musterkonstruktion als maßhaltiges Bild (Lösungsblatt, wie die Vorschau) */
+async function konstruktionsBild(ctx: Ctx, k: Konstruktion, hoeheMm: number, kaestchen: boolean, indent: number): Promise<Paragraph> {
+  const breite = (ctx.contentWidth - indent) / MM
+  const hoehe = Math.max(10, hoeheMm)
+  const zeichnung = kaestchen
+    ? mitKonstruktion(gridDrawing({ kind: 'karo', cellMm: 5, heightMm: hoehe, axes: defaultAxes('karo') } as GridBlock, breite), k)
+    : { svg: konstruktionSkizze(k, breite, hoehe).replace('>', `><rect x="0.2" y="0.2" width="${breite - 0.4}" height="${hoehe - 0.4}" fill="#ffffff" stroke="#999999" stroke-width="0.3"/>`), widthMm: breite, heightMm: hoehe }
+  const png = await ctx.deps.raster(zeichnung.svg, zeichnung.widthMm * PX_PER_MM, zeichnung.heightMm * PX_PER_MM)
+  return new Paragraph({ indent: { left: indent }, children: [imageRun(png, zeichnung.widthMm * PX_MM, zeichnung.heightMm * PX_MM)] })
+}
+
 export async function answerContent(ctx: Ctx, a: Answer, indent: number): Promise<Child[]> {
   const key = ctx.key
   const width = ctx.contentWidth - indent
   switch (a.kind) {
     case 'none':
-      return []
+      // Gezeichnet wird auf einer Fläche daneben: im Lösungsblatt die Musterkonstruktion in eigenem Rahmen (02.12.2026)
+      return key && a.konstruktion ? [await konstruktionsBild(ctx, a.konstruktion, konstruktionHoeheMm(a.konstruktion), false, indent)] : []
     case 'lines':
       /*
        * Auf dem LÖSUNGSBLATT keine Schreiblinien.
@@ -803,6 +820,8 @@ export async function answerContent(ctx: Ctx, a: Answer, indent: number): Promis
        */
       return key ? [] : writingLines(Math.max(0, a.count), indent, undefined, linieMmFuerMeta(ctx.ws.meta))
     case 'grid':
+      // Lösungsblatt: Musterkonstruktion maßstabsgetreu auf den Kästchen (02.12.2026)
+      if (key && a.konstruktion) return [await konstruktionsBild(ctx, a.konstruktion, a.count * 5, true, indent)]
       return [gridArea(ctx, a.count * 5, true)]
     case 'diagram': {
       // Zeichenfläche mit Achsen als maßhaltiges Bild (26.09.2026) – wie der Gitternetz-Baustein
@@ -812,6 +831,7 @@ export async function answerContent(ctx: Ctx, a: Answer, indent: number): Promis
       return [new Paragraph({ indent: { left: indent }, children: [imageRun(png, drawing.widthMm * PX_MM, drawing.heightMm * PX_MM)] })]
     }
     case 'space':
+      if (key && a.konstruktion) return [await konstruktionsBild(ctx, a.konstruktion, a.heightMm, false, indent)]
       return [gridArea(ctx, a.heightMm, false)]
     case 'labels':
       return await Promise.all(

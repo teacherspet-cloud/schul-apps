@@ -52,6 +52,8 @@ import { objekteAus, OBJEKTE_SCHLUESSEL, type BlattObjekt } from '@shared/blattO
 import { MARKER_FARBEN, ObjektEbene, STIFT_FARBEN, Werkzeugleiste, type Werkzeug } from './blattWerkzeuge'
 // Stift-Ebene in eigener Datei – mit Tastaturbedienung (23.10.2026, Barrierefreiheit)
 import { TintenSeite } from './tintenSeite'
+import { ansagen } from '../../shared/ansage'
+import { GeometrieEbene } from './geometrieWerkzeuge'
 import { NotizFaehnchen, NotizStreifen } from './BlattNotizrand'
 import { istRandObjekt, NOTIZRAND_SCHLUESSEL, RAND_BREITE, randTinteSchluessel } from '@shared/blattNotizrand'
 import { BildVollbild, type BildLage } from './BildVollbild'
@@ -687,7 +689,95 @@ function AusfuellenInnen({ d, lehrkraft, probe }: { d: BlattDaten; lehrkraft?: {
 
   // Kästchen, Linien, Punkte (blattWerkzeuge.tsx) und zusätzliche Schreiblinien (blattDigital.ts) stehen bei den Antworten
   const objekte = useMemo(() => objekteAus(antworten[OBJEKTE_SCHLUESSEL] ?? '[]'), [antworten])
-  const setObjekte = (neu: BlattObjekt[]): void => setze(OBJEKTE_SCHLUESSEL, JSON.stringify(neu))
+  /*
+   * Rückgängig und Wiederherstellen (02.12.2026, Wunsch der Lehrkraft): ganz links in der Leiste, Strg+Z bzw. Strg+Y.
+   * Erfasst alles, was auf das Blatt gezeichnet wird – Stift, Textmarker, Radierer, Kästchen, Linien, Formen, Punkte,
+   * Lineal, Zirkel (Getipptes in den Feldern hat das Rückgängig des Browsers). Ein Zug (Verschieben, Ziehen, Tippen in
+   * ein Kästchen) ist EIN Schritt: gemerkt wird der Stand vor der ersten Änderung eines Zugs. Jedes Aufsetzen (Maus,
+   * Finger, Stift) beginnt einen neuen Zug – auch schnell nacheinander Gezeichnetes bleibt einzeln zurücknehmbar;
+   * Tippen in ein Kästchen zählt bis zu einer Pause von 0,6 s als ein Schritt.
+   * Wiederherstellen nimmt das Rückgängigmachen zurück, bis wieder etwas Neues gezeichnet wird.
+   */
+  type VerlaufStand = { objekte: string; tinte: Record<string, string> }
+  const zurueck = useRef<VerlaufStand[]>([])
+  const vor = useRef<VerlaufStand[]>([])
+  const letzteAenderung = useRef(0)
+  const [, setVerlaufNr] = useState(0)
+  const jetztStand = (): VerlaufStand => ({ objekte: stand.current.antworten[OBJEKTE_SCHLUESSEL] ?? '[]', tinte: stand.current.tinte })
+  const merke = (): void => {
+    const t = Date.now()
+    if (t - letzteAenderung.current > 600) {
+      zurueck.current = [...zurueck.current.slice(-59), jetztStand()]
+      vor.current = []
+      setVerlaufNr((n) => n + 1)
+    }
+    letzteAenderung.current = t
+  }
+  const verlaufAnwenden = (s: VerlaufStand): void => {
+    setze(OBJEKTE_SCHLUESSEL, s.objekte)
+    stand.current.tinteGeaendert = true
+    setTinte(s.tinte)
+    letzteAenderung.current = 0
+    setVerlaufNr((n) => n + 1)
+  }
+  const rueckgaengig = (): void => {
+    const s = zurueck.current.pop()
+    if (!s) return ansagen('Nichts mehr rückgängig zu machen')
+    vor.current.push(jetztStand())
+    verlaufAnwenden(s)
+    ansagen('rückgängig')
+  }
+  const wiederherstellen = (): void => {
+    const s = vor.current.pop()
+    if (!s) return ansagen('Nichts wiederherzustellen')
+    zurueck.current.push(jetztStand())
+    verlaufAnwenden(s)
+    ansagen('wiederhergestellt')
+  }
+  const verlaufRef = useRef({ rueckgaengig, wiederherstellen })
+  verlaufRef.current = { rueckgaengig, wiederherstellen }
+  // Jedes Aufsetzen beginnt einen neuen Schritt
+  useEffect(() => {
+    const neuerZug = (): void => {
+      letzteAenderung.current = 0
+    }
+    window.addEventListener('pointerdown', neuerZug, true)
+    return () => window.removeEventListener('pointerdown', neuerZug, true)
+  }, [])
+  // Strg+Z / Strg+Y (Strg+Umschalt+Z) – nicht in Eingabefeldern, dort gilt das Rückgängig des Browsers
+  useEffect(() => {
+    if (!schreibbar) return
+    const taste = (e: KeyboardEvent): void => {
+      if (!(e.ctrlKey || e.metaKey) || e.altKey || e.defaultPrevented) return
+      const ziel = e.target as HTMLElement | null
+      if (ziel && typeof ziel.closest === 'function' && ziel.closest('input, textarea, select, [contenteditable="true"]')) return
+      const k = e.key.toLowerCase()
+      if (k === 'z' && !e.shiftKey) {
+        e.preventDefault()
+        verlaufRef.current.rueckgaengig()
+      } else if (k === 'y' || (k === 'z' && e.shiftKey)) {
+        e.preventDefault()
+        verlaufRef.current.wiederherstellen()
+      }
+    }
+    window.addEventListener('keydown', taste)
+    return () => window.removeEventListener('keydown', taste)
+  }, [schreibbar])
+  const setObjekte = (neu: BlattObjekt[]): void => {
+    const json = JSON.stringify(neu)
+    // Unverändert neu gesetzt (Messen, Nachziehen): kein Schritt – sonst verschmölze alles zu einem
+    if (json === (stand.current.antworten[OBJEKTE_SCHLUESSEL] ?? '[]')) return
+    merke()
+    setze(OBJEKTE_SCHLUESSEL, json)
+  }
+  /** Stift-Ebene einer Seite, des Notizrands oder eines Bilds geändert */
+  const tinteAendern = (k: string, url: string): void => {
+    merke()
+    stand.current.tinteGeaendert = true
+    setTinte((t) => ({ ...t, [k]: url }))
+  }
+  // Lineal und Zirkel (02.12.2026): Radius des Zirkels in cm, für alle Seiten
+  const [zirkelCm, setZirkelCm] = useState(3)
   const zusatz = useRef<Record<string, number>>(
     (() => {
       try {
@@ -1277,6 +1367,12 @@ function AusfuellenInnen({ d, lehrkraft, probe }: { d: BlattDaten; lehrkraft?: {
 
       {ansicht === 'blatt' && schreibbar && werkzeugeDa && (
         <Werkzeugleiste
+          rueckgaengig={rueckgaengig}
+          wiederherstellen={wiederherstellen}
+          kannRueckgaengig={zurueck.current.length > 0}
+          kannWiederherstellen={vor.current.length > 0}
+          zirkelCm={zirkelCm}
+          setZirkelCm={setZirkelCm}
           form={form}
           setForm={setForm}
           nurZeichnen={!d.einstellungen.stift}
@@ -1371,10 +1467,10 @@ function AusfuellenInnen({ d, lehrkraft, probe }: { d: BlattDaten; lehrkraft?: {
                 wachsen={wachsen}
                 anmerkungen={anmerkungen}
                 tinte={tinte}
-                setTinte={(s, url) => {
-                  stand.current.tinteGeaendert = true
-                  setTinte((t) => ({ ...t, [String(s)]: url }))
-                }}
+                setTinte={(s, url) => tinteAendern(String(s), url)}
+                rueckgaengig={rueckgaengig}
+                zirkelCm={zirkelCm}
+                setZirkelCm={setZirkelCm}
                 pruefen={schreibbar && d.einstellungen.aufgabenFeedback ? aufgabePruefen : undefined}
                 marken={marken}
                 pruefFehler={pruefFehler}
@@ -1401,10 +1497,7 @@ function AusfuellenInnen({ d, lehrkraft, probe }: { d: BlattDaten; lehrkraft?: {
                     seite={s}
                     x={dokBreite + RAND_ABSTAND}
                     tinte={tinte[randTinteSchluessel(i)]}
-                    setTinte={(k, url) => {
-                      stand.current.tinteGeaendert = true
-                      setTinte((t) => ({ ...t, [k]: url }))
-                    }}
+                    setTinte={tinteAendern}
                     objekte={objekte}
                     setObjekte={setObjekte}
                     werkzeug={schreibbar && werkzeugeDa ? werkzeug : 'tastatur'}
@@ -1432,11 +1525,7 @@ function AusfuellenInnen({ d, lehrkraft, probe }: { d: BlattDaten; lehrkraft?: {
                 bild={gemessen.bilder[bildOffen]}
                 index={bildOffen}
                 tinte={tinte[bildTinteSchluessel(gemessen.bilder[bildOffen].id)]}
-                setTinte={(url) => {
-                  const k = bildTinteSchluessel(gemessen.bilder[bildOffen].id)
-                  stand.current.tinteGeaendert = true
-                  setTinte((t) => ({ ...t, [k]: url }))
-                }}
+                setTinte={(url) => tinteAendern(bildTinteSchluessel(gemessen.bilder[bildOffen].id), url)}
                 objekte={objekte}
                 setObjekte={setObjekte}
                 stiftFarbe={stiftFarbe}
@@ -1680,6 +1769,11 @@ function Ebene(p: {
   anmerkungen: Anmerkung[]
   tinte: Record<string, string>
   setTinte: (seite: number, url: string) => void
+  /** Gemeinsames Rückgängig (02.12.2026) */
+  rueckgaengig?: () => void
+  /** Zirkel: Radius in cm (Leiste) */
+  zirkelCm?: number
+  setZirkelCm?: (cm: number) => void
   pruefen?: (nr: number) => Promise<void>
   /** Bilder zum Vergrößern und Markieren (25.10.2026): Lupe unten rechts am Bild */
   bilder?: BildLage[]
@@ -1931,6 +2025,7 @@ function Ebene(p: {
           stil={p.werkzeug === 'marker' ? p.vorgaben?.marker : p.vorgaben?.stift}
           setTinte={p.setTinte}
           anmelden={p.anmelden}
+          rueckgaengig={p.rueckgaengig}
         />
       ))}
       {p.seiten.map((s, i) => (
@@ -1948,6 +2043,22 @@ function Ebene(p: {
           vorgabe={p.vorgaben}
         />
       ))}
+      {/* Lineal und Zirkel (02.12.2026): über den Objekten, nur mit diesen Werkzeugen aktiv */}
+      {p.setZirkelCm &&
+        p.seiten.map((s, i) => (
+          <GeometrieEbene
+            key={`g${i}`}
+            seite={i}
+            lage={s}
+            objekte={p.objekte}
+            aendern={p.setObjekte}
+            werkzeug={p.werkzeug}
+            farbe={p.stiftFarbe}
+            gesperrt={p.gesperrt}
+            zirkelCm={p.zirkelCm ?? 3}
+            setZirkelCm={p.setZirkelCm!}
+          />
+        ))}
       {/* Formulierungshilfen am Schreibfeld (26.11.2026): Knopf rechts oben am Feld, Leiste daneben, nur ansehen */}
       {p.felder.map((f) => {
         if (f.art !== 'zeilen' || (f.zeilen ?? 1) < 2) return null

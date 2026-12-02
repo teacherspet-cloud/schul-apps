@@ -2898,6 +2898,11 @@ html[data-griff-zug] * {
   width: 100%;
   height: auto;
 }
+/* Musterkonstruktion (02.12.2026): in echten Millimetern – nie auf die Kastenbreite gestreckt, sonst stimmen die Längen nicht */
+.ws-muster-skizze svg[data-masshaltig] {
+  width: auto;
+  max-width: 100%;
+}
 
 /*
  * DIAGRAMM-ANTWORTFORM (26.09.2026): Zeichenfläche mit Achsen als maßhaltiges SVG-Bild; in der

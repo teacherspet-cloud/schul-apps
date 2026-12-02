@@ -28,7 +28,8 @@ export function TintenSeite({
   farbe,
   stil,
   setTinte,
-  anmelden
+  anmelden,
+  rueckgaengig: gemeinsamZurueck
 }: {
   seite: number
   lage: { x: number; y: number; w: number; h: number }
@@ -40,6 +41,11 @@ export function TintenSeite({
   setTinte: (s: number, url: string) => void
   /** Stift-Automatik (26.10.2026, stiftAutomatik.ts): Strich schon beim Aufsetzen übernehmen, auch bevor das Werkzeug umgestellt ist */
   anmelden?: (seite: number, api: TintenApi | null) => void
+  /**
+   * Gemeinsames Rückgängig des Blatts (02.12.2026, Knopf ganz links in der Leiste): dann kein eigener Knopf an der Seite,
+   * und Entf (Tastatur) nimmt über den gemeinsamen Verlauf zurück.
+   */
+  rueckgaengig?: () => void
 }): React.JSX.Element {
   const leinwand = useRef<HTMLCanvasElement>(null)
   // Mit bekanntem Stift schreibt nur der Stift – der Finger rollt und zoomt (wie in den Handschrift-Feldern)
@@ -51,15 +57,42 @@ export function TintenSeite({
   const vorStrich = useRef<ImageData | null>(null)
   const strich = useRef<{ x: number; y: number }[]>([])
   const AUFLOESUNG = 2
-  // Beim Laden und wenn die Seite wächst (neue Linien – die Leinwand wird dabei geleert): Bild in Originalgröße wieder einzeichnen
+  /*
+   * Beim Laden, wenn die Seite wächst (neue Linien – die Leinwand wird dabei geleert) und wenn das Bild von außen kommt
+   * (Rückgängig/Wiederherstellen des Blatts, 02.12.2026): Bild in Originalgröße neu einzeichnen. Was die Leinwand selbst
+   * gemeldet hat (`eigenesBild`), steht schon darauf.
+   */
+  const eigenesBild = useRef<string | undefined>(undefined)
+  const groesse = useRef('')
+  const ladung = useRef(0)
   useEffect(() => {
     const c = leinwand.current
-    if (!c || !bild) return
+    if (!c) return
+    const g = `${lage.w}x${lage.h}`
+    if (bild === eigenesBild.current && g === groesse.current) return
+    groesse.current = g
+    eigenesBild.current = bild
+    const ctx = c.getContext('2d')
+    if (!ctx) return
+    ctx.globalCompositeOperation = 'source-over'
+    ctx.clearRect(0, 0, c.width, c.height)
+    const nr = ++ladung.current
+    if (!bild) return
     const img = new Image()
-    img.onload = () => c.getContext('2d')?.drawImage(img, 0, 0)
+    img.onload = () => {
+      // Schnell nacheinander zurückgenommen: nur das zuletzt verlangte Bild einzeichnen
+      if (nr !== ladung.current) return
+      const vorher = ctx.globalCompositeOperation
+      ctx.globalCompositeOperation = 'destination-over'
+      ctx.drawImage(img, 0, 0)
+      ctx.globalCompositeOperation = vorher
+    }
     img.src = bild
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [lage.w, lage.h])
+  }, [bild, lage.w, lage.h])
+  const melde = (url: string): void => {
+    eigenesBild.current = url
+    setTinte(seite, url)
+  }
   const punkt = (e: React.PointerEvent): { x: number; y: number } => {
     const r = leinwand.current!.getBoundingClientRect()
     return { x: ((e.clientX - r.left) / r.width) * leinwand.current!.width, y: ((e.clientY - r.top) / r.height) * leinwand.current!.height }
@@ -68,7 +101,7 @@ export function TintenSeite({
   const fertig = (): void => {
     if (!zeichnet.current) return
     zeichnet.current = false
-    setTinte(seite, leinwand.current!.toDataURL('image/png'))
+    melde(leinwand.current!.toDataURL('image/png'))
   }
   /** Strich beginnen – Leinwandpixel (Zeiger und Tastatur, 23.10.2026); `art`: Werkzeug schon vor der Umstellung (Stift-Automatik) */
   const beginne = (x: number, y: number, druck?: number, art: Werkzeug = werkzeug): void => {
@@ -155,13 +188,13 @@ export function TintenSeite({
     ctx.globalCompositeOperation = 'source-over'
     ctx.clearRect(0, 0, c.width, c.height)
     if (!vorher) {
-      setTinte(seite, c.toDataURL('image/png'))
+      melde(c.toDataURL('image/png'))
       return false
     }
     const img = new Image()
     img.onload = () => {
       ctx.drawImage(img, 0, 0)
-      setTinte(seite, c.toDataURL('image/png'))
+      melde(c.toDataURL('image/png'))
     }
     img.src = vorher
     return true
@@ -190,6 +223,10 @@ export function TintenSeite({
         fertig()
       } else if (a.art === 'loeschen') {
         fertig()
+        if (gemeinsamZurueck) {
+          gemeinsamZurueck()
+          return 'rückgängig'
+        }
         return rueckgaengig() ? 'rückgängig' : 'Nichts mehr rückgängig zu machen'
       }
     }
@@ -236,7 +273,7 @@ export function TintenSeite({
       />
       {tasten.hilfe}
       {tasten.sichtbar && <Fadenkreuz z={tasten.zustand} links={lage.x} oben={lage.y} />}
-      {aktiv && (
+      {aktiv && !gemeinsamZurueck && (
         <ActionIcon
           variant="default"
           style={{ position: 'absolute', left: lage.x + lage.w - 40, top: lage.y + 8, zIndex: 11 }}

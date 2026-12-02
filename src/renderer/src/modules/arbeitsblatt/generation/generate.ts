@@ -10,7 +10,15 @@ import { runLimited } from '../../../shared/async'
 import { obj, str } from '../../../shared/aiSchema'
 import { plainText } from '../../../shared/richtext/parse'
 import { createRng, newId, randomSeed } from '../../vokabeltest/model/random'
-import { aufgabeOhneInhalt, checkIntegrity, checkListening, checkVideo, setzeVideoAdresse, verschluesseleMaterialverweise } from '../didactics/integrity'
+import {
+  aufgabeOhneInhalt,
+  checkIntegrity,
+  checkListening,
+  checkVideo,
+  setzeVideoAdresse,
+  toteVerweiseBereinigen,
+  verschluesseleMaterialverweise
+} from '../didactics/integrity'
 import { markiereLoesungsbausteine } from '../didactics/loesungsteil'
 import { lernzieleFormulieren } from './lernziele'
 import { useThemen } from '../../../shared/themenbereiche'
@@ -371,6 +379,9 @@ export async function repairSheet(
   step: (message: string) => void = () => undefined,
   label = 'Arbeitsblatt'
 ): Promise<Sheet> {
+  // Tote Kennungen außerhalb von Aufgaben (Lernziele, Merkkästen, Materialtexte) ohne KI – ein neu erzeugtes Material
+  // könnte den Inhalt ändern, auf den die Aufgaben bauen (02.12.2026). Aufgaben bessert zuerst die KI nach.
+  sheet = mitBereinigtenVerweisen(sheet, (b) => b.type !== 'task')
   // Hörverstehen wird mitgeprüft: Aufgaben ohne Hörtext und Lösungen, die im Skript fehlen
   const findings = [...checkIntegrity(sheet), ...checkListening(sheet), ...checkVideo(sheet, ws.meta), ...checkDemand(sheet), ...checkImages(sheet, ws.meta)]
   if (!findings.length) return sheet
@@ -386,7 +397,7 @@ export async function repairSheet(
       const index = blocks.findIndex((b) => b.id === blockId)
       if (index < 0) return
       try {
-        blocks[index] = await regenerateBlock({ ...ws, sheets: [sheet] } as Worksheet, sheet, blockId, profile, ai, msgs.join(' '))
+        blocks[index] = await regenerateBlock({ ...ws, sheets: [sheet] } as Worksheet, sheet, blockId, profile, ai, msgs.join(' '), '', 'ueberarbeiten', false)
         repaired.push(msgs.join(' '))
       } catch {
         // Eigenes Präfix: `localChecks` räumt seine eigenen `[Prüfung]`-Hinweise vor jedem
@@ -421,7 +432,7 @@ export async function repairSheet(
           const index = blocks2.findIndex((b) => b.id === blockId)
           if (index < 0) return
           try {
-            blocks2[index] = await regenerateBlock({ ...ws, sheets: [next] } as Worksheet, next, blockId, profile, ai, `PFLICHT: ${msgs.join(' ')}`)
+            blocks2[index] = await regenerateBlock({ ...ws, sheets: [next] } as Worksheet, next, blockId, profile, ai, `PFLICHT: ${msgs.join(' ')}`, '', 'ueberarbeiten', false)
           } catch {
             /* bleibt, wie es ist – der Befund wird unten vermerkt */
           }
@@ -438,7 +449,19 @@ export async function repairSheet(
   if (repaired.length && next.blocks[0]) {
     next.blocks[0].warnings = [...(next.blocks[0].warnings ?? []), `[Nachgebessert] ${repaired.join(' | ')}`]
   }
-  return next
+  // Was die KI nicht beheben konnte: Verweis ohne KI auflösen oder entfernen – auf dem Blatt steht nie „M{…}"
+  return mitBereinigtenVerweisen(next)
+}
+
+/**
+ * Tote Materialkennungen ohne KI bereinigen (didactics/integrity.ts, `toteVerweiseBereinigen`) und das für die Lehrkraft
+ * am ersten Baustein vermerken. Läuft am Ende jeder Blatterzeugung und jeder Nachbesserung.
+ */
+export function mitBereinigtenVerweisen(sheet: Sheet, nur?: (b: WsBlock) => boolean): Sheet {
+  const { sheet: next, bereinigt } = toteVerweiseBereinigen(sheet, sheet.blocks, nur)
+  if (!bereinigt.length || !next.blocks[0]) return next
+  const [erster, ...rest] = next.blocks
+  return { ...next, blocks: [{ ...erster, warnings: [...(erster.warnings ?? []), `[Nachgebessert] Verweise ohne passendes Material: ${bereinigt.join('; ')}`] }, ...rest] }
 }
 
 export async function reviewSheet(
@@ -505,7 +528,12 @@ export async function regenerateBlock(
   ai: AiCall,
   feedback = '',
   instruction = '',
-  art: WunschArt = 'ueberarbeiten'
+  art: WunschArt = 'ueberarbeiten',
+  /**
+   * Erfundene Materialkennungen sofort bereinigen (02.12.2026). Die Nachbesserung des ganzen Blatts setzt false: Sie
+   * gibt der KI zuerst eine zweite Chance mit dem Befund und bereinigt erst am Ende (`repairSheet`).
+   */
+  verweiseBereinigen = true
 ): Promise<WsBlock> {
   /*
    * Aufgabe ohne ihre Items (18.11.2026, Befund 5b): Auch das Neuerzeugen lieferte „Complete the statements …" ohne
@@ -514,8 +542,9 @@ export async function regenerateBlock(
    */
   let block = await regenerateBlockEinmal(ws, sheet, blockId, profile, ai, feedback, instruction, art)
   const umfeld = (b: WsBlock): WsBlock[] => sheet.blocks.map((x) => (x.id === blockId ? b : x))
+  const fertig = (b: WsBlock): WsBlock => (verweiseBereinigen ? toteVerweiseBereinigen({ ...sheet, blocks: [b] }, umfeld(b)).sheet.blocks[0] : b)
   let befunde = aufgabeOhneInhalt(block, umfeld(block))
-  if (!befunde.length) return block
+  if (!befunde.length) return fertig(block)
   const nachforderung = `${feedback ? `${feedback} ` : ''}PFLICHT: ${befunde.join(' ')} Liefere alle Items vollständig.`
   try {
     block = await regenerateBlockEinmal(ws, sheet, blockId, profile, ai, nachforderung, instruction, art)
@@ -523,7 +552,7 @@ export async function regenerateBlock(
   } catch {
     // Die erste Fassung bleibt, mit Befund
   }
-  return befunde.length ? { ...block, warnings: [...(block.warnings ?? []), ...befunde.map((m) => `[Vollständigkeit] ${m}`)] } : block
+  return fertig(befunde.length ? { ...block, warnings: [...(block.warnings ?? []), ...befunde.map((m) => `[Vollständigkeit] ${m}`)] } : block)
 }
 
 async function regenerateBlockEinmal(
@@ -645,11 +674,11 @@ ${describeSheet(sheet)}`,
   // Kennung des Materials bleibt (26.11.2026): Aufgaben verweisen mit „M{kennung}" darauf
   const neu = { ...block, id: old.id, stars: old.stars, ...(old.ref ? { ref: old.ref } : {}), ...layoutBehalten(old, block) }
   // Nummern, die die KI schreibt, werden zu Kennungen – gezählt über das ganze Blatt; der neue Baustein steht an der Stelle des alten
-  const [aufgeloest] = verschluesseleMaterialverweise(
-    [neu],
-    sheet.blocks.map((b) => (b.id === old.id ? neu : b))
-  )
-  return mitAnredePruefung(aufgeloest, sheet, ws.meta)
+  const umfeld = sheet.blocks.map((b) => (b.id === old.id ? neu : b))
+  const [aufgeloest] = verschluesseleMaterialverweise([neu], umfeld)
+  // Erfundene Materialkennungen (02.12.2026): auflösen oder samt Wendung entfernen
+  const [sauber] = toteVerweiseBereinigen({ ...sheet, blocks: [aufgeloest] }, umfeld).sheet.blocks
+  return mitAnredePruefung(sauber, sheet, ws.meta)
 }
 
 // ---------- Gesamtablauf ----------
@@ -880,7 +909,7 @@ export async function generateWorksheet(ws: Worksheet, profile: LearnerProfile, 
         sheet = await lesbarkeitAngleichen(meta, sheet, profil, stufe, opts.ai)
         zeige(i, sheet, 'Sprache angeglichen')
         // Ankreuzfragen zu Texten: Blindprobe ohne Text (01.10.2026) – auch im Sparmodus, sie ist eine Prüfung, keine Prüfrunde
-        sheet = await mitBlindprobe(sheet, opts.ai)
+        sheet = mitBereinigtenVerweisen(await mitBlindprobe(sheet, opts.ai))
         zeige(i, sheet, 'Ankreuzfragen geprüft')
         finished++
         opts.onProgress?.(`${label} fertig (${finished} von ${levels.length})`, done + finished, total)
@@ -915,7 +944,7 @@ export async function generateWorksheet(ws: Worksheet, profile: LearnerProfile, 
         await runLimited(
           [...byBlock.entries()].map(([num, msgs]) => async () => {
             try {
-              blocks[num - 1] = await regenerateBlock({ ...ws, sheets: [sheet] }, sheet, sheet.blocks[num - 1].id, profil, opts.ai, msgs.join(' '))
+              blocks[num - 1] = await regenerateBlock({ ...ws, sheets: [sheet] }, sheet, sheet.blocks[num - 1].id, profil, opts.ai, msgs.join(' '), '', 'ueberarbeiten', false)
               zeige(i, { ...sheet, blocks: [...blocks] }, `Baustein ${num} verbessert`)
             } catch {
               blocks[num - 1] = { ...blocks[num - 1], warnings: [...(blocks[num - 1].warnings ?? []), ...msgs] }
@@ -941,7 +970,7 @@ export async function generateWorksheet(ws: Worksheet, profile: LearnerProfile, 
       sheet = await lesbarkeitAngleichen(meta, sheet, profil, stufe, opts.ai, (m) => step(`${label}: ${m}`))
       zeige(i, sheet, 'Sprache angeglichen')
       // Ankreuzfragen zu Texten: Blindprobe ohne Text, Lösbares neu fassen (01.10.2026)
-      sheet = await mitBlindprobe(sheet, opts.ai, (m) => step(`${label}: ${m}`))
+      sheet = mitBereinigtenVerweisen(await mitBlindprobe(sheet, opts.ai, (m) => step(`${label}: ${m}`)))
       zeige(i, sheet, 'Ankreuzfragen geprüft')
       const sheetWarnings = localChecks(sheet, profil, ws.meta)
       if (sheetWarnings.length && sheet.blocks[0]) {

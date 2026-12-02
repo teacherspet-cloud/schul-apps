@@ -12,6 +12,7 @@
  *
  * Reine Rechnungen ohne Datenbank (Tests: tests/blattPruefung.test.ts).
  */
+import { GEOMETRIE_MARKE, KONSTRUKTIONS_REGEL } from './blattGeometrie'
 import { EIGENWISSEN_REGEL } from './feedbackRegeln'
 import type { StructuredRequest } from './types'
 import type { BlattAufgabe, BlattFeld } from './blattFreigabe'
@@ -473,6 +474,8 @@ export function abgabeAufgabenAnfrage(
       opts.sprache && opts.sprache !== 'de' ? `- Schreibe auf Deutsch; Zitate aus den Antworten bleiben in der Originalsprache (${opts.sprache}).` : '',
       bilder.length ? '- Mit dem Stift Eingetragenes steht auf den beigefügten Seitenbildern; beziehe es bei der passenden Aufgabe ein.' : '',
       bilder.length ? '- HANDSCHRIFT: Was in den Schreiblinien oder Feldern dieser Aufgabe mit dem Stift geschrieben steht, IST die Antwort (auch zusätzlich zu Getipptem). Lies es auf dem Seitenbild Wort für Wort ab und bewerte es genau wie getippten Text – nie als „leer“ oder „nichts eingetragen“. Ist eine Stelle unleserlich, sag das freundlich und bitte um deutlichere Schrift. Zitate in Markierungen nur, wenn sie wörtlich getippt sind.' : '',
+      // Lineal und Zirkel (02.12.2026): gemessene Werte sind verbindlich
+      eintraege.some((e) => e.antwort.includes(GEOMETRIE_MARKE)) ? KONSTRUKTIONS_REGEL : '',
       opts.material ? `MATERIAL DES BLATTS MIT ZEILENNUMMERN (nur zum Prüfen von Belegen, nicht Teil der Antworten):\n${opts.material}` : '',
       ...eintraege.map((e) =>
         [

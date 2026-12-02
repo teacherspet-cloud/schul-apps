@@ -2,6 +2,7 @@ import { plainText } from '../../../shared/richtext/parse'
 import { dauerAngabe, hoerzeit } from '../../../shared/verstehen/hoerzeit'
 import type { Answer, Sheet, WsBlock } from '../model/types'
 import { ohneFussnotenMarken } from '../didactics/anmerkungen'
+import { konstruktionText } from '../model/konstruktion'
 
 function describeAnswer(a: Answer): string {
   switch (a.kind) {
@@ -24,7 +25,8 @@ function describeAnswer(a: Answer): string {
     case 'labels':
       return `Beschriften: ${a.labels.join(', ')}`
     default:
-      return `Antwortbereich: ${a.kind}${a.count ? ` (${a.count})` : ''}`
+      // Musterkonstruktion (02.12.2026): Maße für Prüfung und Rückmeldung an Lernende
+      return `Antwortbereich: ${a.kind}${a.count ? ` (${a.count})` : ''}${a.konstruktion ? `; Musterkonstruktion: ${konstruktionText(a.konstruktion)}` : ''}`
   }
 }
 
@@ -80,7 +82,7 @@ export function describeBlockMit(b: WsBlock, wortzahl: boolean): string {
           : b.kind === 'klima'
             ? ', zwölf Monate, Temperatur und Niederschlag'
             : ''
-      return `Gitternetz (${b.kind}${axes})${b.title ? ` „${b.title}“` : ''}`
+      return `Gitternetz (${b.kind}${axes})${b.title ? ` „${b.title}“` : ''}${b.figur ? `; vorgegebene Figur: ${konstruktionText(b.figur)}` : ''}${b.konstruktion ? `; Musterkonstruktion darauf: ${konstruktionText(b.konstruktion)}` : ''}`
     }
     case 'audio':
       return [

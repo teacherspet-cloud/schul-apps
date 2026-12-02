@@ -4,11 +4,13 @@
  * Gespeichert als JSON unter dem Antwortschlüssel `objekte`; Lage in CSS-Pixeln der Seite
  * (A4 = 794 px breit), Seite 0-basiert wie bei der Stift-Ebene.
  */
+import { bogenSvg, geometrieText, streckeSvg } from './blattGeometrie'
 export interface BlattObjekt {
   id: string
   /** Seite */
   s: number
-  t: 'text' | 'linie' | 'punkt' | 'form'
+  /** strecke = Lineal, bogen = Zirkel (02.12.2026, shared/blattGeometrie.ts) */
+  t: 'text' | 'linie' | 'punkt' | 'form' | 'strecke' | 'bogen'
   /** Form: welche (05.10.2026, Werkzeug „Formen") */
   f?: FormArt
   x: number
@@ -49,6 +51,12 @@ export interface BlattObjekt {
   jahr2?: string
   /** Linie: Jahreszahlen ausgeblendet */
   ohneJahr?: boolean
+  /** Zirkelbogen: Radius in Seitenpixeln, Anfang und Drehung in Grad (Bildschirmwinkel, |a2| ≥ 360 = ganzer Kreis) */
+  r?: number
+  a1?: number
+  a2?: number
+  /** Strecke/Bogen: Länge bzw. Radius nicht anzeigen */
+  ohneMass?: boolean
 }
 
 export type LinienArt = 'voll' | 'strich' | 'punkt'
@@ -203,6 +211,8 @@ export function formSvg(o: Pick<BlattObjekt, 'f' | 'x' | 'y' | 'w' | 'h' | 'rand
 
 const zahl = (v: unknown, max = 5000): number => Math.max(-50, Math.min(max, Math.round(Number(v) * 10) / 10 || 0))
 const FARBE = /^#[0-9a-f]{6}$/i
+/** Winkel in Grad (Zirkel): `zahl` begrenzt nach unten auf −50 – Winkel dürfen negativ sein */
+const winkel = (v: unknown, max: number): number => Math.max(-max, Math.min(max, Math.round(Number(v) * 10) / 10 || 0))
 
 /** Aus den Antworten lesen und bereinigen (höchstens 200 Objekte) */
 export function objekteAus(roh: unknown): BlattObjekt[] {
@@ -217,9 +227,10 @@ export function objekteAus(roh: unknown): BlattObjekt[] {
   if (!Array.isArray(liste)) return []
   return liste.slice(0, 200).flatMap((o): BlattObjekt[] => {
     const x = (o ?? {}) as Record<string, unknown>
-    const t = x.t === 'text' || x.t === 'linie' || x.t === 'punkt' || x.t === 'form' ? x.t : null
+    const t = x.t === 'text' || x.t === 'linie' || x.t === 'punkt' || x.t === 'form' || x.t === 'strecke' || x.t === 'bogen' ? x.t : null
     if (!t) return []
     if (t === 'form' && !FORM_ARTEN.has(x.f as FormArt)) return []
+    if (t === 'bogen' && !(Number(x.r) > 1)) return []
     const s = Math.round(Number(x.s))
     // Seiten 0–19, Bilder 20–39 (blattBilder.ts), Notizrand 41–60 (blattNotizrand.ts, 03.11.2026)
     if (!Number.isInteger(s) || s < 0 || s > 60) return []
@@ -230,7 +241,12 @@ export function objekteAus(roh: unknown): BlattObjekt[] {
         t,
         x: zahl(x.x),
         y: zahl(x.y, 20000),
-        ...(t === 'linie' ? { x2: zahl(x.x2), y2: zahl(x.y2, 20000) } : {}),
+        ...(t === 'linie' || t === 'strecke' ? { x2: zahl(x.x2), y2: zahl(x.y2, 20000) } : {}),
+        // Zirkel (02.12.2026): Radius bis eine Seitenbreite, Winkel in Grad
+        ...(t === 'bogen'
+          ? { r: Math.min(1200, zahl(x.r)), a1: winkel(x.a1, 720), a2: winkel(x.a2, 360) || 360 }
+          : {}),
+        ...((t === 'strecke' || t === 'bogen') && x.ohneMass === true ? { ohneMass: true } : {}),
         ...(t === 'linie' && typeof x.v1 === 'string' && x.v1 ? { v1: x.v1.slice(0, 20) } : {}),
         ...(t === 'linie' && typeof x.v2 === 'string' && x.v2 ? { v2: x.v2.slice(0, 20) } : {}),
         ...(t === 'text' ? { w: Math.max(40, Math.min(600, zahl(x.w) || 160)) } : {}),
@@ -264,6 +280,8 @@ export function objekteSvg(objekte: BlattObjekt[], breite: number, hoehe: number
     const f = o.farbe ?? '#1d4ed8'
     if (o.t === 'linie') teile.push(linieSvg(o))
     if (o.t === 'form') teile.push(formSvg(o, f))
+    if (o.t === 'strecke') teile.push(streckeSvg(o))
+    if (o.t === 'bogen') teile.push(bogenSvg(o))
     if (o.t === 'punkt') {
       teile.push(`<circle cx="${o.x}" cy="${o.y}" r="4.5" fill="${f}"/>`)
       if (o.text) teile.push(`<text x="${o.x + 8}" y="${o.y - 6}" font-size="13" font-family="sans-serif" fill="${f}">${esc(o.text)}</text>`)
@@ -310,14 +328,16 @@ export function objekteText(objekte: BlattObjekt[]): string {
   const punkte = objekte.filter((o) => o.t === 'punkt')
   const linien = objekte.filter((o) => o.t === 'linie')
   const formen = objekte.filter((o) => o.t === 'form')
-  if (!kaestchen.length && !punkte.length && !linien.length && !formen.length) return ''
+  if (!kaestchen.length && !punkte.length && !linien.length && !formen.length && !objekte.some((o) => o.t === 'strecke' || o.t === 'bogen')) return ''
   return [
     kaestchen.length ? `Textkästchen auf dem Blatt: ${kaestchen.map((o) => `„${o.text!.trim().replace(/\s+/g, ' ')}“`).join('; ')}` : '',
     linien.length
       ? `${linien.length} Verbindungslinie(n) gezogen (Lage siehe Seitenbild)${linien.some((o) => o.jahr1 || o.jahr2) ? `; auf der Zeitleiste markiert: ${linien.flatMap((o) => [o.jahr1, o.jahr2].filter(Boolean)).join(', ')}` : ''}`
       : '',
     punkte.length ? `${punkte.length} Punkt(e) gesetzt${punkte.some((o) => o.text) ? `: ${punkte.map((o) => o.text || '–').join(', ')}` : ''}` : '',
-    formen.length ? `Formen gelegt: ${formen.map((o) => FORMEN.find((x) => x.art === o.f)?.name ?? 'Form').join(', ')} (Lage siehe Seitenbild)` : ''
+    formen.length ? `Formen gelegt: ${formen.map((o) => FORMEN.find((x) => x.art === o.f)?.name ?? 'Form').join(', ')} (Lage siehe Seitenbild)` : '',
+    // Lineal und Zirkel (02.12.2026): gemessene Längen, Winkel, Radien, erkannte Dreiecke
+    geometrieText(objekte)
   ]
     .filter(Boolean)
     .join('\n')
