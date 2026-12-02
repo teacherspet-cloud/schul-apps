@@ -1717,5 +1717,12 @@ export interface BoardPlan {
    * Tafelbild aus der Pipeline der Tafelbild-App (28.11.2026): gezeichnete Tafel als Bild, dazu der Verweis auf das
    * Dokument in „Meine Tafelbilder" (dort bearbeiten). Fehlt es: älteres Text-Tafelbild (Bereiche mit Stichpunkten).
    */
-  bild?: { dataUrl: string; tafelbildId: string; format: string; seitenverhaeltnis: number }
+  bild?: {
+    dataUrl: string
+    tafelbildId: string
+    format: string
+    seitenverhaeltnis: number
+    /** Zeichenstand (TAFEL_BILD_STAND); älter → beim Öffnen ohne KI neu gezeichnet. Fehlt = vor 0.4.362 */
+    stand?: number
+  }
 }

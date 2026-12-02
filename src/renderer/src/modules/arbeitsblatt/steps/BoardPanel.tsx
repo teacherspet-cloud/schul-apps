@@ -2,7 +2,7 @@ import { ActionIcon, Alert, SegmentedControl, Button, Card, Group, Popover, Stac
 import { formatInfo, type FormatId } from '../../tafelbild/formate'
 import { IconChalkboard, IconExternalLink, IconRefresh, IconSparkles, IconTrash } from '@tabler/icons-react'
 import { openDocument } from '../../../shared/navigation'
-import { istStichpunktTafelbild, tafelbildAktualisieren, tafelbildAusStichpunkten, tafelbildFuerBlatt, verknuepftesTafelbild } from '../generation/tafelbildApp'
+import { istStichpunktTafelbild, tafelBildVeraltet, tafelbildAktualisieren, tafelbildAusStichpunkten, tafelbildFuerBlatt, verknuepftesTafelbild } from '../generation/tafelbildApp'
 import { symbolAusText } from '../../tafelbild/symbole'
 import { useEffect, useRef, useState } from 'react'
 import { notifyError } from '../../../shared/util'
@@ -117,7 +117,10 @@ export function BoardPanel({ ws }: { ws: Worksheet; profile?: LearnerProfile }):
    */
   const geheilt = useRef('')
   const verknuepftesBild = verknuepftesTafelbild(boards)
-  const mitSymbolwort = Boolean(verknuepftesBild) && boards.some((b) => b.sections.some((s) => s.points.some((p) => symbolAusText(p).symbol)))
+  // Dazu jedes Bild aus einem älteren Zeichenstand (02.12.2026: Bild aus 0.4.360 mit Text unter dem Kastenrand blieb
+  // nach dem Fix in 0.4.361 stehen, weil kein Symbolwort mehr darin stand)
+  const mitSymbolwort =
+    Boolean(verknuepftesBild) && boards.some((b) => tafelBildVeraltet(b) || b.sections.some((s) => s.points.some((p) => symbolAusText(p).symbol)))
   useEffect(() => {
     const schluessel = `${ws.createdAt ?? ws.meta.title}:${verknuepftesBild}`
     if (!mitSymbolwort || !verknuepftesBild || busy || geheilt.current === schluessel) return

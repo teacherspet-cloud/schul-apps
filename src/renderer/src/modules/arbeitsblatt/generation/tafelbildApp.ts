@@ -96,6 +96,17 @@ async function alsJpeg(png: string): Promise<string> {
   }
 }
 
+/**
+ * Zeichenstand der Tafelbilder auf dem Blatt. Das Blatt trägt ein fertig gezeichnetes Bild; ein Fix am Zeichnen oder am
+ * Heilen beim Öffnen (tafelbild/model.ts › normalisiere) kommt dort sonst nie an (02.12.2026: Bild aus 0.4.360 mit
+ * Text unter dem Kastenrand blieb, obwohl 0.4.361 das Einpassen behob). Bei jeder solchen Änderung hochzählen – ältere
+ * Bilder zeichnet der Tafelbild-Bereich beim Öffnen von selbst neu (ohne KI).
+ */
+export const TAFEL_BILD_STAND = 1
+
+/** Bild älter als der aktuelle Zeichenstand? */
+export const tafelBildVeraltet = (b: BoardPlan): boolean => Boolean(b.bild) && (b.bild?.stand ?? 0) < TAFEL_BILD_STAND
+
 /** Die gezeichneten Formate als Tafelbild-Bausteine des Arbeitsblatts (Bild + Text als Rückfall) */
 export async function boardsAusTafelbild(inhalt: TbInhalt, tafeln: TbTafel[], tafelbildId: string): Promise<BoardPlan[]> {
   const aus: BoardPlan[] = []
@@ -106,7 +117,7 @@ export async function boardsAusTafelbild(inhalt: TbInhalt, tafeln: TbTafel[], ta
     const herkunft = new Map(inhalt.knoten.map((k) => [k.titel, k.ausAufgaben ?? '']))
     plan.sections = plan.sections.map((s) => ({ ...s, fromTasks: herkunft.get(s.heading) ?? s.fromTasks }))
     plan.steps = inhalt.schritte.map((s) => ({ phase: s.phase, impulse: s.impuls, expected: s.erwartet ?? '' }))
-    aus.push({ ...plan, bild: { dataUrl: await alsJpeg(await pngDataUrl(tafel, {}, 2000)), tafelbildId, format: tafel.format, seitenverhaeltnis: f.breite / f.hoehe } })
+    aus.push({ ...plan, bild: { dataUrl: await alsJpeg(await pngDataUrl(tafel, {}, 2000)), tafelbildId, format: tafel.format, seitenverhaeltnis: f.breite / f.hoehe, stand: TAFEL_BILD_STAND } })
   }
   return aus
 }
