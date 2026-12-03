@@ -53,6 +53,29 @@ describe('Lineal und Zirkel', () => {
     expect(objekteText(fertig)).toContain('GEOMETRIE')
   })
 
+  it('gespiegeltes Dreieck und nachgebesserter Bogen (03.12.2026): Radien je Ecke geprüft, ein Zirkel statt zwei', () => {
+    // Grundseite 6 cm, links 5 cm, rechts 4 cm – Bogen links erst zu kurz, dann nachgezogen
+    const L = { x: cm(5), y: cm(17.3) }
+    const R = { x: cm(11), y: cm(17.3) }
+    const dx = (36 + 25 - 16) / 12
+    const S = { x: cm(5 + dx), y: cm(17.3 - Math.sqrt(25 - dx * dx)) }
+    const t = geometrieText([
+      o({ t: 'strecke', x: L.x, y: L.y, x2: R.x, y2: R.y }, 's1'),
+      o({ t: 'bogen', x: L.x, y: L.y, r: cm(5), a1: -40, a2: 10 }, 'b1'),
+      o({ t: 'bogen', x: L.x, y: L.y, r: cm(5), a1: -120, a2: 90 }, 'b2'),
+      o({ t: 'bogen', x: R.x, y: R.y, r: cm(4), a1: -150, a2: 70 }, 'b3'),
+      o({ t: 'strecke', x: L.x, y: L.y, x2: S.x, y2: S.y }, 's2'),
+      o({ t: 'strecke', x: R.x, y: R.y, x2: S.x, y2: S.y }, 's3')
+    ])
+    expect(t).toContain('Zirkel 1: Bogen über 100° um (5,0|17,3) mit r = 5,0 cm (in 2 Zügen gezogen')
+    expect(t).toContain('Zirkel 2: Bogen über 70° um (11,0|17,3) mit r = 4,0 cm')
+    expect(t).not.toContain('Zirkel 3')
+    expect(t).toMatch(/Zirkel 2 um die Ecke \(11,0\|17,3\) mit r = 4,0 cm geht durch die Ecke .* also richtig/)
+    expect(t).toMatch(/Zirkel 1 um die Ecke \(5,0\|17,3\) mit r = 5,0 cm geht durch die Ecke .* also richtig/)
+    expect((t.match(/Schnittpunkte der Zirkelbögen: \([^)]*\)(, )?/)?.[0] ?? '').endsWith(', ')).toBe(false)
+    expect(KONSTRUKTIONS_REGEL).toContain('verlange nie, die Radien zu tauschen')
+  })
+
   it('speichert, zeichnet für Druck und KI-Bild, Maß ausblendbar', () => {
     const roh = JSON.stringify([...konstruktion, { id: 'x', s: 0, t: 'bogen', x: 1, y: 1, r: 0 }, { ...konstruktion[0], id: 'm', ohneMass: true }])
     const liste = objekteAus(roh)

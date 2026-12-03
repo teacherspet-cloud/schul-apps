@@ -258,13 +258,32 @@ export function geometrieText(objekte: BlattObjekt[]): string {
       )}, Winkel zur Waagerechten ${streckenWinkel(s)}°`
     )
   )
-  boegen.forEach((b, i) =>
-    zeilen.push(
-      `- Zirkel ${i + 1}: ${istVollkreis(b) ? 'ganzer Kreis' : `Bogen über ${Math.round(Math.abs(b.a2 ?? 0))}°`} um ${lage(b.x, b.y)} mit r = ${cmText(
-        b.r ?? 0
-      )}`
+  // Bögen mit gleichem Einstich und gleichem Radius (± 1 mm) sind ein Bogen in mehreren Zügen – etwa erst zu kurz
+  // gezogen, dann nachgebessert (03.12.2026). Sie zählen als ein Zirkel, sonst bemängelt die KI einen „doppelten" Bogen.
+  const gruppen: BlattObjekt[][] = []
+  for (const b of boegen) {
+    const g = gruppen.find(
+      ([e]) => Math.hypot(e.x - b.x, e.y - b.y) <= PX_JE_MM && Math.abs((e.r ?? 0) - (b.r ?? 0)) <= PX_JE_MM
     )
-  )
+    if (g) g.push(b)
+    else gruppen.push([b])
+  }
+  gruppen.forEach((g, i) => {
+    const [b] = g
+    const grad = Math.min(360, g.reduce((s, x) => s + (istVollkreis(x) ? 360 : Math.abs(x.a2 ?? 0)), 0))
+    zeilen.push(
+      `- Zirkel ${i + 1}: ${grad >= 359.5 ? 'ganzer Kreis' : `Bogen über ${Math.round(grad)}°`} um ${lage(b.x, b.y)} mit r = ${cmText(b.r ?? 0)}${
+        g.length > 1 ? ` (in ${g.length} Zügen gezogen, also nachgebessert – zählt als EIN Bogen)` : ''
+      }`
+    )
+  })
+  /** Nummern der Zirkel, auf deren Bogen der Punkt liegt */
+  const zirkelDurch = (e: { x: number; y: number }): number[] =>
+    gruppen
+      .map((g, gi) =>
+        g.some((b) => Math.abs(Math.hypot(e.x - b.x, e.y - b.y) - (b.r ?? 0)) <= PX_JE_MM && aufBogen(b, e)) ? gi + 1 : 0
+      )
+      .filter(Boolean)
   // Dreiecke aus drei Strecken, deren Enden sich (± 2 mm) treffen
   const nah = (p: { x: number; y: number }, q: { x: number; y: number }): boolean => Math.hypot(p.x - q.x, p.y - q.y) <= 2 * PX_JE_MM
   const enden = (s: BlattObjekt): { x: number; y: number }[] => [
@@ -285,8 +304,20 @@ export function geometrieText(objekte: BlattObjekt[]): string {
         if (!e1 || !e2 || !e3 || nah(e1, e2) || nah(e2, e3) || nah(e1, e3)) continue
         n++
         const ecken = [e1, e2, e3]
-        const auf = ecken.map((e) =>
-          boegen.map((b, bi) => (Math.abs(Math.hypot(e.x - b.x, e.y - b.y) - (b.r ?? 0)) <= PX_JE_MM && aufBogen(b, e) ? bi + 1 : 0)).filter(Boolean)
+        const auf = ecken.map(zirkelDurch)
+        // Bogen um eine Ecke prüft die App selbst: Er passt, wenn er durch eine andere Ecke geht – sein Radius ist dann
+        // genau die Seite dorthin. Welche Ecke welchen Radius bekommt, ist frei (gespiegeltes Dreieck ist richtig).
+        const umEcken: string[] = []
+        ecken.forEach((e) =>
+          gruppen.forEach((g, gi) => {
+            if (!nah(e, g[0])) return
+            const ziel = ecken.find((q) => q !== e && zirkelDurch(q).includes(gi + 1))
+            umEcken.push(
+              ziel
+                ? `Zirkel ${gi + 1} um die Ecke ${lage(e.x, e.y)} mit r = ${cmText(g[0].r ?? 0)} geht durch die Ecke ${lage(ziel.x, ziel.y)} – Radius = Länge dieser Dreiecksseite, also richtig`
+                : `Zirkel ${gi + 1} um die Ecke ${lage(e.x, e.y)} mit r = ${cmText(g[0].r ?? 0)} geht durch keine andere Ecke`
+            )
+          })
         )
         zeilen.push(
           `- Dreieck aus den Strecken ${i + 1}, ${j + 1}, ${k + 1}: Seiten ${[strecken[i], strecken[j], strecken[k]]
@@ -300,11 +331,14 @@ export function geometrieText(objekte: BlattObjekt[]): string {
                   .filter(Boolean)
                   .join('; ')}`
               : ''
-          }`
+          }${umEcken.length ? `; Bögen um die Ecken (von der App geprüft): ${umEcken.join('; ')}` : ''}`
         )
       }
   // Schnittpunkte der Bögen – die markierte Stelle einer Konstruktion
-  const schnitte = fangpunkte(boegen).filter((p) => p.art === 'schnitt')
+  // (nachgebesserte Bögen liefern denselben Schnittpunkt mehrfach – nur einmal nennen)
+  const schnitte = fangpunkte(boegen)
+    .filter((p) => p.art === 'schnitt')
+    .filter((p, i, alle) => alle.findIndex((q) => Math.hypot(p.x - q.x, p.y - q.y) <= PX_JE_MM) === i)
   if (schnitte.length)
     zeilen.push(
       `- Schnittpunkte der Zirkelbögen: ${schnitte
@@ -320,4 +354,4 @@ export const GEOMETRIE_MARKE = 'GEOMETRIE (von der App gemessen'
 
 /** Regel für die KI-Rückmeldung (während der Bearbeitung und beim Einreichen) */
 export const KONSTRUKTIONS_REGEL =
-  '- KONSTRUKTION MIT LINEAL UND ZIRKEL: Die Werte unter „GEOMETRIE" hat die App exakt gemessen – sie sind verbindlich; schätze Längen und Winkel nie am Seitenbild. Toleranz: ±1 mm bei Längen und Radien, ±1° bei Winkeln. Prüfe die verlangten Maße, ob die Figur geschlossen ist und – wenn die Aufgabe eine Konstruktion verlangt – ob die Konstruktion sichtbar ist (z. B. Dreieck aus drei Seiten: Grundseite, Zirkelbögen um ihre Enden mit den beiden anderen Seitenlängen, dritte Ecke im Schnittpunkt der Bögen). Nenne unter „fehlt" jede Abweichung mit dem gemessenen Wert („Die Seite von (2,0|5,0) nach (6,6|5,0) misst 4,6 cm.", „Um die zweite Ecke fehlt der Zirkelbogen."); die in der Aufgabe vorgegebenen Maße darfst du nennen. Im „schritt" ein konkreter Handgriff mit Lineal oder Zirkel („Stelle den Zirkel auf die verlangte Länge ein und stich in den rechten Endpunkt ein."). Mit dem Stift freihändig Gezeichnetes beurteilst du am Seitenbild nur grob.'
+  '- KONSTRUKTION MIT LINEAL UND ZIRKEL: Die Werte unter „GEOMETRIE" hat die App exakt gemessen – sie sind verbindlich; schätze Längen und Winkel nie am Seitenbild. Toleranz: ±1 mm bei Längen und Radien, ±1° bei Winkeln. Prüfe die verlangten Maße, ob die Figur geschlossen ist und – wenn die Aufgabe eine Konstruktion verlangt – ob die Konstruktion sichtbar ist (z. B. Dreieck aus drei Seiten: Grundseite, Zirkelbögen um ihre Enden mit den beiden anderen Seitenlängen, dritte Ecke im Schnittpunkt der Bögen). Die Lage ist frei: Ein gespiegeltes oder gedrehtes Dreieck ist richtig, und welcher Endpunkt der Grundseite welchen der beiden Radien bekommt, entscheiden die Lernenden – ein Bogen um eine Ecke ist richtig, wenn sein Radius die Länge der Seite von dieser Ecke zur dritten Ecke hat (steht unter „Bögen um die Ecken"); verlange nie, die Radien zu tauschen. Ein Zirkel „in mehreren Zügen gezogen" ist eine Nachbesserung, kein doppelter Bogen – bemängle das nicht. Nenne unter „fehlt" jede Abweichung mit dem gemessenen Wert („Die Seite von (2,0|5,0) nach (6,6|5,0) misst 4,6 cm.", „Um die zweite Ecke fehlt der Zirkelbogen."); die in der Aufgabe vorgegebenen Maße darfst du nennen. Im „schritt" ein konkreter Handgriff mit Lineal oder Zirkel („Stelle den Zirkel auf die verlangte Länge ein und stich in den rechten Endpunkt ein."). Mit dem Stift freihändig Gezeichnetes beurteilst du am Seitenbild nur grob.'
