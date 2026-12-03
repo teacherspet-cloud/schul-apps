@@ -73,6 +73,7 @@ import { abgleichText, freigabeAbgleich, schonImKurs, type BestehendeGrammatik }
 import FreigabePlanen, { planGeaendert, planKnopf, planKoerper, planMeldung, planStart, type PlanWahl } from '../../shared/components/FreigabePlanen'
 import { gruppenAuswahl } from '../../shared/lerngruppenWahl'
 import ZahlFeld from '../../shared/components/ZahlFeld'
+import { SpitznamenHaken } from '../../shared/components/SpitznamenHaken'
 
 interface Zuweisung {
   id: string
@@ -100,6 +101,8 @@ export interface Entwurf {
     lerngruppeId: string
     schueler: string[]
     gaeste: boolean
+    /** Gäste mit Spitzname trotz IServ (03.12.2026) */
+    spitznamen?: boolean
     bis: number | null
     gruppe: string
     vokId?: string
@@ -336,6 +339,7 @@ export function Freigeben({ schliessen, vorgabe }: { schliessen: () => void; vor
   const [gruppe, setGruppe] = useState<string | null>(null)
   const [einzelne, setEinzelne] = useState<string[]>([])
   const [qr, setQr] = useState(false)
+  const [spitznamen, setSpitznamen] = useState(false)
   const [bis, setBis] = useState('')
   // „Planen …" (09.10.2026, wie bei Vokabeln): gilt beim Freigeben nach der Sichtung
   const [plan, setPlan] = useState<PlanWahl>(planStart)
@@ -507,6 +511,7 @@ export function Freigeben({ schliessen, vorgabe }: { schliessen: () => void; vor
       lerngruppeId: art === 'gruppe' ? gruppe! : '',
       schueler: art === 'einzeln' ? einzelne : [],
       gaeste: art === 'code' || qr,
+      spitznamen: (art === 'code' || qr) && spitznamen,
       bis: festeKlasse ? null : ausFeld(bis, '23:59:00'),
       gruppe: gruppenName,
       ...(art === 'vok' && vokId ? { vokId } : {}),
@@ -867,6 +872,7 @@ export function Freigeben({ schliessen, vorgabe }: { schliessen: () => void; vor
               <NurExperte geaendert={art !== 'code' && qr && 'zusätzlich per QR-Code'}>
                 {art !== 'code' && <Switch label="Zusätzlich per QR-Code / Code zugänglich" checked={qr} onChange={(e) => setQr(e.currentTarget.checked)} />}
               </NurExperte>
+              <SpitznamenHaken qr={art === 'code' || qr} wert={spitznamen} setze={setSpitznamen} />
             </>
           )}
           {!festeKlasse && (
@@ -971,6 +977,7 @@ export function EntwurfAnsehen({ e, schliessen, fertig }: { e: Entwurf; schliess
         lerngruppeId: e.empfaenger.lerngruppeId,
         schueler: e.empfaenger.schueler,
         gaeste: e.empfaenger.gaeste,
+        spitznamen: e.empfaenger.spitznamen === true,
         bis: e.empfaenger.bis,
         ...(e.empfaenger.vokId ? { vokId: e.empfaenger.vokId } : {}),
         ...(extra ? { art: extra, fuer: fuer.map((f) => f.id) } : {}),

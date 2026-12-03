@@ -18,6 +18,7 @@ import { fruehGrund } from '../shared/schuelerFarben'
 // Härtung (23.10.2026, Prüfung des Schulträgers): Kopfzeilen und Bremse für Code-Abfragen
 import { allgemeineKoepfe, programmSeitenKoepfe, ueberHttps } from './sicherheitsKoepfe'
 import { codeBremseAnfrage } from './codeBremse'
+import { codeMitSpitzname, rueckkehrRoute } from './spitzname'
 import { darstellungPruefen } from './darstellungFelder'
 import { fachobmannFaecher } from './fachobleute'
 import { appsFuer } from './appFreigaben'
@@ -869,6 +870,8 @@ export function starteServer(opts: ServerOptionen): Promise<Server> {
     // App-Freigaben (23.10.2026): Änderungen in Apps, die es nur auf dem Server gibt, nur mit Freigabe
     if (sitzung?.nutzer.rolle === 'lehrkraft' && !routeErlaubt(url.pathname, req.method ?? 'GET', appsFuer(sitzung.nutzer)))
       return json(res, 403, { fehler: 'Diese App ist für dieses Konto nicht freigegeben.' })
+    // Rückkehrcode der Spitznamen-Gäste (03.12.2026, spitzname.ts) – ohne Anmeldung
+    if (await rueckkehrRoute(k)) return
     for (const route of opts.routen ?? []) if (await route(k)) return
 
     // ---------- Ab hier nur angemeldet
@@ -879,7 +882,12 @@ export function starteServer(opts: ServerOptionen): Promise<Server> {
         if (datei) return statisch(res, decodeURIComponent(url.pathname), String(req.headers['accept-encoding'] ?? ''))
         // Onlinetest per QR-Code: Solange IServ nicht freigeschaltet ist, reicht der Name (SchuelerBereich, src/server/onlinetest.ts)
         // Grammatiktraining (gt) und Unterrichtsreihe (rq) per QR-Code ebenso
-        if ((/^\/s\/(?:[tfw]|vt|gt|rq)\/[A-Za-z0-9]{4,12}\/?$/.test(url.pathname) || url.pathname === '/s/' || url.pathname === '/s') && !iservBereit())
+        // Mit IServ: Codes, deren Freigabe Spitznamen-Gäste zulässt (03.12.2026, spitzname.ts), zeigen ihre Eintrittsseite
+        // (IServ-Anmeldung oder Spitzname) statt sofort zur IServ-Anmeldung zu springen
+        if (
+          ((/^\/s\/(?:[tfw]|vt|gt|rq)\/[A-Za-z0-9]{4,12}\/?$/.test(url.pathname) || url.pathname === '/s/' || url.pathname === '/s') && !iservBereit()) ||
+          codeMitSpitzname(url.pathname)
+        )
           return statisch(res, '/s/', String(req.headers['accept-encoding'] ?? ''))
         res.writeHead(302, {
           location: `/anmelden?ziel=${encodeURIComponent(url.pathname.startsWith('/s/') ? url.pathname : '/')}`,

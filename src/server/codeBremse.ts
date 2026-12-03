@@ -28,7 +28,7 @@ export const CODE_BREMSE_MELDUNG = 'Von hier wurden gerade sehr viele unbekannte
 /** GET-Abfragen mit ?code= */
 const GET_WEGE = /^\/s\/api\/(?:(?:aufgabe|blatt|reihe|vokabeln|grammatik|spiel)\/)?zugang$/
 /** POST-Wege mit dem Code im Körper */
-const POST_WEGE = /^\/s\/api\/(?:gast|vokabeln\/anmelden|(?:aufgabe|blatt|reihe|vokabeln|grammatik)\/(?:gast|wieder))$/
+const POST_WEGE = /^\/s\/api\/(?:gast|vokabeln\/anmelden|rueckkehr|(?:aufgabe|blatt|reihe|vokabeln|grammatik)\/(?:gast|wieder))$/
 /** Onlinetest: antwortet immer 200 (bekannt: true/false) – meldet selbst über codeErgebnis */
 const SELBST_GEMELDET = '/s/api/zugang'
 

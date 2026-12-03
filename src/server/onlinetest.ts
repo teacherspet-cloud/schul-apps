@@ -63,6 +63,7 @@ import { imNutzer, type Nutzer } from './kontext'
 import { alsNutzer, json, leseKoerper, setzeSitzungsCookie, type Anfrage, type Aufruf } from './http'
 import { GAST_BREMSE_MELDUNG, gastBremse } from './bremse'
 import { iservBereit } from './anmeldung'
+import { spitznameBeitritt, spitznamenAn, spitznamenPruefer } from './spitzname'
 import { inIservGruppe, klasseDerLerngruppe } from './klassenliste'
 import { mitNamensliste, registerVergessen } from './namensschutz'
 import { PULS_MS } from '../main/services/lanServer'
@@ -368,6 +369,8 @@ export interface Einstellungen {
    * Ergebnisse auch in „Meine Ergebnisse". Fehlt bei älteren Tests: erlaubt (wie bisher).
    */
   gaeste?: boolean
+  /** Gäste mit Spitzname auch mit IServ (03.12.2026, spitzname.ts) – eigener Haken der Lehrkraft */
+  spitznamen?: boolean
   /** Gehört zu einer Unterrichtsreihe (eigenes Tempo, startet beim Beitreten; nicht in der Liste „Offene Tests") */
   reihe?: boolean
   /** Kopf und Einstellungen des Vokabeltests – für die Abgabe als Blatt (renderer/modules/onlinetest/blattAnsicht.tsx) */
@@ -504,6 +507,7 @@ export function testErstellen(
     figur?: { winkend?: unknown; jubelnd?: unknown }
     handschrift?: boolean
     gaeste?: boolean
+    spitznamen?: boolean
     /** Termin „JJJJ-MM-TT" (10.10.2026) und „Für Lernende ausblenden" */
     termin?: string | null
     terminVerborgen?: boolean
@@ -536,6 +540,7 @@ export function testErstellen(
     ...(figuren.length ? { figur: true } : {}),
     handschrift: e.handschrift !== false,
     gaeste: e.gaeste !== false,
+    ...(e.spitznamen ? { spitznamen: true } : {}),
     ...(woerterbuecherAus(e.woerterbuecher).length ? { woerterbuecher: woerterbuecherAus(e.woerterbuecher) } : {}),
     ...(terminBereinigt(e.termin) ? { termin: terminBereinigt(e.termin)!, ...(e.terminVerborgen ? { terminVerborgen: true } : {}) } : {}),
     ...(e.test ? { blatt: { header: { ...e.test.header, illustrationen: { an: false } }, settings: e.test.settings, fontSize: e.test.fontSize } } : {})
@@ -1308,6 +1313,10 @@ function ergebnisFuer(test: Test, t: TeilnahmeZeile) {
 
 export function schuelerRoute(aufruf?: Aufruf): (k: Anfrage) => Promise<boolean> {
   if (aufruf) kiAufruf = aufruf
+  spitznamenPruefer('t', (c) => {
+    const t = testNachCode(c)
+    return Boolean(t && t.status !== 'beendet' && spitznamenAn(t.einstellungen.spitznamen))
+  })
   return async (k) => {
     const { url, req, res, sitzung } = k
     if (!url.pathname.startsWith('/s/api/')) return false
@@ -1317,11 +1326,24 @@ export function schuelerRoute(aufruf?: Aufruf): (k: Anfrage) => Promise<boolean>
     // ---------- Beitritt mit Namen (ohne IServ): Gastkonto nur für diesen Test
     if (req.method === 'POST' && was === 'gast') {
       if (!mitKopf) return (json(res, 403, { fehler: 'Nur aus der App.' }), true)
-      if (iservBereit()) return (json(res, 403, { fehler: 'Bitte mit IServ anmelden.' }), true)
       const k0 = await koerperRoh(k)
       const test = testNachCode(String(k0.code ?? ''))
       if (!test) return (json(res, 404, { fehler: 'Diesen Code kennen wir nicht – bitte genau prüfen.' }), true)
       if (test.status === 'beendet') return (json(res, 409, { fehler: 'Dieser Test ist beendet.' }), true)
+      // Mit IServ nur per Spitzname und nur, wenn die Lehrkraft es zugelassen hat (03.12.2026, spitzname.ts)
+      if (iservBereit()) {
+        if (!spitznamenAn(test.einstellungen.spitznamen)) return (json(res, 403, { fehler: 'Bitte mit IServ anmelden.' }), true)
+        const ts0 = teilnahmenVon(test.id)
+        if (sitzung?.nutzer.quelle === 'gast' && ts0.some((t) => t.schueler_id === sitzung.nutzer.id))
+          return (json(res, 200, { ok: true, name: sitzung.nutzer.name }), true)
+        const namen0 = new Map(alleNutzer().map((n) => [n.id, n.name]))
+        return spitznameBeitritt(k, k0.spitzname, {
+          belegt: ts0.map((t) => namen0.get(t.schueler_id) ?? ''),
+          max: MAX_GAESTE,
+          bereich: 'onlinetest',
+          eintragen: (gid) => void teilnahmeAnlegen(test, gid)
+        })
+      }
       if (test.einstellungen.gaeste === false)
         return (json(res, 403, { fehler: 'Diesen Test schreibst du mit deinem Schülerkonto – bitte anmelden.', anmelden: true }), true)
       const name = gastName(k0.name)
@@ -1355,7 +1377,16 @@ export function schuelerRoute(aufruf?: Aufruf): (k: Anfrage) => Promise<boolean>
       // Unbekannte Codes zählen für die Bremse je Adresse (23.10.2026, Prüfung des Schulträgers, codeBremse.ts)
       codeErgebnis(k.ip, String(url.searchParams.get('code') ?? ''), Boolean(test))
       // bekannt (09.10.2026): Unbekannter Code → die Seite meldet das, statt nach dem Namen zu fragen
-      return (json(res, 200, { gaeste: !test || test.einstellungen.gaeste !== false, bekannt: Boolean(test) }), true)
+      return (
+        json(res, 200, {
+          gaeste: !test || test.einstellungen.gaeste !== false,
+          bekannt: Boolean(test),
+          // Mit IServ: Gäste nur per Spitzname, wenn zugelassen (03.12.2026)
+          iserv: iservBereit(),
+          spitzname: Boolean(test && test.status !== 'beendet' && spitznamenAn(test.einstellungen.spitznamen))
+        }),
+        true
+      )
     }
 
     if (!sitzung) return (json(res, 401, { fehler: 'Nicht angemeldet.' }), true)
@@ -1844,6 +1875,7 @@ export function lehrkraftRoute(aufruf: Aufruf, adresse: string): (k: Anfrage) =>
           figur: k0.figur && typeof k0.figur === 'object' ? (k0.figur as { winkend?: unknown; jubelnd?: unknown }) : undefined,
           handschrift: k0.handschrift !== false,
           gaeste: k0.gaeste !== false,
+          spitznamen: k0.spitznamen === true,
           termin: typeof k0.termin === 'string' ? k0.termin : null,
           terminVerborgen: k0.terminVerborgen === true,
           blaetter: k0.blaetter

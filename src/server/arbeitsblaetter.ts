@@ -49,6 +49,7 @@ import { auswerten, mitarbeitAnfrage, mitarbeitAus, type AuswertungsKontext, typ
 import { spurEintragen, spurVon, type SpurQuelle } from './bewertungSpur'
 import { MITARBEIT_NOTEN, type MitarbeitNote, type Strenge } from '../shared/blattAuswertung'
 import { iservBereit } from './anmeldung'
+import { spitznameBeitritt, spitznamenAn, spitznamenPruefer } from './spitzname'
 import { mitNamensliste, registerVergessen } from './namensschutz'
 import { blattFassung, blattFassungen, verknuepfteFreigabeAnlegen, verknuepfteFreigabeRunden, verknuepfteFreigabeStatus } from './schuelerfeedback'
 import { PULS_MS } from '../main/services/lanServer'
@@ -159,6 +160,8 @@ const db = () => {
     if (!sp2.has('hilfen')) d.exec("ALTER TABLE blatt_abgaben ADD COLUMN hilfen TEXT NOT NULL DEFAULT '{}'")
     // Themenbereich, von Hand gewählt in „Freigegebene Blätter" (09.10.2026, ThemenBibliothek; verschlüsselt, feldschutz.ts)
     if (!spalten.has('themenbereich')) d.exec("ALTER TABLE blatt_freigaben ADD COLUMN themenbereich TEXT NOT NULL DEFAULT ''")
+    // Gäste mit Spitzname trotz IServ (03.12.2026, spitzname.ts): Haken der Lehrkraft
+    if (!spalten.has('spitznamen')) d.exec('ALTER TABLE blatt_freigaben ADD COLUMN spitznamen INTEGER NOT NULL DEFAULT 0')
     // Hinweis für die Lehrkraft (22.10.2026, KI-Sicherheitsprüfung): Zeitpunkt der letzten Antwort mit Anweisungen an die KI
     if (!sp2.has('ki_hinweis')) d.exec('ALTER TABLE blatt_abgaben ADD COLUMN ki_hinweis INTEGER NOT NULL DEFAULT 0')
     bereit = true
@@ -219,6 +222,8 @@ export interface Zeile {
   html: string
   aufgaben: string
   einstellungen: string
+  /** 1 = Gäste mit Spitzname auch mit IServ (03.12.2026) */
+  spitznamen?: number
   rueckmeldung_id: string
   status: 'offen' | 'beendet'
   erstellt: string
@@ -669,6 +674,10 @@ function kurz(z: Zeile, ich: NutzerInfo) {
 
 export function blaetterRoute(aufruf: Aufruf, adresse = ''): (k: Anfrage) => Promise<boolean> {
   const link = (code: string): string => `${adresse.replace(/\/$/, '')}/s/w/${code}`
+  spitznamenPruefer('w', (c) => {
+    const z = nachCode(c)
+    return Boolean(z && z.status === 'offen' && z.code && spitznamenAn(z.spitznamen))
+  })
   return async (k) => {
     const { url, req, res, sitzung } = k
     const schueler = url.pathname === '/s/api/blaetter' || url.pathname === '/s/api/blatt' || url.pathname.startsWith('/s/api/blatt/')
@@ -681,7 +690,7 @@ export function blaetterRoute(aufruf: Aufruf, adresse = ''): (k: Anfrage) => Pro
     if (req.method === 'GET' && url.pathname === '/s/api/blatt/zugang') {
       const z = nachCode(String(url.searchParams.get('code') ?? '').toUpperCase())
       if (!z || z.status !== 'offen') return (json(res, 404, { fehler: 'Dieses Arbeitsblatt gibt es nicht (mehr). Bitte den Code prüfen.' }), true)
-      return (json(res, 200, { id: z.id, titel: z.titel, gaeste: !iservBereit(), dabei: Boolean(sitzung && blattIstFuer(z, sitzung.nutzer)), ...zugangPlan('blatt', z.id, sitzung?.nutzer) }), true)
+      return (json(res, 200, { id: z.id, titel: z.titel, gaeste: !iservBereit(), spitzname: Boolean(z.code && spitznamenAn(z.spitznamen)), dabei: Boolean(sitzung && blattIstFuer(z, sitzung.nutzer)), ...zugangPlan('blatt', z.id, sitzung?.nutzer) }), true)
     }
     if (req.method === 'POST' && url.pathname === '/s/api/blatt/gast') {
       const k0 = (await k.koerper()) as Record<string, unknown>
@@ -693,11 +702,21 @@ export function blaetterRoute(aufruf: Aufruf, adresse = ''): (k: Anfrage) => Pro
         db().prepare('INSERT OR IGNORE INTO blatt_gaeste (freigabe_id, nutzer_id) VALUES (?, ?)').run(z.id, sitzung.nutzer.id)
         return (json(res, 200, { ok: true, id: z.id }), true)
       }
-      if (iservBereit()) return (json(res, 403, { fehler: 'Bitte mit IServ anmelden.' }), true)
-      const name = gastName(k0.name)
-      if (!name) return (json(res, 400, { fehler: 'Bitte Vorname und Anfangsbuchstaben des Nachnamens eingeben, z. B. „Anna K.“' }), true)
       const gaeste = db().prepare('SELECT nutzer_id FROM blatt_gaeste WHERE freigabe_id = ?').all(z.id) as { nutzer_id: string }[]
       const namen = new Map(alleNutzer().map((n) => [n.id, n.name.toLowerCase()]))
+      // Mit IServ nur per Spitzname und nur, wenn die Lehrkraft es zugelassen hat (03.12.2026)
+      if (iservBereit()) {
+        if (!z.code || !spitznamenAn(z.spitznamen)) return (json(res, 403, { fehler: 'Bitte mit IServ anmelden.' }), true)
+        return spitznameBeitritt(k, k0.spitzname, {
+          belegt: gaeste.map((x) => namen.get(x.nutzer_id) ?? ''),
+          max: 80,
+          bereich: 'arbeitsblatt',
+          antwort: { id: z.id },
+          eintragen: (gid) => void db().prepare('INSERT INTO blatt_gaeste (freigabe_id, nutzer_id) VALUES (?, ?)').run(z.id, gid)
+        })
+      }
+      const name = gastName(k0.name)
+      if (!name) return (json(res, 400, { fehler: 'Bitte Vorname und Anfangsbuchstaben des Nachnamens eingeben, z. B. „Anna K.“' }), true)
       if (gaeste.some((x) => namen.get(x.nutzer_id) === name.toLowerCase()))
         return (json(res, 409, { fehler: `„${name}“ ist schon dabei. Bitte einen zweiten Buchstaben des Nachnamens dazunehmen, z. B. „Anna Ko.“` }), true)
       if (gaeste.length >= 80) return (json(res, 429, { fehler: 'Für dieses Blatt sind schon zu viele Gäste angemeldet.' }), true)
@@ -1197,7 +1216,7 @@ export function blaetterRoute(aufruf: Aufruf, adresse = ''): (k: Anfrage) => Pro
       const code = mitGaesten ? neuerCode() : null
       db()
         .prepare(
-          "INSERT INTO blatt_freigaben (id, lehrkraft_id, lerngruppe_id, schueler, code, titel, html, aufgaben, einstellungen, rueckmeldung_id, status, erstellt) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'offen', ?)"
+          "INSERT INTO blatt_freigaben (id, lehrkraft_id, lerngruppe_id, schueler, code, titel, html, aufgaben, einstellungen, rueckmeldung_id, status, erstellt, spitznamen) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'offen', ?, ?)"
         )
         .run(
           id,
@@ -1210,7 +1229,8 @@ export function blaetterRoute(aufruf: Aufruf, adresse = ''): (k: Anfrage) => Pro
           JSON.stringify(aufgaben),
           JSON.stringify(einstellungen),
           rid,
-          new Date().toISOString()
+          new Date().toISOString(),
+          mitGaesten && k0.spitznamen === true ? 1 : 0
         )
       db()
         .prepare('UPDATE blatt_freigaben SET fach = ?, thema = ?, ueberthema = ?, merk = ?, loesung = ? WHERE id = ?')

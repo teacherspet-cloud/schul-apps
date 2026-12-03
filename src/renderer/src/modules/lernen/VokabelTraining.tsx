@@ -49,6 +49,7 @@ import { grammatikVorgabe, verbenDerListe } from './kurs/KursHinzufuegen'
 import { LernstandSymbol } from './kurs/LernstandVerlauf'
 import { alsKnopf } from '@shared/tastaturBedienung'
 import { gruppenAuswahl } from '../../shared/lerngruppenWahl'
+import { SpitznamenHaken } from '../../shared/components/SpitznamenHaken'
 
 /*
  * Die Kursseite steht seit 09.10.2026 in kurs/KursSeite.tsx („Kopf + Reiter", auch eingebettet in „Meine Klassen");
@@ -349,6 +350,7 @@ function Freigeben({ schliessen }: { schliessen: () => void }): React.JSX.Elemen
   const [termin, setTermin] = useState('')
   const [bis, setBis] = useState('')
   const [qr, setQr] = useState(false)
+  const [spitznamen, setSpitznamen] = useState(false)
   const [laeuft, setLaeuft] = useState(false)
   // Passende Grammatik gleich mit freigeben (08.10.2026): nach den Vokabeln öffnet der Grammatik-Dialog, vorbelegt
   const [mitGrammatik, setMitGrammatik] = useState(false)
@@ -378,7 +380,8 @@ function Freigeben({ schliessen }: { schliessen: () => void }): React.JSX.Elemen
           lerngruppeId: art === 'gruppe' ? gruppe : '',
           schueler: art === 'einzeln' ? einzelne : [],
           bis: art === 'gruppe' ? null : ausFeld(bis, '23:59:00'),
-          gaeste: art === 'code' || qr
+          gaeste: art === 'code' || qr,
+          spitznamen: (art === 'code' || qr) && spitznamen
         })
         notifySuccess('Kurs angelegt – jetzt die Grammatik wählen.')
         return setGrammatikDanach({ vokId: neueId, titel: titel || name, sprache, klassenKurs: art === 'gruppe' })
@@ -404,6 +407,7 @@ function Freigeben({ schliessen }: { schliessen: () => void }): React.JSX.Elemen
         testTermin: ausFeld(termin, '08:00:00'),
         bis: art === 'gruppe' ? null : ausFeld(bis, '23:59:00'),
         gaeste: art === 'code' || qr,
+        spitznamen: (art === 'code' || qr) && spitznamen,
         ...(auswahl.quelle ? { quelle: auswahl.quelle } : {}),
         // Mehrere Abschnitte/Units (08.10.2026): je Abschnitt ein Teil im Kasten „Freigegebene Abschnitte"
         ...(auswahl.teile ? { teile: auswahl.teile } : {}),
@@ -491,6 +495,7 @@ function Freigeben({ schliessen }: { schliessen: () => void }): React.JSX.Elemen
             data-vokabel-qr
           />
         )}
+        <SpitznamenHaken qr={art === 'code' || qr} wert={spitznamen} setze={setSpitznamen} />
         <Group align="flex-start" grow>
           {/* Feste Klasse (09.10.2026, abgestimmt): der Kurs läuft mit der Klasse weiter – kein Enddatum */}
           {art !== 'gruppe' && (

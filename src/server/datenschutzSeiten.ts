@@ -328,7 +328,7 @@ const BEREICHE: { bereich: string; zweck: string; daten: string }[] = [
   {
     bereich: 'Anmeldung und Konten',
     zweck: 'Zugang zur Plattform, Zuordnung zu Klassen und Kursen',
-    daten: 'Name, Benutzername, Rolle, Klassen-/Kursgruppen (aus IServ), Zeitpunkt der letzten Anmeldung; bei Gästen ein selbst gewählter Vorname und ein Anmeldecode'
+    daten: 'Name, Benutzername, Rolle, Klassen-/Kursgruppen (aus IServ), Zeitpunkt der letzten Anmeldung; bei Gästen ein selbst gewählter Vorname oder Spitzname und ein Anmelde- bzw. Rückkehrcode (nur als Prüfwert gespeichert)'
   },
   {
     bereich: 'Arbeitsblätter',

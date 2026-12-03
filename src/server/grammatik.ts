@@ -33,6 +33,7 @@ import { imNutzer } from './kontext'
 import { getSettings } from '../main/services/storage/settings'
 import { alleLernenden, gastInLerngruppe, gastName, gehoertZu, iservGruppeVon, lerngruppe, mitgliederVon } from './onlinetest'
 import { iservBereit } from './anmeldung'
+import { spitznameBeitritt, spitznamenAn, spitznamenPruefer } from './spitzname'
 import { gastEntfernen } from './gaeste'
 import {
   klasseFuer,
@@ -142,6 +143,8 @@ const db = () => {
     // Fest mit einem Vokabeltraining verbunden (08.10.2026, abgestimmt): gilt für genau dessen Lernende
     const spalten = new Set((d.prepare('PRAGMA table_info(gram_zuweisungen)').all() as { name: string }[]).map((s) => s.name))
     if (!spalten.has('vok_id')) d.exec("ALTER TABLE gram_zuweisungen ADD COLUMN vok_id TEXT NOT NULL DEFAULT ''")
+    // Gäste mit Spitzname trotz IServ (03.12.2026, spitzname.ts): Haken der Lehrkraft
+    if (!spalten.has('spitznamen')) d.exec('ALTER TABLE gram_zuweisungen ADD COLUMN spitznamen INTEGER NOT NULL DEFAULT 0')
     // Sprachenlernen (08.10.2026): Art ('' normal, 'foerder'/'forder' = Extra für einzelne) und Angaben der Freigabe
     // (Themen, Teilformen, Klasse, Lehrwerk) – für bekannte Grammatik und passende Spiele
     if (!spalten.has('art')) d.exec("ALTER TABLE gram_zuweisungen ADD COLUMN art TEXT NOT NULL DEFAULT ''")
@@ -165,6 +168,8 @@ const json_ = <T>(s: string | null | undefined, r: T): T => {
 
 interface Zeile {
   id: string
+  /** 1 = Gäste mit Spitzname auch mit IServ (03.12.2026) */
+  spitznamen?: number
   lehrkraft_id: string
   lerngruppe_id: string
   schueler: string
@@ -1357,6 +1362,10 @@ export function ausBankZuweisen(
 
 export function grammatikRoute(adresse = ''): (k: Anfrage) => Promise<boolean> {
   const link = (code: string): string => `${adresse.replace(/\/$/, '')}/s/gt/${code}`
+  spitznamenPruefer('gt', (c) => {
+    const z = nachCode(c)
+    return Boolean(z && istOffen(z) && z.code && spitznamenAn(z.spitznamen))
+  })
   return async (k) => {
     const { url, req, res, sitzung } = k
     const schueler = url.pathname === '/s/api/grammatik' || url.pathname.startsWith('/s/api/grammatik/')
@@ -1374,6 +1383,7 @@ export function grammatikRoute(adresse = ''): (k: Anfrage) => Promise<boolean> {
           id: z.id,
           titel: ohneKlasse(z.titel),
           gaeste: !iservBereit(),
+          spitzname: Boolean(z.code && spitznamenAn(z.spitznamen)),
           dabei: Boolean(sitzung && istFuer(z, sitzung.nutzer)),
           bis: z.bis,
           ...zugangPlan('gram', z.id, sitzung?.nutzer)
@@ -1391,7 +1401,18 @@ export function grammatikRoute(adresse = ''): (k: Anfrage) => Promise<boolean> {
         db().prepare('INSERT OR IGNORE INTO gram_gaeste (zuweisung_id, nutzer_id, wieder) VALUES (?, ?, ?)').run(z.id, sitzung.nutzer.id, '')
         return json(res, 200, { ok: true, id: z.id }), true
       }
-      if (iservBereit()) return json(res, 403, { fehler: 'Bitte mit IServ anmelden.' }), true
+      // Mit IServ nur per Spitzname und nur, wenn die Lehrkraft es zugelassen hat (03.12.2026)
+      if (iservBereit()) {
+        if (!z.code || !spitznamenAn(z.spitznamen) || url.pathname.endsWith('/wieder')) return json(res, 403, { fehler: 'Bitte mit IServ anmelden.' }), true
+        return spitznameBeitritt(k, k0.spitzname, {
+          belegt: gaesteVon(z.id).filter((n) => n.quelle === 'gast').map((n) => n.name),
+          max: 120,
+          bereich: 'grammatik',
+          antwort: { id: z.id },
+          dauerMs: gastDauer(z),
+          eintragen: (gid) => void db().prepare('INSERT INTO gram_gaeste (zuweisung_id, nutzer_id, wieder) VALUES (?, ?, ?)').run(z.id, gid, '')
+        })
+      }
       const name = gastName(k0.name)
       if (!name) return json(res, 400, { fehler: 'Bitte Vorname und Anfangsbuchstaben des Nachnamens eingeben, z. B. „Anna K.“' }), true
       const gaeste = gaesteVon(z.id).filter((n) => n.quelle === 'gast')
@@ -1729,6 +1750,8 @@ export function grammatikRoute(adresse = ''): (k: Anfrage) => Promise<boolean> {
         info: infoBereinigt(k0.info)
       })
       const id = ids[0]
+      if (mitGaesten && !art && k0.spitznamen === true)
+        for (const x of ids) db().prepare("UPDATE gram_zuweisungen SET spitznamen = 1 WHERE id = ? AND code != ''").run(x)
       // Gäste unter den Empfängern einer Extra-Freigabe
       for (const n of extraFuer.filter((x) => x.quelle === 'gast'))
         db().prepare('INSERT OR IGNORE INTO gram_gaeste (zuweisung_id, nutzer_id, wieder) VALUES (?, ?, ?)').run(id, n.id, '')

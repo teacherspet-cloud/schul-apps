@@ -30,6 +30,7 @@ import { nameMitTermin } from '@shared/onlinetestTermin'
 import KalenderHinweis from '../../shared/components/KalenderHinweis'
 import { gruppenAuswahl } from '../../shared/lerngruppenWahl'
 import ZahlFeld from '../../shared/components/ZahlFeld'
+import { SpitznamenHaken } from '../../shared/components/SpitznamenHaken'
 
 /** Thema des Tests (Unit, Themenbereich, Thema) – macht gleichnamige Tests unterscheidbar */
 export function testThema(doc: Pick<TestDocument, 'header' | 'settings'>): string {
@@ -167,6 +168,7 @@ export function Erstellen({
   const [woerterbuecher, setWoerterbuecher] = useState<WoerterbuchId[]>([])
   // Etappe 3 (02.10.2026): nur mit Schülerkonto oder auch Gäste mit Namen
   const [gaeste, setGaeste] = useState(true)
+  const [spitznamen, setSpitznamen] = useState(false)
   const [gruppe, setGruppe] = useState<string | null>(null)
   const [zeit, setZeit] = useState<number>(20)
   const [zuteilung, setZuteilung] = useState<string>('zufall')
@@ -194,6 +196,7 @@ export function Erstellen({
         ...(mitFigur && winkend ? { figur: { winkend, ...(jubelnd ? { jubelnd } : {}) } } : {}),
         handschrift,
         gaeste,
+        spitznamen: gaeste && spitznamen,
         ...(woerterbuecher.length ? { woerterbuecher } : {}),
         ...(termin ? { termin, terminVerborgen } : {}),
         zeitMin: zeit,
@@ -320,6 +323,7 @@ export function Erstellen({
                   <Radio value="gaeste" label="auch Gäste mit Namen" />
                 </Group>
               </Radio.Group>
+              <SpitznamenHaken qr={gaeste} wert={spitznamen} setze={setSpitznamen} />
             </NurExperte>
             <ZahlFeld label="Zeitlimit (Minuten)" min={1} max={240} value={zeit} onChange={(v) => setZeit(Number(v) || 20)} />
             <NurExperte geaendert={zuteilung !== 'abwechselnd' && 'Fassungen verteilen'}>

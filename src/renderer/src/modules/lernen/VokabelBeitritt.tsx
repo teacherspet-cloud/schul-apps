@@ -15,6 +15,7 @@ import { Alert, Button, Card, Center, Code, Group, Loader, Text, TextInput, Titl
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { holen, senden } from '../onlinetest/serverApi'
 import { CodeUnbekannt } from '../onlinetest/CodeUnbekannt'
+import { SpitznameEintritt } from '../onlinetest/SpitznameEintritt'
 import { FreischaltungHinweis } from './regal/planHinweise'
 
 interface Info {
@@ -27,6 +28,8 @@ interface Info {
   nurGrammatik?: boolean
   /** Geplante Freischaltung (09.10.2026): noch nichts frei – ab dann */
   geplantAb?: number
+  /** Mit IServ: Gäste mit Spitzname zugelassen (03.12.2026, SpitznameEintritt) */
+  spitzname?: boolean
 }
 
 const NAME_OK = /^\p{L}[\p{L}'-]*(?: \p{L}[\p{L}'-]*)? \p{L}{1,3}\.?$/u
@@ -78,7 +81,7 @@ export default function VokabelBeitritt({ code, art: welche = 'vokabeln' }: { co
         titelRef.current = d.titel
         if (d.dabei) return ziel(d.id)
         if (mitKonto) return void beitreten({})
-        if (!d.gaeste) return window.location.assign(`/anmelden?ziel=${encodeURIComponent(`${A.seite}${code}`)}`)
+        if (!d.gaeste && !d.spitzname) return window.location.assign(`/anmelden?ziel=${encodeURIComponent(`${A.seite}${code}`)}`)
         setInfo(d)
       },
       () => setInfo(null)
@@ -112,6 +115,17 @@ export default function VokabelBeitritt({ code, art: welche = 'vokabeln' }: { co
       <Center py="xl">
         <Loader />
       </Center>
+    )
+  if (!info.gaeste && info.spitzname)
+    return (
+      <SpitznameEintritt
+        art={A.name}
+        titel={info.titel}
+        code={code}
+        seite={`${A.seite}${code}`}
+        gast={`${A.api}/gast`}
+        weiter={(a) => (a && typeof a.id === 'string' ? ziel(a.id) : window.location.reload())}
+      />
     )
   const nameOk = NAME_OK.test(name.trim().replace(/\s+/g, ' '))
   const ok = art === 'neu' ? nameOk : nameOk && wieder.replace(/[^A-Za-z0-9]/g, '').length >= 6

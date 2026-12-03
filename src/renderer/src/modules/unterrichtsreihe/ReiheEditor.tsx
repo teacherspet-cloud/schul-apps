@@ -102,6 +102,7 @@ import { IconArrowsMove, IconRefresh } from '@tabler/icons-react'
 import FreigabePlanen, { planGeaendert, planKnopf, planKoerper, planMeldung, planStart, type PlanWahl } from '../../shared/components/FreigabePlanen'
 import { gruppenAuswahl } from '../../shared/lerngruppenWahl'
 import ZahlFeld from '../../shared/components/ZahlFeld'
+import { SpitznamenHaken } from '../../shared/components/SpitznamenHaken'
 
 /**
  * Lohnt sich das automatische Speichern? (08.10.2026) Gespeicherte Reihen immer; neue erst, wenn mehr als die Art gewählt
@@ -1125,6 +1126,7 @@ export function Zuweisen({ reiheId, reihe, schliessen, gruppeVorwahl }: { reiheI
   const [art, setArt] = useState<'gruppe' | 'einzeln' | 'gaeste'>('gruppe')
   // Gäste per QR-Code (05.10.2026): zusätzlich zu Lerngruppe/Einzelnen oder allein
   const [mitGaesten, setMitGaesten] = useState(false)
+  const [spitznamen, setSpitznamen] = useState(false)
   // Planen mit optionalem Ende (09.10.2026)
   const [plan, setPlan] = useState<PlanWahl>(planStart)
   const [qr, setQr] = useState<{ code: string; link: string } | null>(null)
@@ -1242,6 +1244,7 @@ export function Zuweisen({ reiheId, reihe, schliessen, gruppeVorwahl }: { reiheI
               data-zuweisen-gaeste
             />
           )}
+          <SpitznamenHaken qr={gaesteAn} wert={spitznamen} setze={setSpitznamen} />
         </NurExperte>
         <FreigabePlanen wert={plan} aendern={setPlan} mitEnde endeText="Danach lässt sich die Reihe nur noch ansehen – keine neuen Abgaben." />
         <Group justify="flex-end" className="dialog-fuss">
@@ -1254,6 +1257,7 @@ export function Zuweisen({ reiheId, reihe, schliessen, gruppeVorwahl }: { reiheI
                 lerngruppeId: art === 'gruppe' ? gruppe : '',
                 schueler: art === 'gaeste' ? [] : einzelne,
                 gaeste: gaesteAn,
+                spitznamen: gaesteAn && spitznamen,
                 ...planKoerper(plan, { mitEnde: true })
               })
                 .then((r) => {

@@ -47,6 +47,7 @@ import { kursTerminMitOnlinetests, kursTestMitOnlinetests } from '../shared/onli
 import { tageszielVorTest, vorrangSetzen, type VorrangAbschnitt } from '../shared/uebungsVorrang'
 import { abschnitteAusThema, GRAM_PRAEFIX, teilSchluessel, testAuswahlAus, testKeysBereinigt, vorbelegung, type TestAuswahl } from '../shared/testAbschnitte'
 import { iservBereit } from './anmeldung'
+import { spitznameBeitritt, spitznamenAn, spitznamenPruefer } from './spitzname'
 import { bereinigeVerbKarten, verbenUnterWoertern, verbKarten, type VerbKarte } from '../shared/verbTraining'
 import { istVerbSprache, type VerbSprache } from '../shared/verben'
 import { verbenFrei } from '../shared/verbFreigabe'
@@ -137,6 +138,8 @@ export const db = () => {
     d.exec(SCHEMA)
     const spalten = new Set((d.prepare('PRAGMA table_info(vok_zuweisungen)').all() as { name: string }[]).map((x) => x.name))
     if (!spalten.has('code')) d.exec("ALTER TABLE vok_zuweisungen ADD COLUMN code TEXT NOT NULL DEFAULT ''")
+    // Gäste mit Spitzname trotz IServ (03.12.2026, spitzname.ts): Haken der Lehrkraft
+    if (!spalten.has('spitznamen')) d.exec('ALTER TABLE vok_zuweisungen ADD COLUMN spitznamen INTEGER NOT NULL DEFAULT 0')
     if (!spalten.has('bis')) d.exec('ALTER TABLE vok_zuweisungen ADD COLUMN bis INTEGER')
     // Herkunft aus dem Lehrwerk (Vokabelweg, 03.10.2026): {lehrwerk, unit, abschnitte}
     if (!spalten.has('quelle')) d.exec("ALTER TABLE vok_zuweisungen ADD COLUMN quelle TEXT NOT NULL DEFAULT ''")
@@ -186,6 +189,8 @@ export const json_ = <T>(s: string | null | undefined, r: T): T => {
 }
 
 export interface Zeile {
+  /** 1 = Gäste mit Spitzname auch mit IServ (03.12.2026) */
+  spitznamen?: number
   id: string
   lehrkraft_id: string
   lerngruppe_id: string
@@ -1261,6 +1266,10 @@ function loesungFuer(v: Vokabel, uebung: Uebung): string {
 
 export function vokabelRoute(adresse = ''): (k: Anfrage) => Promise<boolean> {
   const link = (code: string): string => `${adresse.replace(/\/$/, '')}/s/vt/${code}`
+  spitznamenPruefer('vt', (c) => {
+    const z = nachCode(c)
+    return Boolean(z && istOffen(z) && z.code && spitznamenAn(z.spitznamen))
+  })
   return async (k) => {
     const { url, req, res, sitzung } = k
     const schueler = url.pathname === '/s/api/vokabeln' || url.pathname.startsWith('/s/api/vokabeln/')
@@ -1279,6 +1288,7 @@ export function vokabelRoute(adresse = ''): (k: Anfrage) => Promise<boolean> {
           nurGrammatik: json_(z.woerter, [] as unknown[]).length === 0,
           titel: titelFuerLernende(z),
           gaeste: !iservBereit(),
+          spitzname: Boolean(z.code && spitznamenAn(z.spitznamen)),
           dabei: Boolean(sitzung && vokIstFuer(z, sitzung.nutzer)),
           bis: z.bis,
           // Noch kein Abschnitt frei (09.10.2026): die Code-Seite nennt den Zeitpunkt
@@ -1320,7 +1330,18 @@ export function vokabelRoute(adresse = ''): (k: Anfrage) => Promise<boolean> {
         db().prepare('INSERT OR IGNORE INTO vok_gaeste (zuweisung_id, nutzer_id, wieder) VALUES (?, ?, ?)').run(z.id, sitzung.nutzer.id, '')
         return json(res, 200, { ok: true, id: z.id }), true
       }
-      if (iservBereit()) return json(res, 403, { fehler: 'Bitte mit IServ anmelden.' }), true
+      // Mit IServ nur per Spitzname und nur, wenn die Lehrkraft es zugelassen hat (03.12.2026)
+      if (iservBereit()) {
+        if (!z.code || !spitznamenAn(z.spitznamen) || url.pathname.endsWith('/wieder')) return json(res, 403, { fehler: 'Bitte mit IServ anmelden.' }), true
+        return spitznameBeitritt(k, k0.spitzname, {
+          belegt: gaesteVon(z.id).filter((n) => n.quelle === 'gast').map((n) => n.name),
+          max: 120,
+          bereich: 'vokabeln',
+          antwort: { id: z.id },
+          dauerMs: gastDauer(z),
+          eintragen: (gid) => void db().prepare('INSERT INTO vok_gaeste (zuweisung_id, nutzer_id, wieder) VALUES (?, ?, ?)').run(z.id, gid, '')
+        })
+      }
       const name = gastName(k0.name)
       if (!name) return json(res, 400, { fehler: 'Bitte Vorname und Anfangsbuchstaben des Nachnamens eingeben, z. B. „Anna K.“' }), true
       const gaeste = gaesteVon(z.id).filter((n) => n.quelle === 'gast')
@@ -1521,6 +1542,7 @@ export function vokabelRoute(adresse = ''): (k: Anfrage) => Promise<boolean> {
         })
         // Leerer Kurs der Klasse (automatisch angelegt, 08.10.2026) wird gefüllt statt daneben einen zweiten anzulegen
         const ziel = g && !einzelne.length ? leerenKursFuellen(id, ich.id, g.id) : id
+        if (mitGaesten && k0.spitznamen === true) db().prepare("UPDATE vok_zuweisungen SET spitznamen = 1 WHERE id = ? AND code != ''").run(ziel)
         // „Planen …" / „nacheinander freischalten" (09.10.2026): Zeitpunkte je Abschnitt
         const geplant = vokAbschnittePlanen(ziel, 0, k0)
         protokolliereServer('vokabeln', geplant ? 'Vokabeln geplant freigegeben' : 'Vokabeln zum Lernen freigegeben', ich.id)

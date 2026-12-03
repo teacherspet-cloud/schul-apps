@@ -23,6 +23,7 @@ import { newId } from '../../vokabeltest/model/random'
 import FreigabePlanen, { GeplantMarke, planBis, planGeaendert, planKnopf, planKoerper, planMeldung, planStart, type PlanWahl } from '../../../shared/components/FreigabePlanen'
 import { gruppenAuswahl } from '../../../shared/lerngruppenWahl'
 import ZahlFeld from '../../../shared/components/ZahlFeld'
+import { SpitznamenHaken } from '../../../shared/components/SpitznamenHaken'
 
 interface FreigabeListe {
   id: string
@@ -60,6 +61,7 @@ export default function LernendeKarte({
   const [mitglieder, setMitglieder] = useState<{ benutzer: string; name: string }[]>([])
   const [einzelne, setEinzelne] = useState<string[]>([])
   const [gaeste, setGaeste] = useState(false)
+  const [spitznamen, setSpitznamen] = useState(false)
   const [qr, setQr] = useState<{ titel: string; code: string; link: string } | null>(null)
   useEffect(() => {
     setEinzelne([])
@@ -94,6 +96,7 @@ export default function LernendeKarte({
         lerngruppeId: gruppe ?? '',
         schueler: einzelne,
         gaeste,
+        spitznamen: gaeste && spitznamen,
         runden,
         titel,
         ...(planBis(plan) ? { bis: planBis(plan) } : {}),
@@ -213,6 +216,7 @@ export default function LernendeKarte({
           onChange={(e) => setGaeste(e.currentTarget.checked)}
           data-feedback-gaeste
         />
+        <SpitznamenHaken qr={gaeste} wert={spitznamen} setze={setSpitznamen} />
       </NurExperte>
       {!r.grundlage.aufgaben.trim() && (
         <Alert color="orange" mb="sm">

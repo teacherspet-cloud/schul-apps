@@ -86,6 +86,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { HandFeld, TastaturFeld } from './HandFeld'
 import { CodeScanner } from './CodeScanner'
 import { CODE_UNBEKANNT, CodeUnbekannt } from './CodeUnbekannt'
+import { SpitznameEintritt } from './SpitznameEintritt'
 import type { Erkennung } from './handschrift'
 import {
   antwortAlsText,
@@ -1219,7 +1220,7 @@ const BEITRITT = {
 /** Aufgabe mit Feedback bzw. Arbeitsblatt per QR-Code/Code: Gäste geben ihren Namen ein, Lernende mit Konto kommen gleich hinein */
 function Beitritt({ code, art }: { code: string; art: keyof typeof BEITRITT }): React.JSX.Element {
   const w = BEITRITT[art]
-  const [info, setInfo] = useState<{ id: string; titel: string; gaeste: boolean; dabei: boolean } | null | undefined>(undefined)
+  const [info, setInfo] = useState<{ id: string; titel: string; gaeste: boolean; dabei: boolean; spitzname?: boolean } | null | undefined>(undefined)
   // Geplante Freischaltung (09.10.2026): beitreten ja, dann den Zeitpunkt nennen
   const geplant = useRef<{ ab: number; titel: string } | null>(null)
   const [wartet, setWartet] = useState<{ ab: number; titel: string } | null>(null)
@@ -1254,12 +1255,13 @@ function Beitritt({ code, art }: { code: string; art: keyof typeof BEITRITT }): 
     [code, w, hinein]
   )
   useEffect(() => {
-    void holen<{ id: string; titel: string; gaeste: boolean; dabei: boolean; geplantAb?: number }>(`${w.zugang}?code=${encodeURIComponent(code)}`).then(
+    void holen<{ id: string; titel: string; gaeste: boolean; dabei: boolean; geplantAb?: number; spitzname?: boolean }>(`${w.zugang}?code=${encodeURIComponent(code)}`).then(
       (d) => {
         geplant.current = d.geplantAb ? { ab: d.geplantAb, titel: d.titel } : null
         if (d.dabei) return hinein(d.id)
         if (mitKonto) return void beitreten()
-        if (!d.gaeste) return window.location.assign(`/anmelden?ziel=${encodeURIComponent(w.seite(code))}`)
+        // Mit IServ und zugelassenen Spitznamen (03.12.2026): Wahl IServ oder Spitzname statt sofort zur Anmeldung
+        if (!d.gaeste && !d.spitzname) return window.location.assign(`/anmelden?ziel=${encodeURIComponent(w.seite(code))}`)
         setInfo(d)
       },
       () => setInfo(null)
@@ -1274,6 +1276,17 @@ function Beitritt({ code, art }: { code: string; art: keyof typeof BEITRITT }): 
       <Center py="xl">
         <Loader />
       </Center>
+    )
+  if (!info.gaeste && info.spitzname)
+    return (
+      <SpitznameEintritt
+        art={w.art}
+        titel={info.titel}
+        code={code}
+        seite={w.seite(code)}
+        gast={w.gast}
+        weiter={(a) => (a && typeof a.id === 'string' ? hinein(a.id) : window.location.reload())}
+      />
     )
   const gueltig = /^\p{L}[\p{L}'-]*(?: \p{L}[\p{L}'-]*)? \p{L}{1,3}\.?$/u.test(name.trim().replace(/\s+/g, ' '))
   return (
@@ -1615,11 +1628,14 @@ function NameEingeben({ code, fertig }: { code: string; fertig: () => void }): R
   const zurAnmeldung = (): void => window.location.assign(`/anmelden?ziel=${encodeURIComponent(`/s/t/${code}`)}`)
   // Unbekannter Code (09.10.2026): nicht nach dem Namen fragen, sondern das melden
   const [unbekannt, setUnbekannt] = useState(false)
+  // Mit IServ und zugelassenen Spitznamen (03.12.2026, SpitznameEintritt)
+  const [spitzname, setSpitzname] = useState(false)
   useEffect(() => {
-    void holen<{ gaeste: boolean; bekannt?: boolean }>(`/s/api/zugang?code=${encodeURIComponent(code)}`)
+    void holen<{ gaeste: boolean; bekannt?: boolean; iserv?: boolean; spitzname?: boolean }>(`/s/api/zugang?code=${encodeURIComponent(code)}`)
       .then((d) => {
         if (d.bekannt === false) return setUnbekannt(true)
-        if (d.gaeste === false) zurAnmeldung()
+        if (d.iserv && d.spitzname) return setSpitzname(true)
+        if (d.gaeste === false || d.iserv) zurAnmeldung()
       })
       .catch(() => undefined)
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1637,6 +1653,8 @@ function NameEingeben({ code, fertig }: { code: string; fertig: () => void }): R
     }
   }
   if (unbekannt) return <CodeUnbekannt />
+  if (spitzname)
+    return <SpitznameEintritt art="Onlinetest" code={code} seite={`/s/t/${code}`} gast="/s/api/gast" weiter={(a) => (a ? fertig() : window.location.reload())} />
   return (
     <Card withBorder padding="lg">
       <Title order={3} mb={4}>

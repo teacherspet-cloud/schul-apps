@@ -176,7 +176,12 @@ export function gastSuchen(claims: Record<string, unknown>, benutzer: string, gr
   // Klassenangabe: eine Gruppe, die nach Klasse aussieht („10b"), oder eine Lerngruppe, die zu den Gruppen passt
   let klasseBekannt = [...klassen].some((t) => KLASSE.test(t))
   const verknuepft = new Set(alleVerknuepfungen().map((v) => v.nutzerId))
-  const gaeste = new Map(alleNutzer().filter((n) => n.quelle === 'gast' && n.rolle === 'schueler' && !n.gesperrt && !verknuepft.has(n.id)).map((n) => [n.benutzer, n]))
+  // Spitznamen-Gäste (03.12.2026, spitzname.ts) nie über den Namen zuordnen
+  const gaeste = new Map(
+    alleNutzer()
+      .filter((n) => n.quelle === 'gast' && n.rolle === 'schueler' && !n.gesperrt && !verknuepft.has(n.id) && !n.benutzer.startsWith('gast-s-'))
+      .map((n) => [n.benutzer, n])
+  )
   const inKlasse = new Map<string, NutzerInfo>()
   const irgendwo = new Map<string, NutzerInfo>()
   for (const g of alleLerngruppen()) {

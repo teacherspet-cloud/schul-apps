@@ -29,6 +29,7 @@ import { alsNutzer, json, setzeSitzungsCookie, type Anfrage, type Aufruf } from 
 import { GAST_BREMSE_MELDUNG, gastBremse } from './bremse'
 import { alleLernenden, gastInLerngruppe, gastName, gehoertZu, klasseVon, lerngruppe, lerngruppenVon, mitgliederVon } from './onlinetest'
 import { iservBereit } from './anmeldung'
+import { spitznameBeitritt, spitznamenAn, spitznamenPruefer } from './spitzname'
 import { mitNamensliste, registerVergessen } from './namensschutz'
 import { injektionsVerdacht, LERNENDEN_FEHLER } from '../shared/kiSchutz'
 import { kiGrenzeMeldung } from '../shared/kiGrenzen'
@@ -78,6 +79,8 @@ const db = () => {
     if (!spalten.has('art')) d.exec("ALTER TABLE feedback_freigaben ADD COLUMN art TEXT NOT NULL DEFAULT ''")
     // Zu welcher Rückmeldung der Lehrkraft (23.10.2026): die App zeigt nur die Freigaben der offenen Rückmeldung
     if (!spalten.has('rueckmeldung_id')) d.exec("ALTER TABLE feedback_freigaben ADD COLUMN rueckmeldung_id TEXT NOT NULL DEFAULT ''")
+    // Gäste mit Spitzname trotz IServ (03.12.2026, spitzname.ts): Haken der Lehrkraft
+    if (!spalten.has('spitznamen')) d.exec('ALTER TABLE feedback_freigaben ADD COLUMN spitznamen INTEGER NOT NULL DEFAULT 0')
     const sp2 = new Set((d.prepare('PRAGMA table_info(feedback_abgaben)').all() as { name: string }[]).map((x) => x.name))
     if (!sp2.has('extra')) d.exec('ALTER TABLE feedback_abgaben ADD COLUMN extra INTEGER NOT NULL DEFAULT 0')
     // Hinweis für die Lehrkraft (22.10.2026, KI-Sicherheitsprüfung): Zeitpunkt der letzten Abgabe mit Anweisungen an die KI
@@ -123,6 +126,8 @@ interface Freigabe {
   art?: string
   /** Kennung der Rückmeldung in der App (23.10.2026); '' = ältere Freigabe */
   rueckmeldung_id?: string
+  /** 1 = Gäste mit Spitzname auch mit IServ (03.12.2026) */
+  spitznamen?: number
 }
 
 const json_ = <T>(s: string, r: T): T => {
@@ -446,6 +451,10 @@ export function blattFassungen(
 
 export function feedbackRoute(aufruf: Aufruf, adresse = ''): (k: Anfrage) => Promise<boolean> {
   const link = (code: string): string => `${adresse.replace(/\/$/, '')}/s/f/${code}`
+  spitznamenPruefer('f', (c) => {
+    const f = freigabeNachCode(c)
+    return Boolean(f && f.status === 'offen' && f.code && spitznamenAn(f.spitznamen))
+  })
   return async (k) => {
     const { url, req, res, sitzung } = k
     const schueler = url.pathname.startsWith('/s/api/aufgaben') || url.pathname.startsWith('/s/api/aufgabe/')
@@ -457,7 +466,7 @@ export function feedbackRoute(aufruf: Aufruf, adresse = ''): (k: Anfrage) => Pro
     if (req.method === 'GET' && url.pathname === '/s/api/aufgabe/zugang') {
       const f = freigabeNachCode(String(url.searchParams.get('code') ?? '').toUpperCase())
       if (!f || f.status !== 'offen') return (json(res, 404, { fehler: 'Diese Aufgabe gibt es nicht (mehr). Bitte den Code prüfen.' }), true)
-      return (json(res, 200, { id: f.id, titel: f.titel, gaeste: !iservBereit(), dabei: Boolean(sitzung && istFuer(f, sitzung.nutzer)), ...zugangPlan('feedback', f.id, sitzung?.nutzer) }), true)
+      return (json(res, 200, { id: f.id, titel: f.titel, gaeste: !iservBereit(), spitzname: Boolean(f.code && spitznamenAn(f.spitznamen)), dabei: Boolean(sitzung && istFuer(f, sitzung.nutzer)), ...zugangPlan('feedback', f.id, sitzung?.nutzer) }), true)
     }
     if (req.method === 'POST' && url.pathname === '/s/api/aufgabe/gast') {
       if (!mitKopf0) return (json(res, 403, { fehler: 'Nur aus der App.' }), true)
@@ -471,11 +480,21 @@ export function feedbackRoute(aufruf: Aufruf, adresse = ''): (k: Anfrage) => Pro
         db().prepare('INSERT OR IGNORE INTO feedback_gaeste (freigabe_id, nutzer_id) VALUES (?, ?)').run(f.id, sitzung.nutzer.id)
         return (json(res, 200, { ok: true, id: f.id }), true)
       }
-      if (iservBereit()) return (json(res, 403, { fehler: 'Bitte mit IServ anmelden.' }), true)
-      const name = gastName(k0.name)
-      if (!name) return (json(res, 400, { fehler: 'Bitte Vorname und Anfangsbuchstaben des Nachnamens eingeben, z. B. „Anna K.“' }), true)
       const gaeste = db().prepare('SELECT nutzer_id FROM feedback_gaeste WHERE freigabe_id = ?').all(f.id) as { nutzer_id: string }[]
       const namen = new Map(alleNutzer().map((n) => [n.id, n.name.toLowerCase()]))
+      // Mit IServ nur per Spitzname und nur, wenn die Lehrkraft es zugelassen hat (03.12.2026)
+      if (iservBereit()) {
+        if (!f.code || !spitznamenAn(f.spitznamen)) return (json(res, 403, { fehler: 'Bitte mit IServ anmelden.' }), true)
+        return spitznameBeitritt(k, k0.spitzname, {
+          belegt: gaeste.map((x) => namen.get(x.nutzer_id) ?? ''),
+          max: MAX_GAESTE,
+          bereich: 'feedback',
+          antwort: { id: f.id },
+          eintragen: (gid) => void db().prepare('INSERT INTO feedback_gaeste (freigabe_id, nutzer_id) VALUES (?, ?)').run(f.id, gid)
+        })
+      }
+      const name = gastName(k0.name)
+      if (!name) return (json(res, 400, { fehler: 'Bitte Vorname und Anfangsbuchstaben des Nachnamens eingeben, z. B. „Anna K.“' }), true)
       if (gaeste.some((x) => namen.get(x.nutzer_id) === name.toLowerCase()))
         return (json(res, 409, { fehler: `„${name}“ ist schon dabei. Bitte einen zweiten Buchstaben des Nachnamens dazunehmen, z. B. „Anna Ko.“` }), true)
       if (gaeste.length >= MAX_GAESTE) return (json(res, 429, { fehler: 'Für diese Aufgabe sind schon zu viele Gäste angemeldet.' }), true)
@@ -645,6 +664,7 @@ export function feedbackRoute(aufruf: Aufruf, adresse = ''): (k: Anfrage) => Pro
        * den Unterrichtsreihen.
        */
       const mitGaesten = k0.gaeste === true
+      const mitSpitznamen = mitGaesten && k0.spitznamen === true
       const gruppeId = String(k0.lerngruppeId ?? '')
       const g = gruppeId ? lerngruppe(gruppeId) : null
       if (gruppeId && (!g || g.lehrkraft_id !== ich.id)) return (json(res, 400, { fehler: 'Bitte eine eigene Lerngruppe wählen.' }), true)
@@ -659,7 +679,7 @@ export function feedbackRoute(aufruf: Aufruf, adresse = ''): (k: Anfrage) => Pro
       const id = randomBytes(8).toString('hex')
       db()
         .prepare(
-          'INSERT INTO feedback_freigaben (id, lehrkraft_id, lerngruppe_id, titel, vorlage, runden, bis, status, erstellt, schueler, code, rueckmeldung_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+          'INSERT INTO feedback_freigaben (id, lehrkraft_id, lerngruppe_id, titel, vorlage, runden, bis, status, erstellt, schueler, code, rueckmeldung_id, spitznamen) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
         )
         .run(
           id,
@@ -673,7 +693,8 @@ export function feedbackRoute(aufruf: Aufruf, adresse = ''): (k: Anfrage) => Pro
           new Date().toISOString(),
           JSON.stringify(einzelne),
           mitGaesten ? neuerCode() : null,
-          String(k0.rueckmeldungId ?? '').slice(0, 64)
+          String(k0.rueckmeldungId ?? '').slice(0, 64),
+          mitSpitznamen ? 1 : 0
         )
       const neu = freigabe(id)!
       // „Planen …" (09.10.2026): sichtbar erst ab dem Zeitpunkt; das Ende ist `bis` der Freigabe

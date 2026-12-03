@@ -20,6 +20,7 @@ import { imNutzer } from './kontext'
 import { pdfOhneSkripte } from './druck'
 import { alleLernenden, gastName, gehoertZu, lerngruppe, mitgliederVon, onlinetestStand, reihenTestAnlegen, reihenTestCode } from './onlinetest'
 import { iservBereit } from './anmeldung'
+import { spitznameBeitritt, spitznamenAn, spitznamenPruefer } from './spitzname'
 import { mitNamensliste, registerVergessen } from './namensschutz'
 import { gastEntfernen } from './gaeste'
 import { blattFassung, blattFassungen, feedbackStand, feedbackZusatzrunde, verknuepfteFreigabeAnlegen, verknuepfteFreigabeStatus } from './schuelerfeedback'
@@ -120,6 +121,12 @@ const db = () => {
     } catch {
       /* schon da */
     }
+    // Gäste mit Spitzname trotz IServ (03.12.2026, spitzname.ts): Haken der Lehrkraft
+    try {
+      d.exec('ALTER TABLE reihen_zuweisungen ADD COLUMN spitznamen INTEGER NOT NULL DEFAULT 0')
+    } catch {
+      /* schon da */
+    }
     d.exec(
       'CREATE TABLE IF NOT EXISTS reihe_gaeste (zuweisung_id TEXT NOT NULL REFERENCES reihen_zuweisungen(id) ON DELETE CASCADE, nutzer_id TEXT NOT NULL REFERENCES nutzer(id) ON DELETE CASCADE, PRIMARY KEY (zuweisung_id, nutzer_id))'
     )
@@ -195,6 +202,8 @@ const neueId = (): string => randomBytes(8).toString('hex')
 
 export interface ZuweisungZeile {
   id: string
+  /** 1 = Gäste mit Spitzname auch mit IServ (03.12.2026) */
+  spitznamen?: number
   reihe_id: string
   lehrkraft_id: string
   lerngruppe_id: string
@@ -802,6 +811,10 @@ function hefterHtml(titel: string, eintraege: { titel: string; text: string }[])
 
 export function reihenRoute(aufruf: Aufruf, adresse = ''): (k: Anfrage) => Promise<boolean> {
   const reiheLink = (code: string): string => `${adresse.replace(/\/$/, '')}/s/rq/${code}`
+  spitznamenPruefer('rq', (c) => {
+    const z = nachCode(c)
+    return Boolean(z && z.status === 'offen' && z.code && spitznamenAn(z.spitznamen))
+  })
   return async (k) => {
     const { url, req, res, sitzung } = k
     const schueler =
@@ -818,7 +831,7 @@ export function reihenRoute(aufruf: Aufruf, adresse = ''): (k: Anfrage) => Promi
       const z = nachCode(String(url.searchParams.get('code') ?? '').toUpperCase())
       const r = z && z.status === 'offen' ? reiheVon(z.reihe_id) : null
       if (!z || !r) return (json(res, 404, { fehler: 'Diese Unterrichtsreihe gibt es nicht (mehr). Bitte den Code prüfen.' }), true)
-      return (json(res, 200, { id: z.id, titel: r.titel, gaeste: !iservBereit(), dabei: Boolean(sitzung && istFuer(z, sitzung.nutzer)), ...zugangPlan('reihe', z.id, sitzung?.nutzer) }), true)
+      return (json(res, 200, { id: z.id, titel: r.titel, gaeste: !iservBereit(), spitzname: Boolean(z.code && spitznamenAn(z.spitznamen)), dabei: Boolean(sitzung && istFuer(z, sitzung.nutzer)), ...zugangPlan('reihe', z.id, sitzung?.nutzer) }), true)
     }
     if (req.method === 'POST' && url.pathname === '/s/api/reihe/gast') {
       if (!mitKopf) return (json(res, 403, { fehler: 'Nur aus der App.' }), true)
@@ -833,11 +846,24 @@ export function reihenRoute(aufruf: Aufruf, adresse = ''): (k: Anfrage) => Promi
         gaesteNachziehen(z, r, sitzung.nutzer.id)
         return (json(res, 200, { ok: true, id: z.id }), true)
       }
-      if (iservBereit()) return (json(res, 403, { fehler: 'Bitte mit IServ anmelden.' }), true)
-      const name = gastName(k0.name)
-      if (!name) return (json(res, 400, { fehler: 'Bitte Vorname und Anfangsbuchstaben des Nachnamens eingeben, z. B. „Anna K.“' }), true)
       const gaeste = db().prepare('SELECT nutzer_id FROM reihe_gaeste WHERE zuweisung_id = ?').all(z.id) as { nutzer_id: string }[]
       const namen = new Map(alleNutzer().map((n) => [n.id, n.name.toLowerCase()]))
+      // Mit IServ nur per Spitzname und nur, wenn die Lehrkraft es zugelassen hat (03.12.2026)
+      if (iservBereit()) {
+        if (!z.code || !spitznamenAn(z.spitznamen)) return (json(res, 403, { fehler: 'Bitte mit IServ anmelden.' }), true)
+        return spitznameBeitritt(k, k0.spitzname, {
+          belegt: gaeste.map((x) => namen.get(x.nutzer_id) ?? ''),
+          max: 80,
+          bereich: 'reihe',
+          antwort: { id: z.id },
+          eintragen: (gid) => {
+            db().prepare('INSERT INTO reihe_gaeste (zuweisung_id, nutzer_id) VALUES (?, ?)').run(z.id, gid)
+            gaesteNachziehen(z, r, gid)
+          }
+        })
+      }
+      const name = gastName(k0.name)
+      if (!name) return (json(res, 400, { fehler: 'Bitte Vorname und Anfangsbuchstaben des Nachnamens eingeben, z. B. „Anna K.“' }), true)
       if (gaeste.some((x) => namen.get(x.nutzer_id) === name.toLowerCase()))
         return (json(res, 409, { fehler: `„${name}“ ist schon dabei. Bitte einen zweiten Buchstaben des Nachnamens dazunehmen, z. B. „Anna Ko.“` }), true)
       if (gaeste.length >= 80) return (json(res, 429, { fehler: 'Für diese Reihe sind schon zu viele Gäste angemeldet.' }), true)
@@ -1645,9 +1671,9 @@ export function reihenRoute(aufruf: Aufruf, adresse = ''): (k: Anfrage) => Promi
       const ersteZuweisung = zahlZuweisungen(r.id) === 0
       db()
         .prepare(
-          'INSERT INTO reihen_zuweisungen (id, reihe_id, lehrkraft_id, lerngruppe_id, schueler, halte_frei, verknuepft, status, erstellt, code) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+          'INSERT INTO reihen_zuweisungen (id, reihe_id, lehrkraft_id, lerngruppe_id, schueler, halte_frei, verknuepft, status, erstellt, code, spitznamen) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
         )
-        .run(id, r.id, ich.id, g?.id ?? '', JSON.stringify(einzelne), '[]', '{}', 'offen', new Date().toISOString(), code)
+        .run(id, r.id, ich.id, g?.id ?? '', JSON.stringify(einzelne), '[]', '{}', 'offen', new Date().toISOString(), code, mitGaesten && k0.spitznamen === true ? 1 : 0)
       if (ersteZuweisung) veroeffentliche(r.id)
       // Weitere Zuweisungen bekommen den veröffentlichten Stand – wie alle anderen Lernenden der Reihe
       verknuepfe(zuweisung(id)!, reiheVon(r.id) ?? r)

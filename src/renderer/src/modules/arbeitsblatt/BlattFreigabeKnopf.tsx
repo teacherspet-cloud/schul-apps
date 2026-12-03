@@ -37,6 +37,7 @@ import { aufgabenSchluessel } from './blattSchluessel'
 import FreigabePlanen, { GeplantMarke, planGeaendert, planKnopf, planKoerper, planMeldung, planStart, type PlanWahl } from '../../shared/components/FreigabePlanen'
 import { gruppenAuswahl } from '../../shared/lerngruppenWahl'
 import ZahlFeld from '../../shared/components/ZahlFeld'
+import { SpitznamenHaken } from '../../shared/components/SpitznamenHaken'
 
 /** Aufgaben eines Blattes für den Server: Anweisung (wie gedruckt) und Erwartung samt Lösung */
 export function blattAufgaben(sheet: Sheet): BlattAufgabe[] {
@@ -206,6 +207,7 @@ export function BlattFreigabeDialog({
   const [mitglieder, setMitglieder] = useState<{ benutzer: string; name: string }[]>([])
   const [einzelne, setEinzelne] = useState<string[]>(einzelneVorwahl ?? [])
   const [gaeste, setGaeste] = useState(false)
+  const [spitznamen, setSpitznamen] = useState(false)
   const [feedback, setFeedback] = useState(true)
   const [aufgabenFeedback, setAufgabenFeedback] = useState(true)
   /*
@@ -298,6 +300,7 @@ export function BlattFreigabeDialog({
         lerngruppeId: gruppe ?? '',
         schueler: einzelne,
         gaeste,
+        spitznamen: gaeste && spitznamen,
         einstellungen: {
           feedback,
           // Schrittweise braucht das Urteil je Aufgabe
@@ -385,6 +388,7 @@ export function BlattFreigabeDialog({
           onChange={(e) => setGaeste(e.currentTarget.checked)}
           data-blatt-gaeste
         />
+        <SpitznamenHaken qr={gaeste} wert={spitznamen} setze={setSpitznamen} />
         <Checkbox
           label="KI-Feedback nach dem Einreichen (Bogen wie in der Rückmeldungs-App)"
           checked={feedback}
