@@ -8,8 +8,8 @@ import { sichereAlles } from '../../../shared/autosave'
 import { formatPoints } from '../model/blocks'
 import { parseProjectFile, PROJECT_FILTER } from '../project'
 import { TestPayload, useVokabeltest } from '../store'
-import { BibliothekKopf, BibliothekLeer, EintragZeile, useBibliothek } from '../../../shared/components/Bibliothek'
-import { ThemenAnsicht } from '../../../shared/components/Themenbereiche'
+import { BibliothekKopf, BibliothekLeer, useBibliothek } from '../../../shared/components/Bibliothek'
+import { Explorer } from '../../../shared/components/explorer/Explorer'
 import { nurListe } from '../../../shell/materialien'
 
 const dateFormat = new Intl.DateTimeFormat('de-DE', { dateStyle: 'medium', timeStyle: 'short' })
@@ -79,22 +79,16 @@ export default function TestLibrary({
     }
   }
 
-  const zeile = (t: SavedTestMeta): React.JSX.Element => (
-    <EintragZeile
-      bib={bib}
-      eintrag={t}
-      offen={t.id === testId && zurueck !== null}
-      onOeffnen={() => void open(t.id)}
-      // Farbpunkt der Sprache (Paket 10a) bei der Suche; sonst steht er an der Fach-Überschrift
-      fach={suche ? (t.language ?? t.subjectLabel) : undefined}
-      kennzeichen={
-        !t.hasTest && (
+  // Explorer (03.12.2026): Kennzeichen und Kurzinfo je Eintrag
+  const kennzeichen = (t: SavedTestMeta): React.ReactNode => (
+    !t.hasTest && (
           <Badge size="sm" variant="outline" color="gray">
             noch kein Test
           </Badge>
         )
-      }
-      info={[
+  )
+  const info = (t: SavedTestMeta): string =>
+    [
         t.subjectLabel,
         t.grade ? `Klasse ${t.grade}` : '',
         `${t.vocabCount} Vokabeln (${t.includedCount} abgefragt)`,
@@ -102,13 +96,11 @@ export default function TestLibrary({
         dateFormat.format(new Date(t.updatedAt))
       ]
         .filter(Boolean)
-        .join(' · ')}
-    />
-  )
+        .join(' · ')
 
   return (
     <ScrollArea h="100%">
-      <Container size="lg" py="lg">
+      <Container size="xl" py="lg">
         <BibliothekKopf
           titel="Meine Vokabeltests"
           untertitel={
@@ -157,28 +149,25 @@ export default function TestLibrary({
           </Button>
         </BibliothekKopf>
 
-        {bib.eintraege && treffer.length === 0 && (
+        {bib.eintraege && !suche && treffer.length === 0 && (
           <BibliothekLeer ausgeblendet={bib.reihe.anzahl} leer={tests.length === 0} text="Noch keine Vokabeltests gespeichert. Gesichert wird automatisch ab der ersten Vokabel." />
         )}
 
-        {suche ? (
-          <Stack gap="xs">
-            {treffer.map((t) => (
-              <div key={t.id}>{zeile(t)}</div>
-            ))}
-          </Stack>
-        ) : (
-          <ThemenAnsicht
-            moduleId="vokabeltest"
-            artPlural="Vokabeltests"
-            eigene={eigene}
-            renderEigen={(m) => {
-              const t = nachId.get(m.id)
-              return t ? zeile(t) : null
-            }}
-            onNeu={onNeuImBereich}
-          />
-        )}
+        <Explorer<SavedTestMeta>
+          moduleId="vokabeltest"
+          artPlural="Vokabeltests"
+          eigene={eigene}
+          treffer={suche ? nurListe({ tests: treffer }) : null}
+          onNeu={onNeuImBereich}
+          eigen={{
+            bib,
+            nachId,
+            oeffnen: (id) => void open(id),
+            offenId: zurueck !== null ? testId : null,
+            kennzeichen,
+            info
+          }}
+        />
       </Container>
     </ScrollArea>
   )

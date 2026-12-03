@@ -204,18 +204,16 @@ try {
   const knopf = sichtbar(page.getByRole('button', { name: 'Meine Arbeitsblätter', exact: true }))
   if (await knopf.count()) await knopf.click()
   await page.waitForTimeout(900)
+  // Explorer (03.12.2026): Fächer im Ordnerbaum aufklappen, dann die Bereiche
   for (const fach of ['geschichte', 'mathematik', 'biologie']) {
-    const abschnitt = sichtbar(page.locator(`[data-fach-abschnitt="${fach}"]`)).first()
-    if ((await abschnitt.count()) && (await abschnitt.getAttribute('data-offen')) !== 'true') {
-      await abschnitt
-        .getByRole('button', { name: /aufklappen$/ })
-        .first()
-        .click()
+    const auf = sichtbar(page.locator(`[data-baum-fach="${fach}"] [aria-label="Aufklappen"]`))
+    if (await auf.count()) {
+      await auf.first().click()
       await page.waitForTimeout(300)
     }
   }
   for (const name of ['Der Erste Weltkrieg', 'Ursachen und Anlass des Ersten Weltkrieges', 'Lineare Zusammenhänge', 'Elementare Termumformungen']) {
-    const auf = sichtbar(page.getByRole('button', { name: `„${name}“ aufklappen` }))
+    const auf = sichtbar(page.locator(`[data-baum-ordner="${name}"] [aria-label="Aufklappen"]`))
     if (await auf.count()) {
       await auf.first().click()
       await page.waitForTimeout(250)

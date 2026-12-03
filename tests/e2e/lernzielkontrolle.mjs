@@ -463,7 +463,8 @@ const uebersicht = await page.evaluate(() => {
   return {
     ueberschrift: text.includes('Meine Lernzielkontrollen'),
     eintrag: text.includes('Prüflauf Potenzgesetze'),
-    oeffnen: [...document.querySelectorAll('button')].some((b) => b.textContent?.trim() === 'Öffnen')
+    // Explorer (03.12.2026): Öffnen per Doppelklick/Enter/Kontextmenü – der Eintrag samt ⋯-Menü genügt
+    oeffnen: Boolean(document.querySelector('[data-explorer-art="material"] [aria-label^="Weitere Aktionen für"]'))
   }
 })
 console.log('Übersicht:', JSON.stringify(uebersicht))

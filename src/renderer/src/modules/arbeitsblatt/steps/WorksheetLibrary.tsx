@@ -1,25 +1,14 @@
-import { Badge, Box, Button, Card, Container, Group, Image, Menu, ScrollArea, SimpleGrid, Text } from '@mantine/core'
-import { FachPunkt } from '../../../shared/components/FachFarbe'
+import { Badge, Box, Button, Container, ScrollArea } from '@mantine/core'
 import { IconChalkboard, IconFilePlus, IconFolderOpen } from '@tabler/icons-react'
 import { useEffect, useMemo, useRef } from 'react'
-import { ThemenAnsicht } from '../../../shared/components/Themenbereiche'
+import { Explorer } from '../../../shared/components/explorer/Explorer'
 import { ReiheMarke } from '../../../shared/reiheZuordnung'
 import { nurListe } from '../../../shell/materialien'
 import type { SavedWorksheetMeta } from '@shared/types'
 import { notifyError } from '../../../shared/util'
 import { openSavedWorksheet, vorschauenNachtragen } from '../library'
 import { useArbeitsblatt } from '../store'
-import {
-  type Bibliothek,
-  BibliothekKopf,
-  BibliothekLeer,
-  EintragMenue,
-  EintragRueckfragen,
-  Oeffnen,
-  useBibliothek
-} from '../../../shared/components/Bibliothek'
-
-const dateText = (iso: string): string => new Date(iso).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric' })
+import { BibliothekKopf, BibliothekLeer, useBibliothek } from '../../../shared/components/Bibliothek'
 
 /**
  * Startseite des Arbeitsblatt-Programms: gespeicherte Blätter nach Fach › Themenbereich
@@ -81,13 +70,31 @@ export default function WorksheetLibrary({
     }
   }
 
-  const karte = (s: SavedWorksheetMeta): React.JSX.Element => (
-    <BlattKarte bib={bib} sheet={s} offen={s.id === docId && zurueck !== null} onOeffnen={() => void open(s.id)} />
+  // Explorer (03.12.2026): Ordnerbaum links, Inhalt rechts; Blätter als große Symbole mit Vorschaubild oder als Liste
+  const kennzeichen = (s: SavedWorksheetMeta): React.ReactNode => (
+    <>
+      {s.sheetCount === 0 && (
+        <Badge size="xs" variant="light" color="gray">
+          Entwurf
+        </Badge>
+      )}
+      {s.sheetCount > 1 && (
+        <Badge size="xs" variant="light">
+          {s.sheetCount} Niveaustufen
+        </Badge>
+      )}
+      {s.hasBoard && (
+        <Badge size="xs" variant="light" leftSection={<IconChalkboard size={11} />}>
+          Tafelbild
+        </Badge>
+      )}
+      {bib.reihe.verweis(s.id) && <ReiheMarke verweis={bib.reihe.verweis(s.id)!} size="xs" />}
+    </>
   )
 
   return (
     <ScrollArea h="100%">
-      <Container size="lg" py="lg">
+      <Container size="xl" py="lg">
         <BibliothekKopf
           titel="Meine Arbeitsblätter"
           untertitel={`${sheets.length} gespeicherte Arbeitsblätter – automatisch gesichert und hier weiter bearbeitbar.`}
@@ -106,127 +113,33 @@ export default function WorksheetLibrary({
           </Button>
         </BibliothekKopf>
 
-        {bib.eintraege && (suche ? treffer.length === 0 : sheets.length === 0) && (
+        {bib.eintraege && sheets.length === 0 && !suche && (
           <BibliothekLeer
             ausgeblendet={bib.reihe.anzahl}
-            leer={sheets.length === 0}
+            leer
             text="Noch keine Arbeitsblätter gespeichert. Neue Blätter werden ab dem ersten Schritt automatisch gesichert."
           />
         )}
 
-        {suche ? (
-          <SimpleGrid cols={{ base: 1, sm: 2, md: 3 }} spacing="md">
-            {treffer.map((s) => (
-              <div key={s.id}>{karte(s)}</div>
-            ))}
-          </SimpleGrid>
-        ) : (
-          <ThemenAnsicht
-            moduleId="arbeitsblatt"
-            artPlural="Arbeitsblätter"
-            eigene={eigene}
-            darstellung="karten"
-            renderEigen={(m) => {
-              const s = nachId.get(m.id)
-              return s ? karte(s) : null
-            }}
-            onNeu={onNeuImBereich}
-          />
-        )}
+        <Explorer<SavedWorksheetMeta>
+          moduleId="arbeitsblatt"
+          artPlural="Arbeitsblätter"
+          eigene={eigene}
+          treffer={suche ? nurListe({ sheets: treffer }) : null}
+          ansichtVorgabe="symbole"
+          onNeu={onNeuImBereich}
+          eigen={{
+            bib,
+            nachId,
+            oeffnen: (id) => void open(id),
+            offenId: zurueck !== null ? docId : null,
+            kennzeichen,
+            vorschau: (s) => s.thumb
+          }}
+        />
 
         <Box h="lg" />
       </Container>
     </ScrollArea>
-  )
-}
-
-/** Ein Blatt als Karte mit Vorschaubild; Umbenennen und Löschen-Rückfrage direkt darin */
-function BlattKarte({
-  bib,
-  sheet: s,
-  offen,
-  onOeffnen
-}: {
-  bib: Bibliothek<SavedWorksheetMeta>
-  sheet: SavedWorksheetMeta
-  offen: boolean
-  onOeffnen: () => void
-}): React.JSX.Element {
-  const neu = bib.neuId === s.id
-  return (
-    <Card withBorder padding="sm" data-bibliothek-eintrag={s.name} style={neu ? { borderColor: 'var(--mantine-color-teal-5)' } : undefined}>
-      <Card.Section
-        onClick={onOeffnen}
-        style={{
-          cursor: 'pointer',
-          background: 'var(--mantine-color-gray-1)',
-          height: 170,
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center'
-        }}
-      >
-        {s.thumb ? (
-          <Image src={s.thumb} h={166} fit="contain" alt={`Vorschau: ${s.name}`} />
-        ) : (
-          <Text size="xs" c="dimmed">
-            {s.sheetCount === 0 ? 'Entwurf – noch nicht ausformuliert' : 'Keine Vorschau'}
-          </Text>
-        )}
-      </Card.Section>
-      <Group justify="space-between" mt="xs" wrap="nowrap" align="flex-start">
-        <Oeffnen name={s.name} onOeffnen={onOeffnen}>
-          <Text fw={600} lineClamp={2}>
-            {s.name}
-          </Text>
-          <Group gap={6} wrap="nowrap">
-            <FachPunkt fach={s.subjectId} groesse={8} />
-            <Text size="xs" c="dimmed" lineClamp={1}>
-              {s.subjectLabel} · Klasse {s.grade} · {dateText(s.updatedAt)}
-            </Text>
-          </Group>
-          <Group gap={4} mt={4}>
-            {offen && (
-              <Badge size="xs" variant="filled" color="gray">
-                geöffnet
-              </Badge>
-            )}
-            {neu && (
-              <Badge size="xs" variant="light" color="teal">
-                neu
-              </Badge>
-            )}
-            {/* Entwürfe werden ab dem ersten Schritt gesichert – noch ohne ausformuliertes Blatt */}
-            {s.sheetCount === 0 && (
-              <Badge size="xs" variant="light" color="gray">
-                Entwurf
-              </Badge>
-            )}
-            {s.sheetCount > 1 && (
-              <Badge size="xs" variant="light">
-                {s.sheetCount} Niveaustufen
-              </Badge>
-            )}
-            {s.hasBoard && (
-              <Badge size="xs" variant="light" leftSection={<IconChalkboard size={11} />}>
-                Tafelbild
-              </Badge>
-            )}
-            {/* Gehört zu einer Unterrichtsreihe (09.10.2026) */}
-            {bib.reihe.verweis(s.id) && <ReiheMarke verweis={bib.reihe.verweis(s.id)!} size="xs" />}
-          </Group>
-        </Oeffnen>
-        <EintragMenue
-          bib={bib}
-          eintrag={s}
-          vorne={
-            <Menu.Item leftSection={<IconFolderOpen size={14} />} onClick={onOeffnen}>
-              Öffnen
-            </Menu.Item>
-          }
-        />
-      </Group>
-      <EintragRueckfragen bib={bib} eintrag={s} />
-    </Card>
   )
 }

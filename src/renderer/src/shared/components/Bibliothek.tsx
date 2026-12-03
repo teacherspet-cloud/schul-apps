@@ -61,6 +61,8 @@ export interface Bibliothek<M extends BibliotheksEintrag> {
   loeschen: M | null
   setLoeschen: (e: M | null) => void
   loeschenBestaetigen: () => Promise<void>
+  /** Mehrere auf einmal löschen (Explorer, 03.12.2026) – ohne eigene Rückfrage, die stellt der Aufrufer */
+  loescheMehrere: (ids: string[]) => Promise<void>
   kopieren: (id: string) => Promise<M | null>
   /** Die zuletzt angelegte Kopie – wird hervorgehoben, damit man sie gleich findet */
   neuId: string | null
@@ -154,6 +156,16 @@ export function useBibliothek<M extends BibliotheksEintrag>(
       notifyError(e, 'Das Löschen hat nicht geklappt')
     }
   }, [api, loeschen])
+  const loescheMehrere = async (ids: string[]): Promise<void> => {
+    try {
+      for (const id of ids) {
+        setEintraege(await loescheDokument((x) => api.delete(x), id, aktuell.current))
+        if (aktuell.current.moduleId) await zuordnungVergessen(aktuell.current.moduleId, id)
+      }
+    } catch (e) {
+      notifyError(e, 'Das Löschen hat nicht geklappt')
+    }
+  }
   // Enter bestätigt die Löschen-Rückfrage, Esc bricht ab
   useConfirmKeys(
     loeschen !== null,
@@ -216,6 +228,7 @@ export function useBibliothek<M extends BibliotheksEintrag>(
     loeschen,
     setLoeschen,
     loeschenBestaetigen,
+    loescheMehrere,
     kopieren,
     neuId,
     moduleId: opts.moduleId,

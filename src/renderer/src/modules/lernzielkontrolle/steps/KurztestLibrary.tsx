@@ -1,10 +1,10 @@
-import { Badge, Button, Container, ScrollArea, Stack } from '@mantine/core'
+import { Badge, Button, Container, ScrollArea } from '@mantine/core'
 import { IconFilePlus, IconFolderOpen } from '@tabler/icons-react'
 import type { SavedKurztestMeta } from '@shared/types'
 import { notifyError } from '../../../shared/util'
 import { useMemo } from 'react'
-import { BibliothekKopf, BibliothekLeer, EintragZeile, useBibliothek } from '../../../shared/components/Bibliothek'
-import { ThemenAnsicht } from '../../../shared/components/Themenbereiche'
+import { BibliothekKopf, BibliothekLeer, useBibliothek } from '../../../shared/components/Bibliothek'
+import { Explorer } from '../../../shared/components/explorer/Explorer'
 import { nurListe } from '../../../shell/materialien'
 import { stateInfo } from '../../arbeitsblatt/didactics/states'
 import { openSavedKurztest } from '../library'
@@ -58,50 +58,42 @@ export default function KurztestLibrary({
     openSavedKurztest(id).then(onOpened).catch(notifyError)
   }
 
-  const zeile = (t: SavedKurztestMeta): React.JSX.Element => (
-    <EintragZeile
-      bib={bib}
-      eintrag={t}
-      offen={t.id === docId && zurueck !== null}
-      onOeffnen={() => oeffnen(t.id)}
-      // Bei der Suche fehlt die Fach-Überschrift – dann steht der Farbpunkt am Eintrag
-      fach={suche ? t.subjectLabel : undefined}
-      kennzeichen={
-        <>
-          <Badge variant="light">Klasse {t.grade}</Badge>
-          <Badge variant="light" color="grape">
-            {t.bezeichnung}
-          </Badge>
-          {/* Entwürfe werden ab dem Thema gesichert – noch ohne Aufgaben */}
-          {t.taskCount === 0 && (
-            <Badge variant="light" color="gray">
-              Entwurf
-            </Badge>
-          )}
-          {t.varianten > 1 && (
-            <Badge variant="outline" color="gray">
-              {t.varianten} Fassungen
-            </Badge>
-          )}
-        </>
-      }
-      info={[
-        suche ? t.subjectLabel : '',
-        t.thema,
-        stateInfo(t.stateId).name,
-        `${t.taskCount} ${t.taskCount === 1 ? 'Teilaufgabe' : 'Teilaufgaben'}`,
-        t.points > 0 ? `${t.points} Punkte` : '',
-        `${t.minutes} Minuten`,
-        dateFormat.format(new Date(t.updatedAt))
-      ]
-        .filter(Boolean)
-        .join(' · ')}
-    />
+  // Explorer (03.12.2026): Kennzeichen und Kurzinfo je Eintrag
+  const kennzeichen = (t: SavedKurztestMeta): React.ReactNode => (
+    <>
+      <Badge variant="light">Klasse {t.grade}</Badge>
+      <Badge variant="light" color="grape">
+        {t.bezeichnung}
+      </Badge>
+      {/* Entwürfe werden ab dem Thema gesichert – noch ohne Aufgaben */}
+      {t.taskCount === 0 && (
+        <Badge variant="light" color="gray">
+          Entwurf
+        </Badge>
+      )}
+      {t.varianten > 1 && (
+        <Badge variant="outline" color="gray">
+          {t.varianten} Fassungen
+        </Badge>
+      )}
+    </>
   )
+  const info = (t: SavedKurztestMeta): string =>
+    [
+      suche ? t.subjectLabel : '',
+      t.thema,
+      stateInfo(t.stateId).name,
+      `${t.taskCount} ${t.taskCount === 1 ? 'Teilaufgabe' : 'Teilaufgaben'}`,
+      t.points > 0 ? `${t.points} Punkte` : '',
+      `${t.minutes} Minuten`,
+      dateFormat.format(new Date(t.updatedAt))
+    ]
+      .filter(Boolean)
+      .join(' · ')
 
   return (
     <ScrollArea h="100%">
-      <Container size="lg" py="lg">
+      <Container size="xl" py="lg">
         <BibliothekKopf
           titel="Meine Lernzielkontrollen"
           untertitel={tests.length === 1 ? 'Eine gespeicherte Kontrolle' : `${tests.length} gespeicherte Kontrollen`}
@@ -120,7 +112,7 @@ export default function KurztestLibrary({
           </Button>
         </BibliothekKopf>
 
-        {bib.eintraege && treffer.length === 0 && (
+        {bib.eintraege && !suche && treffer.length === 0 && (
           <BibliothekLeer
             ausgeblendet={bib.reihe.anzahl}
             leer={tests.length === 0}
@@ -128,24 +120,21 @@ export default function KurztestLibrary({
           />
         )}
 
-        {suche ? (
-          <Stack gap="xs">
-            {treffer.map((t) => (
-              <div key={t.id}>{zeile(t)}</div>
-            ))}
-          </Stack>
-        ) : (
-          <ThemenAnsicht
-            moduleId="lernzielkontrolle"
-            artPlural="Lernzielkontrollen"
-            eigene={eigene}
-            renderEigen={(m) => {
-              const t = nachId.get(m.id)
-              return t ? zeile(t) : null
-            }}
-            onNeu={onNeuImBereich}
-          />
-        )}
+        <Explorer<SavedKurztestMeta>
+          moduleId="lernzielkontrolle"
+          artPlural="Lernzielkontrollen"
+          eigene={eigene}
+          treffer={suche ? nurListe({ kurztests: treffer }) : null}
+          onNeu={onNeuImBereich}
+          eigen={{
+            bib,
+            nachId,
+            oeffnen: (id) => oeffnen(id),
+            offenId: zurueck !== null ? docId : null,
+            kennzeichen,
+            info
+          }}
+        />
       </Container>
     </ScrollArea>
   )

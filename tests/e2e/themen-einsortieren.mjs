@@ -40,7 +40,8 @@ await app.evaluate(({ BrowserWindow }) => {
 
 const sichtbar = (loc) => loc.filter({ visible: true })
 const shot = (name) => page.screenshot({ path: join(out, `paket15-themen-${name}.png`) })
-const ordner = (name) => sichtbar(page.locator(`[data-bereich="${name}"]`))
+// Explorer (03.12.2026): Ordner im Inhaltsbereich
+const ordner = (name) => sichtbar(page.locator(`[data-explorer-inhalt] [data-explorer-art="ordner"][data-explorer-name="${name}"]`))
 
 const blatt = (id, name) => ({
   id,
@@ -49,13 +50,9 @@ const blatt = (id, name) => ({
   payload: {}
 })
 
+/** Explorer: das Fach öffnen (Klick im Ordnerbaum) */
 async function aufklappen(fachId) {
-  const abschnitt = sichtbar(page.locator(`[data-fach-abschnitt="${fachId}"]`)).first()
-  if ((await abschnitt.getAttribute('data-offen')) === 'true') return
-  await abschnitt
-    .getByRole('button', { name: /aufklappen$/ })
-    .first()
-    .click()
+  await sichtbar(page.locator(`[data-baum-fach="${fachId}"] .explorer-baum-name`)).first().click()
   await page.waitForTimeout(400)
 }
 async function bibliothek(modul, knopf) {
@@ -128,18 +125,17 @@ try {
     (await ordner('Zelle').innerText()).includes('1 Material'),
     `„Zelle" zählt das Blatt im Unterbereich („${(await ordner('Zelle').innerText()).replace(/\s+/g, ' ')}")`
   )
-  await sichtbar(page.getByRole('button', { name: '„Zelle“ aufklappen' }))
-    .first()
-    .click()
+  await ordner('Zelle').first().dblclick()
   await page.waitForTimeout(300)
-  pruefe((await ordner('Zellorganellen').count()) === 1, 'Aufgeklappt: der Unterbereich mit dem Blatt')
+  pruefe((await ordner('Zellorganellen').count()) === 1, 'Geöffnet: der Unterbereich mit dem Blatt')
   await shot('nur-art')
+  await aufklappen('biologie')
   await umfang('alle Materialien')
   pruefe((await ordner('Genetik').count()) === 1 && (await ordner('Prüfungen').count()) === 1, '„alle Materialien": alle Bereiche wie bisher')
   await umfang('nur Arbeitsblätter')
   // Eben angelegt, noch leer: bleibt sichtbar
-  await sichtbar(page.locator('[data-fach-abschnitt="biologie"]')).getByRole('button', { name: 'Themenbereich', exact: true }).click()
-  await page.getByRole('textbox', { name: 'Name des neuen Themenbereichs' }).fill('Evolution')
+  await sichtbar(page.locator('[data-explorer-neuer-ordner]')).first().click()
+  await page.getByRole('textbox', { name: 'Name des neuen Ordners' }).fill('Evolution')
   await page.keyboard.press('Enter')
   await page.waitForTimeout(600)
   pruefe((await ordner('Evolution').count()) === 1, 'Eben angelegter, leerer Bereich bleibt bei „nur Arbeitsblätter" sichtbar')

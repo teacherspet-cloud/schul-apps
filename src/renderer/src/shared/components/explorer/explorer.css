@@ -1,0 +1,281 @@
+/* Materialübersicht wie der Windows-Explorer (03.12.2026, Explorer.tsx) */
+
+.explorer {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.explorer-leiste {
+  padding: 6px;
+  border: 1px solid var(--mantine-color-default-border);
+  border-radius: var(--mantine-radius-md);
+  background: var(--mantine-color-body);
+}
+
+.explorer-nav {
+  min-width: 0;
+}
+
+.explorer-adresse {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  gap: 2px;
+  padding: 2px 6px;
+  border: 1px solid var(--mantine-color-default-border);
+  border-radius: var(--mantine-radius-sm);
+  min-height: 30px;
+  background: var(--mantine-color-default);
+  scrollbar-width: thin;
+}
+.explorer-adresse-stueck {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+.explorer-adresse-teil {
+  font-size: var(--mantine-font-size-sm);
+  padding: 2px 6px;
+  border-radius: 4px;
+  white-space: nowrap;
+}
+.explorer-adresse-teil:hover,
+.explorer-adresse-teil[data-ueber='true'] {
+  background: var(--mantine-color-default-hover);
+}
+.explorer-trenner {
+  opacity: 0.5;
+  flex-shrink: 0;
+}
+
+.explorer-flaeche {
+  display: grid;
+  grid-template-columns: minmax(190px, 250px) 1fr;
+  gap: 8px;
+  outline: none;
+  min-height: 320px;
+}
+.explorer-flaeche[data-schmal='true'],
+.explorer-flaeche:not(:has(.explorer-baum)) {
+  grid-template-columns: 1fr;
+}
+.explorer-flaeche:focus-visible .explorer-inhalt {
+  box-shadow: 0 0 0 2px var(--mantine-primary-color-light);
+}
+
+/* ---------- Baum ---------- */
+
+.explorer-baum {
+  border: 1px solid var(--mantine-color-default-border);
+  border-radius: var(--mantine-radius-md);
+  padding: 6px 4px;
+  overflow: auto;
+  max-height: 72vh;
+  position: sticky;
+  top: 0;
+  align-self: start;
+}
+.explorer-baum-zeile {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  border-radius: 6px;
+  min-height: 28px;
+  padding-right: 4px;
+}
+.explorer-baum-zeile[data-aktiv='true'] {
+  background: var(--mantine-primary-color-light);
+}
+.explorer-baum-zeile[data-ueber='true'] {
+  outline: 2px dashed var(--mantine-primary-color-filled);
+}
+.explorer-baum-zeile:hover {
+  background: var(--mantine-color-default-hover);
+}
+.explorer-baum-name {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  flex: 1;
+  padding: 3px 4px;
+}
+.explorer-pfeil {
+  transition: transform 120ms;
+}
+.explorer-pfeil[data-offen='true'] {
+  transform: rotate(90deg);
+}
+
+/* ---------- Inhalt ---------- */
+
+.explorer-inhalt {
+  border: 1px solid var(--mantine-color-default-border);
+  border-radius: var(--mantine-radius-md);
+  padding: 4px;
+  min-width: 0;
+  min-height: 320px;
+}
+.explorer-inhalt[data-ueber='true'] {
+  outline: 2px dashed var(--mantine-primary-color-filled);
+}
+
+.explorer-zeile {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 140px 110px 100px;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 8px;
+  border-radius: 6px;
+  cursor: default;
+  user-select: none;
+  border-left: 3px solid transparent;
+}
+.explorer-zeile[data-explorer-art='material'] {
+  border-left-color: color-mix(in srgb, var(--art, transparent) 70%, transparent);
+}
+.explorer-zeile:not(.explorer-kopfzeile):hover {
+  background: var(--mantine-color-default-hover);
+}
+.explorer-kopfzeile {
+  font-size: var(--mantine-font-size-xs);
+  color: var(--mantine-color-dimmed);
+  font-weight: 600;
+  border-bottom: 1px solid var(--mantine-color-default-border);
+  border-radius: 0;
+  margin-bottom: 2px;
+}
+.explorer-zelle {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.explorer-name {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.explorer-klein {
+  font-size: var(--mantine-font-size-xs);
+  color: var(--mantine-color-dimmed);
+}
+.explorer-symbol {
+  display: inline-flex;
+  width: 22px;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.explorer-auto {
+  display: inline-flex;
+  opacity: 0.55;
+}
+
+[data-explorer-key][data-ausgewaehlt='true'] {
+  background: var(--mantine-primary-color-light) !important;
+  outline: 1px solid var(--mantine-primary-color-light-hover);
+}
+[data-explorer-key][data-ueber='true'] {
+  outline: 2px dashed var(--mantine-primary-color-filled);
+}
+[data-explorer-key][data-ausgeschnitten='true'] {
+  opacity: 0.5;
+}
+[data-explorer-key][data-einfuegen='true'] {
+  box-shadow: inset 0 3px 0 var(--mantine-primary-color-filled);
+}
+
+/* ---------- Große Symbole ---------- */
+
+.explorer-kacheln {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 8px;
+  padding: 4px;
+}
+.explorer-kacheln > .explorer-neu {
+  grid-column: 1 / -1;
+}
+.explorer-kachel {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 8px 6px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  user-select: none;
+  min-width: 0;
+}
+.explorer-kachel:hover {
+  background: var(--mantine-color-default-hover);
+}
+.explorer-kachel-bild {
+  height: 112px;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  border-radius: 6px;
+}
+.explorer-kachel[data-explorer-art='material'] .explorer-kachel-bild {
+  background: color-mix(in srgb, var(--art, var(--mantine-color-gray-5)) 10%, transparent);
+}
+
+.explorer-status {
+  padding: 2px 6px;
+}
+
+/* Schmal (Telefon, iPad hochkant): Spalten Art/Jahrgang ausblenden */
+@media (max-width: 820px) {
+  .explorer-zeile {
+    grid-template-columns: minmax(0, 1fr) 90px;
+  }
+  .explorer-zeile > .explorer-zelle:nth-child(2),
+  .explorer-zeile > .explorer-zelle:nth-child(3) {
+    display: none;
+  }
+  .explorer-kacheln {
+    grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+  }
+}
+
+/* Kennzeichen der Programme (Badges) in der Zeile klein halten */
+.explorer-zeile .mantine-Badge-root,
+.explorer-kachel .mantine-Badge-root {
+  --badge-height-sm: 18px;
+  --badge-fz-sm: 10px;
+  flex-shrink: 0;
+}
+
+/* ⋯ am Eintrag (öffnet das Kontextmenü) */
+.explorer-datum {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+}
+.explorer-kachel {
+  position: relative;
+}
+.explorer-kachel-punkte {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  z-index: 1;
+}
+@media (hover: hover) {
+  .explorer-punkte {
+    opacity: 0;
+  }
+  [data-explorer-key]:hover .explorer-punkte,
+  [data-explorer-key][data-ausgewaehlt='true'] .explorer-punkte,
+  .explorer-punkte:focus-visible {
+    opacity: 1;
+  }
+}

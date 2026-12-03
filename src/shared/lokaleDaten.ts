@@ -175,6 +175,9 @@ export const BROWSER_SPEICHER: LokalerSpeicher[] = [
       'src/renderer/src/modules/vokabeltest/steps/TextbookPicker.tsx',
       'src/renderer/src/modules/vokabeltest/steps/VocabStep.tsx',
       'src/renderer/src/shared/aiProgress.ts',
+      // Explorer (03.12.2026): Ansicht, Jahrgang, Sortierung, Umfang – nur Bedienwahl
+      'src/renderer/src/shared/components/explorer/Explorer.tsx',
+      'src/renderer/src/shared/components/explorer/explorerAblage.ts',
       'src/renderer/src/shared/components/Fachordner.tsx',
       'src/renderer/src/shared/components/MaterialienMobil.tsx',
       'src/renderer/src/shared/components/PrintPreview.tsx',

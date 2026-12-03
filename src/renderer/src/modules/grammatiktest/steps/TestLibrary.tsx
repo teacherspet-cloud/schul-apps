@@ -1,10 +1,10 @@
-import { Badge, Button, Container, ScrollArea, Stack } from '@mantine/core'
+import { Badge, Button, Container, ScrollArea } from '@mantine/core'
 import { IconFilePlus, IconFolderOpen } from '@tabler/icons-react'
 import type { SavedGrammarTestMeta } from '@shared/types'
 import { notifyError } from '../../../shared/util'
 import { useMemo } from 'react'
-import { BibliothekKopf, BibliothekLeer, EintragZeile, useBibliothek } from '../../../shared/components/Bibliothek'
-import { ThemenAnsicht } from '../../../shared/components/Themenbereiche'
+import { BibliothekKopf, BibliothekLeer, useBibliothek } from '../../../shared/components/Bibliothek'
+import { Explorer } from '../../../shared/components/explorer/Explorer'
 import { nurListe } from '../../../shell/materialien'
 import { openSavedTest } from '../library'
 import { useGrammatiktest } from '../store'
@@ -51,16 +51,9 @@ export default function TestLibrary({
     openSavedTest(id).then(onOpened).catch(notifyError)
   }
 
-  const zeile = (t: SavedGrammarTestMeta): React.JSX.Element => (
-    <EintragZeile
-      bib={bib}
-      eintrag={t}
-      offen={t.id === docId && zurueck !== null}
-      onOeffnen={() => oeffnen(t.id)}
-      // Bei der Suche fehlt die Fach-Überschrift – dann steht der Farbpunkt am Eintrag
-      fach={suche ? t.subjectLabel : undefined}
-      kennzeichen={
-        <>
+  // Explorer (03.12.2026): Kennzeichen und Kurzinfo je Eintrag
+  const kennzeichen = (t: SavedGrammarTestMeta): React.ReactNode => (
+    <>
           <Badge variant="light">Klasse {t.grade}</Badge>
           {/* Entwürfe werden ab dem ersten Schritt gesichert – noch ohne Aufgaben */}
           {t.taskCount === 0 && (
@@ -78,8 +71,9 @@ export default function TestLibrary({
             </Badge>
           )}
         </>
-      }
-      info={[
+  )
+  const info = (t: SavedGrammarTestMeta): string =>
+    [
         suche ? t.subjectLabel : '',
         t.topics || 'ohne Form',
         `${t.taskCount} ${t.taskCount === 1 ? 'Aufgabe' : 'Aufgaben'}`,
@@ -88,13 +82,11 @@ export default function TestLibrary({
         dateFormat.format(new Date(t.updatedAt))
       ]
         .filter(Boolean)
-        .join(' · ')}
-    />
-  )
+        .join(' · ')
 
   return (
     <ScrollArea h="100%">
-      <Container size="lg" py="lg">
+      <Container size="xl" py="lg">
         <BibliothekKopf
           titel="Meine Grammatiktests"
           untertitel={tests.length === 1 ? 'Ein gespeicherter Test' : `${tests.length} gespeicherte Tests`}
@@ -113,28 +105,25 @@ export default function TestLibrary({
           </Button>
         </BibliothekKopf>
 
-        {bib.eintraege && treffer.length === 0 && (
+        {bib.eintraege && !suche && treffer.length === 0 && (
           <BibliothekLeer ausgeblendet={bib.reihe.anzahl} leer={tests.length === 0} text="Noch kein Grammatiktest gespeichert. Neue Tests werden automatisch gesichert." />
         )}
 
-        {suche ? (
-          <Stack gap="xs">
-            {treffer.map((x) => (
-              <div key={x.id}>{zeile(x)}</div>
-            ))}
-          </Stack>
-        ) : (
-          <ThemenAnsicht
-            moduleId="grammatiktest"
-            artPlural="Grammatiktests"
-            eigene={eigene}
-            renderEigen={(m) => {
-              const x = nachId.get(m.id)
-              return x ? zeile(x) : null
-            }}
-            onNeu={onNeuImBereich}
-          />
-        )}
+        <Explorer<SavedGrammarTestMeta>
+          moduleId="grammatiktest"
+          artPlural="Grammatiktests"
+          eigene={eigene}
+          treffer={suche ? nurListe({ grammarTests: treffer }) : null}
+          onNeu={onNeuImBereich}
+          eigen={{
+            bib,
+            nachId,
+            oeffnen: (id) => oeffnen(id),
+            offenId: zurueck !== null ? docId : null,
+            kennzeichen,
+            info
+          }}
+        />
       </Container>
     </ScrollArea>
   )

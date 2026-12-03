@@ -1600,7 +1600,7 @@ function BereichKopf({
  * „Verschieben nach …" für einen BEREICH (Paket 12): unter einen anderen Bereich desselben Fachs
  * oder ganz nach oben. Der Bereich selbst und seine Unterbereiche stehen nicht zur Wahl.
  */
-function BereichVerschiebenDialog({
+export function BereichVerschiebenDialog({
   bereich,
   onClose,
 }: {
@@ -1660,14 +1660,17 @@ function BereichVerschiebenDialog({
 }
 
 /** ⋯ am Fach: neuer Bereich, Automatik ein/aus, alles neu einsortieren */
-function FachMenue({
+export function FachMenue({
   fachId,
   materialien,
   onNeu,
+  ohneKnopf,
 }: {
   fachId: string;
   materialien: () => Material[];
   onNeu: () => void;
+  /** Explorer (03.12.2026): dort gibt es „Neuer Ordner" schon in der Werkzeugleiste */
+  ohneKnopf?: boolean;
 }): React.JSX.Element {
   // Standard seit Paket 12: an (nur ausdrücklich ausgeschaltet steht false)
   const automatik = useThemen((s) => automatikAn(s.daten, fachId));
@@ -1677,15 +1680,17 @@ function FachMenue({
   return (
     <Group gap={4} wrap="nowrap">
       {/* Am Telefon nur das Symbol (touch.css `.fach-neu-bereich`, 09.10.2026) */}
-      <Button
-        size="compact-sm"
-        variant="subtle"
-        leftSection={<IconFolderPlus size={14} />}
-        onClick={onNeu}
-        className="fach-neu-bereich"
-      >
-        Themenbereich
-      </Button>
+      {!ohneKnopf && (
+        <Button
+          size="compact-sm"
+          variant="subtle"
+          leftSection={<IconFolderPlus size={14} />}
+          onClick={onNeu}
+          className="fach-neu-bereich"
+        >
+          Themenbereich
+        </Button>
+      )}
       <Menu position="bottom-end" withinPortal {...menue}>
         <Menu.Target>
           <ActionIcon
@@ -1908,7 +1913,7 @@ export function FremdKarte({
 
 /** Klasse je Lehrwerk-Band („Green Line 1" → 5) – für die chronologische Reihenfolge der Bereiche */
 let bandKlassen: Promise<Record<string, number>> | null = null;
-function useBandKlassen(): Record<string, number> {
+export function useBandKlassen(): Record<string, number> {
   const [k, setK] = useState<Record<string, number>>({});
   useEffect(() => {
     bandKlassen ??= window.api.textbooks
@@ -2051,7 +2056,7 @@ export function VerschiebenDialog({
  * etwas vorzuschlagen ist. Unaufdringlich: eine Zeile, erst „Ansehen" zeigt die Auswahl. „Nicht
  * jetzt" merkt sich genau diesen Vorschlag; kommen neue Gruppen dazu, erscheint er wieder.
  */
-function VorschlagHinweis({
+export function VorschlagHinweis({
   fachId,
   alle,
   jahrgang,

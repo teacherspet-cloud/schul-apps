@@ -1,10 +1,10 @@
-import { Badge, Button, Container, ScrollArea, Stack } from '@mantine/core'
+import { Badge, Button, Container, ScrollArea } from '@mantine/core'
 import { IconFilePlus, IconFolderOpen } from '@tabler/icons-react'
 import type { SavedExamMeta } from '@shared/types'
 import { notifyError } from '../../../shared/util'
 import { useMemo } from 'react'
-import { BibliothekKopf, BibliothekLeer, EintragZeile, useBibliothek } from '../../../shared/components/Bibliothek'
-import { ThemenAnsicht } from '../../../shared/components/Themenbereiche'
+import { BibliothekKopf, BibliothekLeer, useBibliothek } from '../../../shared/components/Bibliothek'
+import { Explorer } from '../../../shared/components/explorer/Explorer'
 import { nurListe } from '../../../shell/materialien'
 import { openSavedExam } from '../library'
 import { useKlassenarbeit } from '../store'
@@ -51,44 +51,36 @@ export default function ExamLibrary({
     openSavedExam(id).then(onOpened).catch(notifyError)
   }
 
-  const zeile = (e: SavedExamMeta): React.JSX.Element => (
-    <EintragZeile
-      bib={bib}
-      eintrag={e}
-      offen={e.id === docId && zurueck !== null}
-      onOeffnen={() => oeffnen(e.id)}
-      // Bei der Suche fehlt die Fach-Überschrift – dann steht der Farbpunkt am Eintrag
-      fach={suche ? e.subjectLabel : undefined}
-      kennzeichen={
-        <>
-          <Badge variant="light">Klasse {e.grade}</Badge>
-          {e.hasTasks ? (
-            <Badge variant="light" color="teal">
-              Aufgaben erstellt
-            </Badge>
-          ) : (
-            // Entwürfe werden ab dem ersten Schritt gesichert – auch ganz ohne geplante Teile
-            <Badge variant="outline" color="gray">
-              {e.partCount ? 'nur Rahmen' : 'Entwurf'}
-            </Badge>
-          )}
-        </>
-      }
-      info={[
-        suche ? e.subjectLabel : '',
-        e.topic || 'ohne Thema',
-        `${e.partCount} ${e.partCount === 1 ? 'Teil' : 'Teile'}`,
-        `${e.minutes} Minuten`,
-        dateFormat.format(new Date(e.updatedAt))
-      ]
-        .filter(Boolean)
-        .join(' · ')}
-    />
+  // Explorer (03.12.2026): Kennzeichen und Kurzinfo je Eintrag
+  const kennzeichen = (e: SavedExamMeta): React.ReactNode => (
+    <>
+      <Badge variant="light">Klasse {e.grade}</Badge>
+      {e.hasTasks ? (
+        <Badge variant="light" color="teal">
+          Aufgaben erstellt
+        </Badge>
+      ) : (
+        // Entwürfe werden ab dem ersten Schritt gesichert – auch ganz ohne geplante Teile
+        <Badge variant="outline" color="gray">
+          {e.partCount ? 'nur Rahmen' : 'Entwurf'}
+        </Badge>
+      )}
+    </>
   )
+  const info = (e: SavedExamMeta): string =>
+    [
+      suche ? e.subjectLabel : '',
+      e.topic || 'ohne Thema',
+      `${e.partCount} ${e.partCount === 1 ? 'Teil' : 'Teile'}`,
+      `${e.minutes} Minuten`,
+      dateFormat.format(new Date(e.updatedAt))
+    ]
+      .filter(Boolean)
+      .join(' · ')
 
   return (
     <ScrollArea h="100%">
-      <Container size="lg" py="lg">
+      <Container size="xl" py="lg">
         <BibliothekKopf
           titel="Meine Klassenarbeiten"
           untertitel={exams.length === 1 ? 'Eine gespeicherte Arbeit' : `${exams.length} gespeicherte Arbeiten`}
@@ -107,7 +99,7 @@ export default function ExamLibrary({
           </Button>
         </BibliothekKopf>
 
-        {bib.eintraege && treffer.length === 0 && (
+        {bib.eintraege && !suche && treffer.length === 0 && (
           <BibliothekLeer
             ausgeblendet={bib.reihe.anzahl}
             leer={exams.length === 0}
@@ -115,24 +107,21 @@ export default function ExamLibrary({
           />
         )}
 
-        {suche ? (
-          <Stack gap="xs">
-            {treffer.map((x) => (
-              <div key={x.id}>{zeile(x)}</div>
-            ))}
-          </Stack>
-        ) : (
-          <ThemenAnsicht
-            moduleId="klassenarbeit"
-            artPlural="Klassenarbeiten"
-            eigene={eigene}
-            renderEigen={(m) => {
-              const x = nachId.get(m.id)
-              return x ? zeile(x) : null
-            }}
-            onNeu={onNeuImBereich}
-          />
-        )}
+        <Explorer<SavedExamMeta>
+          moduleId="klassenarbeit"
+          artPlural="Klassenarbeiten"
+          eigene={eigene}
+          treffer={suche ? nurListe({ exams: treffer }) : null}
+          onNeu={onNeuImBereich}
+          eigen={{
+            bib,
+            nachId,
+            oeffnen: (id) => oeffnen(id),
+            offenId: zurueck !== null ? docId : null,
+            kennzeichen,
+            info
+          }}
+        />
       </Container>
     </ScrollArea>
   )

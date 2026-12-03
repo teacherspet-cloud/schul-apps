@@ -648,10 +648,13 @@ async function lauf(name, breite, hoehe) {
     await bild('6-menue')
     await page.keyboard.press('Escape')
     await page.waitForTimeout(300)
-    await wischen({ x: em.x + 40, y: em.y }, -200)
-    const loeschen = page.locator('[data-wisch-zeile][data-offen] .wisch-zeile-aktionen button').filter({ visible: true })
-    pruefe((await loeschen.count()) >= 1, `${name}: nach links wischen legt „Kopie"/„Löschen" frei (${await loeschen.allInnerTexts()})`)
-    await bild('7-wischen')
+    // Explorer (03.12.2026): statt Wischen enthält das Menü (langer Druck oder ⋯) Kopie und Löschen
+    await sichtbar('[data-bibliothek-eintrag="Touch-Probe"] [aria-label^="Weitere Aktionen für"]').tap()
+    await page.waitForTimeout(400)
+    const punkte = await page.locator('.mantine-Menu-dropdown').filter({ visible: true }).innerText().catch(() => '')
+    pruefe(/Kopie anlegen/.test(punkte) && /Löschen/.test(punkte), `${name}: ⋯ am Eintrag zeigt „Kopie anlegen"/„Löschen" (${punkte.replace(/\s+/g, ' ').slice(0, 80)})`)
+    await page.keyboard.press('Escape')
+    await bild('7-menue-punkte')
 
     // ---------- 9. Textauswahl-Menü (01.10.2026): langer Druck auf ein Wort im Material öffnet das Kreismenü
     await oeffne('Arbeitsblatt')
