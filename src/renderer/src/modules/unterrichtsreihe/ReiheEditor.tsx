@@ -1244,8 +1244,8 @@ export function Zuweisen({ reiheId, reihe, schliessen, gruppeVorwahl }: { reiheI
               data-zuweisen-gaeste
             />
           )}
-          <SpitznamenHaken qr={gaesteAn} wert={spitznamen} setze={setSpitznamen} />
         </NurExperte>
+        <SpitznamenHaken qr={gaesteAn} wert={spitznamen} setze={setSpitznamen} />
         <FreigabePlanen wert={plan} aendern={setPlan} mitEnde endeText="Danach lässt sich die Reihe nur noch ansehen – keine neuen Abgaben." />
         <Group justify="flex-end" className="dialog-fuss">
           <Button

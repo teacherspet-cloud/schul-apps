@@ -36,6 +36,9 @@ interface FreigabeListe {
   schueler?: number
   code?: string
   link?: string
+  /** QR mit Spitznamen-Gästen (03.12.2026) bzw. IServ eingerichtet */
+  spitznamen?: boolean
+  iserv?: boolean
   /** Geplante Freischaltung (09.10.2026) */
   geplantAb?: number | null
   /** Abgaben mit Anweisungen an die KI (22.10.2026, KI-Sicherheitsprüfung) – bitte selbst prüfen */
@@ -231,7 +234,7 @@ export default function LernendeKarte({
                 {f.titel} <GeplantMarke ab={f.geplantAb} />
               </Text>
               <Text size="xs" c="dimmed">
-                {[f.lerngruppe && (f.schueler ? `${f.lerngruppe} (${f.schueler} ausgewählt)` : f.lerngruppe), f.code && 'Gäste per QR']
+                {[f.lerngruppe && (f.schueler ? `${f.lerngruppe} (${f.schueler} ausgewählt)` : f.lerngruppe), (f.code && (f.iserv ? (f.spitznamen ? 'QR: IServ oder Spitzname' : 'QR: nur mit IServ') : 'Gäste per QR'))]
                   .filter(Boolean)
                   .join(' · ')}{' '}
                 · {f.runden} Runden · {f.abgaben} Abgabe{f.abgaben === 1 ? '' : 'n'}{' '}

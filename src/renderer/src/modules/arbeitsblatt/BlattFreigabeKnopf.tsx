@@ -127,6 +127,9 @@ interface Freigegeben {
   lerngruppe: string
   schueler: number
   code?: string
+  /** QR mit Spitznamen-Gästen (03.12.2026) bzw. IServ eingerichtet */
+  spitznamen?: boolean
+  iserv?: boolean
   link?: string
   abgaben: number
   begonnen: number
@@ -517,7 +520,7 @@ export function BlattFreigabeDialog({
                   <Text size="xs" c="dimmed">
                     {[
                       f.lerngruppe && (f.schueler ? `${f.lerngruppe} (${f.schueler} ausgewählt)` : f.lerngruppe),
-                      f.code && 'Gäste per QR',
+                      (f.code && (f.iserv ? (f.spitznamen ? 'QR: IServ oder Spitzname' : 'QR: nur mit IServ') : 'Gäste per QR')),
                       `${f.begonnen} begonnen`,
                       `${f.abgaben} eingereicht`
                     ]

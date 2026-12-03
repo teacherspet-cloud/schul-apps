@@ -1116,7 +1116,7 @@ export function blaetterRoute(aufruf: Aufruf, adresse = ''): (k: Anfrage) => Pro
             lerngruppe: (z.lerngruppe_id ? lerngruppe(z.lerngruppe_id)?.name : '') ?? '',
             schueler: json_(z.schueler, [] as string[]).length,
             einstellungen: einstellungenVon(z),
-            ...(z.code ? { code: z.code, link: link(z.code) } : {}),
+            ...(z.code ? { code: z.code, link: link(z.code), spitznamen: Boolean(z.spitznamen), iserv: iservBereit() } : {}),
             abgaben: (db().prepare(`SELECT COUNT(*) AS n FROM blatt_abgaben WHERE freigabe_id = ? AND abgaben > 0 AND schueler_id ${OHNE_VORSCHAU}`).get(z.id) as { n: number }).n,
             // Abgaben seit dem letzten Öffnen durch die Lehrkraft (27.10.2026) – nur eine Zahl, keine Zeiten
             neu: (

@@ -626,7 +626,7 @@ export function feedbackRoute(aufruf: Aufruf, adresse = ''): (k: Anfrage) => Pro
             geplantAb: geplantAb('feedback', f.id),
             lerngruppe: (f.lerngruppe_id ? lerngruppe(f.lerngruppe_id)?.name : '') ?? '',
             schueler: schuelerVon(f).length,
-            ...(f.code ? { code: f.code, link: link(f.code) } : {}),
+            ...(f.code ? { code: f.code, link: link(f.code), spitznamen: Boolean(f.spitznamen), iserv: iservBereit() } : {}),
             abgaben: (db().prepare(`SELECT COUNT(*) AS n FROM feedback_abgaben WHERE freigabe_id = ? AND schueler_id ${OHNE_VORSCHAU}`).get(f.id) as { n: number }).n,
             // Abgaben mit Anweisungen an die KI (22.10.2026) – „bitte selbst prüfen"
             kiHinweise: (
