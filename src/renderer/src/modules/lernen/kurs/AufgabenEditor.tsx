@@ -33,8 +33,8 @@ export function aufgabeVorschau(a: GrammatikAufgabe): { aufgabe: string; loesung
   if (a.art === 'zuordnen')
     return { aufgabe: (a.paare ?? []).map((p) => p.links).join(' / '), loesung: (a.paare ?? []).map((p) => `${p.links} → ${p.rechts}`).join(' | ') }
   if (a.art === 'richtigfalsch') return { aufgabe: a.satz, loesung: a.korrekt ? 'richtig' : `falsch: ${a.fehlerWort ?? '?'} → ${a.loesungen.join(' | ')}` }
-  // Neue Formate (28.10.2026)
-  const vorlauf = a.kontext ? `${a.kontext} ▸ ` : ''
+  // Neue Formate (28.10.2026); gezeichnete Uhr (08.12.2026) als Uhrzeit vorneweg
+  const vorlauf = `${a.uhr ? `Uhr ${a.uhr} ▸ ` : ''}${a.kontext ? `${a.kontext} ▸ ` : ''}`
   if (a.art === 'lueckentext') {
     let n = 0
     return {
@@ -110,6 +110,14 @@ function AufgabeFelder({ a, regeln, aendern }: { a: GrammatikAufgabe; regeln: Gr
           label="Vorgabe (z. B. „(to go)“ oder „Verneine den Satz.“)"
           value={a.vorgabe ?? ''}
           onChange={(e) => setze({ vorgabe: e.currentTarget.value || undefined })}
+        />
+      )}
+      {a.uhr !== undefined && (
+        <TextInput
+          label="Uhrzeit auf der gezeichneten Uhr (h:mm, z. B. 3:15)"
+          value={a.uhr}
+          onChange={(e) => setze({ uhr: e.currentTarget.value })}
+          data-feld-uhr
         />
       )}
       {(a.art === 'auswahl' || a.art === 'mehrfach') && (

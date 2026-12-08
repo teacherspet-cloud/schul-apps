@@ -2,6 +2,7 @@ import { RichText } from '../../../../shared/richtext/RichText'
 import { lueckenAlsBeispiel } from '@shared/luecken'
 import type { Answer, Konstruktion, TaskBlock, TaskPart } from '../../model/types'
 import { konstruktionHoeheMm, konstruktionSkizze } from '../konstruktionSvg'
+import { uhrSvg } from '@shared/uhrzeit'
 import { AnswerView, DiagramView, McOptions, Spalten, TabellenGriffe, antwortRaum, diagramWidthMm, teilbareAntwort } from '../Answers'
 import { eigeneBreiten, zugUebernehmen } from '../tabelleMasse'
 import type { ZugErgebnis } from '../tabelleZiehen'
@@ -424,6 +425,8 @@ export function TaskView({ block, placed }: { block: TaskBlock; placed?: PlacedI
           mitzählt – auf Seite 2 lief der Inhalt dadurch über den Rand hinaus.
         */}
         <span className="ws-part-letter">{String.fromCharCode(97 + i)})</span>
+        {/* Uhrzeit (08.12.2026): die App zeichnet die Uhr der Teilaufgabe */}
+        {part.uhr && <span className="ws-part-uhr" data-uhr={part.uhr} dangerouslySetInnerHTML={{ __html: uhrSvg(part.uhr, { groesse: '24mm' }) }} />}
         <RichText value={part.instruction} editable={schreiben} onChange={set((d, v) => ((d as TaskBlock).parts[i].instruction = v))} />
         {/* In der Lösungsansicht tritt die Musterlösung an die Stelle von Kästchen und Fläche */}
         {!zeilen &&

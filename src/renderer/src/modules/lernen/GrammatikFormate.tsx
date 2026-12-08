@@ -12,6 +12,7 @@ import { Badge, Button, Group, NativeSelect, Paper, SimpleGrid, Stack, Text, Tex
 import { useMemo, useRef, useState } from 'react'
 import { normiert, woerterVon, type GrammatikAufgabe, satzanfang } from '@shared/grammatiktrainer'
 import type { Urteil } from '@shared/vokabeltrainer'
+import { uhrSvg } from '@shared/uhrzeit'
 
 type Antworten = (antwort: string, wort?: string, selbst?: Urteil) => void
 /**
@@ -24,7 +25,17 @@ const mische = <T,>(l: readonly T[]): T[] => [...l].map((x) => [Math.random(), x
 
 /** Vorlauf (Situation, Zeit) über der Aufgabe – kursiv, damit klar ist: das ist Zusammenhang, keine Aufgabe */
 export function KontextZeile({ a }: { a: GrammatikAufgabe }): React.JSX.Element | null {
+  // Gezeichnete Uhr (08.12.2026, shared/uhrzeit.ts) – über dem Vorlauf, groß genug fürs Handy
+  const uhr = a.uhr ? uhrSvg(a.uhr, { groesse: 170 }) : ''
+  if (uhr && !a.kontext) return <UhrBild svg={uhr} />
   if (!a.kontext) return null
+  if (uhr)
+    return (
+      <Stack gap="sm">
+        <UhrBild svg={uhr} />
+        <KontextZeile a={{ ...a, uhr: undefined }} />
+      </Stack>
+    )
   return (
     <Paper withBorder radius="md" p="sm" style={{ background: 'var(--vt-a-hell, transparent)' }} data-kontext>
       <Text fs="italic" style={{ whiteSpace: 'pre-wrap' }}>
@@ -32,6 +43,11 @@ export function KontextZeile({ a }: { a: GrammatikAufgabe }): React.JSX.Element 
       </Text>
     </Paper>
   )
+}
+
+/** Zifferblatt mittig, weiß hinterlegt (auch im dunklen Design gut lesbar) */
+function UhrBild({ svg }: { svg: string }): React.JSX.Element {
+  return <div data-uhr style={{ display: 'flex', justifyContent: 'center', lineHeight: 0 }} dangerouslySetInnerHTML={{ __html: svg }} />
 }
 
 export function LueckentextAufgabe({ a, gesperrt, antworten, eingabeStand }: { a: GrammatikAufgabe; gesperrt: boolean; antworten: Antworten; eingabeStand?: EingabeStandRef }): React.JSX.Element {

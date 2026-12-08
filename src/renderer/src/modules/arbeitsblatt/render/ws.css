@@ -788,6 +788,18 @@
   top: 2mm;
   font-weight: 700;
 }
+/* Uhrzeit (08.12.2026): gezeichnete Uhr über der Anweisung der Teilaufgabe (shared/uhrzeit.ts) */
+.ws-part-uhr {
+  display: block;
+  width: 24mm;
+  height: 24mm;
+  margin: 0.5mm 0 1mm;
+  line-height: 0;
+}
+.ws-part-uhr svg {
+  width: 24mm;
+  height: 24mm;
+}
 /*
  * Die Fortsetzung einer Teilaufgabe auf der nächsten Seite.
  *

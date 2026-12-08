@@ -593,7 +593,11 @@ const EINSPIELEN: [string, string][] = [
   ['grammatik-bank-apuntate2016-2-2026-11-25', 'apuntate2016-2-2026-11-25.json'],
   // Nachtrag (25.11.2026, Auftrag der Lehrkraft „füge die fehlenden dinge hinzu"): die 5 Aufgaben, die fehlten, weil venir
   // in keiner Wortliste stand (jetzt spanischer Grundwortschatz) bzw. Doppelpronomen gestrichen wurden
-  ['grammatik-bank-apuntate2016-2-nachtrag-2026-11-25', 'apuntate2016-2-nachtrag-2026-11-25.json']
+  ['grammatik-bank-apuntate2016-2-nachtrag-2026-11-25', 'apuntate2016-2-nachtrag-2026-11-25.json'],
+  // Green Line 1 Unit 2 Station 3 (08.12.2026, Befund der Lehrkraft): word order übt „adverbials of time" – die 78 Aufgaben
+  // zu Satzstellung allgemein werden ersetzt (Zeitangabe vorn/hinten, gemischt mit he/she/it-s), Regelkarten neu; dazu die
+  // Uhrzeit per Programm mit gezeichneter Uhr (shared/uhrzeit.ts)
+  ['grammatik-bank-greenline1-u2s3-2026-12-08', 'greenline1-u2s3-2026-12-08.json']
 ]
 
 function ueberarbeitungEinmal(d: ReturnType<typeof datenbank>): void {
@@ -613,6 +617,13 @@ function einspielen(d: ReturnType<typeof datenbank>, wartungsName: string, datei
       neu?: { schluessel: string; aufgabe: Record<string, unknown> }[]
       /** Regelkarten neuer Schlüssel (nur, wo noch keine liegt) */
       regeln?: Record<string, BankRegel>
+      /** Regelkarten, die ersetzt werden (08.12.2026: Inhalt der Form geändert) */
+      regelnErsetzen?: Record<string, BankRegel>
+      /**
+       * Schlüssel, deren Aufgaben ganz ersetzt werden (08.12.2026, Entscheidung der Lehrkraft „beide Felder neu") – alle
+       * vorhandenen Aufgaben fallen weg, auch nachträglich geänderte, die `entfernen` über den Fingerabdruck nicht fände
+       */
+      leeren?: string[]
       /** Aufgaben entfernen – am Server vergebene Kennungen sind unbekannt, darum über den Fingerabdruck der bereinigten Aufgabe */
       entfernen?: { schluessel: string; aufgabe: Record<string, unknown> }[]
     })
@@ -625,6 +636,10 @@ function einspielen(d: ReturnType<typeof datenbank>, wartungsName: string, datei
     d.exec('BEGIN')
     try {
       const setzen = d.prepare('UPDATE gram_bank SET bank_aufgabe = ?, pruefen = ?, geaendert = ? WHERE id = ?')
+      for (const k of u.leeren ?? []) {
+        entfernt += Number(d.prepare('DELETE FROM gram_bank WHERE schluessel = ?').run(k).changes ?? 0)
+        schluessel.add(k)
+      }
       for (const e of u.entfernen ?? []) {
         const soll = bankAufgabeBereinigt(e.aufgabe, 'x', e.schluessel)
         if (!soll) continue
@@ -656,6 +671,11 @@ function einspielen(d: ReturnType<typeof datenbank>, wartungsName: string, datei
       }
       // Regelkarten neuer Schlüssel (29.10.2026, Befund Green Line 5: die Datei brachte sie mit, gespeichert wurden sie nie –
       // Aufgaben zu ganz neuen Formen fielen deshalb unten still weg). Vorhandene Karten bleiben.
+      for (const [k, regel] of Object.entries(u.regelnErsetzen ?? {})) {
+        if (!d.prepare('SELECT 1 FROM gram_bank_regel WHERE schluessel = ?').get(k)) continue
+        d.prepare('UPDATE gram_bank_regel SET bank_regel = ?, geaendert = ? WHERE schluessel = ?').run(JSON.stringify(regel), jetzt, k)
+        schluessel.add(k)
+      }
       for (const [k, regel] of Object.entries(u.regeln ?? {})) {
         if (d.prepare('SELECT 1 FROM gram_bank_regel WHERE schluessel = ?').get(k)) continue
         d.prepare('INSERT INTO gram_bank_regel (schluessel, sprache, bank_regel, geaendert) VALUES (?, ?, ?, ?)').run(

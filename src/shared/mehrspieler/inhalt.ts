@@ -121,7 +121,8 @@ const AUFGABE_TAUGT = new Set(['auswahl', 'luecke', 'umformen', 'fehler', 'satzb
 export function gramItems(aufgaben: GrammatikAufgabe[]): SpielItem[] {
   const aus: SpielItem[] = []
   for (const a of aufgaben) {
-    if (!AUFGABE_TAUGT.has(a.art) || !a.loesungen?.[0]) continue
+    // Aufgaben mit gezeichneter Uhr (08.12.2026) brauchen das Zifferblatt – nicht im Mehrspieler
+    if (!AUFGABE_TAUGT.has(a.art) || !a.loesungen?.[0] || a.uhr) continue
     const loesung = a.loesungen[0]
     const item: SpielItem = {
       id: a.id,

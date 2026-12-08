@@ -1,4 +1,5 @@
 import { antwortTabellenMasse, linieMmFuerMeta, schreibRegelFuerMeta } from '../../didactics/schreibraum'
+import { ohneQuellenVorsatz } from '@shared/quellenVorsatz'
 import {
   AlignmentType,
   BorderStyle,
@@ -279,7 +280,7 @@ export async function blockInhalt(ctx: Ctx, block: WsBlock, numbers: Map<string,
           })
         )
       if (block.source)
-        out.push(new Paragraph({ suppressLineNumbers: true, children: [run(`Quelle: ${block.source}`, { size: ctx.size - 6, color: '555555' })] }))
+        out.push(new Paragraph({ suppressLineNumbers: true, children: [run(`Quelle: ${ohneQuellenVorsatz(block.source)}`, { size: ctx.size - 6, color: '555555' })] }))
       out.push(spacer())
       return out
     }

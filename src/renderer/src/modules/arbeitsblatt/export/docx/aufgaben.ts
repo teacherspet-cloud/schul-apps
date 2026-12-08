@@ -11,7 +11,8 @@ import { pictogramForSocialForm } from '../../render/pictograms'
 import { istMcListe, mcSpalten, mcZeilen, ohneOperator } from '../../render/mcGrid'
 import { exampleNote } from '../../../../shared/exampleNote'
 import { subjectById } from '../../model/subjects'
-import { Child, Ctx } from './grundlagen'
+import { Child, Ctx, PX_MM, PX_PER_MM } from './grundlagen'
+import { uhrSvg } from '@shared/uhrzeit'
 import { rich, richRun } from './kopf'
 import { spacer, answerContent } from './bausteine'
 import { loesungsAnzeige } from '../../model/loesungAnzeige'
@@ -268,6 +269,14 @@ export async function taskContent(ctx: Ctx, block: TaskBlock, number?: number): 
           ]
         })
       )
+      // Uhrzeit (08.12.2026): die gezeichnete Uhr wie in der Vorschau, 24 mm
+      if (p.uhr) {
+        const svg = uhrSvg(p.uhr, { groesse: 200 })
+        if (svg) {
+          const png = await ctx.deps.raster(svg, 24 * PX_PER_MM, 24 * PX_PER_MM)
+          out.push(new Paragraph({ keepNext: true, indent: { left: indent }, children: [imageRun(png, 24 * PX_MM, 24 * PX_MM)] }))
+        }
+      }
       // Musterlösung in Schülerform (Lösungsblatt) an der Stelle von Linien, Kästchen, Fläche
       if (ctx.key && p.modelAnswer && MUSTER_FORMEN.includes(p.answer.kind)) {
         // Diagramm: Fläche bleibt (Word kennt keine Skizze darüber), Beschreibung darunter

@@ -364,6 +364,10 @@ export function grammarRules(meta: WorksheetMeta): string {
     receptive.length
       ? `- ${receptive.map((t) => t.label).join(', ')}: auf dieser Stufe nur ERKENNEN, nicht selbst bilden. Keine Aufgabe, die diese Form produzieren lässt.`
       : '',
+    // Uhrzeit (08.12.2026): Zifferblätter zeichnet die App (shared/uhrzeit.ts), die Lösung rechnet sie selbst
+    picked.some((t) => t.id === 'en.num.time')
+      ? '- UHRZEIT: Aufgaben „What’s the time?“ als Teilaufgaben a), b) … mit je einer Uhrzeit im Feld „uhr“ (h:mm, z. B. 3:15 oder 7:50) – die App zeichnet daraus eine Uhr mit Zeigern und setzt die Lösung selbst ein. Nie eine Uhr beschreiben, als Bild anfordern oder die Uhrzeit in Ziffern in den Auftrag schreiben. Antwort je Teilaufgabe: eine Schreiblinie. Andere Aufgaben (Uhrzeit in Ziffern → Wörter, Dialoge, Tagesablauf) ohne „uhr“.'
+      : '',
     // Teilformen mit Stufe der Lerngruppe (Recherche 06.10.2026)
     teilformenAuftrag(picked, grammarQueryForMeta(meta), meta.grammarTeilformen),
     '- Genau EIN Grammatikthema je Blatt. Alles auf dem Blatt dient diesem Thema.',

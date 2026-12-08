@@ -48,6 +48,22 @@ function fach(subject: string, liste: Eingabe[]): GrammarTopic[] {
 // ---------------------------------------------------------------- Englisch (1. Fremdsprache)
 
 const ENGLISCH = fach('englisch', [
+  // Uhrzeit (08.12.2026, Auftrag der Lehrkraft: Green Line 1, Unit 2, Station 3 „What's the time, please?") – Aufgaben
+  // rechnet die App selbst (shared/uhrzeit.ts), mit gezeichneter Uhr
+  {
+    id: 'en.num.time',
+    label: 'Uhrzeit (What’s the time?)',
+    term: "telling the time: o'clock, half past, quarter past/to, five past/to …; digital (six forty-three, one oh nine)",
+    area: 'Zahlen/Uhrzeit',
+    from: 1,
+    to: 1,
+    level: 'A1',
+    errors: 'Bei to die Stunde nicht weitergezählt (*quarter to three* für 3:45); dt. „halb vier“ als *half past four*; past/to vertauscht',
+    formats: ['zuordnen', 'luecke', 'umformen'],
+    description: 'Bis zur halben Stunde past, danach to mit der nächsten Stunde; dazu die Zahlenform. Die Uhren zeichnet die App: je Teilaufgabe „What’s the time?“ die Uhrzeit ins Feld „uhr“ (h:mm) – keine Uhr beschreiben, keine Ziffern in den Auftrag.',
+    examples: ["It's quarter past three.", "It's twenty to four.", "It's six forty-three."],
+    source: 'Green Line 1 (Klett, NI) Unit 2 Station 3 „What’s the time, please?“; Core Inventory A1 („telling the time“)'
+  },
   {
     id: 'en.pron.emphatic',
     label: 'Verstärkende Pronomen',

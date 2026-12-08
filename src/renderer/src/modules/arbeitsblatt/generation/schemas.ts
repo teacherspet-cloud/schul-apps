@@ -319,7 +319,9 @@ export const FLAT_BLOCK = obj({
         'Lösung der Teilaufgabe. Steht sie schon im Antwortfeld (Lücken, Tabelle, Beschriftung, Ankreuzen, Zeichenfläche mit loesung): nur Zusatzhinweise wie „auch umgekehrt richtig" oder Toleranzen, sonst leer'
       ),
       stufe: int('Verstehensaufgabe: Schwierigkeitsstufe 1–5 dieser Teilaufgabe nach dem Raster, sonst 0'),
-      stufeGrund: str('Verstehensaufgabe: kurze Begründung der Stufe, sonst leer')
+      stufeGrund: str('Verstehensaufgabe: kurze Begründung der Stufe, sonst leer'),
+      // Uhrzeit (08.12.2026): die App zeichnet das Zifferblatt – keine Bildbeschreibung, keine Ziffern im Auftrag
+      uhr: str('Nur bei Aufgaben zur Uhrzeit (What’s the time?): die Uhrzeit dieser Teilaufgabe als h:mm (z. B. 3:15), die App zeichnet sie als Uhr mit Zeigern; sonst leer')
     }),
     'task: Teilaufgaben a), b) … oder leer'
   ),

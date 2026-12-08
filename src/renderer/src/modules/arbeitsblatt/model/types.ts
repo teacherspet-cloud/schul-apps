@@ -535,6 +535,8 @@ export interface TaskPart {
   stufe?: 1 | 2 | 3 | 4 | 5
   /** Begründung der Stufe (Textstelle, Synonym …) – nur für die Lehrkraft */
   stufeGrund?: string
+  /** Uhrzeit (08.12.2026, shared/uhrzeit.ts): gezeichnete Uhr vor der Teilaufgabe, „3:15" */
+  uhr?: string
 }
 
 /**

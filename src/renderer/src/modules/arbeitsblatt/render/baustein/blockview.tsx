@@ -1,4 +1,5 @@
 import { RichText } from '../../../../shared/richtext/RichText'
+import { ohneQuellenVorsatz } from '@shared/quellenVorsatz'
 import type { TextBlock, WsBlock } from '../../model/types'
 import { gapRenderText, Spalten, TabellenGriffe } from '../Answers'
 import { eigeneBreiten, zugUebernehmen } from '../tabelleMasse'
@@ -986,7 +987,7 @@ function MaterialText({ block, placed }: { block: TextBlock; placed?: PlacedItem
       )}
       {block.source && to >= einheiten && !endetImAbsatz && (
         <div className="ws-source" data-foot>
-          Quelle: <Feld value={block.source} editable={schreiben} onChange={set((d, v) => ((d as typeof block).source = v))} />
+          Quelle: <Feld value={ohneQuellenVorsatz(block.source)} editable={schreiben} onChange={set((d, v) => ((d as typeof block).source = v))} />
         </div>
       )}
     </div>

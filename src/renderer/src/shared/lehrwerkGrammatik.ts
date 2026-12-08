@@ -182,8 +182,12 @@ export const LEHRWERK_GRAMMATIK_EINGEBAUT: Record<string, Band> = {
       'Station 1': [P('Besitzangaben mit ’s und s’', ['en.noun.genitive/s-genitiv', 'en.noun.genitive/plural-genitiv'])],
       'Station 2': [P('simple present: Aussagesätze', ['en.verb.present_simple/bejahung', 'en.verb.present_simple/schreibung'])],
       'Station 3': [
-        P('simple present: Bildung, Satzstellung', ['en.verb.present_simple/bejahung', 'en.syn.word_order/svo']),
-        P('Objektformen der Personalpronomen', ['en.pron.personal/objekt'])
+        // 08.12.2026 (Befund der Lehrkraft): das Buch übt hier „word order (adverbials of time)" – Zeitangaben vorn oder
+        // hinten, S–V–O bleibt; die Aufgaben der Teilform svo sind entsprechend neu (resources/grammatik-bank/
+        // greenline1-u2s3-2026-12-08.json). Dazu die Uhrzeit (Vocabulary „What's the time, please?").
+        P('simple present: Bildung; word order mit Zeitangaben (adverbials of time)', ['en.verb.present_simple/bejahung', 'en.syn.word_order/svo']),
+        P('Objektformen der Personalpronomen', ['en.pron.personal/objekt']),
+        P('Uhrzeit (What’s the time?)', ['en.num.time'])
       ]
     },
     'Unit 3': {

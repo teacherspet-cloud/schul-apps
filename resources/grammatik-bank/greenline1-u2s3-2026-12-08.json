@@ -1,0 +1,2446 @@
+{
+ "hinweis": "Green Line 1 Unit 2 Station 3 (08.12.2026, Befund der Lehrkraft): word order übt hier „adverbials of time\" (Zeitangabe vorn oder hinten, S–V–O bleibt) – die 78 Aufgaben zu Satzstellung allgemein sind ersetzt (Zeitangaben bzw. Zeitangabe + he/she/it-s). Neu: Uhrzeit (What's the time?) per Programm mit gezeichneter Uhr (shared/uhrzeit.ts).",
+ "regeln": {
+  "en.num.time": {
+   "titel": "Uhrzeit: What's the time?",
+   "erklaerung": "Bis zur halben Stunde sagst du past (nach): ten past three = 3:10, quarter past three = 3:15, half past three = 3:30. Danach sagst du to (vor) und nennst schon die NÄCHSTE Stunde: twenty to four = 3:40, quarter to four = 3:45. Zur vollen Stunde: three o'clock. Du kannst die Uhrzeit auch nur mit Zahlen sagen: 6:43 = six forty-three, 1:09 = one oh nine.",
+   "beispiele": [
+    "It's quarter past three.",
+    "It's twenty to four.",
+    "It's six forty-three."
+   ]
+  }
+ },
+ "regelnErsetzen": {
+  "en.syn.word_order/svo": {
+   "titel": "Wortstellung mit Zeitangaben (adverbials of time)",
+   "erklaerung": "Eine Zeitangabe (at half past seven, before school, in the evenings, on Mondays …) steht am Satzende oder am Satzanfang. Die Reihenfolge Subjekt – Verb – Objekt bleibt immer gleich – auch wenn die Zeitangabe vorn steht. Anders als im Deutschen kommt nach der Zeitangabe NICHT das Verb: Am Montag spielt mein Bruder … = On Mondays my brother plays …",
+   "beispiele": [
+    "We have breakfast before school.",
+    "In the evenings we watch TV.",
+    "On Mondays my brother plays football."
+   ]
+  },
+  "mix:en.syn.word_order/svo+en.verb.present_simple/bejahung": {
+   "titel": "Simple present mit Zeitangaben",
+   "erklaerung": "Bei he, she, it bekommt das Verb im simple present ein -s (my brother plays, Lisa watches). Die Zeitangabe steht am Satzanfang oder am Satzende; danach bleibt es bei Subjekt – Verb – Objekt: After school Tom walks the dog.",
+   "beispiele": [
+    "After school Tom walks the dog.",
+    "My sister gets up at seven o'clock.",
+    "In the evenings my parents watch TV."
+   ]
+  }
+ },
+ "leeren": [
+  "en.syn.word_order/svo",
+  "mix:en.syn.word_order/svo+en.verb.present_simple/bejahung"
+ ],
+ "neu": [
+  {
+   "schluessel": "en.syn.word_order/svo",
+   "aufgabe": {
+    "uebung": "erkennen",
+    "art": "auswahl",
+    "anweisung": "Welcher Satz ist richtig? Wähle.",
+    "satz": "___",
+    "optionen": [
+     "On Mondays my brother plays football.",
+     "On Mondays plays my brother football.",
+     "On Mondays my brother football plays."
+    ],
+    "loesungen": [
+     "On Mondays my brother plays football."
+    ],
+    "erklaerung": "Nach der Zeitangabe (On Mondays) bleibt es bei Subjekt (my brother) – Verb (plays) – Objekt (football).",
+    "niveau": "g"
+   }
+  },
+  {
+   "schluessel": "en.syn.word_order/svo",
+   "aufgabe": {
+    "uebung": "erkennen",
+    "art": "sortieren",
+    "anweisung": "Ist die Wortstellung richtig oder falsch? Sortiere die Sätze.",
+    "gruppen": [
+     "richtige Wortstellung",
+     "falsche Wortstellung"
+    ],
+    "elemente": [
+     {
+      "text": "In the evenings we watch TV.",
+      "gruppe": 0
+     },
+     {
+      "text": "Tom gets up at seven o'clock.",
+      "gruppe": 0
+     },
+     {
+      "text": "After school I play games.",
+      "gruppe": 0
+     },
+     {
+      "text": "In the evenings watch we TV.",
+      "gruppe": 1
+     },
+     {
+      "text": "At seven o'clock gets Tom up.",
+      "gruppe": 1
+     },
+     {
+      "text": "After school play I games.",
+      "gruppe": 1
+     }
+    ],
+    "erklaerung": "Die Zeitangabe steht am Anfang oder am Ende. Danach kommt immer zuerst das Subjekt, dann das Verb.",
+    "niveau": "g",
+    "satz": "",
+    "loesungen": [
+     "richtige Wortstellung: In the evenings we watch TV., Tom gets up at seven o'clock., After school I play games. | falsche Wortstellung: In the evenings watch we TV., At seven o'clock gets Tom up., After school play I games."
+    ]
+   }
+  },
+  {
+   "schluessel": "en.syn.word_order/svo",
+   "aufgabe": {
+    "uebung": "erkennen",
+    "art": "markieren",
+    "anweisung": "Markiere die Zeitangabe.",
+    "satz": "On Saturdays Lisa helps her mum.",
+    "erklaerung": "On Saturdays sagt, wann Lisa hilft – das ist die Zeitangabe. Danach: Subjekt (Lisa) – Verb (helps).",
+    "niveau": "g",
+    "ziele": [
+     0,
+     1
+    ],
+    "loesungen": [
+     "On | Saturdays"
+    ]
+   }
+  },
+  {
+   "schluessel": "en.syn.word_order/svo",
+   "aufgabe": {
+    "uebung": "erkennen",
+    "art": "mehrfach",
+    "anweisung": "Kreuze alle Sätze mit richtiger Wortstellung an.",
+    "satz": "",
+    "optionen": [
+     "My sister gets up at six o'clock.",
+     "At six o'clock my sister gets up.",
+     "At six o'clock gets my sister up.",
+     "My sister at six o'clock gets up."
+    ],
+    "loesungen": [
+     "My sister gets up at six o'clock.",
+     "At six o'clock my sister gets up."
+    ],
+    "erklaerung": "Die Zeitangabe steht am Anfang oder am Ende – nie zwischen Subjekt und Verb, und nach ihr folgt nicht das Verb.",
+    "niveau": "g"
+   }
+  },
+  {
+   "schluessel": "en.syn.word_order/svo",
+   "aufgabe": {
+    "uebung": "bilden",
+    "art": "satzbau",
+    "anweisung": "Bring die Teile in die richtige Reihenfolge.",
+    "teile": [
+     "We",
+     "have",
+     "breakfast",
+     "before school"
+    ],
+    "loesungen": [
+     "We have breakfast before school",
+     "Before school we have breakfast"
+    ],
+    "erklaerung": "Subjekt (We) – Verb (have) – Objekt (breakfast); die Zeitangabe steht am Ende oder am Anfang.",
+    "niveau": "g",
+    "satz": ""
+   }
+  },
+  {
+   "schluessel": "en.syn.word_order/svo",
+   "aufgabe": {
+    "uebung": "bilden",
+    "art": "satzbau",
+    "anweisung": "Bring die Teile in die richtige Reihenfolge.",
+    "teile": [
+     "My dad",
+     "reads",
+     "a book",
+     "in the evening"
+    ],
+    "loesungen": [
+     "My dad reads a book in the evening",
+     "In the evening my dad reads a book"
+    ],
+    "erklaerung": "Subjekt (My dad) – Verb (reads) – Objekt (a book); die Zeitangabe steht am Ende oder am Anfang.",
+    "niveau": "g",
+    "satz": ""
+   }
+  },
+  {
+   "schluessel": "en.syn.word_order/svo",
+   "aufgabe": {
+    "uebung": "bilden",
+    "art": "umformen",
+    "anweisung": "Stelle die Zeitangabe an den Satzanfang.",
+    "satz": "We watch TV in the evenings.",
+    "loesungen": [
+     "In the evenings we watch TV.",
+     "In the evenings, we watch TV."
+    ],
+    "erklaerung": "In the evenings kommt nach vorn – danach bleibt es bei we watch TV.",
+    "niveau": "g"
+   }
+  },
+  {
+   "schluessel": "en.syn.word_order/svo",
+   "aufgabe": {
+    "uebung": "bilden",
+    "art": "umformen",
+    "anweisung": "Stelle die Zeitangabe an das Satzende.",
+    "satz": "At nine o'clock they go to bed.",
+    "loesungen": [
+     "They go to bed at nine o'clock."
+    ],
+    "erklaerung": "Die Zeitangabe kommt ans Ende: They go to bed at nine o'clock.",
+    "niveau": "g"
+   }
+  },
+  {
+   "schluessel": "en.syn.word_order/svo",
+   "aufgabe": {
+    "uebung": "anwenden",
+    "art": "umformen",
+    "anweisung": "Schreibe den Satz in der richtigen Wortstellung.",
+    "satz": "On Fridays plays Sam tennis.",
+    "loesungen": [
+     "On Fridays Sam plays tennis.",
+     "On Fridays, Sam plays tennis.",
+     "Sam plays tennis on Fridays."
+    ],
+    "erklaerung": "Nach On Fridays kommt zuerst das Subjekt (Sam), dann das Verb (plays) – anders als im Deutschen.",
+    "niveau": "g"
+   }
+  },
+  {
+   "schluessel": "en.syn.word_order/svo",
+   "aufgabe": {
+    "uebung": "anwenden",
+    "art": "umformen",
+    "anweisung": "Schreibe den Satz mit der Zeitangabe in Klammern am Satzanfang.",
+    "satz": "Ben walks the dog.",
+    "vorgabe": "(after school)",
+    "loesungen": [
+     "After school Ben walks the dog.",
+     "After school, Ben walks the dog."
+    ],
+    "erklaerung": "After school steht vorn, danach Subjekt (Ben) – Verb (walks) – Objekt (the dog).",
+    "niveau": "g"
+   }
+  },
+  {
+   "schluessel": "en.syn.word_order/svo",
+   "aufgabe": {
+    "uebung": "anwenden",
+    "art": "umformen",
+    "anweisung": "Schreibe den Satz mit der Zeitangabe in Klammern am Satzende.",
+    "satz": "I play the guitar.",
+    "vorgabe": "(on Sundays)",
+    "loesungen": [
+     "I play the guitar on Sundays."
+    ],
+    "erklaerung": "Subjekt – Verb – Objekt, die Zeitangabe on Sundays kommt ans Ende.",
+    "niveau": "g"
+   }
+  },
+  {
+   "schluessel": "en.syn.word_order/svo",
+   "aufgabe": {
+    "uebung": "unterscheiden",
+    "art": "auswahl",
+    "anweisung": "Wie sagt man das auf Englisch? Wähle den richtigen Satz.",
+    "kontext": "Am Abend sehen wir fern.",
+    "satz": "___",
+    "optionen": [
+     "In the evening we watch TV.",
+     "In the evening watch we TV."
+    ],
+    "loesungen": [
+     "In the evening we watch TV."
+    ],
+    "erklaerung": "Im Deutschen steht das Verb nach der Zeitangabe (sehen wir), im Englischen bleibt es bei we watch.",
+    "niveau": "g"
+   }
+  },
+  {
+   "schluessel": "en.syn.word_order/svo",
+   "aufgabe": {
+    "uebung": "fehler",
+    "art": "richtigfalsch",
+    "anweisung": "Ist die Wortstellung richtig oder falsch?",
+    "satz": "After school Lisa and Tom play football.",
+    "korrekt": true,
+    "erklaerung": "Richtig: Zeitangabe (After school) – Subjekt (Lisa and Tom) – Verb (play) – Objekt (football).",
+    "niveau": "g",
+    "loesungen": [
+     "After school Lisa and Tom play football."
+    ]
+   }
+  },
+  {
+   "schluessel": "en.syn.word_order/svo",
+   "aufgabe": {
+    "uebung": "erkennen",
+    "art": "auswahl",
+    "anweisung": "Welcher Satz ist richtig? Wähle.",
+    "satz": "___",
+    "optionen": [
+     "At half past seven my mum goes to work.",
+     "At half past seven goes my mum to work.",
+     "At half past seven my mum to work goes."
+    ],
+    "loesungen": [
+     "At half past seven my mum goes to work."
+    ],
+    "erklaerung": "Nach der Zeitangabe: Subjekt (my mum) – Verb (goes) – to work.",
+    "niveau": "m"
+   }
+  },
+  {
+   "schluessel": "en.syn.word_order/svo",
+   "aufgabe": {
+    "uebung": "erkennen",
+    "art": "sortieren",
+    "anweisung": "Ist die Wortstellung richtig oder falsch? Sortiere die Sätze.",
+    "gruppen": [
+     "richtige Wortstellung",
+     "falsche Wortstellung"
+    ],
+    "elemente": [
+     {
+      "text": "On Saturdays Jack cleans his room.",
+      "gruppe": 0
+     },
+     {
+      "text": "We have lunch at one o'clock.",
+      "gruppe": 0
+     },
+     {
+      "text": "Before school Emma cleans her room.",
+      "gruppe": 0
+     },
+     {
+      "text": "On Saturdays cleans Jack his room.",
+      "gruppe": 1
+     },
+     {
+      "text": "We at one o'clock have lunch.",
+      "gruppe": 1
+     },
+     {
+      "text": "Before school cleans Emma her room.",
+      "gruppe": 1
+     }
+    ],
+    "erklaerung": "Zeitangabe am Anfang oder am Ende – dazwischen immer Subjekt – Verb – Objekt.",
+    "niveau": "m",
+    "satz": "",
+    "loesungen": [
+     "richtige Wortstellung: On Saturdays Jack cleans his room., We have lunch at one o'clock., Before school Emma cleans her room. | falsche Wortstellung: On Saturdays cleans Jack his room., We at one o'clock have lunch., Before school cleans Emma her room."
+    ]
+   }
+  },
+  {
+   "schluessel": "en.syn.word_order/svo",
+   "aufgabe": {
+    "uebung": "erkennen",
+    "art": "markieren",
+    "anweisung": "Markiere die Zeitangabe und das Verb.",
+    "satz": "In the afternoon my grandpa plays tennis with his friends.",
+    "erklaerung": "In the afternoon ist die Zeitangabe. Das Verb (plays) steht nicht direkt dahinter, sondern nach dem Subjekt (my grandpa).",
+    "niveau": "m",
+    "ziele": [
+     0,
+     1,
+     2,
+     5
+    ],
+    "loesungen": [
+     "In | the | afternoon | plays"
+    ]
+   }
+  },
+  {
+   "schluessel": "en.syn.word_order/svo",
+   "aufgabe": {
+    "uebung": "erkennen",
+    "art": "mehrfach",
+    "anweisung": "Kreuze alle Sätze mit richtiger Wortstellung an.",
+    "satz": "",
+    "optionen": [
+     "At the weekend we help our grandma.",
+     "We help our grandma at the weekend.",
+     "At the weekend help we our grandma.",
+     "We help at the weekend our grandma.",
+     "We at the weekend help our grandma."
+    ],
+    "loesungen": [
+     "At the weekend we help our grandma.",
+     "We help our grandma at the weekend."
+    ],
+    "erklaerung": "Zwischen Verb (help) und Objekt (our grandma) steht nichts – die Zeitangabe kommt an den Anfang oder ans Ende.",
+    "niveau": "m"
+   }
+  },
+  {
+   "schluessel": "en.syn.word_order/svo",
+   "aufgabe": {
+    "uebung": "bilden",
+    "art": "satzbau",
+    "anweisung": "Bring die Teile in die richtige Reihenfolge.",
+    "teile": [
+     "My friends and I",
+     "meet",
+     "in the park",
+     "after school"
+    ],
+    "loesungen": [
+     "My friends and I meet in the park after school",
+     "After school my friends and I meet in the park"
+    ],
+    "erklaerung": "Subjekt (My friends and I) – Verb (meet) – wo (in the park); die Zeitangabe steht am Ende oder am Anfang.",
+    "niveau": "m",
+    "satz": ""
+   }
+  },
+  {
+   "schluessel": "en.syn.word_order/svo",
+   "aufgabe": {
+    "uebung": "bilden",
+    "art": "satzbau",
+    "anweisung": "Bring die Teile in die richtige Reihenfolge.",
+    "teile": [
+     "Mr Brown",
+     "cleans",
+     "his shop",
+     "at eight o'clock"
+    ],
+    "loesungen": [
+     "Mr Brown cleans his shop at eight o'clock",
+     "At eight o'clock Mr Brown cleans his shop"
+    ],
+    "erklaerung": "Subjekt (Mr Brown) – Verb (cleans) – Objekt (his shop); die Uhrzeit am Ende oder am Anfang.",
+    "niveau": "m",
+    "satz": ""
+   }
+  },
+  {
+   "schluessel": "en.syn.word_order/svo",
+   "aufgabe": {
+    "uebung": "bilden",
+    "art": "umformen",
+    "anweisung": "Stelle die Zeitangabe an den Satzanfang.",
+    "satz": "My brother plays computer games after dinner.",
+    "loesungen": [
+     "After dinner my brother plays computer games.",
+     "After dinner, my brother plays computer games."
+    ],
+    "erklaerung": "After dinner kommt nach vorn – danach bleibt es bei my brother plays computer games.",
+    "niveau": "m"
+   }
+  },
+  {
+   "schluessel": "en.syn.word_order/svo",
+   "aufgabe": {
+    "uebung": "bilden",
+    "art": "umformen",
+    "anweisung": "Stelle die Zeitangabe an das Satzende.",
+    "satz": "Before school I eat an apple.",
+    "loesungen": [
+     "I eat an apple before school."
+    ],
+    "erklaerung": "Die Zeitangabe kommt ans Ende: Subjekt – Verb – Objekt – before school.",
+    "niveau": "m"
+   }
+  },
+  {
+   "schluessel": "en.syn.word_order/svo",
+   "aufgabe": {
+    "uebung": "anwenden",
+    "art": "umformen",
+    "anweisung": "Schreibe den Satz in der richtigen Wortstellung.",
+    "satz": "In the morning drinks my dad tea.",
+    "loesungen": [
+     "In the morning my dad drinks tea.",
+     "In the morning, my dad drinks tea.",
+     "My dad drinks tea in the morning."
+    ],
+    "erklaerung": "Nach In the morning kommt das Subjekt (my dad), dann das Verb (drinks), dann das Objekt (tea).",
+    "niveau": "m"
+   }
+  },
+  {
+   "schluessel": "en.syn.word_order/svo",
+   "aufgabe": {
+    "uebung": "anwenden",
+    "art": "umformen",
+    "anweisung": "Schreibe den Satz in der richtigen Wortstellung.",
+    "satz": "At four o'clock the children have a snack.",
+    "vorgabe": "(Zeitangabe ans Ende)",
+    "loesungen": [
+     "The children have a snack at four o'clock."
+    ],
+    "erklaerung": "Subjekt (The children) – Verb (have) – Objekt (a snack) – Zeitangabe am Ende.",
+    "niveau": "m"
+   }
+  },
+  {
+   "schluessel": "en.syn.word_order/svo",
+   "aufgabe": {
+    "uebung": "anwenden",
+    "art": "umformen",
+    "anweisung": "Schreibe den Satz mit der Zeitangabe in Klammern am Satzanfang.",
+    "satz": "Our class goes to the library.",
+    "vorgabe": "(on Tuesdays)",
+    "loesungen": [
+     "On Tuesdays our class goes to the library.",
+     "On Tuesdays, our class goes to the library."
+    ],
+    "erklaerung": "On Tuesdays steht vorn, danach Subjekt (our class) – Verb (goes).",
+    "niveau": "m"
+   }
+  },
+  {
+   "schluessel": "en.syn.word_order/svo",
+   "aufgabe": {
+    "uebung": "unterscheiden",
+    "art": "auswahl",
+    "anweisung": "Wie sagt man das auf Englisch? Wähle den richtigen Satz.",
+    "kontext": "Nach der Schule macht Lena ihre Hausaufgaben.",
+    "satz": "___",
+    "optionen": [
+     "After school Lena does her homework.",
+     "After school does Lena her homework.",
+     "After school Lena her homework does."
+    ],
+    "loesungen": [
+     "After school Lena does her homework."
+    ],
+    "erklaerung": "Deutsch: Verb nach der Zeitangabe (macht Lena). Englisch: Subjekt – Verb – Objekt (Lena does her homework).",
+    "niveau": "m"
+   }
+  },
+  {
+   "schluessel": "en.syn.word_order/svo",
+   "aufgabe": {
+    "uebung": "fehler",
+    "art": "richtigfalsch",
+    "anweisung": "Ist die Wortstellung richtig oder falsch?",
+    "satz": "On Wednesdays my sister has a guitar lesson.",
+    "korrekt": true,
+    "erklaerung": "Richtig: Zeitangabe – Subjekt (my sister) – Verb (has) – Objekt (a guitar lesson).",
+    "niveau": "m",
+    "loesungen": [
+     "On Wednesdays my sister has a guitar lesson."
+    ]
+   }
+  },
+  {
+   "schluessel": "en.syn.word_order/svo",
+   "aufgabe": {
+    "uebung": "erkennen",
+    "art": "auswahl",
+    "anweisung": "Welcher Satz ist richtig? Wähle.",
+    "satz": "___",
+    "optionen": [
+     "Every day after school my best friend and I ride our bikes.",
+     "Every day after school ride my best friend and I our bikes.",
+     "Every day after school my best friend and I our bikes ride."
+    ],
+    "loesungen": [
+     "Every day after school my best friend and I ride our bikes."
+    ],
+    "erklaerung": "Auch nach einer langen Zeitangabe: Subjekt (my best friend and I) – Verb (ride) – Objekt (our bikes).",
+    "niveau": "a"
+   }
+  },
+  {
+   "schluessel": "en.syn.word_order/svo",
+   "aufgabe": {
+    "uebung": "erkennen",
+    "art": "sortieren",
+    "anweisung": "Ist die Wortstellung richtig oder falsch? Sortiere die Sätze.",
+    "gruppen": [
+     "richtige Wortstellung",
+     "falsche Wortstellung"
+    ],
+    "elemente": [
+     {
+      "text": "At half past twelve the pupils eat their lunch.",
+      "gruppe": 0
+     },
+     {
+      "text": "My aunt phones us on Sundays.",
+      "gruppe": 0
+     },
+     {
+      "text": "In the evenings Grandma sings funny songs.",
+      "gruppe": 0
+     },
+     {
+      "text": "At half past twelve eat the pupils their lunch.",
+      "gruppe": 1
+     },
+     {
+      "text": "My aunt phones on Sundays us.",
+      "gruppe": 1
+     },
+     {
+      "text": "In the evenings sings Grandma funny songs.",
+      "gruppe": 1
+     },
+     {
+      "text": "Ella helps after school her dad.",
+      "gruppe": 1
+     }
+    ],
+    "erklaerung": "Die Zeitangabe steht am Anfang oder am Ende – nie zwischen Verb und Objekt; nach ihr kommt das Subjekt.",
+    "niveau": "a",
+    "satz": "",
+    "loesungen": [
+     "richtige Wortstellung: At half past twelve the pupils eat their lunch., My aunt phones us on Sundays., In the evenings Grandma sings funny songs. | falsche Wortstellung: At half past twelve eat the pupils their lunch., My aunt phones on Sundays us., In the evenings sings Grandma funny songs., Ella helps after school her dad."
+    ]
+   }
+  },
+  {
+   "schluessel": "en.syn.word_order/svo",
+   "aufgabe": {
+    "uebung": "erkennen",
+    "art": "markieren",
+    "anweisung": "Markiere beide Zeitangaben.",
+    "satz": "On Saturdays my cousins play hockey in the morning.",
+    "erklaerung": "On Saturdays und in the morning sagen, wann gespielt wird. Dazwischen steht Subjekt – Verb – Objekt.",
+    "niveau": "a",
+    "ziele": [
+     0,
+     1,
+     6,
+     7,
+     8
+    ],
+    "loesungen": [
+     "On | Saturdays | in | the | morning"
+    ]
+   }
+  },
+  {
+   "schluessel": "en.syn.word_order/svo",
+   "aufgabe": {
+    "uebung": "erkennen",
+    "art": "mehrfach",
+    "anweisung": "Kreuze alle Sätze mit richtiger Wortstellung an.",
+    "satz": "",
+    "optionen": [
+     "At five o'clock my little brother watches films.",
+     "My little brother watches films at five o'clock.",
+     "At five o'clock watches my little brother films.",
+     "My little brother watches at five o'clock films.",
+     "At five o'clock my little brother films watches."
+    ],
+    "loesungen": [
+     "At five o'clock my little brother watches films.",
+     "My little brother watches films at five o'clock."
+    ],
+    "erklaerung": "Nur zwei Plätze für die Zeitangabe: am Anfang oder am Ende. Verb und Objekt (watches films) bleiben zusammen.",
+    "niveau": "a"
+   }
+  },
+  {
+   "schluessel": "en.syn.word_order/svo",
+   "aufgabe": {
+    "uebung": "bilden",
+    "art": "satzbau",
+    "anweisung": "Bring die Teile in die richtige Reihenfolge.",
+    "teile": [
+     "On Sundays",
+     "my grandma",
+     "cooks",
+     "a big breakfast",
+     "for the family"
+    ],
+    "loesungen": [
+     "On Sundays my grandma cooks a big breakfast for the family",
+     "My grandma cooks a big breakfast for the family on Sundays"
+    ],
+    "erklaerung": "Zeitangabe am Anfang oder am Ende; dazwischen Subjekt (my grandma) – Verb (cooks) – Objekt (a big breakfast).",
+    "niveau": "a",
+    "satz": ""
+   }
+  },
+  {
+   "schluessel": "en.syn.word_order/svo",
+   "aufgabe": {
+    "uebung": "bilden",
+    "art": "satzbau",
+    "anweisung": "Bring die Teile in die richtige Reihenfolge.",
+    "teile": [
+     "My parents",
+     "drink",
+     "coffee",
+     "in the kitchen",
+     "at seven o'clock"
+    ],
+    "loesungen": [
+     "My parents drink coffee in the kitchen at seven o'clock",
+     "At seven o'clock my parents drink coffee in the kitchen"
+    ],
+    "erklaerung": "Subjekt – Verb – Objekt (coffee) – wo; die Uhrzeit kommt ans Ende oder an den Anfang.",
+    "niveau": "a",
+    "satz": ""
+   }
+  },
+  {
+   "schluessel": "en.syn.word_order/svo",
+   "aufgabe": {
+    "uebung": "bilden",
+    "art": "umformen",
+    "anweisung": "Stelle die Zeitangabe an den Satzanfang.",
+    "satz": "Our teacher gives us homework on Mondays.",
+    "loesungen": [
+     "On Mondays our teacher gives us homework.",
+     "On Mondays, our teacher gives us homework."
+    ],
+    "erklaerung": "On Mondays kommt nach vorn; danach Subjekt (our teacher) – Verb (gives) – us – Objekt.",
+    "niveau": "a"
+   }
+  },
+  {
+   "schluessel": "en.syn.word_order/svo",
+   "aufgabe": {
+    "uebung": "bilden",
+    "art": "umformen",
+    "anweisung": "Stelle die Zeitangabe an das Satzende.",
+    "satz": "In the evenings my sister and I clean our room.",
+    "loesungen": [
+     "My sister and I clean our room in the evenings."
+    ],
+    "erklaerung": "Die Zeitangabe kommt ans Ende: Subjekt (My sister and I) – Verb (clean) – Objekt (our room) – in the evenings.",
+    "niveau": "a"
+   }
+  },
+  {
+   "schluessel": "en.syn.word_order/svo",
+   "aufgabe": {
+    "uebung": "anwenden",
+    "art": "umformen",
+    "anweisung": "Schreibe den Satz in der richtigen Wortstellung.",
+    "satz": "After lunch sing the children a song in the classroom.",
+    "loesungen": [
+     "After lunch the children sing a song in the classroom.",
+     "After lunch, the children sing a song in the classroom.",
+     "The children sing a song in the classroom after lunch."
+    ],
+    "erklaerung": "Nach After lunch: Subjekt (the children) – Verb (sing) – Objekt (a song) – wo.",
+    "niveau": "a"
+   }
+  },
+  {
+   "schluessel": "en.syn.word_order/svo",
+   "aufgabe": {
+    "uebung": "anwenden",
+    "art": "umformen",
+    "anweisung": "Schreibe den Satz in der richtigen Wortstellung.",
+    "satz": "Leo buys at half past eight a sandwich.",
+    "loesungen": [
+     "Leo buys a sandwich at half past eight.",
+     "At half past eight Leo buys a sandwich.",
+     "At half past eight, Leo buys a sandwich."
+    ],
+    "erklaerung": "Zwischen Verb (buys) und Objekt (a sandwich) steht keine Zeitangabe – sie kommt ans Ende oder an den Anfang.",
+    "niveau": "a"
+   }
+  },
+  {
+   "schluessel": "en.syn.word_order/svo",
+   "aufgabe": {
+    "uebung": "anwenden",
+    "art": "umformen",
+    "anweisung": "Schreibe den Satz mit der Zeitangabe in Klammern am Satzanfang.",
+    "satz": "My dad and my brother cook pizza for us.",
+    "vorgabe": "(at the weekend)",
+    "loesungen": [
+     "At the weekend my dad and my brother cook pizza for us.",
+     "At the weekend, my dad and my brother cook pizza for us."
+    ],
+    "erklaerung": "At the weekend steht vorn, danach Subjekt (my dad and my brother) – Verb (cook) – Objekt (pizza).",
+    "niveau": "a"
+   }
+  },
+  {
+   "schluessel": "en.syn.word_order/svo",
+   "aufgabe": {
+    "uebung": "unterscheiden",
+    "art": "auswahl",
+    "anweisung": "Wie sagt man das auf Englisch? Wähle den richtigen Satz.",
+    "kontext": "Um halb acht fährt mein Bruder mit dem Bus zur Schule.",
+    "satz": "___",
+    "optionen": [
+     "At half past seven my brother goes to school by bus.",
+     "At half past seven goes my brother to school by bus.",
+     "At half past eight my brother goes to school by bus."
+    ],
+    "loesungen": [
+     "At half past seven my brother goes to school by bus."
+    ],
+    "erklaerung": "halb acht = half past seven. Nach der Zeitangabe: Subjekt (my brother) – Verb (goes).",
+    "niveau": "a"
+   }
+  },
+  {
+   "schluessel": "en.syn.word_order/svo",
+   "aufgabe": {
+    "uebung": "fehler",
+    "art": "richtigfalsch",
+    "anweisung": "Ist die Wortstellung richtig oder falsch?",
+    "satz": "Every morning before breakfast my mum walks the dog.",
+    "korrekt": true,
+    "erklaerung": "Richtig: Zeitangaben vorn, danach Subjekt (my mum) – Verb (walks) – Objekt (the dog).",
+    "niveau": "a",
+    "loesungen": [
+     "Every morning before breakfast my mum walks the dog."
+    ]
+   }
+  },
+  {
+   "schluessel": "mix:en.syn.word_order/svo+en.verb.present_simple/bejahung",
+   "aufgabe": {
+    "uebung": "erkennen",
+    "art": "auswahl",
+    "anweisung": "Wähle die richtige Form.",
+    "satz": "On Mondays my brother ___ football.",
+    "optionen": [
+     "plays",
+     "play",
+     "playes"
+    ],
+    "loesungen": [
+     "plays"
+    ],
+    "erklaerung": "my brother = he → plays. Die Zeitangabe vorn ändert daran nichts.",
+    "niveau": "g"
+   }
+  },
+  {
+   "schluessel": "mix:en.syn.word_order/svo+en.verb.present_simple/bejahung",
+   "aufgabe": {
+    "uebung": "erkennen",
+    "art": "auswahl",
+    "anweisung": "Welcher Satz ist richtig? Wähle.",
+    "satz": "___",
+    "optionen": [
+     "After school Mia reads a book.",
+     "After school reads Mia a book.",
+     "After school Mia read a book."
+    ],
+    "loesungen": [
+     "After school Mia reads a book."
+    ],
+    "erklaerung": "Nach der Zeitangabe: Subjekt (Mia) – Verb mit -s (reads) – Objekt.",
+    "niveau": "g"
+   }
+  },
+  {
+   "schluessel": "mix:en.syn.word_order/svo+en.verb.present_simple/bejahung",
+   "aufgabe": {
+    "uebung": "erkennen",
+    "art": "sortieren",
+    "anweisung": "Sortiere die Sätze: richtig oder falsch?",
+    "gruppen": [
+     "richtig",
+     "falsch"
+    ],
+    "elemente": [
+     {
+      "text": "In the evening Dad cooks dinner.",
+      "gruppe": 0
+     },
+     {
+      "text": "Lucy gets up at seven o'clock.",
+      "gruppe": 0
+     },
+     {
+      "text": "In the evening cooks Dad dinner.",
+      "gruppe": 1
+     },
+     {
+      "text": "Lucy get up at seven o'clock.",
+      "gruppe": 1
+     }
+    ],
+    "erklaerung": "Richtig sind Subjekt – Verb – Objekt nach der Zeitangabe und das -s bei he/she/it (cooks, gets).",
+    "niveau": "g",
+    "satz": "",
+    "loesungen": [
+     "richtig: In the evening Dad cooks dinner., Lucy gets up at seven o'clock. | falsch: In the evening cooks Dad dinner., Lucy get up at seven o'clock."
+    ]
+   }
+  },
+  {
+   "schluessel": "mix:en.syn.word_order/svo+en.verb.present_simple/bejahung",
+   "aufgabe": {
+    "uebung": "erkennen",
+    "art": "markieren",
+    "anweisung": "Markiere das Verb mit -s.",
+    "satz": "On Fridays Grandpa cooks dinner for us.",
+    "erklaerung": "Grandpa = he → cooks. Das Verb steht nach dem Subjekt, nicht direkt nach On Fridays.",
+    "niveau": "g",
+    "ziele": [
+     3
+    ],
+    "loesungen": [
+     "cooks"
+    ]
+   }
+  },
+  {
+   "schluessel": "mix:en.syn.word_order/svo+en.verb.present_simple/bejahung",
+   "aufgabe": {
+    "uebung": "bilden",
+    "art": "luecke",
+    "anweisung": "Setze das Verb in der richtigen Form ein.",
+    "satz": "Before school Emma ___ her room.",
+    "vorgabe": "(clean)",
+    "loesungen": [
+     "cleans"
+    ],
+    "erklaerung": "Emma = she → cleans.",
+    "niveau": "g"
+   }
+  },
+  {
+   "schluessel": "mix:en.syn.word_order/svo+en.verb.present_simple/bejahung",
+   "aufgabe": {
+    "uebung": "bilden",
+    "art": "luecke",
+    "anweisung": "Setze das Verb in der richtigen Form ein.",
+    "satz": "At half past seven Tom ___ to school.",
+    "vorgabe": "(go)",
+    "loesungen": [
+     "goes"
+    ],
+    "erklaerung": "Tom = he → go wird zu goes.",
+    "niveau": "g"
+   }
+  },
+  {
+   "schluessel": "mix:en.syn.word_order/svo+en.verb.present_simple/bejahung",
+   "aufgabe": {
+    "uebung": "bilden",
+    "art": "umformen",
+    "anweisung": "Schreibe den Satz über Ben.",
+    "satz": "On Mondays I play hockey.",
+    "anfang": "On Mondays Ben",
+    "loesungen": [
+     "On Mondays Ben plays hockey."
+    ],
+    "erklaerung": "Ben = he → plays. Nach On Mondays bleibt es bei Subjekt – Verb – Objekt.",
+    "niveau": "g"
+   }
+  },
+  {
+   "schluessel": "mix:en.syn.word_order/svo+en.verb.present_simple/bejahung",
+   "aufgabe": {
+    "uebung": "bilden",
+    "art": "satzbau",
+    "anweisung": "Bring die Teile in die richtige Reihenfolge.",
+    "teile": [
+     "My sister",
+     "watches",
+     "TV",
+     "in the evening"
+    ],
+    "loesungen": [
+     "My sister watches TV in the evening",
+     "In the evening my sister watches TV"
+    ],
+    "erklaerung": "Subjekt – Verb (watches) – Objekt (TV); die Zeitangabe am Ende oder am Anfang.",
+    "niveau": "g",
+    "satz": ""
+   }
+  },
+  {
+   "schluessel": "mix:en.syn.word_order/svo+en.verb.present_simple/bejahung",
+   "aufgabe": {
+    "uebung": "anwenden",
+    "art": "lueckentext",
+    "anweisung": "Lies den Text. Setze die Verben in Klammern in der richtigen Form ein.",
+    "satz": "This is my dad. In the morning he ___ coffee. After breakfast he ___ to work. In the evening he ___ the guitar.",
+    "luecken": [
+     {
+      "vorgabe": "(drink)",
+      "loesungen": [
+       "drinks"
+      ]
+     },
+     {
+      "vorgabe": "(go)",
+      "loesungen": [
+       "goes"
+      ]
+     },
+     {
+      "vorgabe": "(play)",
+      "loesungen": [
+       "plays"
+      ]
+     }
+    ],
+    "erklaerung": "he → drinks, goes, plays. Nach jeder Zeitangabe steht zuerst das Subjekt (he).",
+    "niveau": "g",
+    "loesungen": [
+     "drinks | goes | plays"
+    ]
+   }
+  },
+  {
+   "schluessel": "mix:en.syn.word_order/svo+en.verb.present_simple/bejahung",
+   "aufgabe": {
+    "uebung": "anwenden",
+    "art": "umformen",
+    "anweisung": "Schreibe den Satz über Lisa. Stelle die Zeitangabe an den Satzanfang.",
+    "satz": "I have lunch at one o'clock.",
+    "vorgabe": "(Lisa)",
+    "loesungen": [
+     "At one o'clock Lisa has lunch.",
+     "At one o'clock, Lisa has lunch."
+    ],
+    "erklaerung": "Lisa = she → has. At one o'clock vorn, danach Subjekt – Verb – Objekt.",
+    "niveau": "g"
+   }
+  },
+  {
+   "schluessel": "mix:en.syn.word_order/svo+en.verb.present_simple/bejahung",
+   "aufgabe": {
+    "uebung": "anwenden",
+    "art": "luecke",
+    "anweisung": "Setze das Verb in der richtigen Form ein.",
+    "kontext": "Sam has a dog.",
+    "satz": "After school Sam ___ the dog.",
+    "vorgabe": "(walk)",
+    "loesungen": [
+     "walks"
+    ],
+    "erklaerung": "Sam = he → walks.",
+    "niveau": "g"
+   }
+  },
+  {
+   "schluessel": "mix:en.syn.word_order/svo+en.verb.present_simple/bejahung",
+   "aufgabe": {
+    "uebung": "unterscheiden",
+    "art": "auswahl",
+    "anweisung": "Wähle die richtige Form.",
+    "satz": "At the weekend my friends ___ football.",
+    "optionen": [
+     "play",
+     "plays"
+    ],
+    "loesungen": [
+     "play"
+    ],
+    "erklaerung": "my friends = they → play ohne -s.",
+    "niveau": "g"
+   }
+  },
+  {
+   "schluessel": "mix:en.syn.word_order/svo+en.verb.present_simple/bejahung",
+   "aufgabe": {
+    "uebung": "fehler",
+    "art": "fehler",
+    "anweisung": "Finde das falsche Wort und berichtige es.",
+    "satz": "In the evening my mum read a book.",
+    "fehlerWort": "read",
+    "loesungen": [
+     "reads"
+    ],
+    "erklaerung": "my mum = she → reads.",
+    "niveau": "g"
+   }
+  },
+  {
+   "schluessel": "mix:en.syn.word_order/svo+en.verb.present_simple/bejahung",
+   "aufgabe": {
+    "uebung": "erkennen",
+    "art": "auswahl",
+    "anweisung": "Welcher Satz ist richtig? Wähle.",
+    "satz": "___",
+    "optionen": [
+     "On Saturdays my dad cleans the car.",
+     "On Saturdays cleans my dad the car.",
+     "On Saturdays my dad clean the car."
+    ],
+    "loesungen": [
+     "On Saturdays my dad cleans the car."
+    ],
+    "erklaerung": "Subjekt (my dad) vor dem Verb; dad = he → cleans.",
+    "niveau": "m"
+   }
+  },
+  {
+   "schluessel": "mix:en.syn.word_order/svo+en.verb.present_simple/bejahung",
+   "aufgabe": {
+    "uebung": "erkennen",
+    "art": "mehrfach",
+    "anweisung": "Kreuze alle richtigen Sätze an.",
+    "satz": "",
+    "optionen": [
+     "After school Jack plays the guitar.",
+     "Jack plays the guitar after school.",
+     "After school plays Jack the guitar.",
+     "After school Jack play the guitar."
+    ],
+    "loesungen": [
+     "After school Jack plays the guitar.",
+     "Jack plays the guitar after school."
+    ],
+    "erklaerung": "Richtig: Jack plays – mit -s und Subjekt vor dem Verb, die Zeitangabe vorn oder hinten.",
+    "niveau": "m"
+   }
+  },
+  {
+   "schluessel": "mix:en.syn.word_order/svo+en.verb.present_simple/bejahung",
+   "aufgabe": {
+    "uebung": "erkennen",
+    "art": "sortieren",
+    "anweisung": "Sortiere die Sätze: richtig oder falsch?",
+    "gruppen": [
+     "richtig",
+     "falsch"
+    ],
+    "elemente": [
+     {
+      "text": "Every day Ella rides her bike.",
+      "gruppe": 0
+     },
+     {
+      "text": "At eight o'clock the lesson starts.",
+      "gruppe": 0
+     },
+     {
+      "text": "My grandma phones us on Sundays.",
+      "gruppe": 0
+     },
+     {
+      "text": "Every day rides Ella her bike.",
+      "gruppe": 1
+     },
+     {
+      "text": "At eight o'clock the lesson start.",
+      "gruppe": 1
+     },
+     {
+      "text": "My grandma phone us on Sundays.",
+      "gruppe": 1
+     }
+    ],
+    "erklaerung": "Richtig sind Subjekt – Verb nach der Zeitangabe und das -s bei he/she/it (rides, starts, phones).",
+    "niveau": "m",
+    "satz": "",
+    "loesungen": [
+     "richtig: Every day Ella rides her bike., At eight o'clock the lesson starts., My grandma phones us on Sundays. | falsch: Every day rides Ella her bike., At eight o'clock the lesson start., My grandma phone us on Sundays."
+    ]
+   }
+  },
+  {
+   "schluessel": "mix:en.syn.word_order/svo+en.verb.present_simple/bejahung",
+   "aufgabe": {
+    "uebung": "erkennen",
+    "art": "markieren",
+    "anweisung": "Markiere das Subjekt und das Verb.",
+    "satz": "In the afternoon Holly cleans her room.",
+    "erklaerung": "Subjekt Holly, Verb cleans (she → -s). Sie stehen direkt hintereinander, auch nach der Zeitangabe.",
+    "niveau": "m",
+    "ziele": [
+     3,
+     4
+    ],
+    "loesungen": [
+     "Holly | cleans"
+    ]
+   }
+  },
+  {
+   "schluessel": "mix:en.syn.word_order/svo+en.verb.present_simple/bejahung",
+   "aufgabe": {
+    "uebung": "bilden",
+    "art": "luecke",
+    "anweisung": "Setze das Verb in der richtigen Form ein.",
+    "satz": "Before dinner my little brother ___ his homework.",
+    "vorgabe": "(do)",
+    "loesungen": [
+     "does"
+    ],
+    "erklaerung": "my little brother = he; do wird zu does.",
+    "niveau": "m"
+   }
+  },
+  {
+   "schluessel": "mix:en.syn.word_order/svo+en.verb.present_simple/bejahung",
+   "aufgabe": {
+    "uebung": "bilden",
+    "art": "luecke",
+    "anweisung": "Setze das Verb in der richtigen Form ein.",
+    "satz": "At nine o'clock our teacher ___ the lesson.",
+    "vorgabe": "(start)",
+    "loesungen": [
+     "starts"
+    ],
+    "erklaerung": "our teacher = he/she → starts.",
+    "niveau": "m"
+   }
+  },
+  {
+   "schluessel": "mix:en.syn.word_order/svo+en.verb.present_simple/bejahung",
+   "aufgabe": {
+    "uebung": "bilden",
+    "art": "umformen",
+    "anweisung": "Schreibe den Satz über Olivia.",
+    "satz": "In the evenings I do my homework.",
+    "anfang": "In the evenings Olivia",
+    "loesungen": [
+     "In the evenings Olivia does her homework."
+    ],
+    "erklaerung": "Olivia = she → does, und my wird zu her. Die Zeitangabe bleibt vorn, danach Subjekt – Verb.",
+    "niveau": "m"
+   }
+  },
+  {
+   "schluessel": "mix:en.syn.word_order/svo+en.verb.present_simple/bejahung",
+   "aufgabe": {
+    "uebung": "bilden",
+    "art": "satzbau",
+    "anweisung": "Bring die Teile in die richtige Reihenfolge.",
+    "teile": [
+     "Mr Green",
+     "plays",
+     "the guitar",
+     "on Thursdays"
+    ],
+    "loesungen": [
+     "Mr Green plays the guitar on Thursdays",
+     "On Thursdays Mr Green plays the guitar"
+    ],
+    "erklaerung": "Subjekt – Verb (plays) – Objekt (the guitar); die Zeitangabe am Ende oder am Anfang.",
+    "niveau": "m",
+    "satz": ""
+   }
+  },
+  {
+   "schluessel": "mix:en.syn.word_order/svo+en.verb.present_simple/bejahung",
+   "aufgabe": {
+    "uebung": "anwenden",
+    "art": "lueckentext",
+    "anweisung": "Lies den Text. Setze die Verben in Klammern in der richtigen Form ein.",
+    "satz": "My sister Amy is twelve. At seven o'clock she ___ up. Before school she ___ breakfast. After school she ___ TV.",
+    "luecken": [
+     {
+      "vorgabe": "(get)",
+      "loesungen": [
+       "gets"
+      ]
+     },
+     {
+      "vorgabe": "(have)",
+      "loesungen": [
+       "has"
+      ]
+     },
+     {
+      "vorgabe": "(watch)",
+      "loesungen": [
+       "watches"
+      ]
+     }
+    ],
+    "erklaerung": "she → gets, has; nach -ch kommt -es: watches.",
+    "niveau": "m",
+    "loesungen": [
+     "gets | has | watches"
+    ]
+   }
+  },
+  {
+   "schluessel": "mix:en.syn.word_order/svo+en.verb.present_simple/bejahung",
+   "aufgabe": {
+    "uebung": "anwenden",
+    "art": "umformen",
+    "anweisung": "Schreibe den Satz über Max. Stelle die Zeitangabe an das Satzende.",
+    "satz": "At the weekend I clean my room.",
+    "vorgabe": "(Max)",
+    "loesungen": [
+     "Max cleans his room at the weekend."
+    ],
+    "erklaerung": "Max = he → cleans, my → his; die Zeitangabe kommt ans Ende.",
+    "niveau": "m"
+   }
+  },
+  {
+   "schluessel": "mix:en.syn.word_order/svo+en.verb.present_simple/bejahung",
+   "aufgabe": {
+    "uebung": "anwenden",
+    "art": "luecke",
+    "anweisung": "Setze das Verb in der richtigen Form ein.",
+    "kontext": "Lily loves animals.",
+    "satz": "Every morning Lily ___ her dog.",
+    "vorgabe": "(walk)",
+    "loesungen": [
+     "walks"
+    ],
+    "erklaerung": "Lily = she → walks.",
+    "niveau": "m"
+   }
+  },
+  {
+   "schluessel": "mix:en.syn.word_order/svo+en.verb.present_simple/bejahung",
+   "aufgabe": {
+    "uebung": "unterscheiden",
+    "art": "auswahl",
+    "anweisung": "Wähle die richtige Form.",
+    "satz": "After school my brother and I ___ in the garden.",
+    "optionen": [
+     "play",
+     "plays"
+    ],
+    "loesungen": [
+     "play"
+    ],
+    "erklaerung": "my brother and I = we → play ohne -s.",
+    "niveau": "m"
+   }
+  },
+  {
+   "schluessel": "mix:en.syn.word_order/svo+en.verb.present_simple/bejahung",
+   "aufgabe": {
+    "uebung": "fehler",
+    "art": "fehler",
+    "anweisung": "Finde das falsche Wort und berichtige es.",
+    "satz": "On Tuesdays Jack go to the park.",
+    "fehlerWort": "go",
+    "loesungen": [
+     "goes"
+    ],
+    "erklaerung": "Jack = he → goes.",
+    "niveau": "m"
+   }
+  },
+  {
+   "schluessel": "mix:en.syn.word_order/svo+en.verb.present_simple/bejahung",
+   "aufgabe": {
+    "uebung": "erkennen",
+    "art": "auswahl",
+    "anweisung": "Welcher Satz ist richtig? Wähle.",
+    "satz": "___",
+    "optionen": [
+     "Every evening at eight o'clock my grandpa phones us.",
+     "Every evening at eight o'clock phones my grandpa us.",
+     "Every evening at eight o'clock my grandpa phone us."
+    ],
+    "loesungen": [
+     "Every evening at eight o'clock my grandpa phones us."
+    ],
+    "erklaerung": "Auch nach zwei Zeitangaben: Subjekt (my grandpa) – Verb mit -s (phones).",
+    "niveau": "a"
+   }
+  },
+  {
+   "schluessel": "mix:en.syn.word_order/svo+en.verb.present_simple/bejahung",
+   "aufgabe": {
+    "uebung": "erkennen",
+    "art": "mehrfach",
+    "anweisung": "Kreuze alle richtigen Sätze an.",
+    "satz": "",
+    "optionen": [
+     "At half past three my mum comes home.",
+     "My mum comes home at half past three.",
+     "At half past three comes my mum home.",
+     "At half past three my mum come home.",
+     "My mum comes at half past three home."
+    ],
+    "loesungen": [
+     "At half past three my mum comes home.",
+     "My mum comes home at half past three."
+    ],
+    "erklaerung": "my mum = she → comes. Die Uhrzeit steht vorn oder ganz am Ende.",
+    "niveau": "a"
+   }
+  },
+  {
+   "schluessel": "mix:en.syn.word_order/svo+en.verb.present_simple/bejahung",
+   "aufgabe": {
+    "uebung": "erkennen",
+    "art": "sortieren",
+    "anweisung": "Sortiere die Sätze: richtig oder falsch?",
+    "gruppen": [
+     "richtig",
+     "falsch"
+    ],
+    "elemente": [
+     {
+      "text": "On Sundays my family has a big breakfast.",
+      "gruppe": 0
+     },
+     {
+      "text": "In the evenings Grandma sings songs for us.",
+      "gruppe": 0
+     },
+     {
+      "text": "Our dad cleans his car on Saturdays.",
+      "gruppe": 0
+     },
+     {
+      "text": "On Sundays has my family a big breakfast.",
+      "gruppe": 1
+     },
+     {
+      "text": "In the evenings Grandma sing songs for us.",
+      "gruppe": 1
+     },
+     {
+      "text": "Our dad cleans on Saturdays his car.",
+      "gruppe": 1
+     }
+    ],
+    "erklaerung": "Richtig: Subjekt vor dem Verb, -s bei he/she/it (has, sings, cleans), Zeitangabe nicht zwischen Verb und Objekt.",
+    "niveau": "a",
+    "satz": "",
+    "loesungen": [
+     "richtig: On Sundays my family has a big breakfast., In the evenings Grandma sings songs for us., Our dad cleans his car on Saturdays. | falsch: On Sundays has my family a big breakfast., In the evenings Grandma sing songs for us., Our dad cleans on Saturdays his car."
+    ]
+   }
+  },
+  {
+   "schluessel": "mix:en.syn.word_order/svo+en.verb.present_simple/bejahung",
+   "aufgabe": {
+    "uebung": "erkennen",
+    "art": "markieren",
+    "anweisung": "Markiere alle Verben mit -s.",
+    "satz": "Before school Mia watches TV and after school she does her homework.",
+    "erklaerung": "Mia/she → watches, does (-es nach ch und o).",
+    "niveau": "a",
+    "ziele": [
+     3,
+     9
+    ],
+    "loesungen": [
+     "watches | does"
+    ]
+   }
+  },
+  {
+   "schluessel": "mix:en.syn.word_order/svo+en.verb.present_simple/bejahung",
+   "aufgabe": {
+    "uebung": "bilden",
+    "art": "luecke",
+    "anweisung": "Setze das Verb in der richtigen Form ein.",
+    "satz": "At the weekend my aunt ___ to the park.",
+    "vorgabe": "(go)",
+    "loesungen": [
+     "goes"
+    ],
+    "erklaerung": "my aunt = she → goes.",
+    "niveau": "a"
+   }
+  },
+  {
+   "schluessel": "mix:en.syn.word_order/svo+en.verb.present_simple/bejahung",
+   "aufgabe": {
+    "uebung": "bilden",
+    "art": "luecke",
+    "anweisung": "Setze das Verb in der richtigen Form ein.",
+    "satz": "In the afternoon my little sister ___ TV with Grandpa.",
+    "vorgabe": "(watch)",
+    "loesungen": [
+     "watches"
+    ],
+    "erklaerung": "my little sister = she; nach -ch kommt -es: watches.",
+    "niveau": "a"
+   }
+  },
+  {
+   "schluessel": "mix:en.syn.word_order/svo+en.verb.present_simple/bejahung",
+   "aufgabe": {
+    "uebung": "bilden",
+    "art": "umformen",
+    "anweisung": "Schreibe den Satz über Grace.",
+    "satz": "On Fridays I watch films with my friends.",
+    "anfang": "On Fridays Grace",
+    "loesungen": [
+     "On Fridays Grace watches films with her friends."
+    ],
+    "erklaerung": "Grace = she → watches, my → her; nach On Fridays Subjekt – Verb – Objekt.",
+    "niveau": "a"
+   }
+  },
+  {
+   "schluessel": "mix:en.syn.word_order/svo+en.verb.present_simple/bejahung",
+   "aufgabe": {
+    "uebung": "bilden",
+    "art": "satzbau",
+    "anweisung": "Bring die Teile in die richtige Reihenfolge.",
+    "teile": [
+     "After lunch",
+     "our teacher",
+     "reads",
+     "a book",
+     "to the class"
+    ],
+    "loesungen": [
+     "After lunch our teacher reads a book to the class",
+     "Our teacher reads a book to the class after lunch"
+    ],
+    "erklaerung": "Zeitangabe am Anfang oder Ende; dazwischen Subjekt – Verb (reads) – Objekt (a book).",
+    "niveau": "a",
+    "satz": ""
+   }
+  },
+  {
+   "schluessel": "mix:en.syn.word_order/svo+en.verb.present_simple/bejahung",
+   "aufgabe": {
+    "uebung": "anwenden",
+    "art": "lueckentext",
+    "anweisung": "Lies den Text. Setze die Verben in Klammern in der richtigen Form ein.",
+    "satz": "My friend Oliver has a busy day. At half past six he ___ up. Before breakfast he ___ his dog. At eight o'clock he ___ to school by bus. In the evening he ___ his homework.",
+    "luecken": [
+     {
+      "vorgabe": "(get)",
+      "loesungen": [
+       "gets"
+      ]
+     },
+     {
+      "vorgabe": "(walk)",
+      "loesungen": [
+       "walks"
+      ]
+     },
+     {
+      "vorgabe": "(go)",
+      "loesungen": [
+       "goes"
+      ]
+     },
+     {
+      "vorgabe": "(do)",
+      "loesungen": [
+       "does"
+      ]
+     }
+    ],
+    "erklaerung": "he → gets, walks, goes, does. Jede Zeitangabe steht vorn, danach Subjekt – Verb.",
+    "niveau": "a",
+    "loesungen": [
+     "gets | walks | goes | does"
+    ]
+   }
+  },
+  {
+   "schluessel": "mix:en.syn.word_order/svo+en.verb.present_simple/bejahung",
+   "aufgabe": {
+    "uebung": "anwenden",
+    "art": "umformen",
+    "anweisung": "Schreibe den Satz über Ruby. Stelle die Zeitangabe an den Satzanfang.",
+    "satz": "I take my football to school on Mondays.",
+    "vorgabe": "(Ruby)",
+    "loesungen": [
+     "On Mondays Ruby takes her football to school.",
+     "On Mondays, Ruby takes her football to school."
+    ],
+    "erklaerung": "Ruby = she → takes, my → her; On Mondays vorn, danach Subjekt – Verb – Objekt.",
+    "niveau": "a"
+   }
+  },
+  {
+   "schluessel": "mix:en.syn.word_order/svo+en.verb.present_simple/bejahung",
+   "aufgabe": {
+    "uebung": "anwenden",
+    "art": "umformen",
+    "anweisung": "Schreibe den Satz in der richtigen Wortstellung.",
+    "satz": "After school buys my brother apples at the shop.",
+    "loesungen": [
+     "After school my brother buys apples at the shop.",
+     "After school, my brother buys apples at the shop.",
+     "My brother buys apples at the shop after school."
+    ],
+    "erklaerung": "Nach After school: Subjekt (my brother) – Verb (buys) – Objekt (apples).",
+    "niveau": "a"
+   }
+  },
+  {
+   "schluessel": "mix:en.syn.word_order/svo+en.verb.present_simple/bejahung",
+   "aufgabe": {
+    "uebung": "unterscheiden",
+    "art": "auswahl",
+    "anweisung": "Wähle die richtige Form.",
+    "satz": "Every morning my parents and my little sister ___ breakfast together.",
+    "optionen": [
+     "have",
+     "has"
+    ],
+    "loesungen": [
+     "have"
+    ],
+    "erklaerung": "my parents and my little sister = they → have.",
+    "niveau": "a"
+   }
+  },
+  {
+   "schluessel": "mix:en.syn.word_order/svo+en.verb.present_simple/bejahung",
+   "aufgabe": {
+    "uebung": "fehler",
+    "art": "fehler",
+    "anweisung": "Finde das falsche Wort und berichtige es.",
+    "satz": "At half past seven my dad go to work.",
+    "fehlerWort": "go",
+    "loesungen": [
+     "goes"
+    ],
+    "erklaerung": "my dad = he → goes.",
+    "niveau": "a"
+   }
+  },
+  {
+   "schluessel": "en.num.time",
+   "aufgabe": {
+    "art": "auswahl",
+    "uebung": "erkennen",
+    "niveau": "g",
+    "anweisung": "Schau auf die Uhr. Welcher Satz passt?",
+    "satz": "___",
+    "uhr": "7:30",
+    "loesungen": [
+     "It's half past seven."
+    ],
+    "optionen": [
+     "It's quarter past seven.",
+     "It's half past eight.",
+     "It's half past seven."
+    ],
+    "erklaerung": "Eine halbe Stunde nach der vollen Stunde → past: half past seven. Nur mit Zahlen: seven thirty."
+   }
+  },
+  {
+   "schluessel": "en.num.time",
+   "aufgabe": {
+    "art": "zuordnen",
+    "uebung": "erkennen",
+    "niveau": "g",
+    "anweisung": "Ordne jeder Uhrzeit die passenden Wörter zu.",
+    "satz": "",
+    "paare": [
+     {
+      "links": "2:30",
+      "rechts": "half past two"
+     },
+     {
+      "links": "10:45",
+      "rechts": "quarter to eleven"
+     },
+     {
+      "links": "3:15",
+      "rechts": "quarter past three"
+     },
+     {
+      "links": "2:45",
+      "rechts": "quarter to three"
+     }
+    ],
+    "loesungen": [
+     "2:30 half past two | 10:45 quarter to eleven | 3:15 quarter past three | 2:45 quarter to three"
+    ],
+    "erklaerung": "Bis zur halben Stunde past (nach), danach to (vor) und schon die nächste Stunde."
+   }
+  },
+  {
+   "schluessel": "en.num.time",
+   "aufgabe": {
+    "art": "richtigfalsch",
+    "uebung": "erkennen",
+    "niveau": "g",
+    "anweisung": "Schau auf die Uhr. Ist der Satz richtig oder falsch? Wenn er falsch ist, berichtige das falsche Wort.",
+    "satz": "It's three o'clock.",
+    "uhr": "2:00",
+    "korrekt": false,
+    "fehlerWort": "three",
+    "loesungen": [
+     "two"
+    ],
+    "erklaerung": "Falsch: Der große Zeiger steht auf der 12 – volle Stunde: two o'clock."
+   }
+  },
+  {
+   "schluessel": "en.num.time",
+   "aufgabe": {
+    "art": "mehrfach",
+    "uebung": "erkennen",
+    "niveau": "g",
+    "anweisung": "Schau auf die Uhr. Kreuze alle Sätze an, die passen.",
+    "satz": "",
+    "uhr": "12:30",
+    "optionen": [
+     "It's half past one.",
+     "It's twelve thirty.",
+     "It's quarter past twelve.",
+     "It's half past twelve.",
+     "It's one thirty."
+    ],
+    "loesungen": [
+     "It's half past twelve.",
+     "It's twelve thirty."
+    ],
+    "erklaerung": "Eine halbe Stunde nach der vollen Stunde → past: half past twelve. Nur mit Zahlen: twelve thirty."
+   }
+  },
+  {
+   "schluessel": "en.num.time",
+   "aufgabe": {
+    "art": "luecke",
+    "uebung": "bilden",
+    "niveau": "g",
+    "anweisung": "Schau auf die Uhr und ergänze die Minuten.",
+    "satz": "It's ___ past eight.",
+    "vorgabe": "(8:30)",
+    "uhr": "8:30",
+    "loesungen": [
+     "half"
+    ],
+    "erklaerung": "Eine halbe Stunde nach der vollen Stunde → past: half past eight. Nur mit Zahlen: eight thirty."
+   }
+  },
+  {
+   "schluessel": "en.num.time",
+   "aufgabe": {
+    "art": "luecke",
+    "uebung": "bilden",
+    "niveau": "g",
+    "anweisung": "Schau auf die Uhr und ergänze die Stunde.",
+    "satz": "It's quarter to ___.",
+    "vorgabe": "(11:45)",
+    "uhr": "11:45",
+    "loesungen": [
+     "twelve"
+    ],
+    "erklaerung": "Bis zur nächsten vollen Stunde fehlt eine Viertelstunde → to und schon die nächste Stunde (twelve): quarter to twelve. Nur mit Zahlen: eleven forty-five."
+   }
+  },
+  {
+   "schluessel": "en.num.time",
+   "aufgabe": {
+    "art": "umformen",
+    "uebung": "bilden",
+    "niveau": "g",
+    "anweisung": "Schau auf die Uhr. Schreib die Uhrzeit mit o'clock.",
+    "satz": "What's the time, please?",
+    "uhr": "1:00",
+    "anfang": "It's",
+    "loesungen": [
+     "It's one o'clock."
+    ],
+    "erklaerung": "Der große Zeiger steht auf der 12 – volle Stunde: one o'clock."
+   }
+  },
+  {
+   "schluessel": "en.num.time",
+   "aufgabe": {
+    "art": "umformen",
+    "uebung": "bilden",
+    "niveau": "g",
+    "anweisung": "Sag die Uhrzeit anders – mit past oder to.",
+    "satz": "It's four fifteen.",
+    "anfang": "It's",
+    "loesungen": [
+     "It's quarter past four.",
+     "It's a quarter past four."
+    ],
+    "erklaerung": "Eine Viertelstunde nach der vollen Stunde → past: quarter past four. Nur mit Zahlen: four fifteen."
+   }
+  },
+  {
+   "schluessel": "en.num.time",
+   "aufgabe": {
+    "art": "lueckentext",
+    "uebung": "anwenden",
+    "niveau": "g",
+    "anweisung": "Lies den Dialog. Schreib die Uhrzeiten in Klammern in Wörtern.",
+    "satz": "Dad: What's the time, Emma?\nEmma: It's ___.\nDad: OK. Your music lesson is at ___.",
+    "luecken": [
+     {
+      "vorgabe": "(2:15)",
+      "loesungen": [
+       "quarter past two",
+       "a quarter past two",
+       "two fifteen"
+      ]
+     },
+     {
+      "vorgabe": "(3:30)",
+      "loesungen": [
+       "half past three",
+       "three thirty"
+      ]
+     }
+    ],
+    "loesungen": [
+     "quarter past two | half past three"
+    ],
+    "erklaerung": "Bis zur halben Stunde past, danach to und schon die nächste Stunde – oder nur mit Zahlen."
+   }
+  },
+  {
+   "schluessel": "en.num.time",
+   "aufgabe": {
+    "art": "umformen",
+    "uebung": "anwenden",
+    "niveau": "g",
+    "anweisung": "Schreib den Satz ab und die Uhrzeit in Wörtern.",
+    "satz": "I play football at 3:45.",
+    "anfang": "I play football at",
+    "loesungen": [
+     "I play football at quarter to four.",
+     "I play football at a quarter to four.",
+     "I play football at three forty-five."
+    ],
+    "erklaerung": "Bis zur nächsten vollen Stunde fehlt eine Viertelstunde → to und schon die nächste Stunde (four): quarter to four. Nur mit Zahlen: three forty-five."
+   }
+  },
+  {
+   "schluessel": "en.num.time",
+   "aufgabe": {
+    "art": "lueckentext",
+    "uebung": "anwenden",
+    "niveau": "g",
+    "anweisung": "Lies den Text. Schreib die Uhrzeiten in Klammern in Wörtern.",
+    "satz": "On Saturdays my sister gets up at ___. She meets her friends at ___. She goes home at ___.",
+    "luecken": [
+     {
+      "vorgabe": "(9:30)",
+      "loesungen": [
+       "half past nine",
+       "nine thirty"
+      ]
+     },
+     {
+      "vorgabe": "(10:15)",
+      "loesungen": [
+       "quarter past ten",
+       "a quarter past ten",
+       "ten fifteen"
+      ]
+     },
+     {
+      "vorgabe": "(6:45)",
+      "loesungen": [
+       "quarter to seven",
+       "a quarter to seven",
+       "six forty-five"
+      ]
+     }
+    ],
+    "loesungen": [
+     "half past nine | quarter past ten | quarter to seven"
+    ],
+    "erklaerung": "Bis zur halben Stunde past, danach to und schon die nächste Stunde – oder nur mit Zahlen."
+   }
+  },
+  {
+   "schluessel": "en.num.time",
+   "aufgabe": {
+    "art": "auswahl",
+    "uebung": "unterscheiden",
+    "niveau": "g",
+    "anweisung": "Schau auf die Uhr. past oder to?",
+    "satz": "It's quarter ___ ten.",
+    "uhr": "9:45",
+    "optionen": [
+     "past",
+     "to"
+    ],
+    "loesungen": [
+     "to"
+    ],
+    "erklaerung": "Bis zur nächsten vollen Stunde fehlt eine Viertelstunde → to und schon die nächste Stunde (ten): quarter to ten. Nur mit Zahlen: nine forty-five."
+   }
+  },
+  {
+   "schluessel": "en.num.time",
+   "aufgabe": {
+    "art": "fehler",
+    "uebung": "fehler",
+    "niveau": "g",
+    "anweisung": "Schau auf die Uhr. Ein Wort ist falsch. Finde es und berichtige es.",
+    "satz": "It's quarter to one.",
+    "uhr": "1:15",
+    "fehlerWort": "to",
+    "loesungen": [
+     "past"
+    ],
+    "erklaerung": "Eine Viertelstunde nach der vollen Stunde → past: quarter past one. Nur mit Zahlen: one fifteen."
+   }
+  },
+  {
+   "schluessel": "en.num.time",
+   "aufgabe": {
+    "art": "auswahl",
+    "uebung": "erkennen",
+    "niveau": "m",
+    "anweisung": "Schau auf die Uhr. Welcher Satz passt?",
+    "satz": "___",
+    "uhr": "12:55",
+    "loesungen": [
+     "It's five to one."
+    ],
+    "optionen": [
+     "It's five to twelve.",
+     "It's five to one.",
+     "It's five past one."
+    ],
+    "erklaerung": "Bis zur nächsten vollen Stunde fehlt 5 Minuten → to und schon die nächste Stunde (one): five to one. Nur mit Zahlen: twelve fifty-five."
+   }
+  },
+  {
+   "schluessel": "en.num.time",
+   "aufgabe": {
+    "art": "zuordnen",
+    "uebung": "erkennen",
+    "niveau": "m",
+    "anweisung": "Ordne jeder Uhrzeit die passenden Wörter zu.",
+    "satz": "",
+    "paare": [
+     {
+      "links": "10:35",
+      "rechts": "twenty-five to eleven"
+     },
+     {
+      "links": "8:40",
+      "rechts": "twenty to nine"
+     },
+     {
+      "links": "11:25",
+      "rechts": "twenty-five past eleven"
+     },
+     {
+      "links": "7:40",
+      "rechts": "twenty to eight"
+     }
+    ],
+    "loesungen": [
+     "10:35 twenty-five to eleven | 8:40 twenty to nine | 11:25 twenty-five past eleven | 7:40 twenty to eight"
+    ],
+    "erklaerung": "Bis zur halben Stunde past (nach), danach to (vor) und schon die nächste Stunde."
+   }
+  },
+  {
+   "schluessel": "en.num.time",
+   "aufgabe": {
+    "art": "richtigfalsch",
+    "uebung": "erkennen",
+    "niveau": "m",
+    "anweisung": "Schau auf die Uhr. Ist der Satz richtig oder falsch? Wenn er falsch ist, berichtige das falsche Wort.",
+    "satz": "It's twenty-five to six.",
+    "uhr": "5:35",
+    "korrekt": true,
+    "loesungen": [
+     "It's twenty-five to six."
+    ],
+    "erklaerung": "Richtig: Bis zur nächsten vollen Stunde fehlt 25 Minuten → to und schon die nächste Stunde (six): twenty-five to six. Nur mit Zahlen: five thirty-five."
+   }
+  },
+  {
+   "schluessel": "en.num.time",
+   "aufgabe": {
+    "art": "mehrfach",
+    "uebung": "erkennen",
+    "niveau": "m",
+    "anweisung": "Schau auf die Uhr. Kreuze alle Sätze an, die passen.",
+    "satz": "",
+    "uhr": "8:20",
+    "optionen": [
+     "It's twenty to eight.",
+     "It's twenty past eight.",
+     "It's eight twenty.",
+     "It's twenty past nine.",
+     "It's nine twenty."
+    ],
+    "loesungen": [
+     "It's twenty past eight.",
+     "It's eight twenty."
+    ],
+    "erklaerung": "20 Minuten nach der vollen Stunde → past: twenty past eight. Nur mit Zahlen: eight twenty."
+   }
+  },
+  {
+   "schluessel": "en.num.time",
+   "aufgabe": {
+    "art": "luecke",
+    "uebung": "bilden",
+    "niveau": "m",
+    "anweisung": "Schau auf die Uhr und ergänze die Minuten.",
+    "satz": "It's ___ past six.",
+    "vorgabe": "(6:20)",
+    "uhr": "6:20",
+    "loesungen": [
+     "twenty"
+    ],
+    "erklaerung": "20 Minuten nach der vollen Stunde → past: twenty past six. Nur mit Zahlen: six twenty."
+   }
+  },
+  {
+   "schluessel": "en.num.time",
+   "aufgabe": {
+    "art": "luecke",
+    "uebung": "bilden",
+    "niveau": "m",
+    "anweisung": "Schau auf die Uhr und ergänze die Stunde.",
+    "satz": "It's five to ___.",
+    "vorgabe": "(7:55)",
+    "uhr": "7:55",
+    "loesungen": [
+     "eight"
+    ],
+    "erklaerung": "Bis zur nächsten vollen Stunde fehlt 5 Minuten → to und schon die nächste Stunde (eight): five to eight. Nur mit Zahlen: seven fifty-five."
+   }
+  },
+  {
+   "schluessel": "en.num.time",
+   "aufgabe": {
+    "art": "umformen",
+    "uebung": "bilden",
+    "niveau": "m",
+    "anweisung": "Schau auf die Uhr. Schreib die Uhrzeit mit past oder to.",
+    "satz": "What's the time, please?",
+    "uhr": "11:35",
+    "anfang": "It's",
+    "loesungen": [
+     "It's twenty-five to twelve."
+    ],
+    "erklaerung": "Bis zur nächsten vollen Stunde fehlt 25 Minuten → to und schon die nächste Stunde (twelve): twenty-five to twelve. Nur mit Zahlen: eleven thirty-five."
+   }
+  },
+  {
+   "schluessel": "en.num.time",
+   "aufgabe": {
+    "art": "umformen",
+    "uebung": "bilden",
+    "niveau": "m",
+    "anweisung": "Sag die Uhrzeit anders – mit past oder to.",
+    "satz": "It's two twenty-five.",
+    "anfang": "It's",
+    "loesungen": [
+     "It's twenty-five past two."
+    ],
+    "erklaerung": "25 Minuten nach der vollen Stunde → past: twenty-five past two. Nur mit Zahlen: two twenty-five."
+   }
+  },
+  {
+   "schluessel": "en.num.time",
+   "aufgabe": {
+    "art": "lueckentext",
+    "uebung": "anwenden",
+    "niveau": "m",
+    "anweisung": "Lies den Dialog. Schreib die Uhrzeiten in Klammern in Wörtern.",
+    "satz": "Tom: Excuse me, what's the time, please?\nWoman: It's ___.\nTom: Thank you! I play football at ___.",
+    "luecken": [
+     {
+      "vorgabe": "(3:20)",
+      "loesungen": [
+       "twenty past three",
+       "three twenty"
+      ]
+     },
+     {
+      "vorgabe": "(5:10)",
+      "loesungen": [
+       "ten past five",
+       "five ten"
+      ]
+     }
+    ],
+    "loesungen": [
+     "twenty past three | ten past five"
+    ],
+    "erklaerung": "Bis zur halben Stunde past, danach to und schon die nächste Stunde – oder nur mit Zahlen."
+   }
+  },
+  {
+   "schluessel": "en.num.time",
+   "aufgabe": {
+    "art": "umformen",
+    "uebung": "anwenden",
+    "niveau": "m",
+    "anweisung": "Schreib den Satz ab und die Uhrzeit in Wörtern.",
+    "satz": "School starts at 8:25.",
+    "anfang": "School starts at",
+    "loesungen": [
+     "School starts at twenty-five past eight.",
+     "School starts at eight twenty-five."
+    ],
+    "erklaerung": "25 Minuten nach der vollen Stunde → past: twenty-five past eight. Nur mit Zahlen: eight twenty-five."
+   }
+  },
+  {
+   "schluessel": "en.num.time",
+   "aufgabe": {
+    "art": "lueckentext",
+    "uebung": "anwenden",
+    "niveau": "m",
+    "anweisung": "Lies den Text. Schreib die Uhrzeiten in Klammern in Wörtern.",
+    "satz": "In the evenings we have dinner at ___. We watch TV at ___. I go to bed at ___.",
+    "luecken": [
+     {
+      "vorgabe": "(6:05)",
+      "loesungen": [
+       "five past six",
+       "six oh five"
+      ]
+     },
+     {
+      "vorgabe": "(7:10)",
+      "loesungen": [
+       "ten past seven",
+       "seven ten"
+      ]
+     },
+     {
+      "vorgabe": "(9:55)",
+      "loesungen": [
+       "five to ten",
+       "nine fifty-five"
+      ]
+     }
+    ],
+    "loesungen": [
+     "five past six | ten past seven | five to ten"
+    ],
+    "erklaerung": "Bis zur halben Stunde past, danach to und schon die nächste Stunde – oder nur mit Zahlen."
+   }
+  },
+  {
+   "schluessel": "en.num.time",
+   "aufgabe": {
+    "art": "auswahl",
+    "uebung": "unterscheiden",
+    "niveau": "m",
+    "anweisung": "Schau auf die Uhr. past oder to?",
+    "satz": "It's ten ___ twelve.",
+    "uhr": "11:50",
+    "optionen": [
+     "past",
+     "to"
+    ],
+    "loesungen": [
+     "to"
+    ],
+    "erklaerung": "Bis zur nächsten vollen Stunde fehlt 10 Minuten → to und schon die nächste Stunde (twelve): ten to twelve. Nur mit Zahlen: eleven fifty."
+   }
+  },
+  {
+   "schluessel": "en.num.time",
+   "aufgabe": {
+    "art": "fehler",
+    "uebung": "fehler",
+    "niveau": "m",
+    "anweisung": "Schau auf die Uhr. Ein Wort ist falsch. Finde es und berichtige es.",
+    "satz": "It's twenty to one.",
+    "uhr": "1:20",
+    "fehlerWort": "to",
+    "loesungen": [
+     "past"
+    ],
+    "erklaerung": "20 Minuten nach der vollen Stunde → past: twenty past one. Nur mit Zahlen: one twenty."
+   }
+  },
+  {
+   "schluessel": "en.num.time",
+   "aufgabe": {
+    "art": "auswahl",
+    "uebung": "erkennen",
+    "niveau": "a",
+    "anweisung": "Schau auf die Uhr. Welcher Satz passt?",
+    "satz": "___",
+    "uhr": "4:56",
+    "loesungen": [
+     "It's four to five."
+    ],
+    "optionen": [
+     "It's four to five.",
+     "It's four past five.",
+     "It's four to four."
+    ],
+    "erklaerung": "Bis zur nächsten vollen Stunde fehlt 4 Minuten → to und schon die nächste Stunde (five): four to five. Nur mit Zahlen: four fifty-six."
+   }
+  },
+  {
+   "schluessel": "en.num.time",
+   "aufgabe": {
+    "art": "zuordnen",
+    "uebung": "erkennen",
+    "niveau": "a",
+    "anweisung": "Ordne jeder Uhrzeit die passenden Wörter zu.",
+    "satz": "",
+    "paare": [
+     {
+      "links": "2:54",
+      "rechts": "six to three"
+     },
+     {
+      "links": "2:06",
+      "rechts": "two oh six"
+     },
+     {
+      "links": "3:02",
+      "rechts": "two past three"
+     },
+     {
+      "links": "6:07",
+      "rechts": "six oh seven"
+     }
+    ],
+    "loesungen": [
+     "2:54 six to three | 2:06 two oh six | 3:02 two past three | 6:07 six oh seven"
+    ],
+    "erklaerung": "Bis zur halben Stunde past (nach), danach to (vor) und schon die nächste Stunde."
+   }
+  },
+  {
+   "schluessel": "en.num.time",
+   "aufgabe": {
+    "art": "richtigfalsch",
+    "uebung": "erkennen",
+    "niveau": "a",
+    "anweisung": "Schau auf die Uhr. Ist der Satz richtig oder falsch? Wenn er falsch ist, berichtige das falsche Wort.",
+    "satz": "It's thirteen to eight.",
+    "uhr": "8:13",
+    "korrekt": false,
+    "fehlerWort": "to",
+    "loesungen": [
+     "past"
+    ],
+    "erklaerung": "Falsch: 13 Minuten nach der vollen Stunde → past: thirteen past eight. Nur mit Zahlen: eight thirteen."
+   }
+  },
+  {
+   "schluessel": "en.num.time",
+   "aufgabe": {
+    "art": "mehrfach",
+    "uebung": "erkennen",
+    "niveau": "a",
+    "anweisung": "Schau auf die Uhr. Kreuze alle Sätze an, die passen.",
+    "satz": "",
+    "uhr": "2:03",
+    "optionen": [
+     "It's three to two.",
+     "It's two oh three.",
+     "It's three past three.",
+     "It's three past two.",
+     "It's three oh three."
+    ],
+    "loesungen": [
+     "It's three past two.",
+     "It's two oh three."
+    ],
+    "erklaerung": "3 Minuten nach der vollen Stunde → past: three past two. Nur mit Zahlen: two oh three."
+   }
+  },
+  {
+   "schluessel": "en.num.time",
+   "aufgabe": {
+    "art": "luecke",
+    "uebung": "bilden",
+    "niveau": "a",
+    "anweisung": "Schau auf die Uhr und ergänze die Minuten.",
+    "satz": "It's ___ past five.",
+    "vorgabe": "(5:01)",
+    "uhr": "5:01",
+    "loesungen": [
+     "one",
+     "one minute"
+    ],
+    "erklaerung": "1 Minute nach der vollen Stunde → past: one past five. Nur mit Zahlen: five oh one."
+   }
+  },
+  {
+   "schluessel": "en.num.time",
+   "aufgabe": {
+    "art": "luecke",
+    "uebung": "bilden",
+    "niveau": "a",
+    "anweisung": "Schau auf die Uhr und ergänze die Stunde.",
+    "satz": "It's seven past ___.",
+    "vorgabe": "(3:07)",
+    "uhr": "3:07",
+    "loesungen": [
+     "three"
+    ],
+    "erklaerung": "7 Minuten nach der vollen Stunde → past: seven past three. Nur mit Zahlen: three oh seven."
+   }
+  },
+  {
+   "schluessel": "en.num.time",
+   "aufgabe": {
+    "art": "umformen",
+    "uebung": "bilden",
+    "niveau": "a",
+    "anweisung": "Schau auf die Uhr. Schreib die Uhrzeit mit past oder to.",
+    "satz": "What's the time, please?",
+    "uhr": "11:06",
+    "anfang": "It's",
+    "loesungen": [
+     "It's six past eleven.",
+     "It's six minutes past eleven."
+    ],
+    "erklaerung": "6 Minuten nach der vollen Stunde → past: six past eleven. Nur mit Zahlen: eleven oh six."
+   }
+  },
+  {
+   "schluessel": "en.num.time",
+   "aufgabe": {
+    "art": "umformen",
+    "uebung": "bilden",
+    "niveau": "a",
+    "anweisung": "Sag die Uhrzeit anders – nur mit Zahlen.",
+    "satz": "It's thirteen to eight.",
+    "anfang": "It's",
+    "loesungen": [
+     "It's seven forty-seven."
+    ],
+    "erklaerung": "Bis zur nächsten vollen Stunde fehlt 13 Minuten → to und schon die nächste Stunde (eight): thirteen to eight. Nur mit Zahlen: seven forty-seven."
+   }
+  },
+  {
+   "schluessel": "en.num.time",
+   "aufgabe": {
+    "art": "lueckentext",
+    "uebung": "anwenden",
+    "niveau": "a",
+    "anweisung": "Lies den Dialog. Schreib die Uhrzeiten in Klammern in Wörtern.",
+    "satz": "Dad: What's the time, Emma?\nEmma: It's ___.\nDad: OK. Your music lesson is at ___.",
+    "luecken": [
+     {
+      "vorgabe": "(2:14)",
+      "loesungen": [
+       "fourteen past two",
+       "fourteen minutes past two",
+       "two fourteen"
+      ]
+     },
+     {
+      "vorgabe": "(4:58)",
+      "loesungen": [
+       "two to five",
+       "two minutes to five",
+       "four fifty-eight"
+      ]
+     }
+    ],
+    "loesungen": [
+     "fourteen past two | two to five"
+    ],
+    "erklaerung": "Bis zur halben Stunde past, danach to und schon die nächste Stunde – oder nur mit Zahlen."
+   }
+  },
+  {
+   "schluessel": "en.num.time",
+   "aufgabe": {
+    "art": "umformen",
+    "uebung": "anwenden",
+    "niveau": "a",
+    "anweisung": "Schreib den Satz ab und die Uhrzeit in Wörtern.",
+    "satz": "We watch TV at 7:08.",
+    "anfang": "We watch TV at",
+    "loesungen": [
+     "We watch TV at eight past seven.",
+     "We watch TV at eight minutes past seven.",
+     "We watch TV at seven oh eight."
+    ],
+    "erklaerung": "8 Minuten nach der vollen Stunde → past: eight past seven. Nur mit Zahlen: seven oh eight."
+   }
+  },
+  {
+   "schluessel": "en.num.time",
+   "aufgabe": {
+    "art": "lueckentext",
+    "uebung": "anwenden",
+    "niveau": "a",
+    "anweisung": "Lies den Text. Schreib die Uhrzeiten in Klammern in Wörtern.",
+    "satz": "In the evenings we have dinner at ___. We watch TV at ___. I go to bed at ___.",
+    "luecken": [
+     {
+      "vorgabe": "(6:46)",
+      "loesungen": [
+       "fourteen to seven",
+       "fourteen minutes to seven",
+       "six forty-six"
+      ]
+     },
+     {
+      "vorgabe": "(7:51)",
+      "loesungen": [
+       "nine to eight",
+       "nine minutes to eight",
+       "seven fifty-one"
+      ]
+     },
+     {
+      "vorgabe": "(8:49)",
+      "loesungen": [
+       "eleven to nine",
+       "eleven minutes to nine",
+       "eight forty-nine"
+      ]
+     }
+    ],
+    "loesungen": [
+     "fourteen to seven | nine to eight | eleven to nine"
+    ],
+    "erklaerung": "Bis zur halben Stunde past, danach to und schon die nächste Stunde – oder nur mit Zahlen."
+   }
+  },
+  {
+   "schluessel": "en.num.time",
+   "aufgabe": {
+    "art": "auswahl",
+    "uebung": "unterscheiden",
+    "niveau": "a",
+    "anweisung": "Schau auf die Uhr. past oder to?",
+    "satz": "It's one ___ eight.",
+    "uhr": "7:59",
+    "optionen": [
+     "past",
+     "to"
+    ],
+    "loesungen": [
+     "to"
+    ],
+    "erklaerung": "Bis zur nächsten vollen Stunde fehlt 1 Minute → to und schon die nächste Stunde (eight): one to eight. Nur mit Zahlen: seven fifty-nine."
+   }
+  },
+  {
+   "schluessel": "en.num.time",
+   "aufgabe": {
+    "art": "fehler",
+    "uebung": "fehler",
+    "niveau": "a",
+    "anweisung": "Schau auf die Uhr. Ein Wort ist falsch. Finde es und berichtige es.",
+    "satz": "It's seven to four.",
+    "uhr": "4:53",
+    "fehlerWort": "four",
+    "loesungen": [
+     "five"
+    ],
+    "erklaerung": "Bis zur nächsten vollen Stunde fehlt 7 Minuten → to und schon die nächste Stunde (five): seven to five. Nur mit Zahlen: four fifty-three."
+   }
+  }
+ ]
+}

@@ -300,7 +300,8 @@ function Kasten({
     .map((k) => nachId.get(k.id)!)
     .filter(Boolean)
   // Spiele nur mit Aufgaben, die der Kasten schon eingeführt hat (wie bei den Vokabeln)
-  const bekannt = useMemo(() => ({ ...d.paket, aufgaben: d.paket.aufgaben.filter((a) => (d.staende[a.id]?.fach ?? 0) > 0) }), [d.paket, d.staende])
+  // Aufgaben mit gezeichneter Uhr (08.12.2026) nicht in den Spielen – dort fehlt die Uhr, „What's the time?" ergäbe keinen Sinn
+  const bekannt = useMemo(() => ({ ...d.paket, aufgaben: d.paket.aufgaben.filter((a) => (d.staende[a.id]?.fach ?? 0) > 0 && !a.uhr) }), [d.paket, d.staende])
   /*
    * Verbspiele (07.10.2026): Karte i gehört zur i-ten Verbaufgabe (verbAufgaben, gleiche Reihenfolge). Gespielt wird mit
    * den schon eingeführten Verben; geschrieben statt gewählt ab Fach 3.

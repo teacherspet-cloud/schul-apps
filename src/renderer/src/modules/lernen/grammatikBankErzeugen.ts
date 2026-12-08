@@ -33,6 +33,7 @@ import { formWoerter, unbekannteWoerter } from '@shared/lehrwerkWortschatz'
 import { wortschatzStand, type WortschatzStand } from './wortschatzStand'
 import { blindGeprueft, gepruefterPool, LATEIN_REGELN, lateinLernjahr, niveauDesAuftrags, type PruefBericht } from './grammatikErzeugen'
 import { katalogFormenRegel, niveauRegel } from './grammatikNiveau'
+import { istUhrzeitSchluessel, UHRZEIT_REGEL, uhrzeitAufgaben, zufallAus } from '@shared/uhrzeit'
 
 type Ai = <T>(req: StructuredRequest) => Promise<T>
 
@@ -128,6 +129,8 @@ export async function erzeugeBankAufgaben(
   ai: Ai,
   melde: (t: string) => void = () => undefined
 ): Promise<{ regel: BankRegel; aufgaben: BankAufgabe[]; bericht: BankBericht }> {
+  // Uhrzeit (08.12.2026, abgestimmt): Aufgaben rechnet die App selbst – ohne KI, immer richtig, mit gezeichneter Uhr
+  if (istUhrzeitSchluessel(a0.schluessel)) return uhrzeitErzeugt(a0, melde)
   // Platzhalter-Regelkarte („x", 29.10.2026) gilt als nicht vorhanden – die KI schreibt eine neue
   const a1: BankAuftrag = a0.regel && istRegelPlatzhalter(a0.regel) ? { ...a0, regel: undefined } : a0
   const latein = istLatein(a1)
@@ -284,6 +287,31 @@ export async function erzeugeBankAufgaben(
     bericht,
     regel,
     aufgaben: ohne.aufgaben.filter((x): x is BankAufgabe => istUebung(x.uebung)).map((x, i) => ({ ...x, id: neueKennung(i), niveau: a.niveau ?? 'm' }))
+  }
+}
+
+/**
+ * Uhrzeit per Programm (08.12.2026): je Übungsart so viele wie bestellt, vorhandene Uhrzeiten nicht noch einmal. Bereinigt
+ * und nach den Regeln geprüft wie jede Aufgabe der Bank.
+ */
+function uhrzeitErzeugt(a: BankAuftrag, melde: (t: string) => void): { regel: BankRegel; aufgaben: BankAufgabe[]; bericht: BankBericht } {
+  const niveau = a.niveau ?? 'm'
+  const uebungen = a.uebungen.length ? a.uebungen : (['erkennen', 'bilden', 'anwenden'] as Uebung[])
+  const zahlVon = (u: Uebung): number => Math.max(1, Math.min(8, a.jeUebung?.[u] ?? zielJeFeld(u)))
+  melde(`Die App rechnet ${uebungen.reduce((n, u) => n + zahlVon(u), 0)} Uhrzeit-Aufgaben …`)
+  const zufall = zufallAus(Date.now() % 2147483647)
+  // Schon vorhandene Uhrzeiten (aus den gekürzten Sätzen) möglichst nicht wiederholen
+  const belegt = new Set(a.vorhanden.flatMap((v) => v.match(/\d{1,2}:\d{2}/g) ?? []))
+  const regel = a.regel && !istRegelPlatzhalter(a.regel) ? a.regel : UHRZEIT_REGEL
+  const regelId = regelIdVon(a.schluessel)
+  const roh = uebungen.flatMap((u) => uhrzeitAufgaben(u, niveau, zahlVon(u), zufall, belegt))
+  const paket = paketBereinigt({ thema: a.titel, regeln: [{ id: regelId, ...regel }], aufgaben: roh.map((x) => ({ ...x, regelId })) }, a.titel, BANK_GRENZEN)
+  const geprueft = aufgabenGeprueft(paket.aufgaben)
+  const bericht: BankBericht = { geprueft: roh.length, gestrichen: geprueft.gestrichen.length, zuLeicht: 0, gruende: [...new Set(geprueft.gestrichen.map((g) => g.grund))].slice(0, 20), zeitform: 0 }
+  return {
+    bericht,
+    regel,
+    aufgaben: geprueft.aufgaben.filter((x): x is BankAufgabe => istUebung(x.uebung)).map((x, i) => ({ ...x, id: neueKennung(i), niveau }))
   }
 }
 

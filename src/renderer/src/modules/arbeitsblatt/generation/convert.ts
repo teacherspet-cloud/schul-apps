@@ -12,6 +12,8 @@ import { sanitizeDiagram } from '../model/diagram'
 import { konstruktionHoeheMm, sanitizeKonstruktion } from '../model/konstruktion'
 import { anredeText, type Anrede } from '../../../shared/anrede'
 import { korrigiereOperatorformen } from '@shared/operatoren/satzbau'
+import { uhrLoesungText, zeitLesen, zeitText } from '@shared/uhrzeit'
+import { ohneQuellenVorsatz } from '@shared/quellenVorsatz'
 import { defaultAxes, gridDefaults, sanitizeAxes } from '../model/grid'
 import type {
   Afb,
@@ -290,7 +292,7 @@ function convertBlockRoh(b: any, rng: Rng, images: { index: number; dataUrl: str
               }
             }
           : {}),
-        source: text(b.source),
+        source: ohneQuellenVorsatz(text(b.source)),
         // Einleitungssatz über dem Text (01.10.2026) – nur, wenn die KI einen geliefert hat
         ...(text(b.intro) ? { intro: text(b.intro) } : {}),
         glossary: (Array.isArray(b.glossary) ? b.glossary : [])
@@ -394,7 +396,8 @@ function convertBlockRoh(b: any, rng: Rng, images: { index: number; dataUrl: str
               return { answer: antwort, solution: mcLoesung(antwort, text(p.solution)) }
             })(),
             ...(stufeAus(p.stufe) ? { stufe: stufeAus(p.stufe) } : {}),
-            ...(stufeAus(p.stufe) && text(p.stufeGrund) ? { stufeGrund: text(p.stufeGrund) } : {})
+            ...(stufeAus(p.stufe) && text(p.stufeGrund) ? { stufeGrund: text(p.stufeGrund) } : {}),
+            ...uhrTeil(p)
           })),
         ...(stufeAus(b.stufe) ? { stufe: stufeAus(b.stufe) } : {}),
         ...(stufeAus(b.stufe) && text(b.stufeGrund) ? { stufeGrund: text(b.stufeGrund) } : {}),
@@ -544,4 +547,13 @@ function mcLoesung(antwort: unknown, loesung: string): string {
   const a = antwort as { kind?: string; options?: string[]; correct?: number[] } | undefined
   if (a?.kind !== 'multipleChoice' || !a.options?.length || !a.correct?.length) return loesung
   return a.correct.map((c) => `${String.fromCharCode(97 + c)}) ${a.options![c]}`).join(', ')
+}
+
+/**
+ * Uhrzeit (08.12.2026, abgestimmt: „per Programm, mit gezeichneter Uhr"): Die App zeichnet die Uhr der Teilaufgabe und
+ * rechnet die Lösung selbst aus – die der KI wird ersetzt (sie verwechselt gern past/to).
+ */
+function uhrTeil(p: any): { uhr?: string; solution?: string } {
+  const z = zeitLesen(text(p?.uhr))
+  return z ? { uhr: zeitText(z), solution: uhrLoesungText(z) } : {}
 }

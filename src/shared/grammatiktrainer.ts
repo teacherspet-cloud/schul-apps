@@ -15,6 +15,7 @@ import { bereinigeVerbKarten, type VerbKarte } from './verbTraining'
 import { istVerbSprache, type VerbSprache } from './verben'
 import { APOSTROPHE } from './apostroph'
 import type { Uebung } from './grammatikBank'
+import { zahlBindestricheEgal, zeitLesen } from './uhrzeit'
 
 export type AufgabenArt =
   | 'luecke'
@@ -142,6 +143,8 @@ export interface GrammatikAufgabe {
   ziele?: number[]
   gruppen?: string[]
   elemente?: { text: string; gruppe: number }[]
+  /** Uhrzeit (08.12.2026, shared/uhrzeit.ts): gezeichnete Uhr über der Aufgabe, „3:15" */
+  uhr?: string
 }
 
 export interface GrammatikPaket {
@@ -302,7 +305,8 @@ export function paketBereinigt(
       ...(text(y.pruefen, 300) ? { pruefen: text(y.pruefen, 300) } : {}),
       ...(text(y.kontext, 600) ? { kontext: text(y.kontext, 600) } : {}),
       ...(satzanfang(text(y.anfang, 160)) ? { anfang: satzanfang(text(y.anfang, 160)) } : {}),
-      ...(y.kommaPruefen === true ? { kommaPruefen: true } : {})
+      ...(y.kommaPruefen === true ? { kommaPruefen: true } : {}),
+      ...(zeitLesen(text(y.uhr, 8)) ? { uhr: text(y.uhr, 8) } : {})
     }
     if (art === 'satzbau' && !a.loesungen.length && a.teile?.length) a.loesungen = [a.teile.join(' ')]
     if (art === 'bestimmen') {
@@ -693,7 +697,8 @@ function pruefeGrammatikOhneHinweis(a: GrammatikAufgabe, antwort: string, gewaeh
   // Kurz- und Langform gleichwertig (29.10.2026, Blindprobe: „isn't" ohne „is not", „Don't" ohne „Do not") – außer die
   // Aufgabe übt gerade die Kurz- bzw. Langform
   const kt = kurzformTolerant(a)
-  const nv = (x: string): string => (kt ? ohneKurzformen(normiert(x)) : normiert(x))
+  // Zahlwörter mit oder ohne Bindestrich („forty-three", „one-oh-nine") – 08.12.2026, Uhrzeit
+  const nv = (x: string): string => zahlBindestricheEgal(kt ? ohneKurzformen(normiert(x)) : normiert(x))
   const gl = (x: string, y: string): boolean => nv(x) === nv(y)
   // Lösungen mit vertauschten Teilsätzen („B if A" zu „If A, B") – nicht, wenn die Aufgabe die Stellung übt
   const vertauscht = (): string[] => (stellungVerlangt(a) ? [] : a.loesungen.flatMap((l) => teilsaetzeVertauscht(nv(l), /\?\s*$/.test(l))))
@@ -768,7 +773,8 @@ function pruefeGrammatikOhneHinweis(a: GrammatikAufgabe, antwort: string, gewaeh
     const anfang = satzanfang(a.anfang)
     // Überlesener Satzanfang (29.10.2026, Befund der Lehrkraft): steht er doppelt da, zählt er einmal
     antwort = ohneDoppeltenAnfang(antwort, a.anfang)
-    const voll = anfang && !normiert(antwort).startsWith(normiert(anfang)) ? `${anfang} ${antwort}` : antwort
+    // Satzanfang in Lang- statt Kurzform getippt („It is …" zu „It's", 08.12.2026) zählt als getippter Anfang
+    const voll = anfang && !nv(antwort).startsWith(nv(anfang)) ? `${anfang} ${antwort}` : antwort
     const komma = (x: string): string => (a.kommaPruefen ? x : x.replace(/\s*,\s*/g, ' ').replace(/\s+/g, ' ').trim())
     const ohne = (x: string): string => komma(nv(x))
     const ant = ohne(voll)
