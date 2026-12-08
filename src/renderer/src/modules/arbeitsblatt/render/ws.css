@@ -788,17 +788,31 @@
   top: 2mm;
   font-weight: 700;
 }
-/* Uhrzeit (08.12.2026): gezeichnete Uhr über der Anweisung der Teilaufgabe (shared/uhrzeit.ts) */
+/* Uhrzeit (08.12.2026): gezeichnete Uhr über der Anweisung der Teilaufgabe – Größe je Art (shared/uhrBilder.ts) */
 .ws-part-uhr {
   display: block;
-  width: 24mm;
-  height: 24mm;
   margin: 0.5mm 0 1mm;
   line-height: 0;
 }
-.ws-part-uhr svg {
-  width: 24mm;
-  height: 24mm;
+/* Uhrenreihe A, B, C … als Material (Zuordnen) */
+.ws-uhrenreihe {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 3mm 6mm;
+  padding: 2mm 0 2mm 8.5mm;
+}
+.ws-uhrenreihe-eintrag {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1mm;
+}
+.ws-uhrenreihe-buchstabe {
+  font-weight: 700;
+}
+.ws-uhrenreihe-uhr {
+  line-height: 0;
 }
 /*
  * Die Fortsetzung einer Teilaufgabe auf der nächsten Seite.

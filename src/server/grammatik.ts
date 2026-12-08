@@ -87,6 +87,7 @@ import { fachVorgaben } from './fachvorgaben'
 import { geplantAb, kennungenVon, nachFreigabe, nochGeplant } from './freigabePlan'
 import { zugangPlan } from './planen'
 import { bankEintraege, bankMixe, beiBankAenderung } from './grammatikBank'
+import { UHRZEIT_SCHLUESSEL } from '../shared/uhrzeit'
 import {
   bankPaket,
   formVon,
@@ -1325,6 +1326,51 @@ export function bankKurseNeu(schluessel: string[]): number {
 beiBankAenderung(bankKurseNeu)
 
 /**
+ * Uhrzeit nachtragen (08.12.2026, Auftrag der Lehrkraft: „ergänze sie zu den Kursen, bei denen Station 3 schon zugewiesen
+ * ist"): Kurse mit Green Line 1 Unit 2 Station 3 – erkannt an word order (svo, nur dort) bzw. den Objektpronomen mit Green
+ * Line 1 – bekommen die neue Form Uhrzeit aus der Bank, wie mit „Grammatik hinzufügen". Einmal je Server.
+ */
+const UHRZEIT_NACHTRAG = 'grammatik-uhrzeit-gl1-u2s3-2026-12-08'
+export function uhrzeitNachtragenEinmal(): number {
+  try {
+    db().exec('CREATE TABLE IF NOT EXISTS wartung (name TEXT PRIMARY KEY, erledigt TEXT NOT NULL)')
+    if (db().prepare('SELECT 1 FROM wartung WHERE name = ?').get(UHRZEIT_NACHTRAG)) return 0
+    const zeilen = (db().prepare('SELECT * FROM gram_zuweisungen').all() as unknown as Zeile[]).filter((z) => z.vok_id && !istExtra(z))
+    const station3 = new Map<string, Zeile>()
+    const schonDa = new Set<string>()
+    for (const z of zeilen) {
+      const info = infoVon(z)
+      const k = `${z.lehrkraft_id}|${z.vok_id}`
+      if ((info.bank ?? []).includes(UHRZEIT_SCHLUESSEL) || info.themen.includes(UHRZEIT_SCHLUESSEL)) schonDa.add(k)
+      if (z.status === 'entfernt') continue
+      const bank = info.bank ?? []
+      const gl1 = /green line 1/i.test(info.lehrwerk?.buch ?? '')
+      if (bank.includes('en.syn.word_order/svo') || (gl1 && bank.includes('en.pron.personal/objekt'))) station3.set(k, z)
+    }
+    let n = 0
+    for (const [k, z] of station3) {
+      if (schonDa.has(k)) continue
+      const vok = vokZeile(z.vok_id!)
+      if (!vok || vok.lehrkraft_id !== z.lehrkraft_id) continue
+      const info = infoVon(z)
+      const r = ausBankZuweisen(
+        z.lehrkraft_id,
+        vok,
+        [{ thema: UHRZEIT_SCHLUESSEL, titel: 'Uhrzeit (What’s the time?)', teile: [UHRZEIT_SCHLUESSEL] }],
+        { themen: [], teilformen: [], ...(info.jahrgang ? { jahrgang: info.jahrgang } : {}), ...(info.lehrwerk ? { lehrwerk: info.lehrwerk } : {}), ...(info.stufen ? { stufen: info.stufen } : {}) }
+      )
+      n += r.ids.length
+    }
+    db().prepare('INSERT OR REPLACE INTO wartung (name, erledigt) VALUES (?, ?)').run(UHRZEIT_NACHTRAG, new Date().toISOString())
+    protokolliereServer('grammatik', `WARTUNG ${UHRZEIT_NACHTRAG}: Uhrzeit in ${n} Kursen ergänzt`)
+    return n
+  } catch {
+    // Beim nächsten Start erneut
+    return 0
+  }
+}
+
+/**
  * „Grammatik hinzufügen" mit hinterlegten Aufgaben (13.10.2026): je Form ein Training aus der Bank, sofort für die
  * Lernenden des Kurses freigeschaltet. Schon (oder früher) vorhandene Kurs-Grammatik derselben Form wird übernommen.
  */
@@ -1361,6 +1407,8 @@ export function ausBankZuweisen(
 }
 
 export function grammatikRoute(adresse = ''): (k: Anfrage) => Promise<boolean> {
+  // Einmal nach dem Start, wenn die Aufgabenbank eingespielt ist (08.12.2026)
+  setTimeout(() => void uhrzeitNachtragenEinmal(), 5000)
   const link = (code: string): string => `${adresse.replace(/\/$/, '')}/s/gt/${code}`
   spitznamenPruefer('gt', (c) => {
     const z = nachCode(c)

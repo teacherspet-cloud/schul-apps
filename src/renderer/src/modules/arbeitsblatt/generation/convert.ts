@@ -13,6 +13,7 @@ import { konstruktionHoeheMm, sanitizeKonstruktion } from '../model/konstruktion
 import { anredeText, type Anrede } from '../../../shared/anrede'
 import { korrigiereOperatorformen } from '@shared/operatoren/satzbau'
 import { uhrLoesungText, zeitLesen, zeitText } from '@shared/uhrzeit'
+import { uhrStilBereinigt, zeitNormiert, type UhrStil } from '@shared/uhrBilder'
 import { ohneQuellenVorsatz } from '@shared/quellenVorsatz'
 import { defaultAxes, gridDefaults, sanitizeAxes } from '../model/grid'
 import type {
@@ -397,7 +398,7 @@ function convertBlockRoh(b: any, rng: Rng, images: { index: number; dataUrl: str
             })(),
             ...(stufeAus(p.stufe) ? { stufe: stufeAus(p.stufe) } : {}),
             ...(stufeAus(p.stufe) && text(p.stufeGrund) ? { stufeGrund: text(p.stufeGrund) } : {}),
-            ...uhrTeil(p)
+            ...uhrTeil(p, b.uhren)
           })),
         ...(stufeAus(b.stufe) ? { stufe: stufeAus(b.stufe) } : {}),
         ...(stufeAus(b.stufe) && text(b.stufeGrund) ? { stufeGrund: text(b.stufeGrund) } : {}),
@@ -405,7 +406,8 @@ function convertBlockRoh(b: any, rng: Rng, images: { index: number; dataUrl: str
         ...(b.viewingPhase && VIEWING_PHASE_IDS.includes(b.viewingPhase) ? { viewingPhase: b.viewingPhase as ViewingPhase } : {}),
         ...(text(b.observerGroup) ? { observerGroup: text(b.observerGroup).toUpperCase().slice(0, 2) } : {}),
         ...(text(b.timecode) ? { timecode: text(b.timecode) } : {}),
-        ...(b.brief ? { brief: convertBrief(b.brief) } : {})
+        ...(b.brief ? { brief: convertBrief(b.brief) } : {}),
+        ...uhrenReihe(b.uhren)
       }
     }
     case 'scaffold':
@@ -553,7 +555,32 @@ function mcLoesung(antwort: unknown, loesung: string): string {
  * Uhrzeit (08.12.2026, abgestimmt: „per Programm, mit gezeichneter Uhr"): Die App zeichnet die Uhr der Teilaufgabe und
  * rechnet die Lösung selbst aus – die der KI wird ersetzt (sie verwechselt gern past/to).
  */
-function uhrTeil(p: any): { uhr?: string; solution?: string } {
-  const z = zeitLesen(text(p?.uhr))
-  return z ? { uhr: zeitText(z), solution: uhrLoesungText(z) } : {}
+function uhrTeil(p: any, reihe?: unknown): { uhr?: string; uhrStil?: UhrStil; solution?: string } {
+  const roh = zeitNormiert(text(p?.uhr))
+  const z = zeitLesen(roh)
+  if (!z) return {}
+  const stil = uhrStilBereinigt({ art: p?.uhrArt, leer: p?.uhrLeer, ohneZiffern: p?.uhrOhneZiffern, hilfe: p?.uhrHilfe, h24: p?.uhr24 })
+  // Analog zählen 12 Stunden – „15:15" wird dort „3:15"
+  const uhr = stil.h24 ? roh : zeitText(z)
+  // Zuordnen zur Uhrenreihe: der Buchstabe der Uhr mit derselben Uhrzeit
+  const k = (uhrenReihe(reihe).uhren ?? []).findIndex((x) => {
+    const y = zeitLesen(x.zeit)
+    return y && y.h === z.h && y.m === z.m
+  })
+  const buchstabe = k >= 0 ? `${String.fromCharCode(65 + k)}: ` : ''
+  return { uhr, ...(Object.keys(stil).length ? { uhrStil: stil } : {}), solution: `${buchstabe}${uhrLoesungText(z, stil.leer ? uhr : undefined)}` }
+}
+
+/** Uhrenreihe als Material (08.12.2026) */
+function uhrenReihe(roh: unknown): { uhren?: { zeit: string; stil: UhrStil }[] } {
+  const l = (Array.isArray(roh) ? roh : [])
+    .map((x: any) => {
+      const stil = { ...uhrStilBereinigt(x), leer: undefined }
+      const zeit = zeitNormiert(text(x?.zeit))
+      const z = zeitLesen(zeit)
+      return z ? { zeit: stil.h24 ? zeit : zeitText(z), stil: JSON.parse(JSON.stringify(stil)) as UhrStil } : null
+    })
+    .filter((x): x is { zeit: string; stil: UhrStil } => Boolean(x))
+    .slice(0, 12)
+  return l.length ? { uhren: l } : {}
 }

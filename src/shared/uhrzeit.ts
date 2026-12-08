@@ -80,7 +80,8 @@ export function sprechweisen(z: Zeit, welche: Sprechweise = 'beide'): string[] {
 export const uhrSatz = (phrase: string): string => `It's ${phrase}.`
 export const uhrSaetze = (z: Zeit, welche: Sprechweise = 'beide'): string[] => sprechweisen(z, welche).map(uhrSatz)
 /** Lösung fürs Arbeitsblatt: „It's quarter past three. / It's three fifteen." */
-export const uhrLoesungText = (z: Zeit): string => [mitPastTo(z), ...(z.m ? [mitZahlen(z)] : [])].map(uhrSatz).join(' / ')
+export const uhrLoesungText = (z: Zeit, eintrag?: string): string =>
+  `${eintrag ? `${eintrag} – ` : ''}${[mitPastTo(z), ...(z.m ? [mitZahlen(z)] : [])].map(uhrSatz).join(' / ')}`
 
 /**
  * Bindestriche in Zahlwörtern zählen nicht (Antwortprüfung): „forty-three" = „forty three", „one-oh-nine" = „one oh nine".

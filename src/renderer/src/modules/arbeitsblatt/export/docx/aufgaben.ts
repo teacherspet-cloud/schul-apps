@@ -12,7 +12,7 @@ import { istMcListe, mcSpalten, mcZeilen, ohneOperator } from '../../render/mcGr
 import { exampleNote } from '../../../../shared/exampleNote'
 import { subjectById } from '../../model/subjects'
 import { Child, Ctx, PX_MM, PX_PER_MM } from './grundlagen'
-import { uhrSvg } from '@shared/uhrzeit'
+import { uhrBreiteMm, uhrMasse, uhrSvgFuerBlatt, type UhrStil } from '@shared/uhrBilder'
 import { rich, richRun } from './kopf'
 import { spacer, answerContent } from './bausteine'
 import { loesungsAnzeige } from '../../model/loesungAnzeige'
@@ -184,6 +184,17 @@ export async function taskContent(ctx: Ctx, block: TaskBlock, number?: number): 
     }
   }
 
+  // Uhrenreihe A, B, C … als Material (08.12.2026)
+  if (block.uhren?.length) {
+    const kinder: ParagraphChild[] = []
+    for (const [k, u] of block.uhren.entries()) {
+      const bild = await uhrBildRun(ctx, u.zeit, u.stil, false)
+      if (!bild) continue
+      kinder.push(run(`${k ? '  ' : ''}${String.fromCharCode(65 + k)} `, { bold: true }), bild)
+    }
+    if (kinder.length) out.push(new Paragraph({ keepNext: true, indent: { left: indent }, spacing: { before: 60, after: 60 }, children: kinder }))
+  }
+
   if (istMcListe(block.parts)) {
     /*
      * Fragenreihe zum Ankreuzen – dieselbe Anordnung wie auf dem Bildschirm: rahmenlose
@@ -269,13 +280,10 @@ export async function taskContent(ctx: Ctx, block: TaskBlock, number?: number): 
           ]
         })
       )
-      // Uhrzeit (08.12.2026): die gezeichnete Uhr wie in der Vorschau, 24 mm
+      // Uhrzeit (08.12.2026): die gezeichnete Uhr wie in der Vorschau (Art und Größe aus shared/uhrBilder.ts)
       if (p.uhr) {
-        const svg = uhrSvg(p.uhr, { groesse: 200 })
-        if (svg) {
-          const png = await ctx.deps.raster(svg, 24 * PX_PER_MM, 24 * PX_PER_MM)
-          out.push(new Paragraph({ keepNext: true, indent: { left: indent }, children: [imageRun(png, 24 * PX_MM, 24 * PX_MM)] }))
-        }
+        const bild = await uhrBildRun(ctx, p.uhr, p.uhrStil ?? {}, ctx.key)
+        if (bild) out.push(new Paragraph({ keepNext: true, indent: { left: indent }, children: [bild] }))
       }
       // Musterlösung in Schülerform (Lösungsblatt) an der Stelle von Linien, Kästchen, Fläche
       if (ctx.key && p.modelAnswer && MUSTER_FORMEN.includes(p.answer.kind)) {
@@ -368,4 +376,15 @@ export async function taskContent(ctx: Ctx, block: TaskBlock, number?: number): 
   }
   out.push(spacer())
   return out
+}
+
+/** Uhr als Bild für Word (08.12.2026) – leere Uhren auf dem Lösungsblatt mit roten Zeigern bzw. Ziffern */
+async function uhrBildRun(ctx: Ctx, zeit: string, stil: UhrStil, loesung: boolean): Promise<ParagraphChild | null> {
+  const svg = uhrSvgFuerBlatt(zeit, stil, loesung)
+  if (!svg) return null
+  const { b, h } = uhrMasse(stil)
+  const breite = uhrBreiteMm(stil)
+  const hoehe = (breite * h) / b
+  const png = await ctx.deps.raster(svg.replace(/width="[^"]*" height="[^"]*"/, `width="${b}" height="${h}"`), breite * PX_PER_MM, hoehe * PX_PER_MM)
+  return imageRun(png, breite * PX_MM, hoehe * PX_MM)
 }

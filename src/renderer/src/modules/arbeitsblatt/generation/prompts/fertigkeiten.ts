@@ -366,7 +366,12 @@ export function grammarRules(meta: WorksheetMeta): string {
       : '',
     // Uhrzeit (08.12.2026): Zifferblätter zeichnet die App (shared/uhrzeit.ts), die Lösung rechnet sie selbst
     picked.some((t) => t.id === 'en.num.time')
-      ? '- UHRZEIT: Aufgaben „What’s the time?“ als Teilaufgaben a), b) … mit je einer Uhrzeit im Feld „uhr“ (h:mm, z. B. 3:15 oder 7:50) – die App zeichnet daraus eine Uhr mit Zeigern und setzt die Lösung selbst ein. Nie eine Uhr beschreiben, als Bild anfordern oder die Uhrzeit in Ziffern in den Auftrag schreiben. Antwort je Teilaufgabe: eine Schreiblinie. Andere Aufgaben (Uhrzeit in Ziffern → Wörter, Dialoge, Tagesablauf) ohne „uhr“.'
+      ? [
+          '- UHRZEIT: Uhren zeichnet die App – je Teilaufgabe a), b) … die Uhrzeit im Feld „uhr“ (h:mm) und die Art in „uhrArt“; die Lösung setzt die App selbst ein. Nie eine Uhr beschreiben, als Bild anfordern oder die Uhrzeit des Bildes in Ziffern in den Auftrag schreiben.',
+          '- Abwechslung bei den Uhren: Zifferblatt (analog), Digitaluhr (digital), Armbanduhr (armband bzw. armband-digital), Wecker (wecker), Bahnhofsuhr ohne Ziffern (bahnhof). Leichter: „uhrHilfe“ (Minutenhilfe am Rand) für Einsteiger; schwerer: „uhrOhneZiffern“, bei Digitaluhren „uhr24“ (15:15).',
+          '- Aufgabenrichtungen mischen: (1) Uhr → Uhrzeit schreiben (eine Schreiblinie); (2) Zeiger einzeichnen: „uhrLeer“ true bei einer analogen Uhr, die Uhrzeit steht in Worten in der Teilaufgabe („Draw the hands: quarter past three“), Antwort ohne Linien; (3) Digitalanzeige ausfüllen: „uhrLeer“ true bei einer Digitaluhr, Uhrzeit in Worten; (4) Zuordnen: eine Uhrenreihe „uhren“ (A, B, C …, z. B. Digitaluhren) als Material und Teilaufgaben mit analogen Uhren – die Lernenden schreiben den passenden Buchstaben.',
+          '- Andere Aufgaben (Uhrzeit in Ziffern → Wörter, Dialoge, Tagesablauf) ohne „uhr“.'
+        ].join('\n')
       : '',
     // Teilformen mit Stufe der Lerngruppe (Recherche 06.10.2026)
     teilformenAuftrag(picked, grammarQueryForMeta(meta), meta.grammarTeilformen),

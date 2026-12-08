@@ -2,7 +2,8 @@ import { RichText } from '../../../../shared/richtext/RichText'
 import { lueckenAlsBeispiel } from '@shared/luecken'
 import type { Answer, Konstruktion, TaskBlock, TaskPart } from '../../model/types'
 import { konstruktionHoeheMm, konstruktionSkizze } from '../konstruktionSvg'
-import { uhrSvg } from '@shared/uhrzeit'
+import { uhrLoesungText, zeitLesen } from '@shared/uhrzeit'
+import { UhrFeld, UhrReihe } from './uhr'
 import { AnswerView, DiagramView, McOptions, Spalten, TabellenGriffe, antwortRaum, diagramWidthMm, teilbareAntwort } from '../Answers'
 import { eigeneBreiten, zugUebernehmen } from '../tabelleMasse'
 import type { ZugErgebnis } from '../tabelleZiehen'
@@ -426,7 +427,28 @@ export function TaskView({ block, placed }: { block: TaskBlock; placed?: PlacedI
         */}
         <span className="ws-part-letter">{String.fromCharCode(97 + i)})</span>
         {/* Uhrzeit (08.12.2026): die App zeichnet die Uhr der Teilaufgabe */}
-        {part.uhr && <span className="ws-part-uhr" data-uhr={part.uhr} dangerouslySetInnerHTML={{ __html: uhrSvg(part.uhr, { groesse: '24mm' }) }} />}
+        {part.uhr && (
+          <UhrFeld
+            zeit={part.uhr}
+            stil={part.uhrStil}
+            loesung={key}
+            bearbeitbar={schreiben}
+            kennung={`${block.id}-${part.id}`}
+            aendern={
+              update
+                ? (zeit, stil) =>
+                    update(block.id, (d) => {
+                      const t = (d as TaskBlock).parts[i]
+                      t.uhr = zeit
+                      t.uhrStil = stil
+                      // Lösung neu (08.12.2026): passt sonst nicht mehr zur Uhr
+                      const z = zeitLesen(zeit)
+                      if (z) t.solution = uhrLoesungText(z, stil.leer ? zeit : undefined)
+                    })
+                : undefined
+            }
+          />
+        )}
         <RichText value={part.instruction} editable={schreiben} onChange={set((d, v) => ((d as TaskBlock).parts[i].instruction = v))} />
         {/* In der Lösungsansicht tritt die Musterlösung an die Stelle von Kästchen und Fläche */}
         {!zeilen &&
@@ -455,6 +477,19 @@ export function TaskView({ block, placed }: { block: TaskBlock; placed?: PlacedI
       )
   const abschnitte: Abschnitt[] = []
   for (const teil of briefAbschnitte({ block, edit, set, wordLimit, ohneHilfen: ohneSchreibhilfen, ohneLernhilfen })) abschnitte.push({ node: teil })
+  // Uhrenreihe A, B, C … als Material über den Teilaufgaben (08.12.2026)
+  if (block.uhren?.length)
+    abschnitte.push({
+      node: (
+        <UhrReihe
+          key="uhrenreihe"
+          uhren={block.uhren}
+          bearbeitbar={schreiben}
+          kennung={block.id}
+          aendern={update ? (k, zeit, stil) => update(block.id, (d) => void ((d as TaskBlock).uhren![k] = { zeit, stil })) : undefined}
+        />
+      )
+    })
   if (block.example) abschnitte.push({ node: beispielKnoten })
   if (mcListe) abschnitte.push(...mcZeilenAbschnitte())
   else if (block.parts.length > 0) block.parts.forEach((part, i) => abschnitte.push(...teilaufgabe(part, i)))

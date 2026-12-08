@@ -1,4 +1,5 @@
 import type { InterkulturSetup } from '../didactics/interkulturalitaet'
+import type { UhrStil } from '@shared/uhrBilder'
 import type { ProtokollInhalt, VersuchSetup } from './protokoll'
 import type { DesignTemplate } from '@shared/design'
 import type { AiProviderId, CefrLevel, TtsSettings } from '@shared/types'
@@ -535,8 +536,10 @@ export interface TaskPart {
   stufe?: 1 | 2 | 3 | 4 | 5
   /** Begründung der Stufe (Textstelle, Synonym …) – nur für die Lehrkraft */
   stufeGrund?: string
-  /** Uhrzeit (08.12.2026, shared/uhrzeit.ts): gezeichnete Uhr vor der Teilaufgabe, „3:15" */
+  /** Uhrzeit (08.12.2026, shared/uhrzeit.ts): gezeichnete Uhr vor der Teilaufgabe, „3:15" (bei 24 Stunden „15:15") */
   uhr?: string
+  /** Art der Uhr, leer zum Ausfüllen, ohne Ziffern, Minutenhilfe, 24 Stunden (shared/uhrBilder.ts) – fehlt = Zifferblatt */
+  uhrStil?: UhrStil
 }
 
 /**
@@ -677,6 +680,11 @@ export interface TaskBlock extends BaseBlock {
    * gezeigt; Word-Export gibt stattdessen den Text der Musterlösung aus.
    */
   modelSketch?: string
+  /**
+   * Uhrenreihe als MATERIAL (08.12.2026, „analog ↔ digital zuordnen"): Uhren mit Buchstaben A, B, C … über den
+   * Teilaufgaben, gezeichnet von der App (shared/uhrBilder.ts)
+   */
+  uhren?: { zeit: string; stil: UhrStil }[]
   /** Hörverstehen: id des Hörtext-Bausteins, zu dem die Aufgabe gehört */
   audioId?: string
   /** Filmbeobachtung: id des Video-Bausteins, zu dem die Aufgabe gehört */

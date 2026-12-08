@@ -321,9 +321,27 @@ export const FLAT_BLOCK = obj({
       stufe: int('Verstehensaufgabe: Schwierigkeitsstufe 1–5 dieser Teilaufgabe nach dem Raster, sonst 0'),
       stufeGrund: str('Verstehensaufgabe: kurze Begründung der Stufe, sonst leer'),
       // Uhrzeit (08.12.2026): die App zeichnet das Zifferblatt – keine Bildbeschreibung, keine Ziffern im Auftrag
-      uhr: str('Nur bei Aufgaben zur Uhrzeit (What’s the time?): die Uhrzeit dieser Teilaufgabe als h:mm (z. B. 3:15), die App zeichnet sie als Uhr mit Zeigern; sonst leer')
+      uhr: str('Nur bei Aufgaben zur Uhrzeit: die Uhrzeit dieser Teilaufgabe als h:mm (z. B. 3:15; mit uhr24 auch 15:15), die App zeichnet die Uhr; sonst leer'),
+      // Uhrenarten (08.12.2026, abgestimmt): die KI wählt passend, die Lehrkraft stellt um
+      uhrArt: { ...enumOf(['', 'analog', 'digital', 'armband', 'armband-digital', 'wecker', 'bahnhof']), description: 'Nur mit uhr: Art der Uhr (analog = Zifferblatt, digital, armband = analoge Armbanduhr, armband-digital, wecker, bahnhof = Bahnhofsuhr ohne Ziffern); sonst leer' },
+      uhrLeer: bool('Nur mit uhr: true = Uhr OHNE Zeiger bzw. leere Digitalanzeige – die Lernenden zeichnen die Zeiger ein bzw. tragen die Uhrzeit ein (die Uhrzeit steht dann in Worten im Auftrag); sonst false'),
+      uhrOhneZiffern: bool('Nur mit analoger uhr: Zifferblatt nur mit Strichen (schwerer); sonst false'),
+      uhrHilfe: bool('Nur mit analoger uhr: Minutenhilfe am Rand (past/to, quarter, half, five … twenty-five) für Einsteiger; sonst false'),
+      uhr24: bool('Nur mit digitaler uhr: 24-Stunden-Anzeige (15:15); sonst false')
     }),
     'task: Teilaufgaben a), b) … oder leer'
+  ),
+  // Uhrenreihe als Material (08.12.2026): z. B. analog ↔ digital zuordnen
+  uhren: arr(
+    obj({
+      zeit: str('Uhrzeit h:mm'),
+      art: enumOf(['analog', 'digital', 'armband', 'armband-digital', 'wecker', 'bahnhof']),
+      leer: bool('false (Uhren der Reihe sind immer ausgefüllt)'),
+      ohneZiffern: bool(),
+      hilfe: bool(),
+      h24: bool()
+    }),
+    'task, nur bei Uhrzeit-Aufgaben zum Zuordnen: Uhrenreihe A, B, C … als Material über den Teilaufgaben (die App zeichnet und beschriftet sie), z. B. Digitaluhren zu den analogen Uhren der Teilaufgaben; sonst leer'
   ),
   // Schwierigkeitsstufe bei Hör-, Lese- und Hör-Seh-Verstehen (29.09.2026, shared/verstehen) – nur für die Lehrkraft
   stufe: int('task, Verstehensaufgabe (Hören, Lesen, Hör-Seh): Schwierigkeitsstufe 1–5 nach dem Raster; sonst 0'),
