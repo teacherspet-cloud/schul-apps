@@ -1,4 +1,5 @@
 import { ActionIcon, Menu, Tooltip } from '@mantine/core'
+import FreihandEbene, { type StiftWahl } from './FreihandEbene'
 import MarkierWerkzeug from './MarkierWerkzeug'
 import { kommentarAus, markerKriterien, type MarkerWahl, type WerkzeugId } from '../markieren'
 import { IconCheck, IconPlus, IconTrash, IconX } from '@tabler/icons-react'
@@ -76,7 +77,8 @@ export default function Blatt({
   setzeBogen,
   setzeRand,
   markerSetzen,
-  setMarkerSetzen
+  setMarkerSetzen,
+  stift
 }: {
   r: Rueckmeldung
   a: Abgabe
@@ -87,6 +89,8 @@ export default function Blatt({
   setzeRand: (fn: (rand: RandKommentar[]) => void, gruppe?: string) => void
   markerSetzen: boolean
   setMarkerSetzen: (an: boolean) => void
+  /** Freihand mit Stift (Etappe 5): eingeschaltet = zeichnen bzw. radieren */
+  stift?: StiftWahl | null
 }): React.JSX.Element {
   const [fokus, setFokus] = useState<string | null>(null)
   const [verschiebt, setVerschiebt] = useState<string | null>(null)
@@ -219,6 +223,8 @@ export default function Blatt({
   }
 
   const kinder: React.ReactNode[] = []
+  const vonJe = new Map<string, number[]>()
+  for (const b of bloecke) vonJe.set(b.basis, [...(vonJe.get(b.basis) ?? []), b.von])
   for (const b of bloecke) {
     const rest = anfang.get(b.key)
     if (rest != null && kinder.length) {
@@ -227,8 +233,10 @@ export default function Blatt({
       kinder.push(<div key={`u-${b.key}`} className="rm-umbruch" style={{ height: `${Math.max(0, abstand)}mm`, marginTop: `${Math.min(0, abstand)}mm` }} />)
     }
     kinder.push(
-      <div key={b.key} data-bl={b.key} data-bl-basis={b.basis} data-bl-von={b.von} data-bl-art={b.art}>
+      <div key={b.key} data-bl={b.key} data-bl-basis={b.basis} data-bl-von={b.von} data-bl-art={b.art} style={{ position: 'relative' }}>
         {knoten(b)}
+        {/* Freihand-Ebene (Etappe 5) – Striche des Blocks, mit Stift zeichnen und radieren */}
+        <FreihandEbene basis={b.basis} von={b.von} vonListe={vonJe.get(b.basis) ?? [b.von]} stift={stift ?? null} />
       </div>
     )
   }
@@ -303,8 +311,9 @@ export default function Blatt({
 
 /** Was auf dem Blatt steht – ändert es sich, beginnt der Seitenplan von vorn (Elternfassung, Hinweise u. Ä. stehen nicht darauf) */
 function blattInhalt(r: Rueckmeldung, a: Abgabe, zeichen: number): string {
-  const { eltern: _e, elternUebersetzt: _u, fehler: _f, hinweise: _h, ...bogen } = a.bogen ?? ({} as Bogen)
-  void [_e, _u, _f, _h]
+  // Freihand (Etappe 5) liegt als Ebene über den Blöcken und ändert ihre Höhe nicht – kein neuer Seitenplan je Strich
+  const { eltern: _e, elternUebersetzt: _u, fehler: _f, hinweise: _h, freihand: _fh, ...bogen } = a.bogen ?? ({} as Bogen)
+  void [_e, _u, _f, _h, _fh]
   return JSON.stringify([a.text, bogen, a.name, a.ausgleich, a.scans?.length ?? 0, r.meta, r.tabelle, r.grundlage.titel, r.grundlage.teile, r.grundlage.verrechnung, zeichen])
 }
 

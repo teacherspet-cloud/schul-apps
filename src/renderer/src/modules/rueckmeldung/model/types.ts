@@ -186,6 +186,8 @@ export interface Bogen {
   spracheVerfehlt?: true
   /** Hinweise der App für die Lehrkraft (nicht für den Ausdruck), z. B. zur Sprache der Abgabe */
   hinweise?: string[]
+  /** Freihand mit Stift (09.12.2026, Etappe 5): eigene Ebene über dem Bogen, zählt nicht in die Bewertung */
+  freihand?: import('../freihand').FreihandStrich[]
 }
 
 /** Fazit zu einer Aufgabe eines digitalen Arbeitsblatts */

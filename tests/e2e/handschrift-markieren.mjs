@@ -389,6 +389,40 @@ try {
   const nachNeu = await page.evaluate(() => window.__selftest.rmJetzt()?.abgaben?.[0]?.bogen?.rand ?? [])
   pruefe(nachNeu.some((r) => r.id === witNotiz && r.fluechtig), 'Randnotizen und Markierungen bleiben beim Neuvorschlag erhalten')
 
+  // Etappe 5 (09.12.2026): Freihand mit Stift – zeichnen, radieren, zurücknehmen; Ebene im PDF
+  const freihand = async () => page.evaluate(() => window.__selftest.rmJetzt()?.abgaben?.[0]?.bogen?.freihand ?? [])
+  await zeile.locator('[data-rm-stift]').first().click()
+  await zeile.locator('[data-rm-stift-farbe="blau"]').click()
+  const ebene = zeile.locator('[data-rm-freihand="scan-0"]')
+  await ebene.scrollIntoViewIfNeeded()
+  await page.waitForTimeout(200)
+  const eb = await ebene.boundingBox()
+  const zug = async (x0, y0, x1, y1) => {
+    await page.mouse.move(eb.x + x0, eb.y + y0)
+    await page.mouse.down()
+    for (let i = 1; i <= 8; i++) await page.mouse.move(eb.x + x0 + ((x1 - x0) * i) / 8, eb.y + y0 + ((y1 - y0) * i) / 8 + (i % 2 ? 3 : -3))
+    await page.mouse.up()
+    await page.waitForTimeout(200)
+  }
+  await zug(120, 220, 260, 230)
+  await zug(140, 300, 300, 300)
+  let fh = await freihand()
+  pruefe(fh.length === 2 && fh.every((x) => x.basis === 'scan-0' && x.farbe === 'blau' && x.punkte.length >= 4), `Zwei Striche auf der Handschrift-Seite (${fh.length})`)
+  pruefe((await ebene.locator('path[data-rm-strich]').count()) === 2, 'Die Striche sind zu sehen')
+  await zeile.locator('[data-rm-stift-zurueck]').click()
+  await page.waitForTimeout(200)
+  fh = await freihand()
+  pruefe(fh.length === 1, 'Rückgängig nimmt den letzten Strich zurück')
+  await zeile.locator('[data-rm-radierer]').click()
+  await zug(150, 222, 200, 226)
+  fh = await freihand()
+  pruefe(fh.length === 0, 'Der Radierer löscht den Strich')
+  await zeile.locator('[data-rm-radierer]').click()
+  await zug(150, 400, 320, 410)
+  await zeile.locator('[data-rm-stift]').first().click()
+  pruefe((await freihand()).length === 1, 'Ein Strich bleibt für den Ausdruck')
+  pruefe((await zeile.locator('[data-rm-freihand]').first().evaluate((el) => getComputedStyle(el).pointerEvents)) === 'none', 'Stift aus: die Ebene fängt keine Klicks mehr ab')
+
   // PDF und Word: die Markierungen gehen mit (PDF als Ebene über dem Bild, Word ins Bild gezeichnet)
   for (const [art, knopf] of [
     ['pdf', '[data-rm-pdf]'],

@@ -21,6 +21,8 @@ import {
   Tooltip,
   UnstyledButton
 } from '@mantine/core'
+import StiftLeiste from './StiftLeiste'
+import type { StiftWahl } from './FreihandEbene'
 import { randSprache, SPRACH_NAME, zielspracheVon } from '../kommentarbank'
 import BelegeKarte from './BelegeKarte'
 import { offeneVorschlaege, vorschlaegeUebernehmen, vorschlaegeVerwerfen } from '../markieren'
@@ -122,6 +124,8 @@ export default function Boegen(): React.JSX.Element | null {
   const [spricht, setSpricht] = useState<string | null>(null)
   const [tts, setTts] = useState(false)
   const [markerBei, setMarkerBei] = useState<string | null>(null)
+  // Freihand mit Stift (Etappe 5): an welchem Bogen, mit welcher Einstellung
+  const [stiftBei, setStiftBei] = useState<{ id: string; wahl: StiftWahl } | null>(null)
   const [sperre, setSperre] = useState<{ ids: string[]; weiter: () => void } | null>(null)
   const [druck, setDruck] = useState<string | null>(null)
   const [suche, setSuche] = useState('')
@@ -277,7 +281,7 @@ export default function Boegen(): React.JSX.Element | null {
   /** Die sichtbaren Abgaben mit Bogen – nur sie lassen sich aufklappen */
   const aufklappbar = sichtbar.filter((a) => a.bogen).map((a) => a.id)
 
-  const aktionen: BogenAktionen = { r, docId, zeichen, skala, update, speichern, drucken, mp3, vorlesenUmschalten, spricht, tts, markerBei, setMarkerBei }
+  const aktionen: BogenAktionen = { r, docId, zeichen, skala, update, speichern, drucken, mp3, vorlesenUmschalten, spricht, tts, markerBei, setMarkerBei, stiftBei, setStiftBei }
 
   return (
     <ScrollArea h="100%">
@@ -554,6 +558,8 @@ interface BogenAktionen {
   /** Abgabe, bei der „Marker setzen" an ist */
   markerBei: string | null
   setMarkerBei: (id: string | null) => void
+  stiftBei: { id: string; wahl: StiftWahl } | null
+  setStiftBei: (s: { id: string; wahl: StiftWahl } | null) => void
 }
 
 /**
@@ -761,6 +767,13 @@ function BogenInhalt({ a, x }: { a: Abgabe; x: BogenAktionen }): React.JSX.Eleme
                 </Button>
               </Group>
             )}
+            {/* Freihand mit Stift (Etappe 5): eigene Ebene, zählt nicht in die Bewertung */}
+            <StiftLeiste
+              an={x.stiftBei?.id === a.id ? x.stiftBei.wahl : null}
+              setze={(w) => x.setStiftBei(w ? { id: a.id, wahl: w } : null)}
+              striche={bogen.freihand?.length ?? 0}
+              rueckgaengig={() => setzeBogen((b) => void (b.freihand = (b.freihand ?? []).slice(0, -1)))}
+            />
             {aufScan(a) && !a.handschrift && (
               <Tooltip label="Mit einem Klick ins Bild eine neue Notiz an dieser Stelle anlegen">
                 <Button
@@ -869,6 +882,7 @@ function BogenInhalt({ a, x }: { a: Abgabe; x: BogenAktionen }): React.JSX.Eleme
         setzeRand={setzeRand}
         markerSetzen={markerSetzen}
         setMarkerSetzen={(an) => x.setMarkerBei(an ? a.id : null)}
+        stift={x.stiftBei?.id === a.id ? x.stiftBei.wahl : null}
       />
 
       {m.elternfassung && (

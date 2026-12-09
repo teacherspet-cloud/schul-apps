@@ -36,6 +36,7 @@ import { setzeNamenEin, ersetzeNamen } from '@shared/pseudonymisierung'
 import { kiVermerkText, vermerkSichtbar } from '@shared/kiKennzeichnung'
 import { legende, type Korrekturzeichen } from '../../shared/korrekturzeichen'
 import { EINSTUFUNGEN, einstufungVon, gesamtEinstufen, hatForm, kriterienEinstufen, LEGENDEN, tabellenSumme, wertText } from './art'
+import { FREIHAND_CSS, freihandSvg, stricheFuer } from './freihand'
 import { markerLegende } from './markieren'
 import { anDerHandschrift, HANDSCHRIFT_CSS, schriftRandVon, markenHtml, randLagen, scanHoeheMm, verbesserungAmRand } from './handschrift/darstellung'
 import { MARKER_FARBEN, markenStil, randLayout, scanReihenfolge, type NummerierterKommentar, type Textteil } from './korrekturrand'
@@ -851,6 +852,7 @@ export const BLATT_CSS = `
 .bl-farblegende span { display: inline-flex; align-items: center; gap: 1.2mm; }
 .bl-farblegende i { display: inline-block; width: 3.2mm; height: 3.2mm; border-radius: 0.6mm; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 ${HANDSCHRIFT_CSS}
+${FREIHAND_CSS}
 /* Der Kasten bleibt in der Textspalte – links der roten Randlinie, wie auf einer echten Korrektur */
 .bl-k, .bl-fuss { max-width: ${BLATT_MASSE.text - 3.5}mm; }
 .bl-k { background: #fff; z-index: 1; border-left: 0.35mm solid #444; border-right: 0.35mm solid #444; padding: 1mm 5.5mm 1.5mm; }
@@ -1142,6 +1144,13 @@ export function blattHtml(r: Rueckmeldung, a: Abgabe, opt: DruckOptionen = {}): 
           return `<div class="bl-block bl-fuss" ${at}>${md.legende.map((z) => `<p>${esc(z)}</p><br>`).join('')}${markerLegendeHtml(md.markerLegende)}${vermerk}</div>`
       }
     })
+  // Freihand (Etappe 5): die Ebene je Block, über dem Inhalt (mm ab der linken oberen Ecke des Blocks)
+  const vonJe = new Map<string, number[]>()
+  for (const b of bloecke) vonJe.set(b.basis, [...(vonJe.get(b.basis) ?? []), b.von])
+  bloecke.forEach((b, i) => {
+    const svg = freihandSvg(stricheFuer(a.bogen?.freihand, b.basis, b.von, vonJe.get(b.basis) ?? [b.von]))
+    if (svg && html[i].endsWith('</div>')) html[i] = `${html[i].slice(0, -6)}${svg}</div>`
+  })
   const klasse = `blatt seite${md.gross ? ' gross' : ''}`
   if (!plan || opt.messen) return `<section class="${klasse}" data-bl-blatt="${esc(a.id)}">${html.join('\n')}</section>`
   // Seiten-Container: ein neuer beginnt vor jedem Block, mit dem laut Plan eine Seite anfängt

@@ -4,7 +4,8 @@
  * werden sie hier in eine Kopie des Bildes gezeichnet (Canvas, nur im Fenster verfügbar).
  */
 import { HANDSCHRIFT, MARKER_FARBEN, markenStil } from './blattLayout'
-import { scanHoeheMm, schriftRandVon, verbesserungOben } from './handschrift/darstellung'
+import { SCAN_BREITE_MM, scanHoeheMm, schriftRandVon, verbesserungOben } from './handschrift/darstellung'
+import { FREIHAND_FARBE } from './freihand'
 import { scanReihenfolge } from './korrekturrand'
 import type { Abgabe } from './model/types'
 
@@ -133,6 +134,23 @@ export async function scanMitMarkern(a: Abgabe): Promise<{ dataUrl: string; widt
       g.textAlign = 'center'
       g.textBaseline = 'middle'
       g.fillText(String(nr), x, y + 1)
+    }
+    // Freihand (Etappe 5): Striche dieser Seite (mm ab Block-Ecke → Bildpunkte; Bild ab 1 mm, 120,5 mm breit)
+    const hoeheMm = scanHoeheMm(h / w)
+    for (const st of (a.bogen?.freihand ?? []).filter((x) => x.basis === `scan-${s}`)) {
+      const p = st.punkte
+      g.strokeStyle = FREIHAND_FARBE[st.farbe] ?? FREIHAND_FARBE.rot
+      g.lineWidth = Math.max(1.5, (st.breite / SCAN_BREITE_MM) * w)
+      g.lineCap = 'round'
+      g.lineJoin = 'round'
+      g.beginPath()
+      for (let i = 0; i < p.length; i += 2) {
+        const x = (p[i] / SCAN_BREITE_MM) * w
+        const y = ((p[i + 1] - 1) / hoeheMm) * h
+        if (i) g.lineTo(x, y)
+        else g.moveTo(x, y)
+      }
+      g.stroke()
     }
     out.push({ dataUrl: c.toDataURL('image/jpeg', 0.88), width: w, height: h })
   }
