@@ -46,7 +46,11 @@ import {
   IconFolderShare,
   IconLayoutGrid,
   IconList,
+  IconFolder,
+  IconMail,
   IconPencil,
+  IconRoute,
+  IconShare,
   IconTrash,
   IconWand
 } from '@tabler/icons-react'
@@ -60,7 +64,9 @@ import { fachAnzeige, ladeMaterialien, type Material } from '../../../shell/mate
 import { artFarbe } from '../../materialart'
 import { neuAnlegen, openDocument } from '../../navigation'
 import { setzeFachVorgabe } from '../../fachVorgabe'
-import { nurPcNetz } from '../../plattform'
+import { appFreigegeben, aufServer, nurPcNetz } from '../../plattform'
+import { holen } from '../../../modules/onlinetest/serverApi'
+import { elternBaum, SONDER_NAME, sonderHoch, sonderPfad, sonderTeile, type Brief } from './explorerSonder'
 import { useReiheZuordnung } from '../../reiheZuordnung'
 import { offenLesen, offenMerken } from '../../sitzung'
 import { chronologisch, zeitpunktVon } from '../../themenChronologie'
@@ -169,8 +175,24 @@ export interface ExplorerProps<M extends BibliotheksEintrag> {
   ansichtVorgabe?: ExplorerAnsicht
 }
 
-type Ort = { fachId: string | null; bereichId: string | null }
-type Eintrag = { art: 'fach'; key: string; fachId: string } | { art: 'ordner'; key: string; b: Themenbereich } | { art: 'material'; key: string; m: Material }
+/** `spezial`: Sonderbereich (explorerSonder.ts) – Unterrichtsreihen, Freigaben, Elternbriefe */
+type Ort = { fachId: string | null; bereichId: string | null; spezial?: string | null }
+type SonderSymbol = 'reihen' | 'reihe' | 'freigaben' | 'eltern' | 'ordner'
+type Eintrag =
+  | { art: 'fach'; key: string; fachId: string }
+  | { art: 'ordner'; key: string; b: Themenbereich }
+  | { art: 'material'; key: string; m: Material }
+  /** Sonderordner (Etappe 2): öffnet einen Sonder-Ort */
+  | { art: 'sonder'; key: string; ziel: string; titel: string; anzahl: number; symbol: SonderSymbol }
+  /** Verweis auf etwas in einem anderen Programm (Freigabe, Elternbrief, Reihe) – öffnet dort */
+  | { art: 'verweis'; key: string; titel: string; detail: string; moduleId: string; docId: string; datum: string }
+interface FreigabeKurz {
+  id: string
+  titel: string
+  status: string
+  erstellt: string
+  lerngruppe: string
+}
 type MenueZiel = { x: number; y: number; eintrag: Eintrag | null }
 
 export function Explorer<M extends BibliotheksEintrag>({
@@ -227,6 +249,10 @@ export function Explorer<M extends BibliotheksEintrag>({
     setOrt0(o)
     setAuswahl([])
     setAnker(null)
+    if (o.spezial) {
+      const t = sonderTeile(o.spezial)
+      oeffne([`sonder:${t[0] === 'reihe' ? 'reihen' : t[0]}`, ...(t[0] === 'eltern' && t[1] ? [`sonder:eltern:${t[1]}`] : [])])
+    }
     if (o.fachId)
       oeffne([
         `fach:${o.fachId}`,
@@ -273,6 +299,107 @@ export function Explorer<M extends BibliotheksEintrag>({
     () => [...eigene, ...(geladen ?? []).filter((m) => m.moduleId !== moduleId && (reiheEinblenden || !istReiheMaterial(reiheZuordnung.get(m.id), m.name)))],
     [eigene, geladen, moduleId, reiheZuordnung, reiheEinblenden]
   )
+
+  // ---------- Sonderbereiche (Etappe 2, 09.12.2026): Unterrichtsreihen, Freigaben, Elternbriefe ----------
+  const reihen = useReiheZuordnung((z) => z.reihen)
+  const [freigaben, setFreigaben] = useState<FreigabeKurz[]>([])
+  const [briefe, setBriefe] = useState<(Brief & { thema?: string })[]>([])
+  const sonderAlle = !moduleId || umfangGemerkt === 'alle'
+  useEffect(() => {
+    if (!sonderAlle) return
+    let weg = false
+    if (aufServer() && appFreigegeben('freigaben'))
+      holen<{ blaetter: FreigabeKurz[] }>('/server/blaetter').then(
+        (d) => !weg && setFreigaben(d.blaetter ?? []),
+        () => undefined
+      )
+    window.api.elternbriefe.list().then(
+      (l) =>
+        !weg &&
+        setBriefe(
+          l.map((b) => ({ id: b.id, name: b.name, updatedAt: b.updatedAt, createdAt: b.createdAt, subjectLabel: b.subjectLabel, thema: typeof b.thema === 'string' ? b.thema : '' }))
+        ),
+      () => undefined
+    )
+    return () => {
+      weg = true
+    }
+  }, [sonderAlle, eigene])
+  /** Material einer Reihe – auch solches, das in den Fächern ausgeblendet ist; im Programm nur seine Art */
+  const reiheMaterial = (rid: string): Material[] => {
+    const gesehen = new Set<string>()
+    return [...eigene, ...(geladen ?? [])].filter((m) => {
+      const k = schluesselVon(m)
+      if (gesehen.has(k)) return false
+      gesehen.add(k)
+      return reiheZuordnung.get(m.id)?.reiheId === rid && (sonderAlle || m.moduleId === moduleId)
+    })
+  }
+  const reihenMit = reihen.filter((r) => sonderAlle || reiheMaterial(r.id).length > 0)
+  const elt = useMemo(() => elternBaum(briefe), [briefe])
+  const wurzeln: Eintrag[] = [
+    ...(reihenMit.length ? [{ art: 'sonder' as const, key: 's:reihen', ziel: 'reihen', titel: SONDER_NAME.reihen, anzahl: reihenMit.length, symbol: 'reihen' as const }] : []),
+    ...(sonderAlle && freigaben.length
+      ? [{ art: 'sonder' as const, key: 's:freigaben', ziel: 'freigaben', titel: SONDER_NAME.freigaben, anzahl: freigaben.length, symbol: 'freigaben' as const }]
+      : []),
+    ...(sonderAlle && briefe.length ? [{ art: 'sonder' as const, key: 's:eltern', ziel: 'eltern', titel: SONDER_NAME.eltern, anzahl: briefe.length, symbol: 'eltern' as const }] : [])
+  ]
+  const sonderInhalt = (s: string): Eintrag[] => {
+    const t = sonderTeile(s)
+    if (t[0] === 'reihen')
+      return reihenMit.map((r) => ({ art: 'sonder', key: `s:reihe:${r.id}`, ziel: `reihe:${r.id}`, titel: r.titel, anzahl: reiheMaterial(r.id).length, symbol: 'reihe' }))
+    if (t[0] === 'reihe') {
+      const r = reihen.find((x) => x.id === t[1])
+      return [
+        ...(r
+          ? [{ art: 'verweis' as const, key: `v:reihe:${r.id}`, titel: `Reihe „${r.titel}“`, detail: [r.fach, r.oberthema].filter(Boolean).join(' · '), moduleId: 'unterrichtsreihe', docId: r.id, datum: r.geaendert ?? '' }]
+          : []),
+        ...sortiere(reiheMaterial(t[1]), sortierung, undefined, arten()).map((m) => ({ art: 'material' as const, key: schluesselVon(m), m }))
+      ]
+    }
+    if (t[0] === 'freigaben')
+      return [...freigaben]
+        .sort((a, b) => b.erstellt.localeCompare(a.erstellt))
+        .map((f) => ({
+          art: 'verweis',
+          key: `v:f:${f.id}`,
+          titel: f.titel,
+          detail: `${f.lerngruppe || 'Gäste per QR-Code'} · ${f.status === 'offen' ? 'läuft' : 'abgeschlossen'}`,
+          moduleId: 'freigaben',
+          docId: f.id,
+          datum: f.erstellt
+        }))
+    if (t[0] === 'eltern' && t.length === 1)
+      return elt.map((j) => ({
+        art: 'sonder',
+        key: `s:eltern:${j.jahr}`,
+        ziel: `eltern:${j.jahr}`,
+        titel: `Schuljahr ${j.jahr}`,
+        anzahl: j.klassen.reduce((n, k) => n + k.briefe.length, 0),
+        symbol: 'ordner'
+      }))
+    if (t[0] === 'eltern' && t.length === 2)
+      return (elt.find((j) => j.jahr === t[1])?.klassen ?? []).map((k) => ({
+        art: 'sonder',
+        key: `s:eltern:${t[1]}:${k.klasse}`,
+        ziel: `eltern:${t[1]}:${k.klasse}`,
+        titel: k.klasse === 'Ohne Klasse' ? k.klasse : `Klasse ${k.klasse}`,
+        anzahl: k.briefe.length,
+        symbol: 'ordner'
+      }))
+    if (t[0] === 'eltern')
+      return (elt.find((j) => j.jahr === t[1])?.klassen.find((k) => k.klasse === t[2])?.briefe ?? []).map((b) => ({
+        art: 'verweis',
+        key: `v:e:${b.id}`,
+        titel: b.name,
+        detail: b.thema ?? '',
+        moduleId: 'elternbrief',
+        docId: b.id,
+        datum: b.updatedAt
+      }))
+    return []
+  }
+  const reiheName = (id: string): string => reihen.find((r) => r.id === id)?.titel ?? 'Reihe'
   const zuordnung = (m: Material): string | null => daten.zuordnungen[schluesselVon(m)]?.bereichId ?? null
   const bereich = (id: string | null): Themenbereich | null => (id ? daten.bereiche.find((b) => b.id === id) ?? null : null)
   const fachVon = (m: Material): string => bereich(zuordnung(m))?.fachId ?? m.fachId
@@ -335,13 +462,14 @@ export function Explorer<M extends BibliotheksEintrag>({
   const suche = treffer !== undefined && treffer !== null
   const eintraege: Eintrag[] = useMemo(() => {
     if (suche) return treffer!.map((m) => ({ art: 'material' as const, key: schluesselVon(m), m }))
-    if (!ort.fachId) return faecher.map((f) => ({ art: 'fach' as const, key: `f:${f}`, fachId: f }))
+    if (ort.spezial) return sonderInhalt(ort.spezial)
+    if (!ort.fachId) return [...faecher.map((f) => ({ art: 'fach' as const, key: `f:${f}`, fachId: f })), ...wurzeln]
     return [
       ...kinder(ort.fachId, ort.bereichId).map((b) => ({ art: 'ordner' as const, key: `b:${b.id}`, b })),
       ...inOrdner(ort.fachId, ort.bereichId).map((m) => ({ art: 'material' as const, key: schluesselVon(m), m }))
     ]
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [suche, treffer, ort, faecher, daten, sichtbar.length, sortierung, sichtbareBereiche, baende])
+  }, [suche, treffer, ort, faecher, daten, sichtbar.length, sortierung, sichtbareBereiche, baende, reihen, freigaben, briefe, reiheZuordnung, geladen, sonderAlle])
   const keys = eintraege.map((e) => e.key)
   const nachKey = new Map(eintraege.map((e) => [e.key, e]))
   const gewaehlt = auswahl.map((k) => nachKey.get(k)).filter((e): e is Eintrag => Boolean(e))
@@ -351,6 +479,8 @@ export function Explorer<M extends BibliotheksEintrag>({
 
   const eigenEintrag = (m: Material): M | undefined => (eigen && m.moduleId === moduleId ? eigen.nachId.get(m.id) : undefined)
   const oeffnen = (e: Eintrag): void => {
+    if (e.art === 'sonder') return setOrt({ fachId: null, bereichId: null, spezial: e.ziel })
+    if (e.art === 'verweis') return void openDocument(e.moduleId, e.docId)
     if (e.art === 'fach') return setOrt({ fachId: e.fachId, bereichId: null })
     if (e.art === 'ordner') return setOrt({ fachId: e.b.fachId, bereichId: e.b.id })
     if (eigen && e.m.moduleId === moduleId) return eigen.oeffnen(e.m.id)
@@ -488,6 +618,7 @@ export function Explorer<M extends BibliotheksEintrag>({
     else if (strg && ev.key.toLowerCase() === 'v' && !suche) ev.preventDefault(), void einfuegen(zielOrdner, ort.fachId)
   }
   const hoch = (): void => {
+    if (ort.spezial) return setOrt({ fachId: null, bereichId: null, spezial: sonderHoch(ort.spezial) })
     if (offenerBereich) setOrt({ fachId: offenerBereich.fachId, bereichId: offenerBereich.elternId ?? null })
     else if (ort.fachId) setOrt({ fachId: null, bereichId: null })
   }
@@ -608,6 +739,18 @@ export function Explorer<M extends BibliotheksEintrag>({
 
   const symbol = (e: Eintrag, gross: boolean): React.ReactNode => {
     const g = gross ? 64 : 20
+    if (e.art === 'sonder') {
+      const I = e.symbol === 'reihen' || e.symbol === 'reihe' ? IconRoute : e.symbol === 'freigaben' ? IconShare : e.symbol === 'eltern' ? IconMail : IconFolder
+      return <I size={gross ? 56 : 18} stroke={1.6} className="explorer-sonder-symbol" />
+    }
+    if (e.art === 'verweis') {
+      const q = modul(e.moduleId)
+      return q?.leistenbild ? (
+        <img src={q.leistenbild} width={gross ? 56 : 20} height={gross ? 56 : 20} alt="" aria-hidden draggable={false} style={{ borderRadius: gross ? 12 : 5 }} />
+      ) : q ? (
+        <q.icon size={gross ? 48 : 18} />
+      ) : null
+    }
     if (e.art === 'fach') return <FachOrdnerSymbol fach={e.fachId} groesse={g} />
     if (e.art === 'ordner') return <FachOrdnerSymbol fach={e.b.fachId} groesse={g} />
     const x = eigenEintrag(e.m)
@@ -620,7 +763,8 @@ export function Explorer<M extends BibliotheksEintrag>({
       <p.icon size={gross ? 48 : 18} />
     ) : null
   }
-  const name = (e: Eintrag): string => (e.art === 'fach' ? fachAnzeige(e.fachId) : e.art === 'ordner' ? e.b.name : e.m.name)
+  const name = (e: Eintrag): string =>
+    e.art === 'fach' ? fachAnzeige(e.fachId) : e.art === 'ordner' ? e.b.name : e.art === 'material' ? e.m.name : e.titel
   const umbenennenFeld = (e: Eintrag): React.ReactNode => {
     if (e.art === 'ordner' && ordnerName?.id === e.b.id)
       return (
@@ -703,11 +847,12 @@ export function Explorer<M extends BibliotheksEintrag>({
       ablage.modus === 'aus' && (e.art === 'material' ? ablage.materialien.includes(e.key) : e.art === 'ordner' && ablage.ordner.includes(e.b.id)),
     'data-einfuegen': ueber === `vor:${e.key}`,
     ...(e.art === 'material' ? { 'data-material': e.m.name, 'data-bibliothek-eintrag': e.m.name, title: infoText(e.m) } : {}),
+    ...(e.art === 'verweis' && e.detail ? { title: e.detail } : {}),
     // Gekürzter Lehrplan-Name: der volle Wortlaut als Hinweis (wie bisher im Themenbaum)
     ...(e.art === 'ordner' && e.b.wortlaut && e.b.wortlaut !== e.b.name ? { title: e.b.wortlaut, 'data-wortlaut': e.b.wortlaut } : {}),
     role: 'row',
     'aria-selected': auswahl.includes(e.key),
-    draggable: e.art !== 'fach',
+    draggable: e.art === 'material' || e.art === 'ordner',
     onDragStart: (ev: React.DragEvent) => ziehStart(e, ev),
     onDragEnd: () => setGezogenerBereich(null),
     onClick: (ev: React.MouseEvent) => klick(e, ev),
@@ -726,8 +871,27 @@ export function Explorer<M extends BibliotheksEintrag>({
     const x = eigenEintrag(m)
     return (x && eigen?.info?.(x)) || m.detail
   }
-  const artText = (e: Eintrag): string => (e.art === 'fach' ? 'Fach' : e.art === 'ordner' ? 'Ordner' : modul(e.m.moduleId)?.name ?? e.m.moduleId)
+  const artText = (e: Eintrag): string =>
+    e.art === 'fach'
+      ? 'Fach'
+      : e.art === 'ordner'
+        ? 'Ordner'
+        : e.art === 'sonder'
+          ? e.symbol === 'reihe'
+            ? 'Unterrichtsreihe'
+            : 'Ordner'
+          : e.art === 'verweis'
+            ? modul(e.moduleId)?.name ?? e.moduleId
+            : modul(e.m.moduleId)?.name ?? e.m.moduleId
   const zahlText = (e: Eintrag): string => {
+    if (e.art === 'sonder') {
+      const n = e.anzahl
+      if (e.symbol === 'reihen') return n === 1 ? '1 Reihe' : `${n} Reihen`
+      if (e.symbol === 'freigaben') return n === 1 ? '1 Freigabe' : `${n} Freigaben`
+      if (e.symbol === 'eltern' || e.ziel.startsWith('eltern')) return n === 1 ? '1 Brief' : `${n} Briefe`
+      return n === 1 ? '1 Material' : `${n} Materialien`
+    }
+    if (e.art === 'verweis') return e.detail
     if (e.art === 'ordner') {
       const n = anzahlIn(e.b)
       return n === 1 ? '1 Material' : `${n} Materialien`
@@ -778,7 +942,7 @@ export function Explorer<M extends BibliotheksEintrag>({
       <div className="explorer-zelle explorer-klein">{artText(e)}</div>
       <div className="explorer-zelle explorer-klein">{e.art === 'material' ? (e.m.grade ? `Kl. ${e.m.grade}` : '') : zahlText(e)}</div>
       <div className="explorer-zelle explorer-klein explorer-datum">
-        <span>{e.art === 'material' ? datum(e.m.updatedAt) : ''}</span>
+        <span>{e.art === 'material' ? datum(e.m.updatedAt) : e.art === 'verweis' ? datum(e.datum) : ''}</span>
         {punkte(e)}
       </div>
     </div>
@@ -855,6 +1019,37 @@ export function Explorer<M extends BibliotheksEintrag>({
         </div>
       )
     })
+  /** Sonderzweig im Baum (Etappe 2): Unterrichtsreihen › Reihe, Elternbriefe › Schuljahr › Klasse */
+  const sonderZweig = (w: Extract<Eintrag, { art: 'sonder' }>, tiefe: number): React.ReactNode => {
+    const k = `sonder:${w.ziel}`
+    const unter = w.ziel === 'freigaben' || w.ziel.startsWith('reihe:') ? [] : sonderInhalt(w.ziel).filter((x): x is Extract<Eintrag, { art: 'sonder' }> => x.art === 'sonder')
+    const auf = baumOffen.includes(k)
+    const aktiv = ort.spezial === w.ziel
+    const tiefer = sonderTeile(w.ziel).length >= 3
+    return (
+      <div key={w.key}>
+        <div className="explorer-baum-zeile" data-aktiv={aktiv} data-baum-sonder={w.ziel} style={{ paddingLeft: 8 + tiefe * 14 }}>
+          <ActionIcon
+            size="xs"
+            variant="subtle"
+            color="gray"
+            aria-label={auf ? 'Zuklappen' : 'Aufklappen'}
+            onClick={() => umschalten(k)}
+            style={{ visibility: unter.length && !tiefer ? 'visible' : 'hidden' }}
+          >
+            <IconChevronRight size={12} className="explorer-pfeil" data-offen={auf} />
+          </ActionIcon>
+          <UnstyledButton className="explorer-baum-name" onClick={() => setOrt({ fachId: null, bereichId: null, spezial: w.ziel })}>
+            {symbol(w, false)}
+            <Text size="sm" fw={tiefe ? 400 : 600} truncate>
+              {w.titel}
+            </Text>
+          </UnstyledButton>
+        </div>
+        {auf && !tiefer && unter.map((u) => sonderZweig(u, tiefe + 1))}
+      </div>
+    )
+  }
   const baum = (
     <nav className="explorer-baum" aria-label="Ordner" data-explorer-baum>
       <UnstyledButton className="explorer-baum-zeile explorer-baum-name" data-aktiv={!ort.fachId} onClick={() => setOrt({ fachId: null, bereichId: null })}>
@@ -891,6 +1086,8 @@ export function Explorer<M extends BibliotheksEintrag>({
           </div>
         )
       })}
+      {wurzeln.length > 0 && <div className="explorer-baum-trenner" />}
+      {wurzeln.map((w) => w.art === 'sonder' && sonderZweig(w, 0))}
     </nav>
   )
 
@@ -900,7 +1097,16 @@ export function Explorer<M extends BibliotheksEintrag>({
   const adresse = (
     <div
       className="explorer-adresse"
-      data-explorer-adresse={suche ? 'Suche' : ['Alle Fächer', ...(ort.fachId ? [fachAnzeige(ort.fachId)] : []), ...pfad.map((b) => b.name)].join(' › ')}
+      data-explorer-adresse={
+        suche
+          ? 'Suche'
+          : [
+              'Alle Fächer',
+              ...(ort.spezial ? sonderPfad(ort.spezial, reiheName).map((x) => x.name) : []),
+              ...(ort.fachId ? [fachAnzeige(ort.fachId)] : []),
+              ...pfad.map((b) => b.name)
+            ].join(' › ')
+      }
     >
       {suche ? (
         <Text size="sm" fw={600} px={6}>
@@ -911,6 +1117,15 @@ export function Explorer<M extends BibliotheksEintrag>({
           <UnstyledButton className="explorer-adresse-teil" onClick={() => setOrt({ fachId: null, bereichId: null })}>
             Alle Fächer
           </UnstyledButton>
+          {ort.spezial &&
+            sonderPfad(ort.spezial, reiheName).map((x) => (
+              <span key={x.ziel} className="explorer-adresse-stueck">
+                <IconChevronRight size={12} className="explorer-trenner" />
+                <UnstyledButton className="explorer-adresse-teil" onClick={() => setOrt({ fachId: null, bereichId: null, spezial: x.ziel })}>
+                  {x.name}
+                </UnstyledButton>
+              </span>
+            ))}
           {ort.fachId && (
             <>
               <IconChevronRight size={12} className="explorer-trenner" />
@@ -967,6 +1182,12 @@ export function Explorer<M extends BibliotheksEintrag>({
             Alles auswählen
           </Menu.Item>
         </>
+      )
+    if (e.art === 'sonder' || e.art === 'verweis')
+      return (
+        <Menu.Item leftSection={<IconFolderOpen size={14} />} onClick={() => oeffnen(e)}>
+          {e.art === 'verweis' ? `Öffnen in „${modul(e.moduleId)?.name ?? ''}“` : 'Öffnen'}
+        </Menu.Item>
       )
     const x = e.art === 'material' ? eigenEintrag(e.m) : undefined
     return (

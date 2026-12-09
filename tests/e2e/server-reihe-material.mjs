@@ -160,6 +160,28 @@ try {
   await p.waitForTimeout(300)
   pruefe((await p.locator(`[data-bibliothek-eintrag="${BLATT.aus1.name}"]`).count()) === 0, 'Wieder ausgeblendet')
 
+  // ---------- Explorer Etappe 2 (09.12.2026): Unterrichtsreihen als eigener Zweig, je Reihe ein Ordner mit ihrem Material
+  const reihenOrdner = p.locator('[data-baum-sonder="reihen"]').filter({ visible: true }).first()
+  pruefe(await da(reihenOrdner), 'Explorer: Zweig „Unterrichtsreihen" im Baum')
+  await reihenOrdner.locator('.explorer-baum-name').click()
+  await p.waitForTimeout(500)
+  const r1Ordner = p.locator(`[data-explorer-name="${R1}"]`).filter({ visible: true }).first()
+  pruefe(await da(r1Ordner), `Explorer: Ordner der Reihe „${R1}"`)
+  await r1Ordner.dblclick()
+  await p.waitForTimeout(600)
+  const adr = (await p.locator('[data-explorer-adresse]').filter({ visible: true }).first().getAttribute('data-explorer-adresse')) ?? ''
+  pruefe(adr.endsWith(`Unterrichtsreihen › ${R1}`), `Adresse „${adr}"`)
+  // Im Reihen-Ordner steht auch das sonst ausgeblendete Material der Reihe – und die Reihe selbst zum Öffnen
+  pruefe(await da(p.locator(`[data-explorer-name="${BLATT.aus1.name}"]`).filter({ visible: true })), 'Im Reihen-Ordner: das erzeugte Blatt der Reihe')
+  pruefe(await da(p.locator(`[data-explorer-name="${BLATT.geholt.name}"]`).filter({ visible: true })), '… und das hereingeholte')
+  pruefe(await da(p.locator(`[data-explorer-name="Reihe „${R1}“"]`).filter({ visible: true })), '… und die Reihe selbst')
+  await p.screenshot({ path: join(out, '2b-explorer-reihe.png'), fullPage: true })
+  // Zurück zum vorigen Ort (zweimal: Reihe → Unterrichtsreihen → Fach) – die folgenden Schritte erwarten die Fachansicht
+  for (let i = 0; i < 2; i++) {
+    await p.locator('[data-explorer] [aria-label="Zurück"]').filter({ visible: true }).first().click()
+    await p.waitForTimeout(300)
+  }
+
   // ---------- Reihe löschen: Rückfrage mit drei Wegen
   const loeschen = async (titel) => {
     await p.locator('.app-leiste [aria-label="Unterrichtsreihe"]').click()

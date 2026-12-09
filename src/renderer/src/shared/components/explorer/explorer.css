@@ -279,3 +279,14 @@
     opacity: 1;
   }
 }
+
+/* Sonderbereiche (Etappe 2, 09.12.2026): Unterrichtsreihen, Freigaben, Elternbriefe unter den Fächern */
+.explorer-baum-trenner {
+  height: 1px;
+  margin: 6px 8px;
+  background: var(--mantine-color-default-border);
+}
+.explorer-sonder-symbol {
+  color: var(--mantine-color-violet-5);
+  flex-shrink: 0;
+}
