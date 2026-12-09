@@ -76,6 +76,8 @@ export interface BogenKriterium {
  * Zitat; beim Scan zusätzlich an einer Stelle im Bild (Seite, x/y in Prozent), die die KI
  * ungefähr setzt und die Lehrkraft per Ziehen genau einstellt.
  */
+export type Markierung = 'strich' | 'welle' | 'klammer' | 'einfuegen' | 'streichen' | 'marker'
+
 export interface RandKommentar {
   id: string
   /** Wörtliche Stelle aus der Abgabe (mit Kürzeln statt Namen, wie die KI sie kennt) */
@@ -95,6 +97,14 @@ export interface RandKommentar {
   stellen?: Stelle[]
   /** Verbesserung über dem Wort (nur bei Fehlern, kurz: „with", „While") */
   verbesserung?: string
+  /**
+   * Art der Markierung (09.12.2026, Konzept „Korrigieren wie auf Papier"): Unterstreichen, Wellenlinie, Klammer für
+   * Passagen, Einfügezeichen (nach der Stelle), Durchstreichen, Textmarker. Fehlt: aus Art und Zeichen abgeleitet.
+   */
+  markierung?: Markierung
+  /** Textmarker: Farbe und das Kriterium, für das sie steht (Legende im Bogen) */
+  farbe?: string
+  kriterium?: string
   /** Von der Lehrkraft verschoben oder gesetzt */
   gesetzt?: boolean
   /** Gilt wegen Notenschutz nur als Hinweis, fließt nicht in die Wertung ein */

@@ -310,3 +310,54 @@ td.rm-zeile .rm-zeilen-werkzeug {
 [data-notiz-griff] {
   cursor: pointer;
 }
+
+/* Markierungswerkzeuge (09.12.2026): Leiste nach dem Markieren */
+.rm-werkzeuge {
+  flex-wrap: wrap;
+  max-width: 560px;
+}
+.rm-wz {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 6px;
+  border-radius: 6px;
+  font: 12px system-ui, sans-serif;
+  color: inherit;
+}
+.rm-wz:hover {
+  background: rgba(0, 0, 0, 0.07);
+}
+[data-mantine-color-scheme='dark'] .rm-wz:hover {
+  background: rgba(255, 255, 255, 0.1);
+}
+.rm-wz-sym {
+  font-weight: 700;
+  min-width: 14px;
+  text-align: center;
+  color: #c62828;
+}
+.rm-wz-lob .rm-wz-sym {
+  color: #2e7d32;
+}
+.rm-wz-hinweis .rm-wz-sym {
+  color: #1565c0;
+}
+.rm-wz-marker .rm-wz-sym {
+  color: #f59f00;
+}
+.rm-farbfeld {
+  display: inline-block;
+  width: 14px;
+  height: 14px;
+  border-radius: 3px;
+  border: 1px solid rgba(0, 0, 0, 0.2);
+}
+/* Handschrift: Auswahl beim Ziehen über die Wörter */
+.rm-hs-auswahl {
+  position: absolute;
+  background: rgba(21, 101, 192, 0.18);
+  outline: 1px solid rgba(21, 101, 192, 0.5);
+  border-radius: 2px;
+  pointer-events: none;
+}

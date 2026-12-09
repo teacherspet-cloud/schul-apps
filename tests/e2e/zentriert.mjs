@@ -452,7 +452,7 @@ try {
     el.closest('section').dispatchEvent(new MouseEvent('mouseup', { bubbles: true }))
   })
   await page.locator('[data-rm-auswahl]').waitFor({ timeout: 5000 })
-  await page.locator('[data-rm-notiz-neu="fehler"]').click()
+  await page.locator('[data-rm-werkzeug="fehler"]').click()
   await warte(200)
   await page.keyboard.type('Wortwahl prüfen')
   await warte(400)

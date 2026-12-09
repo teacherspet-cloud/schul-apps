@@ -10,6 +10,35 @@
  */
 import type { RandKommentar } from './model/types'
 
+/** Korrekturzeichen, die traditionell mit einer Wellenlinie angestrichen werden (Ausdruck, Stil …) */
+const WELLIG = new Set(['A', 'W', 'St', 'Sb', 'Bz', 'Wdh', 'Log', '~', 'Ausdr'])
+
+/** Wie eine markierte Stelle angestrichen wird */
+export type MarkenStil = 'lob' | 'wellig' | 'hinweis' | 'fehler' | 'klammer' | 'einfuegen' | 'streichen' | 'marker'
+
+/**
+ * Stil einer Markierung: die gewählte Markierung (09.12.2026) bzw. – ohne Wahl – aus Art und Zeichen abgeleitet
+ * (Lob grün, Ausdruck/Stil gewellt, sonst Strich).
+ */
+export function markenStil(k: Pick<RandKommentar, 'art' | 'zeichen' | 'markierung'> | undefined): MarkenStil {
+  if (!k) return 'fehler'
+  switch (k.markierung) {
+    case 'klammer':
+    case 'einfuegen':
+    case 'streichen':
+    case 'marker':
+      return k.markierung
+    case 'welle':
+      return 'wellig'
+  }
+  if (k.art === 'lob') return 'lob'
+  if (!k.markierung && k.zeichen && WELLIG.has(k.zeichen)) return 'wellig'
+  return k.art === 'hinweis' ? 'hinweis' : 'fehler'
+}
+
+/** Farben der Textmarker – je Kriterium eine (Reihenfolge der Kriterien) */
+export const MARKER_FARBEN = ['#ffe066', '#8ce99a', '#a5d8ff', '#fcc2d7', '#ffc078', '#d0bfff', '#99e9f2', '#e9ecef']
+
 export interface Treffer {
   start: number
   ende: number
@@ -43,6 +72,11 @@ export interface Textteil {
   /** Markierte Stelle mit ihrer Nummer */
   nr?: number
   art?: RandKommentar['art']
+  /** Markierung der Stelle (Strich, Welle, Klammer …) und Farbe beim Textmarker */
+  stil?: MarkenStil
+  farbe?: string
+  /** Erster Teil der Stelle (Klammer auf) */
+  anfang?: boolean
 }
 
 export interface RandAbsatz {
@@ -80,11 +114,11 @@ export function randLayout(text: string, rand: RandKommentar[], name: (s: string
   gefunden.sort((a, b) => a.t.start - b.t.start || a.t.ende - b.t.ende)
   const nummeriert = gefunden.map((g, i) => ({ ...g, nr: i + 1 }))
   // Überlappende Stellen: nur die erste wird markiert, die Nummer der zweiten steht am Ende der ersten
-  const marken: { start: number; ende: number; nrn: number[]; art: RandKommentar['art'] }[] = []
+  const marken: { start: number; ende: number; nrn: number[]; art: RandKommentar['art']; stil: MarkenStil; farbe?: string }[] = []
   for (const g of nummeriert) {
     const letzte = marken[marken.length - 1]
     if (letzte && g.t.start < letzte.ende) letzte.nrn.push(g.nr)
-    else marken.push({ start: g.t.start, ende: g.t.ende, nrn: [g.nr], art: g.k.art })
+    else marken.push({ start: g.t.start, ende: g.t.ende, nrn: [g.nr], art: g.k.art, stil: markenStil(g.k), ...(g.k.farbe ? { farbe: g.k.farbe } : {}) })
   }
 
   // Absätze mit Versatz
@@ -103,7 +137,14 @@ export function randLayout(text: string, rand: RandKommentar[], name: (s: string
       if (s > pos) teile.push({ text: text.slice(pos, s) })
       // Die Nummer steht am Ende der Stelle – liegt das Ende im nächsten Absatz, dort
       const endetHier = mk.ende <= aEnde
-      teile.push({ text: text.slice(s, e), ...(endetHier ? { nr: mk.nrn[0] } : {}), art: mk.art })
+      teile.push({
+        text: text.slice(s, e),
+        ...(endetHier ? { nr: mk.nrn[0] } : {}),
+        art: mk.art,
+        stil: mk.stil,
+        ...(mk.farbe ? { farbe: mk.farbe } : {}),
+        ...(s === mk.start ? { anfang: true } : {})
+      })
       if (endetHier && mk.nrn.length > 1) for (const n of mk.nrn.slice(1)) teile.push({ text: '', nr: n, art: mk.art })
       pos = e
     }

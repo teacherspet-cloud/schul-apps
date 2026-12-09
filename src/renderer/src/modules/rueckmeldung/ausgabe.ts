@@ -19,6 +19,7 @@ import {
   Document,
   Packer,
   PageBreak,
+  ShadingType,
   Paragraph,
   Table,
   TableCell,
@@ -40,6 +41,7 @@ import {
   blattHtml,
   blattModell,
   kastenTitel,
+  MARKER_FARBEN,
   mitName,
   notizText,
   RASTER_KOPF,
@@ -47,6 +49,7 @@ import {
   SYMBOL,
   tabellenZeilen,
   tabWert,
+  teilStil,
   teilTabelle,
   titelZeile,
   type BlattEinstufung,
@@ -184,7 +187,7 @@ export async function boegenDocx(r: Rueckmeldung, abgaben: Abgabe[], opt: Ausgab
           ...(g.k.ohneWertung ? [new TextRun({ text: ' (ohne Wertung)', size: 16, color: '777777' })] : [])
         ]
       })
-    const stil = (t: Textteil): ReturnType<typeof markenStil> => (t.nr != null ? (md.stilVon.get(t.nr) ?? 'fehler') : t.art === 'lob' ? 'lob' : 'fehler')
+    const stil = (t: Textteil): ReturnType<typeof markenStil> => teilStil(t, (nr) => (nr != null ? (md.stilVon.get(nr) ?? 'fehler') : 'fehler'))
     const textZelle = (children: Paragraph[]): TableCell =>
       zelle(children, textBreite, { borders: { ...ohneRahmen, right: linie(RANDLINIE, 8) }, margins: { right: 120 } })
     const randZelle = (g: NummerierterKommentar[]): TableCell => zelle(g.map(notiz), randBreite, { margins: { left: 160 } })
@@ -220,10 +223,22 @@ export async function boegenDocx(r: Rueckmeldung, abgaben: Abgabe[], opt: Ausgab
                   children: abs.teile.flatMap((t) => {
                     const s = t.art ? stil(t) : null
                     const farbe = s === 'lob' ? GRUEN : ROT
+                    // Markierungsarten (09.12.2026): Klammer, Einfügezeichen, Durchstreichen, Textmarker
+                    const ohneStrich = s === 'klammer' || s === 'einfuegen' || s === 'marker' || s === 'streichen'
+                    const auszeichnung = !s
+                      ? {}
+                      : s === 'streichen'
+                        ? { strike: true, color: '333333' }
+                        : s === 'marker'
+                          ? { shading: { type: ShadingType.CLEAR, color: 'auto', fill: (t.farbe ?? MARKER_FARBEN[0]).replace('#', '') } }
+                          : ohneStrich
+                            ? {}
+                            : { underline: { type: s === 'wellig' ? UnderlineType.WAVE : UnderlineType.SINGLE, color: farbe } }
                     return [
-                      ...(t.text
-                        ? [new TextRun({ text: t.text, size: pt(24), ...(s ? { underline: { type: s === 'wellig' ? UnderlineType.WAVE : UnderlineType.SINGLE, color: farbe } } : {}) })]
-                        : []),
+                      ...(s === 'klammer' && t.anfang && t.text ? [hand('[', ROT)] : []),
+                      ...(t.text ? [new TextRun({ text: t.text, size: pt(24), ...auszeichnung })] : []),
+                      ...(s === 'klammer' && t.nr != null ? [hand(']', ROT)] : []),
+                      ...(s === 'einfuegen' && t.nr != null ? [new TextRun({ text: '∧', bold: true, color: ROT, size: pt(20) })] : []),
                       ...(t.nr != null ? [new TextRun({ text: `${s === 'lob' ? '✓' : ''}${t.text ? '' : ','}${t.nr}`, superScript: true, bold: true, color: farbe, size: pt(18) })] : [])
                     ]
                   })
@@ -455,6 +470,20 @@ export async function boegenDocx(r: Rueckmeldung, abgaben: Abgabe[], opt: Ausgab
       )
     }
     for (const z of md.legende) kinder.push(new Paragraph({ spacing: { before: 80 }, children: [new TextRun({ text: z, size: 17, color: '555555' })] }))
+    // Textmarker-Legende: Farbfeld (schattiertes Leerzeichen) und Kriterium
+    if (md.markerLegende.length)
+      kinder.push(
+        new Paragraph({
+          spacing: { before: 80 },
+          children: [
+            new TextRun({ text: 'Textmarker: ', size: 17, color: '555555' }),
+            ...md.markerLegende.flatMap((x) => [
+              new TextRun({ text: ' ', size: 17, shading: { type: ShadingType.CLEAR, color: 'auto', fill: x.farbe.replace('#', '') } }),
+              new TextRun({ text: ` ${x.name}   `, size: 17, color: '555555' })
+            ])
+          ]
+        })
+      )
     if (m.ki && vermerkSichtbar(m.ki, m.kiVermerk, false))
       kinder.push(new Paragraph({ spacing: { before: 200 }, alignment: AlignmentType.LEFT, children: [new TextRun({ text: kiVermerkText(m.ki), size: 14, color: '777777' })] }))
   })

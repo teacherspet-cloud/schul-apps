@@ -1,10 +1,11 @@
 import { ActionIcon, Menu, TextInput, Tooltip } from '@mantine/core'
 import { IconCheck, IconCursorText, IconTrash } from '@tabler/icons-react'
 import { Fragment } from 'react'
-import { absatzFolge, markenStil, notizText } from '../blattLayout'
+import { absatzFolge, MARKER_FARBEN, markenStil, notizText, teilStil } from '../blattLayout'
 import type { NummerierterKommentar, Textteil } from '../korrekturrand'
 import type { RandKommentar } from '../model/types'
 import { Editierbar, useBlatt, Zauberstab } from './blattTeile'
+import { kommentarAus, markerKriterien, WERKZEUGE, werkzeugVon } from '../markieren'
 
 export const ART_FARBE: Record<RandKommentar['art'], string> = { fehler: '#c62828', lob: '#2e7d32', hinweis: '#c62828' }
 export const ARTEN: { value: RandKommentar['art']; label: string }[] = [
@@ -81,6 +82,51 @@ export function RandNotiz({
               {x.label}
             </Menu.Item>
           ))}
+          {/* Markierungsart nachträglich ändern (09.12.2026) – Textmarker mit Farbe je Kriterium */}
+          <Menu.Label>Markierung</Menu.Label>
+          <div className="rm-zeichenwahl" data-rm-markierung-wahl>
+            {WERKZEUGE.filter((w) => w.id !== 'marker').map((w) => (
+              <Tooltip key={w.id} label={w.hilfe} withinPortal>
+                <button
+                  type="button"
+                  className={werkzeugVon(k) === w.id ? 'aktiv' : ''}
+                  onClick={() =>
+                    aendern((y) => {
+                      const neu = kommentarAus(w.id, c.zeichen)
+                      y.art = neu.art
+                      y.markierung = neu.markierung
+                      delete y.farbe
+                      delete y.kriterium
+                    })
+                  }
+                  data-rm-markierung={w.id}
+                >
+                  {w.symbol}
+                </button>
+              </Tooltip>
+            ))}
+            {markerKriterien(c.r, c.a).map((m, i) => (
+              <Tooltip key={m.farbe} label={`Textmarker${m.kriterium ? `: ${m.kriterium}` : ''}`} withinPortal>
+                <button
+                  type="button"
+                  className={k.markierung === 'marker' && k.farbe === m.farbe ? 'aktiv' : ''}
+                  onClick={() =>
+                    aendern((y) => {
+                      y.art = 'hinweis'
+                      y.markierung = 'marker'
+                      y.farbe = m.farbe
+                      if (m.kriterium) y.kriterium = m.kriterium
+                      else delete y.kriterium
+                    })
+                  }
+                  data-rm-markierung="marker"
+                  data-rm-marker-farbe={i}
+                >
+                  <span className="rm-farbfeld" style={{ background: m.farbe }} />
+                </button>
+              </Tooltip>
+            ))}
+          </div>
           <Menu.Label>Korrekturzeichen</Menu.Label>
           <div className="rm-zeichenwahl">
             <button type="button" className={!k.zeichen ? 'aktiv' : ''} onClick={() => aendern((y) => delete y.zeichen)}>
@@ -159,10 +205,29 @@ export function RandNotiz({
 /** Eine Stelle im Schülertext – angestrichen und nummeriert (wie `teilHtml` im Druck) */
 export function TextTeil({ t, stil }: { t: Textteil; stil: (nr: number | undefined) => ReturnType<typeof markenStil> }): React.JSX.Element {
   if (!t.art) return <Fragment>{t.text}</Fragment>
-  const s = t.nr != null ? stil(t.nr) : t.art === 'lob' ? 'lob' : t.art === 'hinweis' ? 'hinweis' : 'fehler'
+  const s = teilStil(t, stil)
   return (
     <>
-      {t.text && <span className={`bl-m ${s}`}>{t.text}</span>}
+      {s === 'klammer' && t.anfang && t.text && (
+        <span className="bl-kl" data-kein-text>
+          [
+        </span>
+      )}
+      {t.text && (
+        <span className={`bl-m ${s}`} style={s === 'marker' ? { backgroundColor: t.farbe ?? MARKER_FARBEN[0] } : undefined}>
+          {t.text}
+        </span>
+      )}
+      {s === 'klammer' && t.nr != null && (
+        <span className="bl-kl" data-kein-text>
+          ]
+        </span>
+      )}
+      {s === 'einfuegen' && t.nr != null && (
+        <span className="bl-einf" data-kein-text>
+          ∧
+        </span>
+      )}
       {t.nr != null && (
         <sup className={`bl-nr-t ${s === 'lob' ? 'lob' : ''}`} data-kein-text>
           {s === 'lob' ? '✓' : ''}

@@ -1,4 +1,6 @@
-import { ActionIcon, Button, Menu, Tooltip } from '@mantine/core'
+import { ActionIcon, Menu, Tooltip } from '@mantine/core'
+import MarkierWerkzeug from './MarkierWerkzeug'
+import { kommentarAus, markerKriterien, type MarkerWahl, type WerkzeugId } from '../markieren'
 import { IconCheck, IconPlus, IconTrash, IconX } from '@tabler/icons-react'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useLaufendeSchluessel } from '../../../shared/auftraege'
@@ -152,11 +154,11 @@ export default function Blatt({
     document.addEventListener('selectionchange', weg)
     return () => document.removeEventListener('selectionchange', weg)
   }, [auswahl])
-  const notizAnlegen = (art: RandKommentar['art']): void => {
+  const notizAnlegen = (wz: WerkzeugId, marker?: MarkerWahl): void => {
     if (!auswahl) return
     const id = newId()
     const zitat = ohneName(auswahl.text, a)
-    setzeRand((rand) => rand.push({ id, zitat, text: '', art }))
+    setzeRand((rand) => rand.push({ id, zitat, text: '', ...kommentarAus(wz, zeichen, marker) }))
     setFokus(id)
     setAuswahl(null)
     window.getSelection()?.removeAllRanges()
@@ -200,6 +202,17 @@ export default function Blatt({
                 <br />
               </span>
             ))}
+            {md.markerLegende.length > 0 && (
+              <p className="bl-farblegende" data-rm-markerlegende>
+                Textmarker:{' '}
+                {md.markerLegende.map((x) => (
+                  <span key={x.farbe}>
+                    <i style={{ background: x.farbe }} />
+                    {x.name}
+                  </span>
+                ))}
+              </p>
+            )}
           </div>
         )
     }
@@ -272,18 +285,7 @@ export default function Blatt({
         </div>
       )}
       {auswahl && (
-        <div className="rm-auswahl" style={{ left: auswahl.x, top: auswahl.y }} onMouseDown={(e) => e.preventDefault()} data-rm-auswahl>
-          <span style={{ marginRight: 4 }}>Notiz:</span>
-          <Button size="compact-xs" color="red" variant="light" onClick={() => notizAnlegen('fehler')} data-rm-notiz-neu="fehler">
-            Fehler
-          </Button>
-          <Button size="compact-xs" color="green" variant="light" onClick={() => notizAnlegen('lob')} data-rm-notiz-neu="lob">
-            Lob ✓
-          </Button>
-          <Button size="compact-xs" color="gray" variant="light" onClick={() => notizAnlegen('hinweis')} data-rm-notiz-neu="hinweis">
-            Hinweis
-          </Button>
-        </div>
+        <MarkierWerkzeug x={auswahl.x} y={auswahl.y} marker={markerKriterien(r, a)} waehle={notizAnlegen} />
       )}
     </BlattKontext.Provider>
   )

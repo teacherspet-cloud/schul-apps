@@ -36,8 +36,9 @@ import { setzeNamenEin, ersetzeNamen } from '@shared/pseudonymisierung'
 import { kiVermerkText, vermerkSichtbar } from '@shared/kiKennzeichnung'
 import { legende, type Korrekturzeichen } from '../../shared/korrekturzeichen'
 import { EINSTUFUNGEN, einstufungVon, gesamtEinstufen, hatForm, kriterienEinstufen, LEGENDEN, tabellenSumme, wertText } from './art'
-import { anDerHandschrift, HANDSCHRIFT_CSS, markenHtml, randLagen, scanHoeheMm, verbesserungAmRand } from './handschrift/darstellung'
-import { randLayout, scanReihenfolge, type NummerierterKommentar, type Textteil } from './korrekturrand'
+import { markerLegende } from './markieren'
+import { anDerHandschrift, HANDSCHRIFT_CSS, schriftRandVon, markenHtml, randLagen, scanHoeheMm, verbesserungAmRand } from './handschrift/darstellung'
+import { MARKER_FARBEN, markenStil, randLayout, scanReihenfolge, type NummerierterKommentar, type Textteil } from './korrekturrand'
 import { klartext } from './abgabeTrennen'
 import { hatMassnahme } from './nachteilsausgleich'
 import { bogenUeberschriften, type BogenUeberschriften } from './render/texte'
@@ -89,16 +90,8 @@ export const EINSCHAETZUNG_LEGENDE = '●●● sicher · ●●○ teilweise ·
 
 export const AMPEL_FARBE: Record<string, string> = { grün: '#2e7d32', gelb: '#f9a825', rot: '#c62828' }
 
-/** Korrekturzeichen, die traditionell mit einer Wellenlinie angestrichen werden (Ausdruck, Stil …) */
-const WELLIG = new Set(['A', 'W', 'St', 'Sb', 'Bz', 'Wdh', 'Log', '~', 'Ausdr'])
-
-/** Wie eine markierte Stelle angestrichen wird */
-export function markenStil(k: Pick<RandKommentar, 'art' | 'zeichen'> | undefined): 'lob' | 'wellig' | 'hinweis' | 'fehler' {
-  if (!k) return 'fehler'
-  if (k.art === 'lob') return 'lob'
-  if (k.zeichen && WELLIG.has(k.zeichen)) return 'wellig'
-  return k.art === 'hinweis' ? 'hinweis' : 'fehler'
-}
+// Stil der Markierungen: korrekturrand.ts (gemeinsam für Text und Handschrift)
+export { markenStil, MARKER_FARBEN, type MarkenStil } from './korrekturrand'
 
 const regexSicher = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
@@ -158,6 +151,8 @@ export interface BlattModell {
   kasten: KastenAbschnitt[]
   /** Legende der benutzten Korrekturzeichen und der Skala */
   legende: string[]
+  /** Textmarker: je Farbe ihr Kriterium (09.12.2026) */
+  markerLegende: { farbe: string; name: string }[]
   gross: boolean
   u: BogenUeberschriften
 }
@@ -261,7 +256,7 @@ export function blattModell(r: Rueckmeldung, a: Abgabe, opt: BlattOptionen = {})
   const kasten = kastenAbschnitte(r, a, opt.ansicht)
   if (kasten.some((k) => k.art === 'kriterien' && !k.mitStufe)) legendeZeilen.push(EINSCHAETZUNG_LEGENDE)
   if (LEGENDEN[art] && ((w && kopf.einstufung) || kriterienEinstufen(m))) legendeZeilen.push(LEGENDEN[art]!)
-  return { kopf, absaetze, ohneStelle, scans, stilVon, kasten, legende: legendeZeilen, gross, u }
+  return { kopf, absaetze, ohneStelle, scans, stilVon, kasten, legende: legendeZeilen, markerLegende: markerLegende(rand), gross, u }
 }
 
 // ---------- Bewertungstabelle als Raster ----------
@@ -817,6 +812,12 @@ export const BLATT_CSS = `
 .bl-m.wellig { text-decoration-style: wavy; text-decoration-thickness: 0.28mm; }
 .bl-m.hinweis { text-decoration-thickness: 0.25mm; }
 .bl-m.lob { text-decoration-color: var(--gruen); text-decoration-thickness: 0.55mm; }
+/* Markierungsarten (09.12.2026): Durchstreichen, Klammer um Passagen, Einfügezeichen, Textmarker */
+.bl-m.klammer, .bl-m.einfuegen, .bl-m.marker { text-decoration: none; }
+.bl-m.streichen { text-decoration-line: line-through; text-decoration-thickness: 0.35mm; text-underline-offset: 0; }
+.bl-m.marker { border-radius: 0.6mm; padding: 0 0.3mm; box-decoration-break: clone; -webkit-box-decoration-break: clone; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.bl-kl { font-family: var(--hand); color: var(--rot); font-weight: 700; font-size: 1.15em; margin: 0 0.4mm; }
+.bl-einf { font-family: Calibri, Carlito, Arial, sans-serif; color: var(--rot); font-weight: 700; font-size: 0.9em; vertical-align: -0.9mm; margin-left: 0.3mm; }
 .bl-nr-t { font-size: 7pt; font-weight: 700; color: var(--rot); line-height: 0; vertical-align: super; margin-left: 0.3mm; user-select: none; font-family: Calibri, Carlito, Arial, sans-serif; }
 .bl-nr-t.lob { color: var(--gruen); }
 /* Randnotiz: Schriftgröße über --nf, damit eine unten ausweichende Notiz (--mass < 1) kleiner werden kann,
@@ -842,6 +843,9 @@ export const BLATT_CSS = `
   display: flex; align-items: center; justify-content: center; box-shadow: 0 0 0 0.4mm #fff; font-family: Calibri, Carlito, Arial, sans-serif; }
 .bl-marker.lob { background: var(--gruen); }
 .bl-luft { height: 7mm; }
+.bl-farblegende { display: inline-flex; flex-wrap: wrap; gap: 1mm 4mm; align-items: center; }
+.bl-farblegende span { display: inline-flex; align-items: center; gap: 1.2mm; }
+.bl-farblegende i { display: inline-block; width: 3.2mm; height: 3.2mm; border-radius: 0.6mm; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 ${HANDSCHRIFT_CSS}
 /* Der Kasten bleibt in der Textspalte – links der roten Randlinie, wie auf einer echten Korrektur */
 .bl-k, .bl-fuss { max-width: ${BLATT_MASSE.text - 3.5}mm; }
@@ -944,6 +948,12 @@ function kopfHtml(k: BlattKopf): string {
   )}</b></div></div>${note}</div>`
 }
 
+/** Legende der Textmarker: Farbfeld und Kriterium */
+export const markerLegendeHtml = (l: { farbe: string; name: string }[]): string =>
+  l.length
+    ? `<p class="bl-farblegende">Textmarker: ${l.map((x) => `<span><i style="background:${esc(x.farbe)}"></i>${esc(x.name)}</span>`).join('')}</p><br>`
+    : ''
+
 /** Eine Randnotiz: Nummer, Häkchen bzw. Korrekturzeichen, Text (ein doppeltes Zeichen fällt weg) */
 export function notizHtml(
   g: NummerierterKommentar,
@@ -963,10 +973,19 @@ export function notizHtml(
 /** Eine Stelle im Text – angestrichen und nummeriert */
 export function teilHtml(t: Textteil, stil: (nr: number | undefined) => ReturnType<typeof markenStil>): string {
   if (!t.art) return esc(t.text)
-  const s = t.nr != null ? stil(t.nr) : t.art === 'lob' ? 'lob' : t.art === 'hinweis' ? 'hinweis' : 'fehler'
+  const s = teilStil(t, stil)
   const nr = t.nr != null ? `<sup class="bl-nr-t ${s === 'lob' ? 'lob' : ''}">${s === 'lob' ? '✓' : ''}${t.text ? '' : ','}${t.nr}</sup>` : ''
-  return `${t.text ? `<span class="bl-m ${s}">${esc(t.text)}</span>` : ''}${nr}`
+  // Klammer um Passagen, Einfügezeichen nach der Stelle, Textmarker als Hintergrund (09.12.2026)
+  const auf = s === 'klammer' && t.anfang && t.text ? '<span class="bl-kl">[</span>' : ''
+  const zu = s === 'klammer' && t.nr != null ? '<span class="bl-kl">]</span>' : ''
+  const einf = s === 'einfuegen' && t.nr != null ? '<span class="bl-einf">∧</span>' : ''
+  const farbe = s === 'marker' ? ` style="background-color:${esc(t.farbe ?? MARKER_FARBEN[0])}"` : ''
+  return `${auf}${t.text ? `<span class="bl-m ${s}"${farbe}>${esc(t.text)}</span>` : ''}${zu}${einf}${nr}`
 }
+
+/** Stil eines Textteils: der der Notiz bzw. – ohne Nummer (Teil vor einem Absatzwechsel) – der mitgegebene */
+export const teilStil = (t: Textteil, stil: (nr: number | undefined) => ReturnType<typeof markenStil>): ReturnType<typeof markenStil> =>
+  t.nr != null ? stil(t.nr) : (t.stil ?? (t.art === 'lob' ? 'lob' : t.art === 'hinweis' ? 'hinweis' : 'fehler'))
 
 /** Kopf der Bewertungstabelle – steht auf jeder Seite, auf der die Tabelle weitergeht */
 export const RASTER_KOPF = ['Kriterium', 'Punkte', 'Begründung'] as const
@@ -1075,7 +1094,7 @@ export function blattHtml(r: Rueckmeldung, a: Abgabe, opt: DruckOptionen = {}): 
   // Absatz am Seitenende mit überstehenden Randnotizen: Textspalte endet an der Seitenunterkante
   const kappe = (key: string): string => (plan && !opt.messen && plan.kappen?.[key] ? ` style="max-height:${plan.kappen[key]}mm"` : '')
   const vermerk = vermerkSichtbar(r.meta.ki, r.meta.kiVermerk, false) && r.meta.ki ? `<span class="bl-ki">${esc(kiVermerkText(r.meta.ki))}</span>` : ''
-  const bloecke = blattBloecke(r, a, md, plan?.schnitte ?? {}, Boolean(md.legende.length || vermerk))
+  const bloecke = blattBloecke(r, a, md, plan?.schnitte ?? {}, Boolean(md.legende.length || md.markerLegende.length || vermerk))
   const html = bloecke
     .map((b): string => {
       const at = blockAttr(b)
@@ -1085,7 +1104,7 @@ export function blattHtml(r: Rueckmeldung, a: Abgabe, opt: DruckOptionen = {}): 
         case 'scan': {
           // Markierungen auf der Handschrift (09.12.2026): Unterstreichung, Verbesserung, Notiz am Rand auf Höhe der Zeile
           const hoeheMm = scanHoeheMm(b.verhaeltnis)
-          const marken = markenHtml(b.notizen, b.seite, (g) => markenStil(g.k), hoeheMm)
+          const marken = markenHtml(b.notizen, b.seite, (g) => markenStil(g.k), hoeheMm, schriftRandVon(a.handschrift, b.seite))
           const lagen = randLagen(b.notizen, hoeheMm, (k) => n(notizText(k)), md.gross)
           return `<div class="bl-block bl-scan" ${at}><div class="bl-text"><div class="bl-scanbild"><img src="${b.src}" alt="">${marken}</div></div><div class="bl-rand bl-hs-rand" style="height:${(
             hoeheMm + 4
@@ -1116,7 +1135,7 @@ export function blattHtml(r: Rueckmeldung, a: Abgabe, opt: DruckOptionen = {}): 
           return `<div class="bl-block bl-k${b.erst ? ' erst' : ''}${b.letzt ? ' letzt' : ''}${b.von ? ' fort' : ''}" ${at}>${kopf}${inhalt}</div>`
         }
         case 'fuss':
-          return `<div class="bl-block bl-fuss" ${at}>${md.legende.map((z) => `<p>${esc(z)}</p><br>`).join('')}${vermerk}</div>`
+          return `<div class="bl-block bl-fuss" ${at}>${md.legende.map((z) => `<p>${esc(z)}</p><br>`).join('')}${markerLegendeHtml(md.markerLegende)}${vermerk}</div>`
       }
     })
   const klasse = `blatt seite${md.gross ? ' gross' : ''}`

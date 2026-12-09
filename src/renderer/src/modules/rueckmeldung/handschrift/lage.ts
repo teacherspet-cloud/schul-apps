@@ -600,3 +600,56 @@ export function stellenSetzen<K extends { zitat: string; seite?: number; x?: num
     return { ...k, stellen: f.kaesten, seite: erst.seite, x: runde(erst.x + erst.w / 2), y: runde(erst.y + erst.h) }
   })
 }
+
+// ---------- Markieren durch Ziehen (09.12.2026, Etappe 1) ----------
+
+/** Ein Wort der Seite in Lesereihenfolge (Zeile der Abschrift, Wort darin) */
+export interface SeitenWort {
+  z: number
+  w: number
+  t: string
+  k: Kasten
+}
+
+/** Alle vermessenen Wörter einer Seite in Lesereihenfolge */
+export function seitenWoerter(hs: Handschrift, seite: number): SeitenWort[] {
+  const out: SeitenWort[] = []
+  hs.zeilen.forEach((zeile, z) => {
+    if (zeile.seite !== seite) return
+    zeile.woerter.forEach((x, w) => out.push({ z, w, t: x.t, k: x.k }))
+  })
+  return out
+}
+
+/** Index des Wortes an einem Punkt (Prozent) – das nächste in der Nähe, sonst -1 */
+export function wortIndexAn(liste: SeitenWort[], x: number, y: number, toleranz = 4): number {
+  let best = -1
+  let bestD = Infinity
+  liste.forEach((w, i) => {
+    const dx = x < w.k.x ? w.k.x - x : x > w.k.x + w.k.w ? x - (w.k.x + w.k.w) : 0
+    const dy = y < w.k.y ? w.k.y - y : y > w.k.y + w.k.h ? y - (w.k.y + w.k.h) : 0
+    const d = dx + dy * 2
+    if (d < bestD) {
+      bestD = d
+      best = i
+    }
+  })
+  return bestD <= toleranz ? best : -1
+}
+
+/** Wörter von–bis (Indizes, beliebige Richtung) → Zitat und je Zeile ein Kasten */
+export function auswahlVon(liste: SeitenWort[], von: number, bis: number, seite: number): { zitat: string; stellen: Stelle[] } {
+  const a = Math.max(0, Math.min(von, bis))
+  const b = Math.min(liste.length - 1, Math.max(von, bis))
+  const teil = liste.slice(a, b + 1)
+  const proZeile = new Map<number, SeitenWort[]>()
+  for (const w of teil) proZeile.set(w.z, [...(proZeile.get(w.z) ?? []), w])
+  const stellen: Stelle[] = [...proZeile.values()].map((ws) => {
+    const links = Math.min(...ws.map((x) => x.k.x))
+    const rechts = Math.max(...ws.map((x) => x.k.x + x.k.w))
+    const oben = Math.min(...ws.map((x) => x.k.y))
+    const unten = Math.max(...ws.map((x) => x.k.y + x.k.h))
+    return { seite, x: runde(links), y: runde(oben), w: runde(rechts - links), h: runde(unten - oben) }
+  })
+  return { zitat: teil.map((w) => w.t).join(' '), stellen }
+}

@@ -381,13 +381,56 @@ try {
     el.closest('section').dispatchEvent(new MouseEvent('mouseup', { bubbles: true }))
   })
   await page.locator('[data-rm-auswahl]').waitFor({ timeout: 5000 })
-  await page.locator('[data-rm-notiz-neu="fehler"]').click()
+  await page.locator('[data-rm-werkzeug="fehler"]').click()
   await page.waitForTimeout(200)
   await page.keyboard.type('Wortwahl prüfen')
   await page.waitForTimeout(300)
   const rand3 = await page.evaluate(() => window.__selftest.rmJetzt()?.abgaben?.[0]?.bogen?.rand ?? [])
   pruefe(rand3.length === 3 && rand3.some((k) => k.zitat === 'brauchen' && k.text === 'Wortwahl prüfen'), 'Markierte Stelle wird zur Randnotiz')
   pruefe((await blatt.locator('.bl-notiz').count()) === 3, 'Die neue Notiz steht am Rand')
+  // Markierungsarten (09.12.2026, Etappe 1): Klammer um eine Passage, Textmarker
+  const waehleText = (stueck) =>
+    blatt.locator('.bl-text[data-absatz="0"]').evaluate((el, s) => {
+      // Die Schreibmarke steht noch in der eben getippten Notiz – erst verlassen
+      document.activeElement?.blur?.()
+      const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT)
+      let n
+      while ((n = walker.nextNode())) {
+        const i = n.textContent.indexOf(s)
+        if (i >= 0) {
+          const range = document.createRange()
+          range.setStart(n, i)
+          range.setEnd(n, i + s.length)
+          const sel = window.getSelection()
+          sel.removeAllRanges()
+          sel.addRange(range)
+          break
+        }
+      }
+      el.closest('section').dispatchEvent(new MouseEvent('mouseup', { bubbles: true }))
+    }, stueck)
+  await waehleText('Ich finde')
+  await page.locator('[data-rm-auswahl] [data-rm-werkzeug="klammer"]').click()
+  await page.waitForTimeout(300)
+  await page.keyboard.type('Beleg fehlt')
+  await page.waitForTimeout(200)
+  pruefe((await blatt.locator('.bl-kl').count()) === 2, 'Klammer um die markierte Passage')
+  await waehleText('Handy für')
+  await page.locator('[data-rm-auswahl] [data-rm-werkzeug="marker"]').click()
+  await page.locator('[data-rm-marker-farbe="0"]').first().click()
+  await page.waitForTimeout(300)
+  const rand4 = await page.evaluate(() => window.__selftest.rmJetzt()?.abgaben?.[0]?.bogen?.rand ?? [])
+  pruefe(
+    rand4.some((k) => k.markierung === 'klammer' && k.zitat === 'Ich finde') && rand4.some((k) => k.markierung === 'marker' && k.farbe),
+    'Klammer und Textmarker als Notizen gespeichert'
+  )
+  pruefe((await blatt.locator('.bl-m.marker').count()) === 1, 'Textmarker im Text sichtbar')
+  // Wieder entfernen – die übrigen Prüfungen zählen drei Notizen
+  for (const id of rand4.slice(3).map((k) => k.id)) {
+    await blatt.locator(`[data-notiz="${id}"] .rm-klick`).first().click()
+    await page.getByRole('menuitem', { name: 'Notiz löschen' }).click()
+    await page.waitForTimeout(200)
+  }
   // Export-Sperre: PDF mit unbestätigter Einstufung → Fenster
   await sichtbar(page.locator('[data-rm-pdf]')).click()
   const sperre = page.locator('[data-rm-sperre-weiter]').filter({ visible: true })

@@ -247,18 +247,58 @@ try {
     `Markierung waagerecht verschoben (x ${alt?.stellen?.[0]?.x} → ${nachher?.stellen?.[0]?.x}, y ${alt?.stellen?.[0]?.y} → ${nachher?.stellen?.[0]?.y})`
   )
 
-  // Neue Markierung per Klick aufs Wort
-  await zeile.locator('[data-rm-marker-setzen]').click()
-  const wort = a.handschrift.zeilen.find((z) => z.woerter.length > 3).woerter[2]
-  const wortSeite = a.handschrift.zeilen.find((z) => z.woerter.length > 3).seite
-  await zeile.locator(`[data-scan-seite="${wortSeite}"]`).scrollIntoViewIfNeeded()
+  // Markieren (Etappe 1, 09.12.2026): Klick aufs Wort → Leiste → Fehler; Ziehen über zwei Zeilen → Klammer;
+  // ein weiteres Wort → Textmarker in der Farbe des ersten Kriteriums
+  const mitWorten = a.handschrift.zeilen.filter((z) => z.woerter.length > 3)
+  const z1 = mitWorten[0]
+  const z2 = a.handschrift.zeilen[a.handschrift.zeilen.indexOf(z1) + 1]
+  const wortSeite = z1.seite
+  const bildEl = zeile.locator(`[data-scan-seite="${wortSeite}"]`)
+  await bildEl.scrollIntoViewIfNeeded()
   await page.waitForTimeout(300)
-  const bild = await zeile.locator(`[data-scan-seite="${wortSeite}"]`).boundingBox()
-  await page.mouse.click(bild.x + ((wort.k.x + wort.k.w / 2) / 100) * bild.width, bild.y + ((wort.k.y + wort.k.h / 2) / 100) * bild.height)
-  await page.waitForTimeout(500)
-  const neu = await page.evaluate(() => window.__selftest.rmJetzt()?.abgaben?.[0]?.bogen?.rand?.at(-1))
-  pruefe(neu?.stellen?.[0] && Math.abs(neu.stellen[0].x - wort.k.x) < 0.5, `Klick aufs Wort „${wort.t}" setzt eine Markierung genau darauf`)
-  await zeile.locator(`[data-scan-seite="${wortSeite}"]`).screenshot({ path: join(out, 'bearbeitet.png') })
+  const bild = await bildEl.boundingBox()
+  const punkt = (w) => [bild.x + ((w.k.x + w.k.w / 2) / 100) * bild.width, bild.y + ((w.k.y + w.k.h / 2) / 100) * bild.height]
+  const anzahl = async () => page.evaluate(() => window.__selftest.rmJetzt()?.abgaben?.[0]?.bogen?.rand?.length ?? 0)
+  const letzte = async () => page.evaluate(() => window.__selftest.rmJetzt()?.abgaben?.[0]?.bogen?.rand?.at(-1))
+  const werkzeug = (id) => page.locator(`[data-rm-auswahl] [data-rm-werkzeug="${id}"]`).first()
+
+  const wort = z1.woerter[2]
+  const vor1 = await anzahl()
+  await page.mouse.click(...punkt(wort))
+  await werkzeug('fehler').waitFor({ timeout: 5000 })
+  pruefe(true, 'Klick aufs Wort öffnet die Leiste')
+  await werkzeug('fehler').click()
+  await page.waitForTimeout(400)
+  const neu = await letzte()
+  pruefe((await anzahl()) === vor1 + 1 && neu?.stellen?.[0] && Math.abs(neu.stellen[0].x - wort.k.x) < 0.5 && neu.zitat === wort.t, `Wort „${wort.t}" als Fehler markiert`)
+
+  // Über zwei Zeilen ziehen: vom 2. Wort der ersten bis zum 2. Wort der zweiten Zeile
+  const [sx, sy] = punkt(z1.woerter[1])
+  const [ex, ey] = punkt(z2.woerter[1])
+  await page.mouse.move(sx, sy)
+  await page.mouse.down()
+  await page.mouse.move((sx + ex) / 2, (sy + ey) / 2, { steps: 5 })
+  await page.mouse.move(ex, ey, { steps: 5 })
+  const vorschau = await zeile.locator('.rm-hs-auswahl').count()
+  await page.mouse.up()
+  pruefe(vorschau === 2, `Beim Ziehen über zwei Zeilen zwei Auswahlkästen (${vorschau})`)
+  await werkzeug('klammer').waitFor({ timeout: 5000 })
+  await werkzeug('klammer').click()
+  await page.waitForTimeout(400)
+  const kl = await letzte()
+  const sollZitat = [...z1.woerter.slice(1).map((w) => w.t), ...z2.woerter.slice(0, 2).map((w) => w.t)].join(' ')
+  pruefe(kl?.markierung === 'klammer' && kl.stellen?.length === 2 && kl.zitat === sollZitat, `Passage über zwei Zeilen mit Klammer („${kl?.zitat}")`)
+  pruefe((await zeile.locator(`[data-scan-seite="${wortSeite}"] .bl-hs-klammer`).count()) >= 1, 'Die Klammer steht neben der Passage')
+
+  // Textmarker
+  await page.mouse.click(...punkt(z2.woerter[3] ?? z2.woerter.at(-1)))
+  await werkzeug('marker').click()
+  await page.locator('[data-rm-marker-farbe="0"]').first().click()
+  await page.waitForTimeout(400)
+  const ma = await letzte()
+  pruefe(ma?.markierung === 'marker' && ma.farbe && ma.kriterium === 'Filmische Mittel', `Textmarker mit Kriterium „${ma?.kriterium}"`)
+  pruefe((await zeile.locator('[data-rm-markerlegende]').count()) === 1, 'Legende der Textmarker im Bogen')
+  await bildEl.screenshot({ path: join(out, 'bearbeitet.png') })
 
   // PDF und Word: die Markierungen gehen mit (PDF als Ebene über dem Bild, Word ins Bild gezeichnet)
   for (const [art, knopf] of [

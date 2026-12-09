@@ -3,8 +3,8 @@
  * als Ebene über dem Bild; Word kennt keine frei liegenden Formen in Tabellenzellen, deshalb
  * werden sie hier in eine Kopie des Bildes gezeichnet (Canvas, nur im Fenster verfügbar).
  */
-import { HANDSCHRIFT, markenStil } from './blattLayout'
-import { scanHoeheMm, verbesserungOben } from './handschrift/darstellung'
+import { HANDSCHRIFT, MARKER_FARBEN, markenStil } from './blattLayout'
+import { scanHoeheMm, schriftRandVon, verbesserungOben } from './handschrift/darstellung'
 import { scanReihenfolge } from './korrekturrand'
 import type { Abgabe } from './model/types'
 
@@ -51,8 +51,23 @@ export async function scanMitMarkern(a: Abgabe): Promise<{ dataUrl: string; widt
           const x1 = ((st.x + st.w) / 100) * w
           const y0 = ((st.y + st.h) / 100) * h + 2
           g.lineWidth = Math.max(2, w / (stil === 'hinweis' ? 600 : 380))
+          // Textmarker: halbdurchsichtige Fläche, mit der Tinte multipliziert (wie im Blatt)
+          if (stil === 'marker') {
+            g.save()
+            g.globalCompositeOperation = 'multiply'
+            g.globalAlpha = 0.55
+            g.fillStyle = k.farbe ?? MARKER_FARBEN[0]
+            g.fillRect(x0, (st.y / 100) * h, x1 - x0, (st.h / 100) * h)
+            g.restore()
+          }
           g.beginPath()
-          if (stil === 'wellig') {
+          if (stil === 'marker' || stil === 'klammer' || stil === 'einfuegen') {
+            // keine Linie unter der Stelle
+          } else if (stil === 'streichen') {
+            const ym = ((st.y + st.h * 0.52) / 100) * h
+            g.moveTo(x0, ym)
+            g.lineTo(x1, ym)
+          } else if (stil === 'wellig') {
             const welle = Math.max(6, w / 160)
             g.moveTo(x0, y0)
             for (let x = x0, n = 0; x < x1; x += welle / 2, n++)
@@ -77,8 +92,28 @@ export async function scanMitMarkern(a: Abgabe): Promise<{ dataUrl: string; widt
             g.fillText(k.verbesserung ?? '', x0, ty)
             g.strokeStyle = farbe
           }
-          if (i === stellen.length - 1 && k.art === 'lob') g.fillText('✓', x1 + 3, (st.y / 100) * h + gr * 0.8)
+          if (i === stellen.length - 1 && k.art === 'lob' && stil !== 'marker') g.fillText('✓', x1 + 3, (st.y / 100) * h + gr * 0.8)
+          if (i === stellen.length - 1 && stil === 'einfuegen') {
+            g.font = `bold ${gr}px Calibri, Arial, sans-serif`
+            g.textAlign = 'center'
+            g.fillText('∧', x1, ((st.y + st.h) / 100) * h + gr * 0.45)
+          }
         })
+        if (stil === 'klammer') {
+          // Klammer rechts neben der Passage über alle ihre Zeilen
+          const xr = (Math.min(98, Math.max(schriftRandVon(a.handschrift, s) ?? 0, ...stellen.map((st) => st.x + st.w)) + 0.8) / 100) * w
+          const yo = (Math.min(...stellen.map((st) => st.y)) / 100) * h
+          const yu = (Math.max(...stellen.map((st) => st.y + st.h)) / 100) * h
+          const b = Math.max(6, w / 150)
+          g.lineWidth = Math.max(2, w / 300)
+          g.strokeStyle = farbe
+          g.beginPath()
+          g.moveTo(xr, yo)
+          g.lineTo(xr + b, yo)
+          g.lineTo(xr + b, yu)
+          g.lineTo(xr, yu)
+          g.stroke()
+        }
         continue
       }
       if ((k.seite ?? 0) !== s) continue

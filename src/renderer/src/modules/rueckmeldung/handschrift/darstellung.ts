@@ -3,9 +3,9 @@
  * (Wellenlinie bei Ausdruck/Stil, grün mit Haken bei Lob), die Verbesserung klein darüber, Zeichen und Kommentar am
  * Rand auf Höhe der Zeile. Gemeinsam für Ansicht, PDF (HTML) und Bearbeiten; Word zeichnet dasselbe ins Bild (scanBild.ts).
  */
-import type { NummerierterKommentar } from '../korrekturrand'
+import { MARKER_FARBEN, type MarkenStil, type NummerierterKommentar } from '../korrekturrand'
 import type { RandKommentar } from '../model/types'
-import type { Stelle } from './lage'
+import type { Handschrift, Stelle } from './lage'
 
 /** Breite des Seitenbilds auf dem Blatt (Textspalte ohne ihren rechten Innenabstand) */
 export const SCAN_BREITE_MM = 124 - 3.5
@@ -79,31 +79,98 @@ export function randLagen(notizen: NummerierterKommentar[], hoeheMm: number, tex
 
 const esc = (s: string): string => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
 
-/** Art der Linie unter der Stelle */
-export type StrichStil = 'lob' | 'wellig' | 'hinweis' | 'fehler'
+/** Art der Markierung (korrekturrand.ts) */
+export type StrichStil = MarkenStil
 
 /** Lage-Stil eines Kastens (Prozent der Seite) */
 export const kastenStil = (s: Stelle): string => `left:${s.x}%;top:${s.y}%;width:${s.w}%;height:${s.h}%`
 
-/** Markierungen einer Seite als HTML (über dem Bild, absolut in Prozent) */
-export function markenHtml(notizen: NummerierterKommentar[], seite: number, stil: (g: NummerierterKommentar) => StrichStil, hoeheMm: number): string {
-  const out: string[] = []
+const r2 = (v: number): number => Math.round(v * 100) / 100
+
+/**
+ * Ein Element der Markierungen über dem Seitenbild: Klasse, Lage (CSS in Prozent), Text. `griff`: Damit fasst die
+ * Lehrkraft die Markierung an (Kasten über dem Wort). Gemeinsam für Druck (markenHtml) und Bearbeiten (ScanEditor).
+ */
+export interface MarkenTeil {
+  key: string
+  id: string
+  klasse: string
+  stil: Record<string, string>
+  text?: string
+  griff?: boolean
+  nr?: number
+}
+
+/** Markierungen einer Seite (09.12.2026): Strich/Welle/Lob, Durchstreichen, Textmarker, Einfügezeichen, Klammer */
+export function markenTeile(
+  notizen: NummerierterKommentar[],
+  seite: number,
+  stil: (g: NummerierterKommentar) => StrichStil,
+  hoeheMm: number,
+  /** Rechter Rand der Schrift auf der Seite (Prozent) – dort steht die Klammer, wie am Rand des Hefts */
+  schriftRand?: number
+): MarkenTeil[] {
+  const out: MarkenTeil[] = []
+  const kasten = (st: Stelle): Record<string, string> => ({ left: `${st.x}%`, top: `${st.y}%`, width: `${st.w}%`, height: `${st.h}%` })
   for (const g of notizen) {
     const k = g.k
-    const stellen = (k.stellen ?? []).filter((s) => s.seite === seite)
+    const stellen = (k.stellen ?? []).filter((st) => st.seite === seite)
     if (!stellen.length) {
       // Ohne Stelle in der Handschrift: nummerierter Marker an der Schätzung (wie bisher)
-      if ((k.seite ?? 0) === seite) out.push(`<span class="bl-marker ${k.art}" style="left:${k.x ?? 50}%;top:${k.y ?? 50}%">${g.nr}</span>`)
+      if ((k.seite ?? 0) === seite)
+        out.push({ key: `${k.id}-m`, id: k.id, klasse: `bl-marker ${k.art}`, stil: { left: `${k.x ?? 50}%`, top: `${k.y ?? 50}%` }, text: String(g.nr), griff: true, nr: g.nr })
       continue
     }
     const s = stil(g)
     stellen.forEach((st, i) => {
-      out.push(`<span class="bl-hs-stelle ${s}" style="${kastenStil(st)}" data-hs-stelle="${esc(k.id)}"></span>`)
-      if (i === 0 && verbesserungOben(k, hoeheMm)) out.push(`<span class="bl-hs-verb" style="left:${st.x}%;top:${st.y}%">${esc(k.verbesserung ?? '')}</span>`)
-      if (i === stellen.length - 1 && k.art === 'lob') out.push(`<span class="bl-hs-haken" style="left:${st.x + st.w}%;top:${st.y}%">✓</span>`)
+      const teil: MarkenTeil = { key: `${k.id}-${i}`, id: k.id, klasse: `bl-hs-stelle ${s}`, stil: kasten(st), griff: true }
+      if (s === 'marker') teil.stil.backgroundColor = k.farbe ?? MARKER_FARBEN[0]
+      out.push(teil)
+      if (i === 0 && verbesserungOben(k, hoeheMm))
+        out.push({ key: `${k.id}-v`, id: k.id, klasse: 'bl-hs-verb', stil: { left: `${st.x}%`, top: `${st.y}%` }, text: k.verbesserung ?? '' })
+      if (i === stellen.length - 1 && k.art === 'lob' && s !== 'marker')
+        out.push({ key: `${k.id}-h`, id: k.id, klasse: 'bl-hs-haken', stil: { left: `${st.x + st.w}%`, top: `${st.y}%` }, text: '✓' })
+      if (i === stellen.length - 1 && s === 'einfuegen')
+        out.push({ key: `${k.id}-e`, id: k.id, klasse: 'bl-hs-einf', stil: { left: `${st.x + st.w}%`, top: `${st.y + st.h}%` }, text: '∧' })
     })
+    if (s === 'klammer') {
+      // Eine Klammer am rechten Rand der Passage, über alle ihre Zeilen
+      const rechts = Math.max(schriftRand ?? 0, ...stellen.map((st) => st.x + st.w))
+      const oben = Math.min(...stellen.map((st) => st.y))
+      const unten = Math.max(...stellen.map((st) => st.y + st.h))
+      out.push({
+        key: `${k.id}-k`,
+        id: k.id,
+        klasse: 'bl-hs-klammer',
+        stil: { left: `${r2(Math.min(98, rechts + 0.8))}%`, top: `${r2(oben)}%`, height: `${r2(unten - oben)}%` }
+      })
+    }
   }
-  return out.join('')
+  return out
+}
+
+const stilText = (o: Record<string, string>): string =>
+  Object.entries(o)
+    .map(([k, v]) => `${k.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`)}:${v}`)
+    .join(';')
+
+/** Rechter Rand der Schrift einer Seite (Prozent): das Ende der längsten vermessenen Zeile */
+export function schriftRandVon(hs: Handschrift | undefined, seite: number): number | undefined {
+  const r = (hs?.zeilen ?? []).filter((z) => z.seite === seite && z.k).map((z) => z.k!.x + z.k!.w)
+  return r.length ? Math.max(...r) : undefined
+}
+
+/** Markierungen einer Seite als HTML (über dem Bild, absolut in Prozent) */
+export function markenHtml(
+  notizen: NummerierterKommentar[],
+  seite: number,
+  stil: (g: NummerierterKommentar) => StrichStil,
+  hoeheMm: number,
+  schriftRand?: number
+): string {
+  return markenTeile(notizen, seite, stil, hoeheMm, schriftRand)
+    .map((t) => `<span class="${t.klasse}" style="${stilText(t.stil)}"${t.griff && t.nr == null ? ` data-hs-stelle="${esc(t.id)}"` : ''}>${t.text ? esc(t.text) : ''}</span>`)
+    .join('')
 }
 
 /** Stil der Markierungen – Teil des Blatt-CSS (blattLayout.ts) */
@@ -112,6 +179,13 @@ export const HANDSCHRIFT_CSS = `
 .bl-hs-stelle::after { content: ''; position: absolute; left: -0.5mm; right: -0.5mm; bottom: -0.6mm; height: 0.55mm; background: var(--rot); border-radius: 0.3mm; opacity: 0.9; }
 .bl-hs-stelle.hinweis::after { height: 0.35mm; }
 .bl-hs-stelle.lob::after { background: var(--gruen); height: 0.6mm; }
+/* Durchstreichen, Textmarker, Klammer, Einfügen (09.12.2026) */
+.bl-hs-stelle.streichen::after { bottom: auto; top: 52%; height: 0.45mm; }
+.bl-hs-stelle.marker { mix-blend-mode: multiply; opacity: 0.55; border-radius: 0.8mm; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.bl-hs-stelle.marker::after, .bl-hs-stelle.klammer::after, .bl-hs-stelle.einfuegen::after { display: none; }
+.bl-hs-klammer { position: absolute; width: 1.4mm; border: 0.5mm solid var(--rot); border-left: none; border-radius: 0 1.2mm 1.2mm 0; pointer-events: none; }
+.bl-hs-einf { position: absolute; transform: translate(-50%, -55%); font-family: Calibri, Carlito, Arial, sans-serif; font-weight: 700; color: var(--rot); font-size: 11pt; line-height: 1;
+  text-shadow: 0 0 0.35mm #fff; pointer-events: none; }
 .bl-hs-stelle.wellig::after { height: 1.6mm; bottom: -1.3mm; background: none;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='6' viewBox='0 0 12 6'%3E%3Cpath d='M0 3 Q3 0 6 3 T12 3' fill='none' stroke='%23c62828' stroke-width='1.4'/%3E%3C/svg%3E");
   background-size: 2.4mm 1.6mm; background-repeat: repeat-x; }
