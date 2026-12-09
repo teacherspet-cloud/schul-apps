@@ -32,3 +32,12 @@ describe('Orte', () => {
     expect(sonderPfad('eltern:2026/27:5a', () => '').map((p) => p.name)).toEqual(['Elternbriefe', 'Schuljahr 2026/27', 'Klasse 5a'])
   })
 })
+
+describe('Fachschaft (Etappe 3)', () => {
+  it('Fachschaft › Fach: Teile, höher, Adresse', () => {
+    expect(sonderTeile('fachschaft:mathematik')).toEqual(['fachschaft', 'mathematik'])
+    expect(sonderHoch('fachschaft:mathematik')).toBe('fachschaft')
+    expect(sonderHoch('fachschaft')).toBeNull()
+    expect(sonderPfad('fachschaft:mathematik', () => '', () => 'Mathematik').map((p) => p.name)).toEqual(['Fachschaft', 'Mathematik'])
+  })
+})

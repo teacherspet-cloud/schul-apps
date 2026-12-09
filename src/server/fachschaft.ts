@@ -309,19 +309,23 @@ export function fachschaftRoute(): (k: Anfrage) => Promise<boolean> {
       return (json(res, 200, { ok: true, fach, label: fach === 'allgemein' ? 'Allgemein' : (FAECHER.find((f) => f.id === fach)?.label ?? fach) }), true)
     }
 
-    if (was === 'oeffnen') {
+    // „kopieren" (09.12.2026, Explorer Etappe 3): wie Öffnen, aber gleich eine eigene, benannte Kopie in der eigenen
+    // Ablage („Titel – Kopie Name") – Ziehen aus dem Fachschafts-Zweig in einen eigenen Ordner
+    if (was === 'oeffnen' || was === 'kopieren') {
       const f = db().prepare('SELECT * FROM fach_freigaben WHERE id = ?').get(String(k0.freigabe ?? '')) as Freigabe | undefined
       // Wie in der Liste (23.10.2026): sichtbar fürs eigene Fach – und Ausgeblendetes nur für Erstellerin und Fachobleute
       const verborgen = f && f.besitzer_id !== n.id && (!(darfOrdnen(f) || sichtbarFuer(f, eigeneFaecher)) || (metaVon(f.id)?.ausgeblendet && !darfOrdnen(f)))
       if (!f || verborgen) return (json(res, 404, { fehler: 'Diese Freigabe gibt es nicht (mehr).' }), true)
-      // Eigenes Material: das Original
-      if (f.besitzer_id === n.id) return (json(res, 200, { art: f.art, id: f.doc_id }), true)
+      // Eigenes Material: das Original (kopieren: eine gewöhnliche Kopie gibt es in der Bibliothek)
+      if (f.besitzer_id === n.id) return (json(res, 200, { art: f.art, id: f.doc_id, eigen: true }), true)
       const besitzer = nutzerNachId(f.besitzer_id)
       const dok = lesen(f.besitzer_id, f.art, f.doc_id)
       if (!besitzer || !dok) return (json(res, 404, { fehler: 'Das Material gibt es nicht mehr.' }), true)
       try {
         // Frühere, unveränderte Arbeitskopie ersetzen – sie zeigt einen alten Stand
-        for (const alt of db().prepare('SELECT * FROM fach_kopien WHERE nutzer_id = ? AND freigabe_id = ? AND geaendert = 0').all(n.id, f.id) as unknown as Kopie[]) {
+        const fruehere =
+          was === 'kopieren' ? [] : (db().prepare('SELECT * FROM fach_kopien WHERE nutzer_id = ? AND freigabe_id = ? AND geaendert = 0').all(n.id, f.id) as unknown as Kopie[])
+        for (const alt of fruehere) {
           imNutzer(ich, () => {
             try {
               void Promise.resolve(entferne(alt.art as PaketArt, alt.doc_id))
@@ -335,6 +339,18 @@ export function fachschaftRoute(): (k: Anfrage) => Promise<boolean> {
         const [neu] = imNutzer(ich, () => lesePaketEin(paket)).filter((x) => x.art === f.art)
         if (!neu) throw new Error('Das Material ließ sich nicht öffnen.')
         const kopie = imNutzer(ich, () => WEGE[f.art].get(neu.id))
+        if (was === 'kopieren') {
+          // Gleich eigenes Material: benannt und in der Bibliothek sichtbar (geändert = 1)
+          const titel = kopieName(name(kopie), ich.name || ich.benutzer)
+          // get() liefert die Kennzahlen flach neben Name und Inhalt
+          const { id: _id, name: _n, createdAt: _c, updatedAt: _u, payload, thumb, ...stats } = (kopie ?? {}) as Record<string, unknown>
+          imNutzer(ich, () => WEGE[f.art].save({ id: neu.id, name: titel, stats, payload, ...(typeof thumb === 'string' && thumb ? { thumb } : {}) }))
+          db()
+            .prepare('INSERT OR REPLACE INTO fach_kopien (nutzer_id, art, doc_id, freigabe_id, pruefsumme, geaendert, titel) VALUES (?, ?, ?, ?, ?, 1, ?)')
+            .run(n.id, f.art, neu.id, f.id, pruefsumme(kopie?.payload), name(kopie))
+          protokolliereServer('fachschaft', `Eigene Kopie aus freigegebenem Material (${f.art})`, n.id)
+          return (json(res, 200, { art: f.art, id: neu.id, name: titel }), true)
+        }
         db()
           .prepare('INSERT OR REPLACE INTO fach_kopien (nutzer_id, art, doc_id, freigabe_id, pruefsumme, geaendert, titel) VALUES (?, ?, ?, ?, ?, 0, ?)')
           .run(n.id, f.art, neu.id, f.id, pruefsumme(kopie?.payload), name(kopie))

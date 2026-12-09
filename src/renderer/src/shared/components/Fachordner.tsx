@@ -173,6 +173,24 @@ export async function freigabeOeffnen(f: Freigabe): Promise<void> {
   }
 }
 
+/**
+ * Eigene Kopie aus der Fachschaft (09.12.2026, Explorer Etappe 3): gleich benannt („Titel – Kopie Name") und in der
+ * eigenen Ablage – Ziehen aus dem Fachschafts-Zweig in einen eigenen Ordner. Liefert Programm und Kennung der Kopie.
+ */
+export async function fachschaftKopieren(f: Freigabe): Promise<{ art: string; id: string; name?: string } | null> {
+  try {
+    const r = await senden<{ art: string; id: string; name?: string; eigen?: boolean }>('/server/fachschaft/kopieren', { freigabe: f.id })
+    if (r.eigen) {
+      notifySuccess(`„${f.titel}“ ist bereits eigenes Material.`)
+      return null
+    }
+    return r
+  } catch (e) {
+    notifyError(e, 'Ließ sich nicht kopieren')
+    return null
+  }
+}
+
 /** Material, für das gerade nach dem Fach gefragt wird (10.10.2026) */
 const useFachFrage = create<{ frage: { art: string; id: string; name: string } | null }>(() => ({ frage: null }))
 

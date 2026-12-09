@@ -8,13 +8,15 @@
  * 'eltern:<Schuljahr>:<Klasse>'.
  */
 
-export const SONDER_WURZELN = ['reihen', 'freigaben', 'eltern'] as const
+export const SONDER_WURZELN = ['reihen', 'freigaben', 'eltern', 'fachschaft'] as const
 export type SonderWurzel = (typeof SONDER_WURZELN)[number]
 
 export const SONDER_NAME: Record<SonderWurzel, string> = {
   reihen: 'Unterrichtsreihen',
   freigaben: 'Freigegebene Blätter',
-  eltern: 'Elternbriefe'
+  eltern: 'Elternbriefe',
+  // Etappe 3 (09.12.2026): Material der Fachschaft – nur lesen, Ziehen in einen eigenen Ordner = eigene Kopie
+  fachschaft: 'Fachschaft'
 }
 
 /** Schuljahr eines Datums: ab August das neue („2026/27") */
@@ -64,6 +66,7 @@ export function elternBaum<B extends Brief>(briefe: B[]): { jahr: string; klasse
 /** Teile eines Sonder-Orts: ['eltern', '2026/27', '5a'] bzw. ['reihe', '<id>'] */
 export function sonderTeile(s: string): string[] {
   if (s.startsWith('reihe:')) return ['reihe', s.slice(6)]
+  if (s.startsWith('fachschaft:')) return ['fachschaft', s.slice(11)]
   if (s.startsWith('eltern:')) {
     const rest = s.slice(7)
     const i = rest.indexOf(':')
@@ -76,14 +79,16 @@ export function sonderTeile(s: string): string[] {
 export function sonderHoch(s: string): string | null {
   const t = sonderTeile(s)
   if (t[0] === 'reihe') return 'reihen'
+  if (t[0] === 'fachschaft' && t.length === 2) return 'fachschaft'
   if (t[0] === 'eltern' && t.length === 3) return `eltern:${t[1]}`
   if (t[0] === 'eltern' && t.length === 2) return 'eltern'
   return null
 }
 
 /** Stücke der Adresszeile (ohne „Alle Fächer"): Name und Ziel */
-export function sonderPfad(s: string, reiheName: (id: string) => string): { name: string; ziel: string }[] {
+export function sonderPfad(s: string, reiheName: (id: string) => string, fachName: (id: string) => string = (x) => x): { name: string; ziel: string }[] {
   const t = sonderTeile(s)
+  if (t[0] === 'fachschaft') return [{ name: SONDER_NAME.fachschaft, ziel: 'fachschaft' }, ...(t[1] ? [{ name: fachName(t[1]), ziel: s }] : [])]
   if (t[0] === 'reihe') return [{ name: SONDER_NAME.reihen, ziel: 'reihen' }, { name: reiheName(t[1]), ziel: s }]
   if (t[0] === 'eltern')
     return [
