@@ -52,6 +52,8 @@ export interface Listen {
   vokabellisten: SavedVocabList[]
   /** Tafelbilder (30.09.2026) – optional, ältere Aufrufe kennen sie nicht */
   tafelbilder?: SavedDokumentMeta[]
+  /** Rückmeldungen (09.12.2026, Explorer Etappe 2) – im gemeinsamen Ordnerbaum */
+  rueckmeldungen?: SavedDokumentMeta[]
 }
 
 const klasse = (g?: number): string => (g ? `Klasse ${g}` : '')
@@ -213,6 +215,21 @@ export function vereinige(l: Listen): Material[] {
         t.thema ?? '',
         { stateId: t.stateId ? String(t.stateId) : undefined, schoolTypeId: t.schoolTypeId ? String(t.schoolTypeId) : undefined }
       )
+    ),
+    ...(l.rueckmeldungen ?? []).map((r) =>
+      material(
+        'rueckmeldung',
+        r.id,
+        r.name,
+        r.updatedAt,
+        !Number(r.fertig),
+        zeile(String(r.subjectLabel ?? ''), klasse(Number(r.grade) || undefined), r.abgaben ? `${Number(r.fertig) || 0} von ${Number(r.abgaben)} Bögen` : ''),
+        [String(r.thema ?? '')],
+        r.subjectId ? String(r.subjectId) : (r.subjectLabel as string | undefined),
+        Number(r.grade) || undefined,
+        String(r.thema ?? ''),
+        { stateId: r.stateId ? String(r.stateId) : undefined, schoolTypeId: r.schoolTypeId ? String(r.schoolTypeId) : undefined }
+      )
     )
   ]
 }
@@ -244,14 +261,15 @@ export function suche(liste: Material[], eingabe: string): Material[] {
 /** Holt die Listen aller Programme. Fällt eine aus, fehlen nur deren Einträge. */
 export async function ladeMaterialien(): Promise<Material[]> {
   const sicher = <T>(p: Promise<T[]>): Promise<T[]> => p.catch(() => [])
-  const [tests, sheets, kurztests, grammarTests, exams, vokabellisten, tafelbilder] = await Promise.all([
+  const [tests, sheets, kurztests, grammarTests, exams, vokabellisten, tafelbilder, rueckmeldungen] = await Promise.all([
     sicher(window.api.tests.list()),
     sicher(window.api.sheets.list()),
     sicher(window.api.kurztests.list()),
     sicher(window.api.grammarTests.list()),
     sicher(window.api.exams.list()),
     sicher(window.api.library.list()),
-    sicher(window.api.tafelbilder.list())
+    sicher(window.api.tafelbilder.list()),
+    sicher(window.api.rueckmeldungen.list())
   ])
-  return vereinige({ tests, sheets, kurztests, grammarTests, exams, vokabellisten, tafelbilder })
+  return vereinige({ tests, sheets, kurztests, grammarTests, exams, vokabellisten, tafelbilder, rueckmeldungen })
 }

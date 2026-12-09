@@ -192,7 +192,24 @@ export async function bereichUmhaengen(b: Themenbereich, ziel: Themenbereich | n
 }
 
 /** Von Hand verschieben (Ziehen, „Verschieben nach …"); `ziel` null = „Ohne Themenbereich" */
-export async function verschieben(schluessel: string[], ziel: Themenbereich | null): Promise<void> {
+/**
+ * Nach dem Verschieben (09.12.2026, Explorer Etappe 2): Programme hängen sich an – etwa die Rückmeldung, deren Material
+ * mitzieht (Absprache 23.10.2026). Liefert weitere Schlüssel, die in denselben Bereich gehören.
+ */
+const mitziehen = new Set<(schluessel: string[]) => string[]>()
+export function beimVerschieben(fn: (schluessel: string[]) => string[]): () => void {
+  mitziehen.add(fn)
+  return () => void mitziehen.delete(fn)
+}
+export async function verschieben(schluessel0: string[], ziel: Themenbereich | null): Promise<void> {
+  const dazu = [...mitziehen].flatMap((fn) => {
+    try {
+      return fn(schluessel0)
+    } catch {
+      return []
+    }
+  })
+  const schluessel = [...new Set([...schluessel0, ...dazu])]
   if (!schluessel.length) return
   const vorher = useThemen.getState().daten.zuordnungen
   const alt: Record<string, Zuordnung | null> = Object.fromEntries(schluessel.map((k) => [k, vorher[k] ?? null]))
@@ -376,7 +393,9 @@ export const ZENTRAL_GEORDNET: ReadonlySet<string> = new Set([
   'grammatiktest',
   'klassenarbeit',
   'vokabelliste',
-  'tafelbild'
+  'tafelbild',
+  // Explorer Etappe 2 (09.12.2026)
+  'rueckmeldung'
 ])
 
 const gleicherName = (a: string, b: string): boolean => a.trim().toLocaleLowerCase('de') === b.trim().toLocaleLowerCase('de')

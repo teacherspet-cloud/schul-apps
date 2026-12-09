@@ -178,6 +178,8 @@ export const BROWSER_SPEICHER: LokalerSpeicher[] = [
       // Explorer (03.12.2026): Ansicht, Jahrgang, Sortierung, Umfang – nur Bedienwahl
       'src/renderer/src/shared/components/explorer/Explorer.tsx',
       'src/renderer/src/shared/components/explorer/explorerAblage.ts',
+      // Explorer Etappe 2 (09.12.2026): welche Tafelbilder/Rückmeldungen ihren alten Bereich schon übergeben haben – nur Kennungen
+      'src/renderer/src/shared/testmodul/ThemenDokumentBibliothek.tsx',
       'src/renderer/src/shared/components/Fachordner.tsx',
       'src/renderer/src/shared/components/MaterialienMobil.tsx',
       'src/renderer/src/shared/components/PrintPreview.tsx',

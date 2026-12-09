@@ -2138,6 +2138,8 @@ export function installSelftest(): void {
     schreibEcht,
     wsGeteilteAufgabe,
     wsAnordnung,
+    // Seite direkt öffnen (09.12.2026, e2e explorer-etappe2: Themenübersicht)
+    oeffneModul: (id: string): void => void import('./shared/navigation').then((n) => n.openModule(id)),
     wsBreiteTabelle,
     wsMitTafelbild,
     printHtmlMitTafelbild,

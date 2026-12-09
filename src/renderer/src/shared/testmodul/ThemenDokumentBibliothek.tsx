@@ -1,22 +1,16 @@
-import { Badge, Button, Container, ScrollArea } from '@mantine/core'
-import { IconCopy, IconFilePlus, IconFolderOpen, IconTrash } from '@tabler/icons-react'
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { Button, Container, ScrollArea } from '@mantine/core'
+import { IconFilePlus, IconFolderOpen } from '@tabler/icons-react'
+import { useEffect, useMemo, useRef, type ReactNode } from 'react'
 import type { SavedDokumentMeta } from '@shared/apiShape'
-import { BibliothekKopf, EintragMenue, EintragRueckfragen, useBibliothek, type BibliotheksApi } from '../components/Bibliothek'
-import { ThemenBibliothek, type VorschauInhalt } from '../components/ThemenBibliothek'
-import { fachIdVon } from '../fachfarben'
-import { nurPcNetz } from '../plattform'
+import { BibliothekKopf, useBibliothek, type BibliotheksApi } from '../components/Bibliothek'
+import type { VorschauInhalt } from '../components/ThemenBibliothek'
+import { Explorer } from '../components/explorer/Explorer'
 import { ReiheMarke } from '../reiheZuordnung'
-import { bereichFelder, type ThemenEintrag } from '../themenBibliothek'
-import { ladeThemen, themenbereichVon, themenbereichVonHand, useThemen } from '../themenbereiche'
-import { fachSchluessel } from '../../shell/materialien'
-import { obersterBereich } from '@shared/themen'
-import WischZeile from '../touch/WischZeile'
+import { beimVerschieben, ladeThemen, themenbereichVon, themenbereichVonHand, useThemen, verschieben } from '../themenbereiche'
+import { fachSchluessel, nurListe, type Material } from '../../shell/materialien'
+import { materialSchluessel } from '@shared/themen'
 import { notifyError } from '../util'
 import type { BibliotheksSeiteProps } from './ZweiSchrittModul'
-
-/** Ein gespeichertes Dokument als Eintrag der Themen-Bibliothek */
-type DokEintrag = ThemenEintrag & { meta: SavedDokumentMeta }
 
 const text = (v: unknown): string => (typeof v === 'string' ? v : '')
 
@@ -59,15 +53,12 @@ export default function ThemenDokumentBibliothek({
   einzahl,
   mehrzahl,
   neuText,
-  symbol,
   offeneId,
   umbenannt,
   geloescht,
   oeffnen,
-  imOffenen,
   kennzeichen,
   info,
-  vorschau,
   quelleBereich
 }: {
   props: BibliotheksSeiteProps
@@ -92,51 +83,82 @@ export default function ThemenDokumentBibliothek({
 }): React.JSX.Element {
   const bib = useBibliothek<SavedDokumentMeta>(api, { offeneId, umbenannt, geloescht, moduleId })
   const offen = offeneId()
-  const [menueOffen, setMenueOffen] = useState<string | null>(null)
   const themen = useThemen((s) => s.daten)
+  const themenDa = useThemen((s) => s.geladen)
   useEffect(() => {
     void ladeThemen().catch(() => undefined)
   }, [])
+  const alle = useMemo(() => bib.eintraege ?? [], [bib.eintraege])
+  const liste = (x: SavedDokumentMeta[]): Material[] => nurListe(moduleId === 'tafelbild' ? { tafelbilder: x } : { rueckmeldungen: x })
+  const eigene = useMemo(() => liste(alle), [alle])
+  const nachId = useMemo(() => new Map(alle.map((m) => [m.id, m])), [alle])
+  const treffer = bib.treffer((m) => [text(m.thema), text(m.ueberthema), text(m.themenbereich), text(m.subjectLabel), m.grade ? `Klasse ${m.grade}` : ''])
+  const suche = bib.suche.trim() !== ''
 
-  const eintraege = useMemo<DokEintrag[] | null>(() => {
-    if (!bib.eintraege) return null
-    const bereich = (mod: string, id: string): string => {
-      const b = themenbereichVon(mod, id, themen)
-      return b ? (obersterBereich(themen, b.id)?.name ?? b.name) : ''
-    }
-    return bib.eintraege.map((m) => {
-      const fach = text(m.subjectLabel)
-      const q = quelleBereich?.(m)
-      return {
-        id: m.id,
-        titel: m.name,
-        fach,
-        fachId: text(m.subjectId) || fachIdVon(fach) || '',
-        ...(m.grade ? { grade: m.grade } : {}),
-        thema: text(m.thema),
-        ueberthema: text(m.ueberthema),
-        updatedAt: m.updatedAt,
-        // Aus einem Material: derselbe Bereich wie das Material (23.10.2026); sonst von Hand, Bereich der App, Lehrplankatalog
-        ...bereichFelder({ hand: text(m.themenbereich), bereich: bereich(moduleId, m.id) }, q ? { bereich: bereich(q.moduleId, q.id) } : null),
-        land: text(m.stateId),
-        schulform: text(m.schoolTypeId),
-        meta: m
+  /*
+   * Übergang in den Explorer (09.12.2026, Etappe 2): Bisher stand der von Hand gewählte Bereich auch im Dokument
+   * (meta.themenbereich), und ein Dokument aus einem Material stand bei diesem Material (Absprache 23.10.2026). Beides
+   * geht beim Laden in die gemeinsame Zuordnung über – nur, wo es dort noch keine von Hand gibt.
+   */
+  const MERK = `schul-apps-explorer-uebernommen-${moduleId}`
+  const uebernommen = useRef(
+    new Set<string>(
+      (() => {
+        try {
+          return JSON.parse(localStorage.getItem(MERK) ?? '[]') as string[]
+        } catch {
+          return []
+        }
+      })()
+    )
+  )
+  useEffect(() => {
+    if (!bib.eintraege || !themenDa) return
+    void (async () => {
+      for (const m of bib.eintraege ?? []) {
+        if (uebernommen.current.has(m.id)) continue
+        uebernommen.current.add(m.id)
+        const k = materialSchluessel(moduleId, m.id)
+        if (themen.zuordnungen[k]?.von !== 'hand') {
+          const fach = fachSchluessel(text(m.subjectId) || text(m.subjectLabel))
+          const q = quelleBereich?.(m)
+          const qb = q ? themenbereichVon(q.moduleId, q.id, themen) : null
+          if (qb) await verschieben([k], qb).catch(() => undefined)
+          else if (text(m.themenbereich)) await themenbereichVonHand(moduleId, m.id, fach, text(m.themenbereich)).catch(() => undefined)
+        }
       }
-    })
-  }, [bib.eintraege, themen, moduleId, quelleBereich])
+      // Einmal je Dokument (das Dokument selbst bleibt unverändert – sein Änderungsdatum zählt für „Zuletzt bearbeitet")
+      try {
+        localStorage.setItem(MERK, JSON.stringify([...uebernommen.current]))
+      } catch {
+        /* dann beim nächsten Mal erneut – schadet nicht */
+      }
+    })()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [bib.eintraege, themenDa])
 
-  const auf = (e: DokEintrag): void => {
-    if (e.id === offen && props.zurueck !== null) props.onZurueck()
-    else oeffnen(e.id).then(props.onOpened).catch(notifyError)
+  // Verschieben im Explorer: das Material, aus dem ein Dokument stammt, zieht mit (Absprache 23.10.2026)
+  useEffect(
+    () =>
+      beimVerschieben((schluessel) =>
+        schluessel.flatMap((k) => {
+          if (!k.startsWith(`${moduleId}:`)) return []
+          const m = nachId.get(k.slice(moduleId.length + 1))
+          const q = m ? quelleBereich?.(m) : null
+          return q ? [materialSchluessel(q.moduleId, q.id)] : []
+        })
+      ),
+    [nachId, moduleId, quelleBereich]
+  )
+
+  const auf = (id: string): void => {
+    if (id === offen && props.zurueck !== null) props.onZurueck()
+    else oeffnen(id).then(props.onOpened).catch(notifyError)
   }
-  const alle = bib.eintraege ?? []
-  // Die Liste sucht selbst (ThemenBibliothek); gezählt wird hier nur, ob die Suche Eigenes findet – sonst zeigt der Kopf
-  // passendes Fachschaftsmaterial auch ausgeblendet (10.10.2026)
-  bib.treffer((m) => [text(m.thema), text(m.ueberthema), text(m.themenbereich), text(m.subjectLabel), m.grade ? `Klasse ${m.grade}` : ''])
 
   return (
     <ScrollArea h="100%">
-      <Container size="lg" py="lg">
+      <Container size="xl" py="lg">
         <BibliothekKopf
           titel={titel}
           untertitel={alle.length === 1 ? `${einzahl} gespeichert` : `${alle.length} ${mehrzahl} gespeichert`}
@@ -154,66 +176,25 @@ export default function ThemenDokumentBibliothek({
             {neuText}
           </Button>
         </BibliothekKopf>
-        <ThemenBibliothek<DokEintrag>
-          speicherSchluessel={moduleId}
-          eintraege={eintraege}
-          suche={bib.suche}
-          symbol={symbol}
-          oeffnen={auf}
-          themenbereichSetzen={async (e, name) => {
-            // Aus einem Material: das Material zieht mit um – beide bleiben im selben Bereich (23.10.2026)
-            const q = quelleBereich?.(e.meta)
-            if (q) {
-              if (text(e.meta.themenbereich)) await themenbereichSpeichern(api, e.id, null, imOffenen)
-              await themenbereichVonHand(q.moduleId, q.id, fachSchluessel(text(e.meta.subjectId) || text(e.meta.subjectLabel)), name)
-              await ladeThemen(true).catch(() => undefined)
-              return bib.neuLaden()
-            }
-            await themenbereichSpeichern(api, e.id, name, imOffenen)
-            // Auch in den Themenbereichen der App (Startseite, Themenübersicht) – sonst zeigten sie den alten Bereich
-            await themenbereichVonHand(moduleId, e.id, fachSchluessel(text(e.meta.subjectId) || text(e.meta.subjectLabel)), name).catch(() => undefined)
-            bib.neuLaden()
+        <Explorer<SavedDokumentMeta>
+          moduleId={moduleId}
+          artPlural={mehrzahl}
+          eigene={eigene}
+          treffer={suche ? liste(treffer) : null}
+          onNeu={props.onNeuImBereich}
+          eigen={{
+            bib,
+            nachId,
+            oeffnen: auf,
+            offenId: props.zurueck !== null ? offen : null,
+            kennzeichen: (m) => (
+              <>
+                {kennzeichen?.(m)}
+                {bib.reihe.verweis(m.id) && <ReiheMarke verweis={bib.reihe.verweis(m.id)!} size="xs" />}
+              </>
+            ),
+            info: (m) => [...(info?.(m) ?? [text(m.thema)]), text(m.subjectLabel), m.grade ? `Klasse ${m.grade}` : ''].filter((x) => x && x !== m.name).join(' · ')
           }}
-          leerText={
-            bib.reihe.anzahl > 0
-              ? 'Hier steht bisher nur Material aus Unterrichtsreihen – oben einblenden.'
-              : 'Noch nichts gespeichert – es wird automatisch gesichert, sobald etwas eingetragen ist.'
-          }
-          vorschau={vorschau ? (e) => vorschau(e.meta) : undefined}
-          info={(e) => (info?.(e.meta) ?? [e.thema ?? '']).filter((x) => x && x !== e.titel)}
-          kennzeichen={(e) => (
-            <>
-              {e.id === offen && props.zurueck !== null && (
-                <Badge size="xs" variant="filled" color="gray">
-                  geöffnet
-                </Badge>
-              )}
-              {bib.neuId === e.id && (
-                <Badge size="xs" variant="light" color="teal">
-                  neu
-                </Badge>
-              )}
-              {kennzeichen?.(e.meta)}
-              {bib.reihe.verweis(e.id) && <ReiheMarke verweis={bib.reihe.verweis(e.id)!} size="xs" />}
-            </>
-          )}
-          neu={(e) => bib.neuId === e.id}
-          attribute={(e) => ({ 'data-bibliothek-eintrag': e.titel })}
-          menue={(e, themenPunkt) => (
-            <EintragMenue bib={bib} eintrag={e.meta} vorne={themenPunkt} offen={menueOffen === e.id} onOffen={(o) => setMenueOffen(o ? e.id : null)} />
-          )}
-          unten={(e) => <EintragRueckfragen bib={bib} eintrag={e.meta} />}
-          huelle={(e, inhalt) => (
-            <WischZeile
-              aktionen={[
-                { label: 'Kopie', icon: <IconCopy size={18} />, farbe: 'var(--mantine-color-blue-6)', onClick: () => void bib.kopieren(e.id) },
-                ...(nurPcNetz() ? [] : [{ label: 'Löschen', icon: <IconTrash size={18} />, farbe: 'var(--mantine-color-red-6)', onClick: () => bib.setLoeschen(e.meta) }])
-              ]}
-              onLangerDruck={() => setMenueOffen(e.id)}
-            >
-              {inhalt}
-            </WischZeile>
-          )}
         />
       </Container>
     </ScrollArea>

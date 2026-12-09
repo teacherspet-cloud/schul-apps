@@ -1,5 +1,5 @@
 import { Container, ScrollArea, Stack, Text, Title } from '@mantine/core'
-import { ThemenAnsicht } from '../shared/components/Themenbereiche'
+import { Explorer } from '../shared/components/explorer/Explorer'
 import { useNavigation } from '../shared/navigation'
 import type { Material } from './materialien'
 import { useTelefon } from '../shared/touch/touchModus'
@@ -15,6 +15,8 @@ const KEINE: Material[] = []
  * Fach in jeder Bibliothek. In einem Bereich liegen Arbeitsblatt, Lernzielkontrolle,
  * Grammatiktest, Klassenarbeit und Vokabeltest nebeneinander; ein Klick öffnet im richtigen
  * Programm, „Neu in diesem Bereich" legt in einem wählbaren Programm an.
+ *
+ * Seit 09.12.2026 (Explorer Etappe 2) derselbe Explorer wie in den Programmen, über alle Materialarten.
  */
 export default function Themenuebersicht(): React.JSX.Element {
   const ziel = useNavigation((s) => s.themenZiel)
@@ -23,14 +25,14 @@ export default function Themenuebersicht(): React.JSX.Element {
   if (telefon) return <MaterialienMobil />
   return (
     <ScrollArea h="100%">
-      <Container size="lg" py="lg">
+      <Container size="xl" py="lg">
         <Stack gap={4} mb="md">
           <Title order={2}>Themenbereiche</Title>
           <Text c="dimmed" size="sm">
             Alle Materialarten je Fach und Themenbereich – ein Klick öffnet im passenden Programm.
           </Text>
         </Stack>
-        <ThemenAnsicht moduleId={null} eigene={KEINE} ziel={ziel} />
+        <Explorer moduleId={null} eigene={KEINE} ziel={ziel ?? undefined} />
       </Container>
     </ScrollArea>
   )
