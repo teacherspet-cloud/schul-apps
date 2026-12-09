@@ -819,6 +819,7 @@ export const BLATT_CSS = `
 .bl-m.marker { border-radius: 0.6mm; padding: 0 0.3mm; box-decoration-break: clone; -webkit-box-decoration-break: clone; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 .bl-m.vorschlag { text-decoration-style: dashed; opacity: 0.55; }
 .bl-notiz.vorschlag { opacity: 0.6; }
+.bl-so { font-weight: 700; margin-right: 1mm; }
 .bl-kl { font-family: var(--hand); color: var(--rot); font-weight: 700; font-size: 1.15em; margin: 0 0.4mm; }
 .bl-einf { font-family: Calibri, Carlito, Arial, sans-serif; color: var(--rot); font-weight: 700; font-size: 0.9em; vertical-align: -0.9mm; margin-left: 0.3mm; }
 .bl-nr-t { font-size: 7pt; font-weight: 700; color: var(--rot); line-height: 0; vertical-align: super; margin-left: 0.3mm; user-select: none; font-family: Calibri, Carlito, Arial, sans-serif; }
@@ -970,7 +971,7 @@ export function notizHtml(
   const vr = opt.verbesserung ? `<span class="bl-hs-vr">${esc(n(opt.verbesserung))}</span>${rest ? ' – ' : ''}` : ''
   return `<div class="bl-notiz ${k.art}"${stil ? ` style="${stil}"` : ''}>${opt.ohneNr ? '' : `<span class="bl-nr">${g.nr}</span>`}${
     k.art === 'lob' ? '<span class="bl-haken">✓</span>' : ''
-  }${k.zeichen ? `<span class="bl-zeichen">${esc(k.zeichen)}${rest || vr ? ':' : ''}</span>` : ''}${vr}${esc(n(notizText(k)))}${k.ohneWertung ? ' <span class="bl-ow">(ohne Wertung)</span>' : ''}</div>`
+  }${k.zeichen ? `<span class="bl-zeichen">${esc(k.zeichen)}${rest || vr ? ':' : ''}</span>` : ''}${k.wiederholung && k.art === 'fehler' ? '<span class="bl-so">s. o. </span>' : ''}${vr}${esc(n(notizText(k)))}${k.ohneWertung ? ' <span class="bl-ow">(ohne Wertung)</span>' : ''}</div>`
 }
 
 /** Eine Stelle im Text – angestrichen und nummeriert */

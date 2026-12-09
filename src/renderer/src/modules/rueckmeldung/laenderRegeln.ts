@@ -314,6 +314,13 @@ const regel = (stateId: string): LandRegel | undefined => LAENDER[stateId]
 const sekII = (m: Meta): boolean => gehoertZurSekII(m.grade, m.schoolTypeId, m.stateId)
 
 /** Notenpunkte in der Sek I: nur, wo das Land sie vorsieht (Saarland ab Klasse 5) */
+/** Regel des Landes zur sprachlichen Richtigkeit für die Stufe der Lerngruppe (Etappe 3: Hinweis neben der Zählung) */
+export function spracheRegel(m: Pick<Meta, 'stateId' | 'grade'>): string {
+  const l = LAENDER[m.stateId]
+  if (!l) return ''
+  return (m.grade >= 11 ? l.spracheSekII : (l.spracheSekI ?? '')) || ''
+}
+
 export const punkteInSekI = (m: Pick<Meta, 'stateId' | 'grade'>): boolean => m.stateId === 'SL' && m.grade >= 5
 
 /** Hinweise neben der Auswahl der Einstufung */

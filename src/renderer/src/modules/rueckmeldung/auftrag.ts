@@ -32,6 +32,7 @@ import { tabelleAus, tabelleAusDateiAnfrage, tabelleEntwurfAnfrage } from './tab
 import { kiTrennungAnwenden, trennAnfrage, trenneNachAufgabe, trennungAnwenden } from './abgabeTrennen'
 import { kiAufgaben } from './fundstellen'
 import { mitFrischemMaterial } from './materialFundstellen'
+import { zaehlung, zaehlungFuerKi } from './belege'
 
 export { bilingualeRueckmeldung, rueckmeldungSystem } from './system'
 
@@ -103,6 +104,65 @@ export function rueckmeldungenErzeugen(r: Rueckmeldung, docId: string): void {
  * Die KI sieht nur den Text ohne Namen (Kürzel). Übernommen wird nur, wenn die Lehrkraft den Text
  * inzwischen nicht geändert hat.
  */
+/**
+ * Bewertung neu vorschlagen – mit den Belegen und der Zählung der Lehrkraft (09.12.2026, Etappe 3): Die KI bekommt die
+ * geprüften Markierungen je Kriterium als verbindliche Feststellung und schlägt Punkte bzw. Stufen neu vor. Übernommen
+ * werden nur die Bewertungsteile (Tabelle, Teile, Gesamt, Kriterienstufen) – als unbestätigter Vorschlag; Text,
+ * Randnotizen und Markierungen bleiben, wie die Lehrkraft sie gesetzt hat.
+ */
+export function bewertungNeuVorschlagen(r: Rueckmeldung, docId: string, abgabeId: string): void {
+  const roh = r.abgaben.find((a) => a.id === abgabeId)
+  if (!roh?.bogen) return
+  const ctx = bogenKontext(r)
+  void starteAuftrag({
+    moduleId: 'rueckmeldung',
+    docId,
+    titel: r.meta.title || r.grundlage.titel || 'Rückmeldung',
+    art: `${roh.kuerzel}: Bewertung aus den Belegen`,
+    eingabe: r,
+    istOffen: () => bibliothek.istOffen(docId),
+    sperrt: false,
+    schluessel: `rueckmeldung-bewertung-${docId}-${abgabeId}`,
+    fehlerTitel: 'Die Bewertung konnte nicht neu vorgeschlagen werden',
+    arbeit: async (rm, k) => {
+      const a = rm.abgaben.find((x) => x.id === abgabeId)
+      if (!a?.bogen) throw new Error('Die Abgabe hat noch keinen Bogen.')
+      k.melde(`${a.kuerzel}: Bewertung wird aus den Belegen vorgeschlagen …`)
+      const frisch = await mitFrischemMaterial(rm)
+      const { text } = ohneNamen(a)
+      const anonym = { ...a, text }
+      const anfrage = bogenAnfrage(frisch.r, anonym, rueckmeldungSystem(rm), ctx)
+      anfrage.user = `${anfrage.user}\n\n${zaehlungFuerKi(zaehlung(rm, a))}`
+      const neu = bogenAus(await k.ai<unknown>(anfrage), frisch.r, anonym, ctx)
+      return { neu }
+    },
+    abschluss: () => 'Bewertung aus den Belegen vorgeschlagen – bitte prüfen und bestätigen',
+    ablegen: ({ neu }, rm) =>
+      bibliothek.legeAb(
+        docId,
+        rm,
+        (aktuell) => ({
+          ...aktuell,
+          abgaben: aktuell.abgaben.map((x) => {
+            if (x.id !== abgabeId || !x.bogen) return x
+            const offen = <T extends { bestaetigt?: boolean } | null | undefined>(w: T): T => (w ? ({ ...w, bestaetigt: false } as T) : w)
+            return {
+              ...x,
+              bogen: {
+                ...x.bogen,
+                ...(neu.tabelle ? { tabelle: neu.tabelle } : {}),
+                ...(neu.teile ? { teile: neu.teile } : {}),
+                ...(neu.gesamt ? { gesamt: offen(neu.gesamt) } : {}),
+                ...(neu.kriterienStufen ? { kriterienStufen: neu.kriterienStufen.map(offen) } : {})
+              }
+            }
+          })
+        }),
+        2
+      )
+  })
+}
+
 export function abgabenTrennen(r: Rueckmeldung, docId: string, ids: string[]): void {
   const offen = r.abgaben.filter((a) => ids.includes(a.id) && a.text.trim())
   if (!offen.length) return

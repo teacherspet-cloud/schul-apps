@@ -363,14 +363,16 @@ td.rm-zeile .rm-zeilen-werkzeug {
 }
 
 /* Vorschläge der KI (Etappe 2): übernehmen / verwerfen direkt an der Notiz */
-/* Über der Notiz (rechts oben), nicht in ihr – sonst wird die Notiz höher und schiebt die nächste von ihrer Zeile */
+/* Über der Notiz (links oben), nicht in ihr – sonst wird die Notiz höher und schiebt die nächste von ihrer Zeile;
+   rechts oben liegt schon die Werkzeugleiste (Zauberstab, Löschen) */
 .bl-notiz.vorschlag {
   position: relative;
 }
 .rm-vorschlag-knoepfe {
   position: absolute;
-  right: 0;
-  top: -3px;
+  left: -3mm;
+  top: -3.5mm;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.22);
   display: inline-flex;
   gap: 2px;
   padding: 1px;

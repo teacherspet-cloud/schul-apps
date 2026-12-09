@@ -318,6 +318,33 @@ try {
   pruefe((await zeile.locator('[data-rm-markerlegende]').count()) === 1, 'Legende der Textmarker im Bogen')
   await bildEl.screenshot({ path: join(out, 'bearbeitet.png') })
 
+  // Etappe 3 (09.12.2026): Belege & Zählung – Kriterium zuordnen, Flüchtigkeit, Bewertung aus den Belegen vorschlagen
+  const karte = zeile.locator('[data-rm-belege]')
+  await karte.scrollIntoViewIfNeeded()
+  await karte.locator('[data-rm-belege-auf]').click()
+  await page.waitForTimeout(300)
+  const markerZeile = karte.locator('[data-rm-beleg-kriterium="Filmische Mittel"]')
+  pruefe((await markerZeile.textContent())?.includes('„'), 'Der Textmarker steht als Beleg beim Kriterium')
+  const witNotiz = (await page.evaluate(() => window.__selftest.rmJetzt()?.abgaben?.[0]?.bogen?.rand ?? [])).find((r) => r.zitat === 'wit')?.id
+  const griffWit = zeile.locator(`[data-notiz="${witNotiz}"] .rm-klick`).first()
+  await griffWit.scrollIntoViewIfNeeded()
+  await griffWit.click()
+  await page.locator('[data-rm-fluechtig]').click()
+  await page.waitForTimeout(200)
+  await griffWit.click()
+  await page.locator('[data-rm-kriterium-wahl="Filmische Mittel"]').click()
+  await page.waitForTimeout(300)
+  const zaehl = await markerZeile.locator('[data-rm-zaehlung]').textContent()
+  pruefe(/1 R/.test(zaehl) && /Flüchtigkeit/.test(zaehl), `Zählung beim Kriterium: „${zaehl}"`)
+  const vorAnfragen = anfragen().length
+  await karte.locator('[data-rm-bewertung-neu]').click()
+  for (let i = 0; i < 40 && anfragen().length === vorAnfragen; i++) await page.waitForTimeout(250)
+  const neuAnfrage = anfragen().slice(vorAnfragen).find((z) => z.schemaName === 'rueckmeldung_bogen')
+  pruefe(neuAnfrage && /FESTSTELLUNGEN DER LEHRKRAFT/.test(neuAnfrage.user) && /Filmische Mittel: 1 R/.test(neuAnfrage.user), 'Bewertung aus den Belegen: die KI bekommt Zählung und Belege')
+  await page.waitForTimeout(1500)
+  const nachNeu = await page.evaluate(() => window.__selftest.rmJetzt()?.abgaben?.[0]?.bogen?.rand ?? [])
+  pruefe(nachNeu.some((r) => r.id === witNotiz && r.fluechtig), 'Randnotizen und Markierungen bleiben beim Neuvorschlag erhalten')
+
   // PDF und Word: die Markierungen gehen mit (PDF als Ebene über dem Bild, Word ins Bild gezeichnet)
   for (const [art, knopf] of [
     ['pdf', '[data-rm-pdf]'],
@@ -347,6 +374,7 @@ try {
   }
 } catch (e) {
   pruefe(false, `Abbruch – ${String(e.message).split('\n')[0]}`)
+  if (process.env.HS_DEBUG) console.log(String(e.message))
   await page.screenshot({ path: join(out, 'abbruch.png') }).catch(() => null)
 } finally {
   await app.close().catch(() => null)

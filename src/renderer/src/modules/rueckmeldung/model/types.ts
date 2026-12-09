@@ -113,6 +113,10 @@ export interface RandKommentar {
    * Merkmal gelten als bestätigt.
    */
   vorschlag?: true
+  /** Flüchtigkeitsfehler (Etappe 3): nur das Zeichen, selbst verbessern – in der Zählung getrennt ausgewiesen */
+  fluechtig?: true
+  /** Wiederholungsfehler „s. o." (wird nicht erneut gewertet); false = ausdrücklich kein Wiederholungsfehler */
+  wiederholung?: boolean
   /** Gilt wegen Notenschutz nur als Hinweis, fließt nicht in die Wertung ein */
   ohneWertung?: boolean
 }

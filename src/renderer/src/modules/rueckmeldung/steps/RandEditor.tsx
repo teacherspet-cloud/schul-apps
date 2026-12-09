@@ -6,6 +6,7 @@ import type { NummerierterKommentar, Textteil } from '../korrekturrand'
 import type { RandKommentar } from '../model/types'
 import { Editierbar, useBlatt, Zauberstab } from './blattTeile'
 import { kommentarAus, markerKriterien, WERKZEUGE, werkzeugVon } from '../markieren'
+import { kriterienNamen, kriteriumVon } from '../belege'
 
 export const ART_FARBE: Record<RandKommentar['art'], string> = { fehler: '#c62828', lob: '#2e7d32', hinweis: '#c62828' }
 export const ARTEN: { value: RandKommentar['art']; label: string }[] = [
@@ -131,6 +132,45 @@ export function RandNotiz({
               </Tooltip>
             ))}
           </div>
+          {/* Kriterium der Bewertung, Flüchtigkeit, Wiederholung (Etappe 3) */}
+          {kriterienNamen(c.r, c.a).length > 0 && (
+            <>
+              <Menu.Label>Kriterium{kriteriumVon(k, kriterienNamen(c.r, c.a))?.abgeleitet ? ' (aus dem Zeichen)' : ''}</Menu.Label>
+              {kriterienNamen(c.r, c.a).map((n) => (
+                <Menu.Item
+                  key={n}
+                  leftSection={kriteriumVon(k, kriterienNamen(c.r, c.a))?.name === n ? <IconCheck size={14} /> : <span style={{ width: 14 }} />}
+                  onClick={() => aendern((y) => (y.kriterium = n))}
+                  data-rm-kriterium-wahl={n}
+                >
+                  {n}
+                </Menu.Item>
+              ))}
+            </>
+          )}
+          {k.art === 'fehler' && (
+            <>
+              <Menu.Item
+                leftSection={k.fluechtig ? <IconCheck size={14} /> : <span style={{ width: 14 }} />}
+                onClick={() =>
+                  aendern((y) => {
+                    if (y.fluechtig) delete y.fluechtig
+                    else y.fluechtig = true
+                  })
+                }
+                data-rm-fluechtig
+              >
+                Flüchtigkeitsfehler
+              </Menu.Item>
+              <Menu.Item
+                leftSection={k.wiederholung ? <IconCheck size={14} /> : <span style={{ width: 14 }} />}
+                onClick={() => aendern((y) => (y.wiederholung = !y.wiederholung))}
+                data-rm-wiederholung
+              >
+                Wiederholungsfehler (s. o.)
+              </Menu.Item>
+            </>
+          )}
           <Menu.Label>Korrekturzeichen</Menu.Label>
           <div className="rm-zeichenwahl">
             <button type="button" className={!k.zeichen ? 'aktiv' : ''} onClick={() => aendern((y) => delete y.zeichen)}>
@@ -179,6 +219,11 @@ export function RandNotiz({
       </Menu>
       {!ohneNr && k.art === 'lob' && <span className="bl-haken">✓</span>}
       {!ohneNr && k.zeichen && <span className="bl-zeichen">{k.zeichen}:</span>}
+      {k.wiederholung && k.art === 'fehler' && (
+        <span className="bl-so" data-kein-text>
+          s. o.{' '}
+        </span>
+      )}
       {verbesserung && (
         <span className="bl-hs-vr" data-hs-verb-rand={k.id}>
           {c.n(verbesserung)}

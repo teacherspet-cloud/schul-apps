@@ -266,6 +266,8 @@ export const scanKommentare = (r: Rueckmeldung, a: Abgabe): boolean =>
 /** Korrekturrand am Text: gewählt und (bei Scans) nicht schon am Bild */
 export const textRand = (r: Rueckmeldung, a: Abgabe): boolean => hatForm(r.meta, 'rand') && !scanKommentare(r, a)
 const mitTabelle = (r: Rueckmeldung): boolean => hatForm(r.meta, 'tabelle') && Boolean(r.tabelle?.kriterien.length)
+/** Namen der Kriterien der Bewertungstabelle (eindeutig) */
+const tabellenKriterien = (r: Rueckmeldung): string[] => [...new Set((r.tabelle?.kriterien ?? []).map((k) => k.kriterium.trim()).filter(Boolean))]
 
 /** Das Antwortschema passt sich den gewählten Formen an – die KI liefert nur, was gebraucht wird */
 /**
@@ -380,6 +382,8 @@ export function bogenSchema(r: Rueckmeldung, a: Abgabe, ctx: BogenKontext = OHNE
         art: enumOf(['lob', 'fehler', 'hinweis']),
         // Markierungsart (09.12.2026): Klammer für Passagen, Einfügen (Zitat = Wort davor), Streichen; sonst Strich/Welle
         markierung: enumOf(['strich', 'welle', 'klammer', 'einfuegen', 'streichen']),
+        // Kriterium der Bewertungstabelle, zu dem die Stelle gehört (Etappe 3: Belege je Kriterium)
+        ...(mitTabelle(r) ? { kriterium: { ...enumOf(['', ...tabellenKriterien(r)]), description: 'Kriterium der Bewertungstabelle, zu dem die Stelle gehört (leer, wenn keins passt)' } } : {}),
         ...(scanKommentare(r, a)
           ? {
               verbesserung: str(
@@ -777,6 +781,7 @@ export function bogenAus(daten: unknown, r?: Rueckmeldung, a?: Abgabe, ctx: Boge
             art: kommentarArt,
             zeichen: zeichen || undefined,
             ...(['welle', 'klammer', 'einfuegen', 'streichen'].includes(text(k.markierung)) ? { markierung: text(k.markierung) as RandKommentar['markierung'] } : {}),
+            ...(r && mitTabelle(r) && tabellenKriterien(r).includes(text(k.kriterium)) ? { kriterium: text(k.kriterium) } : {}),
             ...(scan
               ? {
                   seite: Math.max(0, Math.min(Math.max(0, seiten - 1), Math.round(Number(k.seite) || 0))),

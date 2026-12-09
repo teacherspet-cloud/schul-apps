@@ -21,6 +21,7 @@ import {
   Tooltip,
   UnstyledButton
 } from '@mantine/core'
+import BelegeKarte from './BelegeKarte'
 import { offeneVorschlaege, vorschlaegeUebernehmen, vorschlaegeVerwerfen } from '../markieren'
 import { dokumentOeffnenWennBereit, openModule } from '../../../shared/navigation'
 import { ART_TITEL } from '../generation'
@@ -835,9 +836,10 @@ function BogenInhalt({ a, x }: { a: Abgabe; x: BogenAktionen }): React.JSX.Eleme
           {art === 'keine' ? 'die Rückmeldung bleibt ohne Bewertung.' : 'die Einstufung steht nur im eigenen Feld.'}
         </Alert>
       ) : null}
+      <BelegeKarte r={r} a={a} docId={docId} />
       <Text size="xs" c="dimmed">
-        Texte direkt auf dem Blatt ändern · Nummer einer Randnotiz: Art, Zeichen, Textstelle · Textstelle im Schülertext markieren: neue Notiz · Zauberstab: neu
-        erzeugen oder überarbeiten
+        Texte direkt auf dem Blatt ändern · Stelle markieren (Text auswählen, in der Handschrift über die Wörter ziehen): Fehler, Ausdruck, Lob, Passage,
+        Einfügen, Streichen, Textmarker · Menü einer Randnotiz: Art, Markierung, Kriterium, Zeichen · Zauberstab: neu erzeugen oder überarbeiten
       </Text>
       <Blatt
         r={r}
