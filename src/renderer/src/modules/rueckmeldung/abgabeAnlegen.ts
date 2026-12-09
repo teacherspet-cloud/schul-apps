@@ -28,9 +28,12 @@ export async function abgabenLesen(files: File[], melde: (text: string | null) =
   const gelesen: HochladeInhalt[] = []
   for (const f of files) {
     melde(`${f.name} wird gelesen …`)
-    const c = await extractContent(f, (m) => melde(`${f.name}: ${m}`), { renderPages: false, maxRenderedPages: 4 })
-    // Word kommt als HTML: nur der Text, ohne Tags und eingebettete Bilder; der unsichtbare KI-Test fällt weg
-    gelesen.push({ fileName: c.fileName, text: c.kind === 'image' ? '' : ohneKiTest(klartext(c.text)).text, kind: c.kind, pageImages: c.pageImages })
+    const c = await extractContent(f, (m) => melde(`${f.name}: ${m}`), { renderPages: false, maxRenderedPages: 8 })
+    // Word kommt als HTML: nur der Text, ohne Tags und eingebettete Bilder; der unsichtbare KI-Test fällt weg.
+    // Handschrift im PDF (iPad-Striche, Scan mit Texterkennung – 09.12.2026): Die Textebene hat nur das Gedruckte und
+    // Bruchstücke der Erkennung. Die Abgabe läuft wie ein Scan über die Seitenbilder; die KI überträgt sie wortgetreu.
+    const alsBild = c.kind === 'image' || (c.handschrift && c.pageImages.length > 0)
+    gelesen.push({ fileName: c.fileName, text: alsBild ? '' : ohneKiTest(klartext(c.text)).text, kind: c.kind, pageImages: c.pageImages })
   }
   melde(null)
   // Datenschutz: Hinweis und Namen ersetzen, bevor etwas zur KI geht

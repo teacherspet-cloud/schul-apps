@@ -1,6 +1,7 @@
 import * as pdfjs from 'pdfjs-dist'
 import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
 import { normalizeImage, readFileAsDataUrl } from '../util'
+import { istHandschriftSeite, seitenBefund } from './pdfHandschrift'
 
 pdfjs.GlobalWorkerOptions.workerSrc = pdfWorkerUrl
 
@@ -19,6 +20,11 @@ export interface ExtractedContent {
   pageCount: number
   /** Seiten, die gelesen wurden (1-basiert) */
   pagesRead: number[]
+  /**
+   * PDF mit Handschrift (Stift-Striche, z. B. am iPad) oder unsichtbarer Texterkennung (09.12.2026): Die Textebene
+   * enthält dann nur das Gedruckte und Bruchstücke der Erkennung – die Seiten liegen zusätzlich als Bilder bei.
+   */
+  handschrift?: boolean
 }
 
 export type ProgressFn = (message: string) => void
@@ -73,8 +79,17 @@ async function extractPdf(file: File, onProgress: ProgressFn, opts: ExtractOptio
 
   // 1. Versuch: Textebene (digitale PDFs)
   let text = ''
+  let handschrift = false
   for (const p of pages) {
     const page = await pdf.getPage(p)
+    if (!handschrift) {
+      try {
+        const ol = await page.getOperatorList()
+        handschrift = istHandschriftSeite(seitenBefund(ol.fnArray, ol.argsArray, pdfjs.OPS))
+      } catch {
+        // Befund ist nur ein Zusatz – ohne ihn bleibt es beim Lesen der Textebene
+      }
+    }
     const content = await page.getTextContent()
     let lastY: number | null = null
     text += `--- Seite ${p} ---\n`
@@ -98,6 +113,15 @@ async function extractPdf(file: File, onProgress: ProgressFn, opts: ExtractOptio
     pagesRead: pages
   }
   if (text.replace(/---.*---|[\s|]/g, '').length > 80) {
+    // Handschrift: Seiten immer als Bilder mitgeben – nur dort ist der geschriebene Text vollständig
+    if (handschrift) {
+      const rendered = pages.slice(0, opts.maxRenderedPages ?? 6)
+      for (const p of rendered) {
+        onProgress(`Seite ${p} mit Handschrift wird gerendert …`)
+        result.pageImages.push(await renderPdfPage(pdf, p))
+      }
+      return { ...result, text, handschrift: true }
+    }
     if (!opts.renderPages) return { ...result, text }
     const rendered = pages.slice(0, opts.maxRenderedPages ?? 6)
     for (const p of rendered) {
@@ -113,7 +137,7 @@ async function extractPdf(file: File, onProgress: ProgressFn, opts: ExtractOptio
     onProgress(`Seite ${p} wird gerendert …`)
     result.pageImages.push(await renderPdfPage(pdf, p))
   }
-  return { ...result, pagesRead: rendered }
+  return { ...result, pagesRead: rendered, ...(handschrift ? { handschrift: true } : {}) }
 }
 
 async function renderPdfPage(pdf: pdfjs.PDFDocumentProxy, pageNumber: number): Promise<string> {
