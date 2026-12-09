@@ -229,7 +229,8 @@ export function blattModell(r: Rueckmeldung, a: Abgabe, opt: BlattOptionen = {})
     name: a.name.trim() || a.kuerzel,
     einstufung: w ? einstufungFuer(r, w) : null
   }
-  const rand = b.rand ?? []
+  // Vorschläge der KI (Etappe 2): nur in der Ansicht der Lehrkraft, nie im Bogen für die Lernenden
+  const rand = (b.rand ?? []).filter((k) => opt.ansicht || !k.vorschlag)
   let absaetze: BlattModell['absaetze'] = null
   let ohneStelle: NummerierterKommentar[] = []
   let scans: BlattModell['scans'] = null
@@ -816,6 +817,8 @@ export const BLATT_CSS = `
 .bl-m.klammer, .bl-m.einfuegen, .bl-m.marker { text-decoration: none; }
 .bl-m.streichen { text-decoration-line: line-through; text-decoration-thickness: 0.35mm; text-underline-offset: 0; }
 .bl-m.marker { border-radius: 0.6mm; padding: 0 0.3mm; box-decoration-break: clone; -webkit-box-decoration-break: clone; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.bl-m.vorschlag { text-decoration-style: dashed; opacity: 0.55; }
+.bl-notiz.vorschlag { opacity: 0.6; }
 .bl-kl { font-family: var(--hand); color: var(--rot); font-weight: 700; font-size: 1.15em; margin: 0 0.4mm; }
 .bl-einf { font-family: Calibri, Carlito, Arial, sans-serif; color: var(--rot); font-weight: 700; font-size: 0.9em; vertical-align: -0.9mm; margin-left: 0.3mm; }
 .bl-nr-t { font-size: 7pt; font-weight: 700; color: var(--rot); line-height: 0; vertical-align: super; margin-left: 0.3mm; user-select: none; font-family: Calibri, Carlito, Arial, sans-serif; }

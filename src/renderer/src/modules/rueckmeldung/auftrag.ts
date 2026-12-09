@@ -76,6 +76,8 @@ export function rueckmeldungenErzeugen(r: Rueckmeldung, docId: string): void {
           const { text, pseudonyme } = ohneNamen(a)
           const anonym = { ...a, text }
           const bogen = bogenAus(await k.ai<unknown>(bogenAnfrage(frisch.r, anonym, rueckmeldungSystem(rm), ctx)), frisch.r, anonym, ctx)
+          // Markierungen der KI sind Vorschläge – erst Bestätigtes steht im Bogen für die Lernenden (09.12.2026, Etappe 2)
+          if (bogen.rand) bogen.rand = bogen.rand.map((x) => ({ ...x, vorschlag: true as const }))
           fertig.set(a.id, { ...a, pseudonyme, bogen })
           // Live-Vorschau (02.10.2026): jeder Bogen, sobald er geschrieben ist
           k.zeige({ r: { ...rm, abgaben: rm.abgaben.map((x) => fertig.get(x.id) ?? x) }, fertig: [...fertig.keys()] } satisfies RueckmeldungsStand, {

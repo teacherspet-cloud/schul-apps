@@ -86,6 +86,8 @@ export default function ScanEditor({
           x.x = r1(klemme(alt.x + dx))
           x.y = r1(klemme(alt.y + dy))
           x.gesetzt = true
+          // Verschieben bestätigt einen Vorschlag der KI
+          delete x.vorschlag
         }, `marker-${id}`)
       }
       const ende = (): void => {

@@ -107,6 +107,12 @@ export interface RandKommentar {
   kriterium?: string
   /** Von der Lehrkraft verschoben oder gesetzt */
   gesetzt?: boolean
+  /**
+   * Vorschlag der KI, noch nicht bestätigt (09.12.2026, Etappe 2): blass in der Ansicht, fehlt im Bogen für die
+   * Lernenden (PDF, Word, Druck). Übernehmen, Bearbeiten oder Verschieben bestätigt ihn. Ältere Kommentare ohne das
+   * Merkmal gelten als bestätigt.
+   */
+  vorschlag?: true
   /** Gilt wegen Notenschutz nur als Hinweis, fließt nicht in die Wertung ein */
   ohneWertung?: boolean
 }

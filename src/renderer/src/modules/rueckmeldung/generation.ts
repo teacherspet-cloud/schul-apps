@@ -378,6 +378,8 @@ export function bogenSchema(r: Rueckmeldung, a: Abgabe, ctx: BogenKontext = OHNE
         text: str('Kommentar am Rand: kurz, konkret, bei Fehlern mit Verbesserung'),
         zeichen: enumOf(zeichen),
         art: enumOf(['lob', 'fehler', 'hinweis']),
+        // Markierungsart (09.12.2026): Klammer für Passagen, Einfügen (Zitat = Wort davor), Streichen; sonst Strich/Welle
+        markierung: enumOf(['strich', 'welle', 'klammer', 'einfuegen', 'streichen']),
         ...(scanKommentare(r, a)
           ? {
               verbesserung: str(
@@ -454,7 +456,7 @@ export function bogenAnfrage(r: Rueckmeldung, a: Abgabe, system: string, ctx: Bo
     mitTabelle(r) ? '- Bewerte JEDES Kriterium der Bewertungstabelle (Kennung in eckigen Klammern) mit Punkten bzw. Stufe und kurzer Begründung.' : '',
     ...teilRegeln(r),
     hatForm(m, 'rand') || scan
-      ? `- Korrekturrand (29.09.2026: Fehler zuverlässig markieren): JEDEN Rechtschreib-, Grammatik-, Zeichensetzungs- und Wortfehler einzeln markieren – art „fehler", Zitat = nur das fehlerhafte Wort bzw. die kurze Wortgruppe, Text = Korrekturzeichen-Bedeutung knapp und die VERBESSERUNG (z. B. „dargestellt"). Keinen Fehler auslassen, auch wenn es viele sind (bis zu 60 Kommentare); bei Wiederholung desselben Fehlers jede Stelle markieren. Zusätzlich 2–5 Kommentare mit Lob bzw. inhaltlichen Hinweisen. Reihenfolge wie im Text. Das Zitat steht WÖRTLICH so in der Arbeit (mit dem Fehler).${zeichenListe.length ? ` Korrekturzeichen NUR aus dieser Liste (bei Lob und Hinweisen leer): ${zeichenListe.join('; ')}.` : ''}`
+      ? `- Korrekturrand (29.09.2026: Fehler zuverlässig markieren): JEDEN Rechtschreib-, Grammatik-, Zeichensetzungs- und Wortfehler einzeln markieren – art „fehler", Zitat = nur das fehlerhafte Wort bzw. die kurze Wortgruppe, Text = Korrekturzeichen-Bedeutung knapp und die VERBESSERUNG (z. B. „dargestellt"). Keinen Fehler auslassen, auch wenn es viele sind (bis zu 60 Kommentare); bei Wiederholung desselben Fehlers jede Stelle markieren. Zusätzlich 2–5 Kommentare mit Lob bzw. inhaltlichen Hinweisen. Reihenfolge wie im Text. Das Zitat steht WÖRTLICH so in der Arbeit (mit dem Fehler). Markierung: „klammer" für Kommentare zu einer ganzen Passage (Satz oder mehr), „einfuegen" wenn etwas fehlt (Zitat = das Wort davor), „streichen" für Überflüssiges, „welle" für Ausdruck/Stil, sonst „strich". ${zeichenListe.length ? ` Korrekturzeichen NUR aus dieser Liste (bei Lob und Hinweisen leer): ${zeichenListe.join('; ')}.` : ''}`
       : '',
     scan
       ? '- Die Arbeit liegt auch als Bild bei (Handschrift): Gib für jeden Randkommentar Seite und ungefähre Lage (x, y in Prozent) der Stelle im Bild an. Das Zitat steht WÖRTLICH so im Text der Arbeit (dieselben Wörter wie dort, mit Fehlern) – die App findet daran die Wörter in der Handschrift. Bei Fehlern steht die Verbesserung kurz in verbesserung (sie wird über das Wort geschrieben); text ist der Kommentar am Rand.'
@@ -774,6 +776,7 @@ export function bogenAus(daten: unknown, r?: Rueckmeldung, a?: Abgabe, ctx: Boge
             text: text(k.text),
             art: kommentarArt,
             zeichen: zeichen || undefined,
+            ...(['welle', 'klammer', 'einfuegen', 'streichen'].includes(text(k.markierung)) ? { markierung: text(k.markierung) as RandKommentar['markierung'] } : {}),
             ...(scan
               ? {
                   seite: Math.max(0, Math.min(Math.max(0, seiten - 1), Math.round(Number(k.seite) || 0))),

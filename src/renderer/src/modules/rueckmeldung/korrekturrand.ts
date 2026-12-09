@@ -77,6 +77,8 @@ export interface Textteil {
   farbe?: string
   /** Erster Teil der Stelle (Klammer auf) */
   anfang?: boolean
+  /** Vorschlag der KI, noch nicht bestätigt (nur in der Ansicht) */
+  vorschlag?: boolean
 }
 
 export interface RandAbsatz {
@@ -114,11 +116,20 @@ export function randLayout(text: string, rand: RandKommentar[], name: (s: string
   gefunden.sort((a, b) => a.t.start - b.t.start || a.t.ende - b.t.ende)
   const nummeriert = gefunden.map((g, i) => ({ ...g, nr: i + 1 }))
   // Überlappende Stellen: nur die erste wird markiert, die Nummer der zweiten steht am Ende der ersten
-  const marken: { start: number; ende: number; nrn: number[]; art: RandKommentar['art']; stil: MarkenStil; farbe?: string }[] = []
+  const marken: { start: number; ende: number; nrn: number[]; art: RandKommentar['art']; stil: MarkenStil; farbe?: string; vorschlag?: boolean }[] = []
   for (const g of nummeriert) {
     const letzte = marken[marken.length - 1]
     if (letzte && g.t.start < letzte.ende) letzte.nrn.push(g.nr)
-    else marken.push({ start: g.t.start, ende: g.t.ende, nrn: [g.nr], art: g.k.art, stil: markenStil(g.k), ...(g.k.farbe ? { farbe: g.k.farbe } : {}) })
+    else
+      marken.push({
+        start: g.t.start,
+        ende: g.t.ende,
+        nrn: [g.nr],
+        art: g.k.art,
+        stil: markenStil(g.k),
+        ...(g.k.farbe ? { farbe: g.k.farbe } : {}),
+        ...(g.k.vorschlag ? { vorschlag: true } : {})
+      })
   }
 
   // Absätze mit Versatz
@@ -143,7 +154,8 @@ export function randLayout(text: string, rand: RandKommentar[], name: (s: string
         art: mk.art,
         stil: mk.stil,
         ...(mk.farbe ? { farbe: mk.farbe } : {}),
-        ...(s === mk.start ? { anfang: true } : {})
+        ...(s === mk.start ? { anfang: true } : {}),
+        ...(mk.vorschlag ? { vorschlag: true } : {})
       })
       if (endetHier && mk.nrn.length > 1) for (const n of mk.nrn.slice(1)) teile.push({ text: '', nr: n, art: mk.art })
       pos = e

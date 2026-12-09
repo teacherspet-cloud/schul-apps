@@ -1,5 +1,5 @@
 import { ActionIcon, Menu, TextInput, Tooltip } from '@mantine/core'
-import { IconCheck, IconCursorText, IconTrash } from '@tabler/icons-react'
+import { IconCheck, IconCursorText, IconTrash, IconX } from '@tabler/icons-react'
 import { Fragment } from 'react'
 import { absatzFolge, MARKER_FARBEN, markenStil, notizText, teilStil } from '../blattLayout'
 import type { NummerierterKommentar, Textteil } from '../korrekturrand'
@@ -40,7 +40,10 @@ export function RandNotiz({
   const aendern = (fn: (x: RandKommentar) => void, gruppe?: string): void =>
     c.setzeRand((rand) => {
       const x = rand.find((y) => y.id === k.id)
-      if (x) fn(x)
+      if (!x) return
+      fn(x)
+      // Bearbeiten bestätigt einen Vorschlag der KI (Etappe 2)
+      delete x.vorschlag
     }, gruppe)
   const loeschen = (): void =>
     c.setzeRand((rand) => {
@@ -50,11 +53,12 @@ export function RandNotiz({
   const stelle = { art: 'rand' as const, id: k.id }
   return (
     <div
-      className={`bl-notiz ${k.art} rm-notiz${c.laeuft(stelle) ? ' rm-laeuft' : ''}`}
+      className={`bl-notiz ${k.art} rm-notiz${c.laeuft(stelle) ? ' rm-laeuft' : ''}${k.vorschlag ? ' vorschlag' : ''}`}
       style={stil}
       data-rand-kommentar
       data-notiz={k.id}
       data-notiz-nr={g.nr}
+      {...(k.vorschlag ? { 'data-rm-vorschlag': k.id } : {})}
       data-kein-text
     >
       <Menu position="bottom-start" width={230} withinPortal>
@@ -190,6 +194,20 @@ export function RandNotiz({
         autoFokus={c.fokus === k.id}
       />
       {k.ohneWertung && <span className="bl-ow"> (ohne Wertung)</span>}
+      {k.vorschlag && (
+        <span className="rm-vorschlag-knoepfe rm-nur-ansicht" data-kein-text>
+          <Tooltip label="Vorschlag der KI übernehmen – steht dann im Bogen">
+            <ActionIcon size="sm" variant="light" color="teal" onClick={() => aendern(() => undefined)} aria-label="Vorschlag übernehmen" data-rm-vorschlag-ja>
+              <IconCheck size={14} />
+            </ActionIcon>
+          </Tooltip>
+          <Tooltip label="Vorschlag verwerfen">
+            <ActionIcon size="sm" variant="light" color="gray" onClick={loeschen} aria-label="Vorschlag verwerfen" data-rm-vorschlag-nein>
+              <IconX size={14} />
+            </ActionIcon>
+          </Tooltip>
+        </span>
+      )}
       <span className="rm-werkzeug rm-nur-ansicht">
         <Zauberstab stelle={stelle} label="Notiz mit KI bearbeiten" />
         <Tooltip label="Notiz löschen">
@@ -214,7 +232,7 @@ export function TextTeil({ t, stil }: { t: Textteil; stil: (nr: number | undefin
         </span>
       )}
       {t.text && (
-        <span className={`bl-m ${s}`} style={s === 'marker' ? { backgroundColor: t.farbe ?? MARKER_FARBEN[0] } : undefined}>
+        <span className={`bl-m ${s}${t.vorschlag ? ' vorschlag' : ''}`} style={s === 'marker' ? { backgroundColor: t.farbe ?? MARKER_FARBEN[0] } : undefined}>
           {t.text}
         </span>
       )}

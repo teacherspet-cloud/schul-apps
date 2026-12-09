@@ -3,6 +3,7 @@ import { IconCheck } from '@tabler/icons-react'
 import { gesamtEinstufen, kriterienEinstufen, offeneBestaetigungen } from '../art'
 import type { Bogen, Rueckmeldung } from '../model/types'
 import { useRueckmeldung } from '../store'
+import { offeneVorschlaege, vorschlaegeUebernehmen, vorschlaegeVerwerfen } from '../markieren'
 import EinstufungWahl from './EinstufungWahl'
 
 /** Alle Vorschläge eines Bogens bestätigen (Gesamteinstufung und Kriterien) */
@@ -26,6 +27,12 @@ export default function ExportSperre({ ids, weiter, schliessen }: { ids: string[
   const { dok: r, update } = useRueckmeldung()
   const liste = r && ids ? r.abgaben.filter((a) => ids.includes(a.id) && a.bogen) : []
   const offen = r && ids ? offeneAbgaben(r, ids) : []
+  // Offene Vorschläge der KI am Rand (Etappe 2) – sie fehlen im Bogen, solange sie nicht übernommen sind
+  const mitVorschlaegen = liste.filter((a) => offeneVorschlaege(a.bogen).length)
+  const vorschlaegeAlle = (ja: boolean): void =>
+    update((d) => {
+      for (const a of d.abgaben) if (a.bogen && ids?.includes(a.id)) (ja ? vorschlaegeUebernehmen : vorschlaegeVerwerfen)(a.bogen)
+    })
   const bestaetige = (id: string): void =>
     update((d) => {
       const b = d.abgaben.find((a) => a.id === id)?.bogen
@@ -40,13 +47,31 @@ export default function ExportSperre({ ids, weiter, schliessen }: { ids: string[
     weiter()
   }
   return (
-    <Modal opened={Boolean(ids)} onClose={schliessen} title="Einstufung bestätigen" size="lg" data-rm-sperre>
+    <Modal opened={Boolean(ids)} onClose={schliessen} title={offen.length ? 'Einstufung bestätigen' : 'Vor dem Export'} size="lg" data-rm-sperre>
       {r && (
         <Stack gap="sm" data-rm-sperre>
           <Text size="sm">
             Die KI schlägt die Einstufung nur vor – ausgegeben wird erst, was bestätigt ist.{' '}
             {offen.length ? `Noch offen: ${offen.length === 1 ? 'eine Abgabe' : `${offen.length} Abgaben`}.` : 'Alles bestätigt.'}
           </Text>
+          {mitVorschlaegen.length > 0 && (
+            <Paper withBorder p="xs" radius="md" bg="var(--mantine-color-orange-light)" data-rm-sperre-vorschlaege>
+              <Stack gap={6}>
+                <Text size="sm">
+                  Noch {mitVorschlaegen.reduce((n, a) => n + offeneVorschlaege(a.bogen).length, 0)} Markierungen der KI sind nicht übernommen (
+                  {mitVorschlaegen.map((a) => a.name.trim() || a.kuerzel).join(', ')}). Sie erscheinen nicht im Bogen.
+                </Text>
+                <Group gap="xs">
+                  <Button size="xs" color="teal" variant="light" leftSection={<IconCheck size={14} />} onClick={() => vorschlaegeAlle(true)} data-rm-sperre-vorschlaege-ja>
+                    Alle übernehmen
+                  </Button>
+                  <Button size="xs" color="gray" variant="subtle" onClick={() => vorschlaegeAlle(false)} data-rm-sperre-vorschlaege-nein>
+                    Alle verwerfen
+                  </Button>
+                </Group>
+              </Stack>
+            </Paper>
+          )}
           {liste.map((a) => {
             const b = a.bogen as Bogen
             const fehlt = offeneBestaetigungen(r.meta, b)

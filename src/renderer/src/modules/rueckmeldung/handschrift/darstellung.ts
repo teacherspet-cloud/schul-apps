@@ -114,12 +114,21 @@ export function markenTeile(
   const kasten = (st: Stelle): Record<string, string> => ({ left: `${st.x}%`, top: `${st.y}%`, width: `${st.w}%`, height: `${st.h}%` })
   for (const g of notizen) {
     const k = g.k
+    const vor = out.length
+    teileVon(g)
+    // Vorschlag der KI: alle Teile blass/gestrichelt (Etappe 2)
+    if (k.vorschlag) for (let i = vor; i < out.length; i++) out[i].klasse += ' vorschlag'
+  }
+  return out
+
+  function teileVon(g: NummerierterKommentar): void {
+    const k = g.k
     const stellen = (k.stellen ?? []).filter((st) => st.seite === seite)
     if (!stellen.length) {
       // Ohne Stelle in der Handschrift: nummerierter Marker an der Schätzung (wie bisher)
       if ((k.seite ?? 0) === seite)
         out.push({ key: `${k.id}-m`, id: k.id, klasse: `bl-marker ${k.art}`, stil: { left: `${k.x ?? 50}%`, top: `${k.y ?? 50}%` }, text: String(g.nr), griff: true, nr: g.nr })
-      continue
+      return
     }
     const s = stil(g)
     stellen.forEach((st, i) => {
@@ -146,7 +155,6 @@ export function markenTeile(
       })
     }
   }
-  return out
 }
 
 const stilText = (o: Record<string, string>): string =>
@@ -183,6 +191,11 @@ export const HANDSCHRIFT_CSS = `
 .bl-hs-stelle.streichen::after { bottom: auto; top: 52%; height: 0.45mm; }
 .bl-hs-stelle.marker { mix-blend-mode: multiply; opacity: 0.55; border-radius: 0.8mm; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 .bl-hs-stelle.marker::after, .bl-hs-stelle.klammer::after, .bl-hs-stelle.einfuegen::after { display: none; }
+/* Vorschlag der KI (Etappe 2, nur in der Ansicht der Lehrkraft): blass, gestrichelt */
+.bl-hs-stelle.vorschlag, .bl-hs-klammer.vorschlag, .bl-hs-verb.vorschlag, .bl-hs-haken.vorschlag, .bl-hs-einf.vorschlag, .bl-marker.vorschlag { opacity: 0.42; }
+.bl-hs-stelle.vorschlag { outline: 0.25mm dashed rgba(198, 40, 40, 0.55); outline-offset: 0.3mm; border-radius: 0.6mm; }
+.bl-hs-stelle.lob.vorschlag { outline-color: rgba(46, 125, 50, 0.55); }
+.bl-hs-klammer.vorschlag { border-style: dashed; }
 .bl-hs-klammer { position: absolute; width: 1.4mm; border: 0.5mm solid var(--rot); border-left: none; border-radius: 0 1.2mm 1.2mm 0; pointer-events: none; }
 .bl-hs-einf { position: absolute; transform: translate(-50%, -55%); font-family: Calibri, Carlito, Arial, sans-serif; font-weight: 700; color: var(--rot); font-size: 11pt; line-height: 1;
   text-shadow: 0 0 0.35mm #fff; pointer-events: none; }

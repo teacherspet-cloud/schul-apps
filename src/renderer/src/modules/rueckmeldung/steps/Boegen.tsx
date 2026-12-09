@@ -21,6 +21,7 @@ import {
   Tooltip,
   UnstyledButton
 } from '@mantine/core'
+import { offeneVorschlaege, vorschlaegeUebernehmen, vorschlaegeVerwerfen } from '../markieren'
 import { dokumentOeffnenWennBereit, openModule } from '../../../shared/navigation'
 import { ART_TITEL } from '../generation'
 import { bogenUeberschriften } from '../render/texte'
@@ -166,7 +167,8 @@ export default function Boegen(): React.JSX.Element | null {
   const mitFreigabe = (ids: string[], aktion: () => void): void => {
     const d = useRueckmeldung.getState().dok
     if (!d) return
-    if (offeneAbgaben(d, ids).length) setSperre({ ids, weiter: aktion })
+    // Auch offene Vorschläge der KI am Rand (Etappe 2): vor dem Export entscheiden
+    if (offeneAbgaben(d, ids).length || ids.some((id) => offeneVorschlaege(d.abgaben.find((a) => a.id === id)?.bogen).length)) setSperre({ ids, weiter: aktion })
     else aktion()
   }
   /** Die Abgaben zum Zeitpunkt des Exports (nach einer Bestätigung frisch aus dem Store) */
@@ -741,7 +743,23 @@ function BogenInhalt({ a, x }: { a: Abgabe; x: BogenAktionen }): React.JSX.Eleme
                 Alle Vorschläge bestätigen
               </Button>
             )}
-            {aufScan(a) && (
+            {/* Vorschläge der KI am Rand (Etappe 2): alle auf einmal übernehmen oder verwerfen */}
+            {offeneVorschlaege(bogen).length > 0 && (
+              <Group gap={4} wrap="nowrap" data-rm-vorschlaege={offeneVorschlaege(bogen).length}>
+                <Tooltip label="Markierungen der KI sind Vorschläge (blass). Im Bogen für die Lernenden steht nur, was übernommen ist. Bearbeiten oder Verschieben übernimmt einen Vorschlag.">
+                  <Badge color="orange" variant="light">
+                    {offeneVorschlaege(bogen).length} Vorschl{offeneVorschlaege(bogen).length === 1 ? 'ag' : 'äge'}
+                  </Badge>
+                </Tooltip>
+                <Button size="compact-xs" color="teal" variant="light" leftSection={<IconCheck size={12} />} onClick={() => setzeBogen(vorschlaegeUebernehmen)} data-rm-vorschlaege-ja>
+                  Alle übernehmen
+                </Button>
+                <Button size="compact-xs" color="gray" variant="subtle" onClick={() => setzeBogen(vorschlaegeVerwerfen)} data-rm-vorschlaege-nein>
+                  Verwerfen
+                </Button>
+              </Group>
+            )}
+            {aufScan(a) && !a.handschrift && (
               <Tooltip label="Mit einem Klick ins Bild eine neue Notiz an dieser Stelle anlegen">
                 <Button
                   size="xs"

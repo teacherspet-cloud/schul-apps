@@ -23,7 +23,8 @@ function ladeBild(src: string): Promise<HTMLImageElement> {
 
 /** Alle Seiten einer Abgabe mit Markern; höchstens 1600 px breit (Word-Dateien bleiben handlich) */
 export async function scanMitMarkern(a: Abgabe): Promise<{ dataUrl: string; width: number; height: number }[]> {
-  const reihe = scanReihenfolge(a.bogen?.rand ?? [])
+  // Vorschläge der KI (nicht bestätigt) stehen nicht im Bogen für die Lernenden (Etappe 2)
+  const reihe = scanReihenfolge((a.bogen?.rand ?? []).filter((k) => !k.vorschlag))
   const out: { dataUrl: string; width: number; height: number }[] = []
   for (const [s, src] of (a.scans ?? []).entries()) {
     const img = await ladeBild(src)

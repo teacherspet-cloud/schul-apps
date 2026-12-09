@@ -361,3 +361,15 @@ td.rm-zeile .rm-zeilen-werkzeug {
   border-radius: 2px;
   pointer-events: none;
 }
+
+/* Vorschläge der KI (Etappe 2): übernehmen / verwerfen direkt an der Notiz */
+.rm-vorschlag-knoepfe {
+  display: inline-flex;
+  gap: 2px;
+  margin-left: 4px;
+  vertical-align: middle;
+  opacity: 1;
+}
+.bl-notiz.vorschlag:hover {
+  opacity: 1;
+}

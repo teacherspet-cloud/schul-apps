@@ -90,6 +90,17 @@ export function werkzeugVon(k: Pick<RandKommentar, 'art' | 'markierung'>): Werkz
   return k.art === 'lob' ? 'lob' : k.art === 'hinweis' ? 'hinweis' : 'fehler'
 }
 
+/** Offene Vorschläge der KI am Rand (Etappe 2) */
+export const offeneVorschlaege = (b: { rand?: RandKommentar[] } | undefined): RandKommentar[] => (b?.rand ?? []).filter((k) => k.vorschlag)
+
+/** Alle Vorschläge übernehmen bzw. verwerfen (Bogen wird verändert) */
+export function vorschlaegeUebernehmen(b: { rand?: RandKommentar[] }): void {
+  for (const k of b.rand ?? []) delete k.vorschlag
+}
+export function vorschlaegeVerwerfen(b: { rand?: RandKommentar[] }): void {
+  if (b.rand) b.rand = b.rand.filter((k) => !k.vorschlag)
+}
+
 /** Legende der Textmarker im Bogen: je Farbe ihr Kriterium (bzw. der Kommentar, wenn keins gewählt ist) */
 export function markerLegende(rand: RandKommentar[]): { farbe: string; name: string }[] {
   const out = new Map<string, string>()
