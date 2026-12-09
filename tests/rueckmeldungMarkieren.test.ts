@@ -115,3 +115,42 @@ describe('Handschrift', () => {
     expect(markenHtml(notizen, 0, (g) => markenStil(g.k), 170)).toContain('background-color:#8ce99a')
   })
 })
+
+describe('Vorschläge der KI (Etappe 2)', () => {
+  it('übernehmen, verwerfen, offene zählen', async () => {
+    const { offeneVorschlaege, vorschlaegeUebernehmen, vorschlaegeVerwerfen } = await import('../src/renderer/src/modules/rueckmeldung/markieren')
+    const b = { rand: [{ id: '1', zitat: 'a', text: '', art: 'fehler', vorschlag: true }, { id: '2', zitat: 'b', text: '', art: 'lob' }] as RandKommentar[] }
+    expect(offeneVorschlaege(b).map((k) => k.id)).toEqual(['1'])
+    const c = structuredClone(b)
+    vorschlaegeUebernehmen(c)
+    expect(offeneVorschlaege(c)).toHaveLength(0)
+    expect(c.rand).toHaveLength(2)
+    vorschlaegeVerwerfen(b)
+    expect(b.rand.map((k) => k.id)).toEqual(['2'])
+  })
+  it('im Bogen für die Lernenden fehlen Vorschläge, in der Ansicht stehen sie da', async () => {
+    const { blattModell } = await import('../src/renderer/src/modules/rueckmeldung/blattLayout')
+    const r = { meta: { formen: ['rand'], anrede: 'du', subjectLabel: 'Deutsch', grade: 7, title: '' }, grundlage: { titel: 'T', aufgaben: '', erwartung: '' } } as unknown as Rueckmeldung
+    const a = {
+      id: 'a',
+      kuerzel: 'S1',
+      name: '',
+      dateiname: '',
+      text: 'Ich finde das gut.',
+      bilder: [],
+      bogen: {
+        staerken: [],
+        schritte: [],
+        kriterien: [],
+        rand: [
+          { id: 'v', zitat: 'finde', text: 'KI', art: 'fehler', vorschlag: true },
+          { id: 'b', zitat: 'gut', text: 'bestätigt', art: 'lob' }
+        ]
+      }
+    } as unknown as Abgabe
+    const druck = blattModell(r, a).absaetze!.flatMap((x) => x.notizen.map((g) => g.k.id))
+    const ansicht = blattModell(r, a, { ansicht: true }).absaetze!.flatMap((x) => x.notizen.map((g) => g.k.id))
+    expect(druck).toEqual(['b'])
+    expect(ansicht.sort()).toEqual(['b', 'v'])
+  })
+})

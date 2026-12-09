@@ -209,6 +209,24 @@ try {
     `Unterstreichungen, Verbesserungen (${blatt.verb.join(', ')}) und Haken`
   )
   pruefe(blatt.marker === 1 && blatt.nummern === 1, 'Nur der Kommentar ohne Stelle trägt eine Nummer')
+  // Etappe 2 (09.12.2026): Markierungen der KI sind Vorschläge – blass, einzeln verwerfen, im Kopf gezählt
+  pruefe(a.bogen.rand.every((r) => r.vorschlag), 'Alle Markierungen der KI sind Vorschläge')
+  pruefe((await zeile.locator('[data-rm-vorschlaege]').getAttribute('data-rm-vorschlaege')) === String(a.bogen.rand.length), 'Der Kopf zählt die offenen Vorschläge')
+  pruefe((await zeile.locator('.bl-hs-stelle.vorschlag').count()) >= 5, 'Vorschläge erscheinen blass auf der Handschrift')
+  const ohneStelleId = a.bogen.rand.find((r) => !r.stellen?.length)?.id
+  const nein = zeile.locator(`[data-rm-vorschlag="${ohneStelleId}"] [data-rm-vorschlag-nein]`)
+  await nein.scrollIntoViewIfNeeded()
+  await nein.click()
+  await page.waitForTimeout(300)
+  const nachNein = await page.evaluate(() => window.__selftest.rmJetzt()?.abgaben?.[0]?.bogen?.rand ?? [])
+  pruefe(nachNein.length === a.bogen.rand.length - 1 && !nachNein.some((r) => r.id === ohneStelleId), 'Ein Vorschlag verworfen')
+  const witVorschlag = nachNein.find((r) => r.zitat === 'wit')
+  const ja = zeile.locator(`[data-rm-vorschlag="${witVorschlag.id}"] [data-rm-vorschlag-ja]`)
+  await ja.scrollIntoViewIfNeeded()
+  await ja.click()
+  await page.waitForTimeout(300)
+  const nachJa = await page.evaluate((i) => window.__selftest.rmJetzt()?.abgaben?.[0]?.bogen?.rand?.find((r) => r.id === i), witVorschlag.id)
+  pruefe(nachJa && !nachJa.vorschlag, 'Ein Vorschlag übernommen')
   // Jede Seite ins Bild holen und fotografieren (außerhalb des Fensters bleibt das Foto leer)
   const seitenZahl = await zeile.locator('[data-rm-scan]').count()
   for (let s = 0; s < seitenZahl; s++) {
@@ -311,6 +329,14 @@ try {
       dialog.showSaveDialog = async () => ({ canceled: false, filePath: p })
     }, pfad)
     await zeile.locator(knopf).click()
+    // Offene Vorschläge: das Fenster vor dem Export nennt sie – alle übernehmen, dann fortfahren
+    const hinweis = page.locator('[data-rm-sperre-vorschlaege]').filter({ visible: true })
+    if (await hinweis.waitFor({ timeout: 3000 }).then(() => true, () => false)) {
+      pruefe(true, 'Vor dem Export: Hinweis auf offene Vorschläge')
+      await page.locator('[data-rm-sperre-vorschlaege-ja]').click()
+      await page.waitForTimeout(200)
+      await page.locator('[data-rm-sperre-weiter]').click()
+    }
     const bis = Date.now() + 30000
     while (Date.now() < bis && !existsSync(pfad)) await page.waitForTimeout(300)
     await page.waitForTimeout(800)

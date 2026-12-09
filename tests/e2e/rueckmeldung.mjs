@@ -162,6 +162,12 @@ const pdfSpeichern = async (z, datei) => {
     dialog.showSaveDialog = async () => ({ canceled: false, filePath: p })
   }, pfad)
   await z.locator('[data-rm-pdf]').click()
+  // Offene Vorschläge der KI (Etappe 2): im Fenster vor dem Export alle übernehmen und weiter
+  const hinweis = page.locator('[data-rm-sperre-vorschlaege-ja]').filter({ visible: true })
+  if (await hinweis.waitFor({ timeout: 1500 }).then(() => true, () => false)) {
+    await hinweis.click()
+    await page.locator('[data-rm-sperre-weiter]').filter({ visible: true }).click()
+  }
   const ende = Date.now() + 20000
   while (Date.now() < ende && !existsSync(pfad)) await page.waitForTimeout(300)
   await page.waitForTimeout(500)
@@ -460,6 +466,12 @@ try {
   pruefe(JSON.stringify(nachher?.staerken) === JSON.stringify(vorher?.staerken) && nachher?.rand?.length === vorher?.rand?.length, 'Der Rest des Bogens bleibt')
   const stelleAnfrage = anfragen().filter((z) => z.schemaName === 'rueckmeldung_stelle').pop()
   pruefe(Boolean(stelleAnfrage) && !/Lea|Schmidt/.test(stelleAnfrage.user) && /BISHERIGE FASSUNG/.test(stelleAnfrage.user), 'Die Anfrage des Zauberstabs kennt nur Kürzel')
+  // Vorschläge der KI am Rand (Etappe 2, 09.12.2026): im Kopf alle übernehmen – danach kein Hinweis mehr vor dem Export
+  const alleJa = page.locator('[data-rm-vorschlaege-ja]').filter({ visible: true })
+  pruefe((await alleJa.count()) === 1, 'Offene Vorschläge der KI stehen im Kopf des Bogens')
+  if (await alleJa.count()) await alleJa.first().click()
+  await page.waitForTimeout(300)
+  pruefe((await page.locator('[data-rm-vorschlaege]').filter({ visible: true }).count()) === 0, 'Alle Vorschläge übernommen')
   // PDF ohne Sperre (bestätigt) – Datei entsteht
   const pdfPfad = join(out, 'blatt-app.pdf')
   rmSync(pdfPfad, { force: true })
@@ -704,6 +716,14 @@ try {
     dialog.showSaveDialog = async () => ({ canceled: false, filePath: pfad })
   }, langPdf)
   await zeile('S2').locator('[data-rm-pdf]').click()
+  {
+    // Offene Vorschläge der KI (Etappe 2): übernehmen und weiter
+    const h = page.locator('[data-rm-sperre-vorschlaege-ja]').filter({ visible: true })
+    if (await h.waitFor({ timeout: 1500 }).then(() => true, () => false)) {
+      await h.click()
+      await page.locator('[data-rm-sperre-weiter]').filter({ visible: true }).click()
+    }
+  }
   const ende8 = Date.now() + 20000
   while (Date.now() < ende8 && !existsSync(langPdf)) await page.waitForTimeout(300)
   pruefe(existsSync(langPdf), 'Das PDF der langen Abgabe entsteht')

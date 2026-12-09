@@ -363,12 +363,20 @@ td.rm-zeile .rm-zeilen-werkzeug {
 }
 
 /* Vorschläge der KI (Etappe 2): übernehmen / verwerfen direkt an der Notiz */
+/* Über der Notiz (rechts oben), nicht in ihr – sonst wird die Notiz höher und schiebt die nächste von ihrer Zeile */
+.bl-notiz.vorschlag {
+  position: relative;
+}
 .rm-vorschlag-knoepfe {
+  position: absolute;
+  right: 0;
+  top: -3px;
   display: inline-flex;
   gap: 2px;
-  margin-left: 4px;
-  vertical-align: middle;
-  opacity: 1;
+  padding: 1px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.9);
+  z-index: 2;
 }
 .bl-notiz.vorschlag:hover {
   opacity: 1;
