@@ -17,6 +17,7 @@ import {
   type GeleseneDatei
 } from './aufgabeAusMaterial'
 import { fremdsprachlich, spracheErgaenzen, teileAusKi } from './teilbewertung'
+import { mitHandschriftLage } from './handschrift/bild'
 import { bogenAnfrage, bogenAus, ohneNamen, transkriptAnfrage, transkriptUebernehmen, type BogenKontext } from './generation'
 import type { Abgabe, Bewertungstabelle, Rueckmeldung } from './model/types'
 import type { RueckmeldungsStand } from './steps/RueckmeldungVorschau'
@@ -65,6 +66,9 @@ export function rueckmeldungenErzeugen(r: Rueckmeldung, docId: string): void {
           let a = roh
           if (!a.text.trim() && a.bilder.length) {
             a = transkriptUebernehmen(a, await k.ai<unknown>(transkriptAnfrage(a)))
+            // Handschrift: Lage jedes Wortes im Bild – die Kommentare sitzen dann direkt an den Wörtern (09.12.2026)
+            k.melde(`${roh.kuerzel}: Handschrift wird vermessen …`)
+            a = await mitHandschriftLage(a)
             // Mit übertragene Aufgabenzeilen (gedrucktes Arbeitsblatt) per Abgleich abtrennen – rückgängig machbar
             a = trennungAnwenden(a, trenneNachAufgabe(a.text, rm.grundlage.aufgaben, rm.grundlage.erwartung), 'abgleich')
           }

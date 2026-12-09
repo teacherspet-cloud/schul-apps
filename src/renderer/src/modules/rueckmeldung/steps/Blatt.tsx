@@ -173,7 +173,7 @@ export default function Blatt({
       case 'kopf':
         return <Kopf e={md.kopf.einstufung} titel={md.kopf.titel} unter={md.kopf.unter} name={md.kopf.name} />
       case 'scan':
-        return <ScanEditor seite={b.seite} src={b.src} notizen={b.notizen} markerSetzen={markerSetzen} gesetzt={() => setMarkerSetzen(false)} />
+        return <ScanEditor seite={b.seite} src={b.src} notizen={b.notizen} verhaeltnis={b.verhaeltnis} markerSetzen={markerSetzen} gesetzt={() => setMarkerSetzen(false)} />
       case 'abs':
         return <RandEditor index={b.index} teile={b.teile} notizen={b.notizen} stil={stil} verschieben={setVerschiebt} />
       case 'ohne':

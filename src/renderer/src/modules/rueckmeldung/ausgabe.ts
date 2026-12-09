@@ -11,6 +11,7 @@
  * Ein Nachteilsausgleich steht NIE auf dem Bogen der Lernenden – nur in der Notenübersicht der
  * Lehrkraft; Großdruck wirkt sich nur auf die Schriftgröße aus.
  */
+import { anDerHandschrift, scanHoeheMm, verbesserungAmRand } from './handschrift/darstellung'
 import { bogenUeberschriften, type BogenUeberschriften } from './render/texte'
 import {
   AlignmentType,
@@ -154,13 +155,31 @@ export async function boegenDocx(r: Rueckmeldung, abgaben: Abgabe[], opt: Ausgab
     )
 
     // Schülertext mit Korrekturrand bzw. Scans
+    const seitenVerhaeltnis = (g: NummerierterKommentar): number | undefined => md.scans?.[g.k.seite ?? 0]?.verhaeltnis
     const notiz = (g: NummerierterKommentar): Paragraph =>
       new Paragraph({
         spacing: { after: 80 },
         children: [
-          new TextRun({ text: `${g.nr} `, bold: true, color: g.k.art === 'lob' ? GRUEN : ROT, size: pt(15), font: 'Calibri' }),
+          // Handschrift: ohne Nummer wie von Hand (die Stelle ist im Bild unterstrichen)
+          ...(anDerHandschrift(g.k)
+            ? []
+            : [new TextRun({ text: `${g.nr} `, bold: true, color: g.k.art === 'lob' ? GRUEN : ROT, size: pt(15), font: 'Calibri' })]),
           ...(g.k.art === 'lob' ? [hand('✓ ', GRUEN)] : []),
-          ...(g.k.zeichen ? [new TextRun({ text: `${g.k.zeichen}: `, bold: true, font: HAND, color: ROT, size: pt(21) })] : []),
+          ...(g.k.zeichen
+            ? [
+                new TextRun({
+                  text: `${g.k.zeichen}${notizText(g.k).trim() || g.k.verbesserung ? ':' : ''} `,
+                  bold: true,
+                  font: HAND,
+                  color: ROT,
+                  size: pt(21)
+                })
+              ]
+            : []),
+          // Handschrift mit engen Zeilen: Verbesserung am Rand (wie im Blatt)
+          ...(verbesserungAmRand(g.k, scanHoeheMm(seitenVerhaeltnis(g)))
+            ? [new TextRun({ text: `${n(g.k.verbesserung ?? '')}${notizText(g.k).trim() ? ' – ' : ''}`, bold: true, font: HAND, color: ROT, size: pt(21) })]
+            : []),
           hand(n(notizText(g.k)), g.k.art === 'lob' ? GRUEN : ROT),
           ...(g.k.ohneWertung ? [new TextRun({ text: ' (ohne Wertung)', size: 16, color: '777777' })] : [])
         ]

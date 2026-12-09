@@ -123,10 +123,16 @@ export function randLayout(text: string, rand: RandKommentar[], name: (s: string
 
 /** Nummern für Scan-Kommentare: nach Seite, dann von oben nach unten */
 export function scanReihenfolge(rand: RandKommentar[]): NummerierterKommentar[] {
-  return [...rand]
-    .map((k, i) => ({ k, i }))
-    .sort((a, b) => (a.k.seite ?? 0) - (b.k.seite ?? 0) || (a.k.y ?? 50) - (b.k.y ?? 50) || a.i - b.i)
-    .map(({ k }, i) => ({ nr: i + 1, k }))
+  return (
+    [...rand]
+      .map((k, i) => ({ k, i }))
+      // Dieselbe Zeile (Handschrift: fast gleiche Höhe) von links nach rechts
+      .sort((a, b) => {
+        const dy = (a.k.y ?? 50) - (b.k.y ?? 50)
+        return (a.k.seite ?? 0) - (b.k.seite ?? 0) || (Math.abs(dy) < 1 ? (a.k.x ?? 50) - (b.k.x ?? 50) : dy) || a.i - b.i
+      })
+      .map(({ k }, i) => ({ nr: i + 1, k }))
+  )
 }
 
 /** Lage eines Scan-Kommentars auf 0–100 begrenzen */

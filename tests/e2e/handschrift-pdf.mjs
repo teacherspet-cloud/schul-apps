@@ -48,7 +48,8 @@ async function blatt(hand) {
   }
   // Unsichtbare Texterkennung darüber (Darstellung 3), in Bruchstücken
   seite.pushOperators(pushGraphicsState(), setTextRenderingMode(TextRenderingMode.Invisible))
-  for (const [i, wort] of ['is', 'a', 'drama', 'colour', 'and', 'the', 'absence', 'of', 'it', 'smart'].entries()) seite.drawText(wort, { x: 45 + i * 40, y: 690, size: 12, font })
+  for (const [i, wort] of ['is', 'a', 'drama', 'colour', 'and', 'the', 'absence', 'of', 'it', 'smart'].entries())
+    seite.drawText(wort, { x: 45 + i * 40, y: 690, size: 12, font })
   seite.pushOperators(popGraphicsState())
   return pdf.save()
 }

@@ -405,19 +405,26 @@ function AbgabenSchrittInhalt(): React.JSX.Element | null {
                               )}
                             </Stack>
                           ) : (
-                            <Textarea
-                              size="xs"
-                              autosize
-                              minRows={2}
-                              maxRows={10}
-                              placeholder="Text der Abgabe"
-                              value={a.text}
-                              onChange={(e) => {
-                                const x = e.currentTarget.value
-                                update((d) => (d.abgaben[i].text = x), `rm-text-${a.id}`)
-                              }}
-                              aria-label={`Text von ${a.kuerzel}`}
-                            />
+                            <>
+                              {a.handschrift && (
+                                <Text size="xs" c="dimmed" data-rm-abschrift-hinweis>
+                                  Abschrift der Handschrift – nur zum Prüfen und Verbessern. Im Bogen steht die Handschrift selbst, markiert an den Wörtern.
+                                </Text>
+                              )}
+                              <Textarea
+                                size="xs"
+                                autosize
+                                minRows={2}
+                                maxRows={10}
+                                placeholder="Text der Abgabe"
+                                value={a.text}
+                                onChange={(e) => {
+                                  const x = e.currentTarget.value
+                                  update((d) => (d.abgaben[i].text = x), `rm-text-${a.id}`)
+                                }}
+                                aria-label={`Text von ${a.kuerzel}`}
+                              />
+                            </>
                           )}
                         </Stack>
                       </Collapse>

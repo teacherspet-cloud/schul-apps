@@ -1,4 +1,4 @@
-import { ActionIcon, Menu, Tooltip } from '@mantine/core'
+import { ActionIcon, Menu, TextInput, Tooltip } from '@mantine/core'
 import { IconCheck, IconCursorText, IconTrash } from '@tabler/icons-react'
 import { Fragment } from 'react'
 import { absatzFolge, markenStil, notizText } from '../blattLayout'
@@ -19,7 +19,21 @@ export const ARTEN: { value: RandKommentar['art']; label: string }[] = [
  * „Textstelle neu markieren" und Löschen; daneben der Zauberstab. Beginnt der Text schon mit dem
  * Korrekturzeichen („W: …"), steht es nur einmal da (`notizText`).
  */
-export function RandNotiz({ g, verschieben }: { g: NummerierterKommentar; verschieben?: (id: string) => void }): React.JSX.Element {
+export function RandNotiz({
+  g,
+  verschieben,
+  ohneNr = false,
+  stil,
+  verbesserung
+}: {
+  g: NummerierterKommentar
+  verschieben?: (id: string) => void
+  /** Handschrift (09.12.2026): wie von Hand ohne Nummer – das Menü öffnet sich über Zeichen bzw. Haken */
+  ohneNr?: boolean
+  stil?: React.CSSProperties
+  /** Handschrift: Verbesserung am Rand (enge Zeilen) – geändert wird sie im Menü */
+  verbesserung?: string
+}): React.JSX.Element {
   const c = useBlatt()
   const k = g.k
   const aendern = (fn: (x: RandKommentar) => void, gruppe?: string): void =>
@@ -34,12 +48,31 @@ export function RandNotiz({ g, verschieben }: { g: NummerierterKommentar; versch
     })
   const stelle = { art: 'rand' as const, id: k.id }
   return (
-    <div className={`bl-notiz ${k.art} rm-notiz${c.laeuft(stelle) ? ' rm-laeuft' : ''}`} data-rand-kommentar data-notiz={k.id} data-notiz-nr={g.nr} data-kein-text>
+    <div
+      className={`bl-notiz ${k.art} rm-notiz${c.laeuft(stelle) ? ' rm-laeuft' : ''}`}
+      style={stil}
+      data-rand-kommentar
+      data-notiz={k.id}
+      data-notiz-nr={g.nr}
+      data-kein-text
+    >
       <Menu position="bottom-start" width={230} withinPortal>
         <Menu.Target>
-          <span className="bl-nr rm-klick" role="button" tabIndex={0} aria-label={`Notiz ${g.nr}: Art und Zeichen`}>
-            {g.nr}
-          </span>
+          {ohneNr ? (
+            <span
+              className={`${k.art === 'lob' ? 'bl-haken' : 'bl-zeichen'} rm-klick`}
+              role="button"
+              tabIndex={0}
+              aria-label={`Notiz ${g.nr}: Art und Zeichen`}
+              data-notiz-griff
+            >
+              {k.art === 'lob' ? '✓' : k.zeichen ? `${k.zeichen}${notizText(k).trim() || verbesserung ? ':' : ''}` : '•'}
+            </span>
+          ) : (
+            <span className="bl-nr rm-klick" role="button" tabIndex={0} aria-label={`Notiz ${g.nr}: Art und Zeichen`}>
+              {g.nr}
+            </span>
+          )}
         </Menu.Target>
         <Menu.Dropdown>
           <Menu.Label>Art</Menu.Label>
@@ -63,6 +96,26 @@ export function RandNotiz({ g, verschieben }: { g: NummerierterKommentar; versch
                 </Tooltip>
               ))}
           </div>
+          {ohneNr && k.art !== 'lob' && (
+            <>
+              <Menu.Label>Verbesserung (über dem Wort bzw. am Rand)</Menu.Label>
+              <div style={{ padding: '0 8px 6px' }}>
+                <TextInput
+                  size="xs"
+                  defaultValue={k.verbesserung ?? ''}
+                  placeholder="z. B. with"
+                  onChange={(e) => {
+                    const v = e.currentTarget.value
+                    aendern((y) => {
+                      if (v.trim()) y.verbesserung = v
+                      else delete y.verbesserung
+                    }, `rm-verb-${k.id}`)
+                  }}
+                  data-rm-verbesserung
+                />
+              </div>
+            </>
+          )}
           <Menu.Divider />
           {verschieben && (
             <Menu.Item leftSection={<IconCursorText size={14} />} onClick={() => verschieben(k.id)} data-rm-verschieben>
@@ -74,8 +127,14 @@ export function RandNotiz({ g, verschieben }: { g: NummerierterKommentar; versch
           </Menu.Item>
         </Menu.Dropdown>
       </Menu>
-      {k.art === 'lob' && <span className="bl-haken">✓</span>}
-      {k.zeichen && <span className="bl-zeichen">{k.zeichen}:</span>}
+      {!ohneNr && k.art === 'lob' && <span className="bl-haken">✓</span>}
+      {!ohneNr && k.zeichen && <span className="bl-zeichen">{k.zeichen}:</span>}
+      {verbesserung && (
+        <span className="bl-hs-vr" data-hs-verb-rand={k.id}>
+          {c.n(verbesserung)}
+          {' – '}
+        </span>
+      )}
       <Editierbar
         wert={c.n(notizText(k))}
         onText={(x) => aendern((y) => (y.text = c.roh(x)), `rm-notiz-${k.id}`)}

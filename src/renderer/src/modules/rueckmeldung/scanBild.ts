@@ -3,10 +3,14 @@
  * als Ebene über dem Bild; Word kennt keine frei liegenden Formen in Tabellenzellen, deshalb
  * werden sie hier in eine Kopie des Bildes gezeichnet (Canvas, nur im Fenster verfügbar).
  */
+import { HANDSCHRIFT, markenStil } from './blattLayout'
+import { scanHoeheMm, verbesserungOben } from './handschrift/darstellung'
 import { scanReihenfolge } from './korrekturrand'
 import type { Abgabe } from './model/types'
 
 const FARBE: Record<string, string> = { fehler: '#c62828', lob: '#2e7d32', hinweis: '#1565c0' }
+/** Handschriftähnliche Schrift für Verbesserungen im Bild – dieselbe wie im Blatt */
+const HAND = HANDSCHRIFT
 
 function ladeBild(src: string): Promise<HTMLImageElement> {
   return new Promise((ok, fehler) => {
@@ -33,7 +37,51 @@ export async function scanMitMarkern(a: Abgabe): Promise<{ dataUrl: string; widt
     if (!g) throw new Error('Zeichnen ist in diesem Fenster nicht möglich.')
     g.drawImage(img, 0, 0, w, h)
     const r = Math.max(14, Math.round(w / 55))
-    for (const { nr, k } of reihe.filter((x) => (x.k.seite ?? 0) === s)) {
+    for (const { nr, k } of reihe.filter((x) => (x.k.seite ?? 0) === s || x.k.stellen?.some((st) => st.seite === s))) {
+      const stellen = (k.stellen ?? []).filter((st) => st.seite === s)
+      if (stellen.length) {
+        // Handschrift (09.12.2026): wie von Hand – Unterstreichung bzw. Welle, Verbesserung darüber, Haken bei Lob
+        const farbe = k.art === 'lob' ? FARBE.lob : FARBE.fehler
+        const stil = markenStil(k)
+        g.strokeStyle = farbe
+        g.fillStyle = farbe
+        g.lineCap = 'round'
+        stellen.forEach((st, i) => {
+          const x0 = (st.x / 100) * w
+          const x1 = ((st.x + st.w) / 100) * w
+          const y0 = ((st.y + st.h) / 100) * h + 2
+          g.lineWidth = Math.max(2, w / (stil === 'hinweis' ? 600 : 380))
+          g.beginPath()
+          if (stil === 'wellig') {
+            const welle = Math.max(6, w / 160)
+            g.moveTo(x0, y0)
+            for (let x = x0, n = 0; x < x1; x += welle / 2, n++)
+              g.quadraticCurveTo(x + welle / 4, y0 + (n % 2 ? welle / 3 : -welle / 3), Math.min(x1, x + welle / 2), y0)
+          } else {
+            g.moveTo(x0, y0)
+            g.lineTo(x1, y0)
+          }
+          g.stroke()
+          const gr = Math.max(14, Math.round(w / 58))
+          g.font = `${gr}px ${HAND}`
+          g.textBaseline = 'alphabetic'
+          g.textAlign = 'left'
+          // Über dem Wort nur bei genug Platz zwischen den Zeilen (wie im Blatt), sonst steht sie am Rand
+          if (i === 0 && verbesserungOben(k, scanHoeheMm(h / w))) {
+            // Klein auf der Schreiblinie über dem Wort, rote Schrift mit feinem hellem Rand (wie im Blatt)
+            const ty = (st.y / 100) * h + gr * 0.4
+            g.lineWidth = Math.max(2, gr / 8)
+            g.strokeStyle = '#ffffff'
+            g.strokeText(k.verbesserung ?? '', x0, ty)
+            g.fillStyle = farbe
+            g.fillText(k.verbesserung ?? '', x0, ty)
+            g.strokeStyle = farbe
+          }
+          if (i === stellen.length - 1 && k.art === 'lob') g.fillText('✓', x1 + 3, (st.y / 100) * h + gr * 0.8)
+        })
+        continue
+      }
+      if ((k.seite ?? 0) !== s) continue
       const x = ((k.x ?? 50) / 100) * w
       const y = ((k.y ?? 50) / 100) * h
       g.beginPath()
@@ -57,6 +105,7 @@ export async function scanMitMarkern(a: Abgabe): Promise<{ dataUrl: string; widt
 
 export async function scanBilderFuer(abgaben: Abgabe[]): Promise<Map<string, { dataUrl: string; width: number; height: number }[]>> {
   const map = new Map<string, { dataUrl: string; width: number; height: number }[]>()
-  for (const a of abgaben) if (a.scans?.length && a.bogen?.rand?.some((k) => k.seite != null)) map.set(a.id, await scanMitMarkern(a))
+  for (const a of abgaben)
+    if (a.scans?.length && (a.bogen?.rand?.some((k) => k.seite != null) || a.handschrift?.zeilen.length)) map.set(a.id, await scanMitMarkern(a))
   return map
 }

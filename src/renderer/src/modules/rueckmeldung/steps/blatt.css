@@ -292,3 +292,21 @@ td.rm-zeile .rm-zeilen-werkzeug {
   --ai-color: #9c36b5;
   color: #9c36b5;
 }
+
+/* Handschrift (09.12.2026): Unterstreichung anfassen und verschieben – die Fläche des Wortes ist der Griff */
+.rm-hs-zieh {
+  pointer-events: auto !important;
+  cursor: grab;
+  border-radius: 1mm;
+}
+.rm-hs-zieh:hover {
+  background: rgba(198, 40, 40, 0.08);
+  outline: 0.3mm dashed rgba(198, 40, 40, 0.5);
+}
+.rm-hs-zieh.lob:hover {
+  background: rgba(46, 125, 50, 0.08);
+  outline-color: rgba(46, 125, 50, 0.5);
+}
+[data-notiz-griff] {
+  cursor: pointer;
+}

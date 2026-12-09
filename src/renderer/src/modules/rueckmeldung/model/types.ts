@@ -25,6 +25,7 @@ import type { Zuordnung } from '@shared/pseudonymisierung'
 import type { BilingualVorgaben } from '../../arbeitsblatt/model/types'
 
 /** Formen der Rückmeldung – mehrere wählbar */
+import type { Handschrift, Stelle } from '../handschrift/lage'
 export type FormArt = 'schriftlich' | 'tipps' | 'tabelle' | 'rand' | 'scan' | 'ueberarbeitung'
 
 /** Einstufung – genau eine oder keine */
@@ -87,6 +88,13 @@ export interface RandKommentar {
   seite?: number
   x?: number
   y?: number
+  /**
+   * Handschrift (09.12.2026): die markierten Wörter im Seitenbild – je berührter Zeile ein Kasten in Prozent. Daran
+   * zeichnet der Bogen Unterstreichung, Verbesserung und die Notiz am Rand auf Höhe der Zeile (wie mit Rotstift).
+   */
+  stellen?: Stelle[]
+  /** Verbesserung über dem Wort (nur bei Fehlern, kurz: „with", „While") */
+  verbesserung?: string
   /** Von der Lehrkraft verschoben oder gesetzt */
   gesetzt?: boolean
   /** Gilt wegen Notenschutz nur als Hinweis, fließt nicht in die Wertung ein */
@@ -203,6 +211,11 @@ export interface Abgabe {
   trennung?: { zeilen: number; quelle: 'abgleich' | 'ki'; entfernt?: string[]; keineAntwort?: 'leer' | 'lehrerfassung' }
   /** Nachteilsausgleich für diese Abgabe (nur Maßnahmen, nie eine Diagnose) */
   ausgleich?: Nachteilsausgleich
+  /**
+   * Handschrift vermessen (09.12.2026): Zeilen der Abschrift mit der Lage jedes Wortes im Seitenbild – Grundlage der
+   * Markierungen auf der Handschrift. Fehlt bei getippten Abgaben und älteren Scans.
+   */
+  handschrift?: Handschrift
   /** Familiensprache für die Elternfassung (Code aus shared/familiensprachen.ts) */
   familiensprache?: string
   bogen?: Bogen

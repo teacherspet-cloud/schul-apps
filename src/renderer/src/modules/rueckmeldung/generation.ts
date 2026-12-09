@@ -12,7 +12,7 @@ import { ohneTrenner } from '@shared/blattKiSchutz'
 import { korrigiereOperatorformen } from '@shared/operatoren/satzbau'
 import { geschichteFeedbackBaustein } from '@shared/operatoren/geschichteSchreibformen'
 import { ersetzeNamen, findeNamen, type Zuordnung } from '@shared/pseudonymisierung'
-import { arr, enumOf, int, obj, str, type Schema } from '../../shared/aiSchema'
+import { arr, bool, enumOf, int, obj, str, type Schema } from '../../shared/aiSchema'
 import { describeBlock, describeSheet } from '../arbeitsblatt/generation/describe'
 import type { Worksheet } from '../arbeitsblatt/model/types'
 import { normalisiereArbeit } from '../klassenarbeit/model/fassungen'
@@ -34,6 +34,7 @@ import { ausgleichAnweisung, maxSchritte, ohneRechtschreibung } from './nachteil
 import { tabelleText } from './tabelle'
 import { begruendungMitDeckel, oberstufeVon, sprachRegeln, tabelleDeckeln, teileDeckeln, teileDeckelSatz, umfangBefund } from './sprachmassstab'
 import { klartext, ohneKiTest } from './abgabeTrennen'
+import { stellenSetzen, textAusZeilen, type AbschriftZeile } from './handschrift/lage'
 import { fundstellenRegel, kiAufgaben } from './fundstellen'
 import type { Abgabe, Bogen, BogenKriterium, Einschaetzung, Einstufungswert, Grundlage, GrundlageArt, RandKommentar, Rueckmeldung } from './model/types'
 
@@ -154,7 +155,15 @@ export async function ladeGrundlage(
 // ---------- Foto/Scan → Text ----------
 
 const TRANSKRIPT = obj({
-  text: str('Der Text der Schülerarbeit, Wort für Wort übertragen – mit allen Fehlern, nichts verbessert'),
+  // Zeilenweise (09.12.2026): Die App sucht jede Zeile im Bild – für Markierungen direkt auf der Handschrift
+  zeilen: arr(
+    obj({
+      seite: int('Bild, auf dem die Zeile steht (0 = erstes Bild)'),
+      y: int('Senkrechte Lage der MITTE der Zeile in Prozent der Bildhöhe (0 = oben, 100 = unten)'),
+      text: str('Die Zeile Wort für Wort, genau so umbrochen wie auf dem Blatt – mit allen Fehlern, nichts verbessert'),
+      absatz: bool('true, wenn mit dieser Zeile ein neuer Absatz beginnt')
+    })
+  ),
   unleserlich: str('Stellen, die sich nicht sicher lesen ließen, kurz genannt – sonst leer'),
   erkannteNamen: arr(str('Personennamen, die in der Arbeit stehen (Name im Kopf, Unterschrift, Namen von Mitschülern)'))
 })
@@ -165,6 +174,8 @@ export function transkriptAnfrage(a: Abgabe): StructuredRequest {
       'Du überträgst handschriftliche oder gedruckte Schülerarbeiten wortgetreu in Text. Du verbesserst nichts: Rechtschreib-, Grammatik- und Zeichensetzungsfehler bleiben stehen, weil die Lehrkraft genau dazu eine Rückmeldung gibt.',
     user: [
       'Übertrage den Text auf den Bildern (in der Reihenfolge der Seiten). Durchgestrichenes weglassen, Einfügungen an ihrer Stelle einsetzen.',
+      'ZEILENWEISE: Jede geschriebene Zeile ist ein Eintrag in zeilen – mit genau den Wörtern dieser Zeile auf dem Blatt (nicht zusammenfassen, nicht neu umbrechen), dem Bild (seite) und der Höhe ihrer Mitte (y in Prozent). Ein Trennstrich am Zeilenende bleibt stehen.',
+      'Steht die Arbeit auf einem gedruckten Arbeitsblatt, überträgst du NUR, was die Person selbst geschrieben hat – nicht die gedruckte Aufgabenstellung, Überschriften, Kopf- und Fußzeilen des Blatts.',
       'Personennamen nennst du zusätzlich im Feld erkannteNamen; im Text lässt du sie stehen – die App ersetzt sie.'
     ].join('\n'),
     images: a.bilder,
@@ -173,14 +184,26 @@ export function transkriptAnfrage(a: Abgabe): StructuredRequest {
   }
 }
 
-/** Antwort der Übertragung → Text mit Kürzel statt Namen */
+/** Antwort der Übertragung → Text mit Kürzel statt Namen; die Zeilen bleiben für die Lage im Bild (handschrift/bild.ts) */
 export function transkriptUebernehmen(a: Abgabe, daten: unknown): Abgabe {
-  const d = (daten ?? {}) as { text?: unknown; unleserlich?: unknown; erkannteNamen?: unknown }
-  const roh = String(d.text ?? '').trim()
+  const d = (daten ?? {}) as { text?: unknown; zeilen?: unknown; unleserlich?: unknown; erkannteNamen?: unknown }
+  const seiten = Math.max(1, a.bilder.length || a.scans?.length || 1)
+  const zeilenRoh: AbschriftZeile[] = (Array.isArray(d.zeilen) ? d.zeilen : [])
+    .map((z) => (z ?? {}) as Record<string, unknown>)
+    .map((z) => ({
+      seite: Math.max(0, Math.min(seiten - 1, Math.round(Number(z.seite) || 0))),
+      y: klemme(Number(z.y)),
+      text: String(z.text ?? '').trim(),
+      ...(z.absatz === true ? { absatz: true } : {})
+    }))
+    .filter((z) => z.text)
+  const roh = (zeilenRoh.length ? textAusZeilen(zeilenRoh) : String(d.text ?? '')).trim()
   if (!roh) throw new Error('Auf den Bildern wurde kein Text erkannt.')
   const namen = (Array.isArray(d.erkannteNamen) ? d.erkannteNamen : []).map((n) => String(n ?? '').trim()).filter((n) => n.length > 1)
   // Alle erkannten Namen bekommen das Kürzel der Abgabe – die Arbeit gehört EINER Person; Namen Dritter werden ebenfalls unkenntlich
   const { text, zuordnung } = ersetzeNamen(roh, namen, a.pseudonyme ?? [])
+  // Dieselben Kürzel in den Zeilen – die Zitate der KI (mit Kürzeln) finden so ihre Wörter
+  const zeilen = zeilenRoh.map((z) => ({ ...z, text: zuordnung.length ? ersetzeNamen(z.text, namen, zuordnung).text : z.text }))
   const hinweis = String(d.unleserlich ?? '').trim()
   // Die Seitenbilder bleiben als `scans` erhalten – für Kommentare neben dem eingescannten Text (29.09.2026)
   return {
@@ -188,7 +211,9 @@ export function transkriptUebernehmen(a: Abgabe, daten: unknown): Abgabe {
     text: hinweis ? `${text}\n\n[unleserlich: ${hinweis}]` : text,
     bilder: [],
     scans: a.scans?.length ? a.scans : a.bilder,
-    pseudonyme: zuordnung
+    pseudonyme: zuordnung,
+    // Lage der Wörter rechnet die App danach im Bild nach (auftrag.ts → handschriftVermessen)
+    ...(zeilen.length ? { handschrift: { seiten: [], zeilen: zeilen.map((z) => ({ ...z, woerter: [] })) } } : {})
   }
 }
 
@@ -232,8 +257,12 @@ export interface BogenKontext {
 
 const OHNE_KONTEXT: BogenKontext = { zeichen: [] }
 
-/** Kommentare am Scan: Hat die Abgabe Bilder und ist die Form gewählt? */
-export const scanKommentare = (r: Rueckmeldung, a: Abgabe): boolean => hatForm(r.meta, 'scan') && Boolean(a.scans?.length || a.bilder.length)
+/**
+ * Kommentare am Scan: Hat die Abgabe Bilder und ist eine Randform gewählt? Seit 09.12.2026 auch beim Korrekturrand –
+ * bei handschriftlichen Abgaben bleibt die Handschrift im Bogen stehen und wird dort markiert (nicht die Abschrift).
+ */
+export const scanKommentare = (r: Rueckmeldung, a: Abgabe): boolean =>
+  (hatForm(r.meta, 'scan') || hatForm(r.meta, 'rand')) && Boolean(a.scans?.length || a.bilder.length)
 /** Korrekturrand am Text: gewählt und (bei Scans) nicht schon am Bild */
 export const textRand = (r: Rueckmeldung, a: Abgabe): boolean => hatForm(r.meta, 'rand') && !scanKommentare(r, a)
 const mitTabelle = (r: Rueckmeldung): boolean => hatForm(r.meta, 'tabelle') && Boolean(r.tabelle?.kriterien.length)
@@ -351,6 +380,9 @@ export function bogenSchema(r: Rueckmeldung, a: Abgabe, ctx: BogenKontext = OHNE
         art: enumOf(['lob', 'fehler', 'hinweis']),
         ...(scanKommentare(r, a)
           ? {
+              verbesserung: str(
+                'Nur bei art „fehler": die richtige Form der Stelle, so kurz wie möglich (1–4 Wörter, z. B. „with"), wie eine Lehrkraft sie über das Wort schreibt; sonst leer'
+              ),
               seite: int('Seite des Bildes, auf der die Stelle steht (0 = erstes Bild)'),
               x: int('Waagerechte Lage der Stelle in Prozent der Bildbreite (0 = links)'),
               y: int('Senkrechte Lage der Stelle in Prozent der Bildhöhe (0 = oben)')
@@ -424,7 +456,9 @@ export function bogenAnfrage(r: Rueckmeldung, a: Abgabe, system: string, ctx: Bo
     hatForm(m, 'rand') || scan
       ? `- Korrekturrand (29.09.2026: Fehler zuverlässig markieren): JEDEN Rechtschreib-, Grammatik-, Zeichensetzungs- und Wortfehler einzeln markieren – art „fehler", Zitat = nur das fehlerhafte Wort bzw. die kurze Wortgruppe, Text = Korrekturzeichen-Bedeutung knapp und die VERBESSERUNG (z. B. „dargestellt"). Keinen Fehler auslassen, auch wenn es viele sind (bis zu 60 Kommentare); bei Wiederholung desselben Fehlers jede Stelle markieren. Zusätzlich 2–5 Kommentare mit Lob bzw. inhaltlichen Hinweisen. Reihenfolge wie im Text. Das Zitat steht WÖRTLICH so in der Arbeit (mit dem Fehler).${zeichenListe.length ? ` Korrekturzeichen NUR aus dieser Liste (bei Lob und Hinweisen leer): ${zeichenListe.join('; ')}.` : ''}`
       : '',
-    scan ? '- Die Arbeit liegt auch als Bild bei: Gib für jeden Randkommentar Seite und ungefähre Lage (x, y in Prozent) der Stelle im Bild an.' : '',
+    scan
+      ? '- Die Arbeit liegt auch als Bild bei (Handschrift): Gib für jeden Randkommentar Seite und ungefähre Lage (x, y in Prozent) der Stelle im Bild an. Das Zitat steht WÖRTLICH so im Text der Arbeit (dieselben Wörter wie dort, mit Fehlern) – die App findet daran die Wörter in der Handschrift. Bei Fehlern steht die Verbesserung kurz in verbesserung (sie wird über das Wort geschrieben); text ist der Kommentar am Rand.'
+      : '',
     hatForm(m, 'ueberarbeitung')
       ? '- Überarbeitungsauftrag: EINE Stelle, deren Überarbeitung am meisten bringt, mit konkretem Auftrag – als korrekt gebildeter Imperativ, trennbare Verben mit der Vorsilbe am Satzende („Formuliere den Satz um", „Fassen Sie den Absatz zusammen", nie „Zusammenfassen Sie").'
       : '',
@@ -747,10 +781,13 @@ export function bogenAus(daten: unknown, r?: Rueckmeldung, a?: Abgabe, ctx: Boge
                   y: klemme(Number(k.y))
                 }
               : {}),
+            ...(scan && kommentarArt === 'fehler' && text(k.verbesserung) ? { verbesserung: text(k.verbesserung).slice(0, 60) } : {}),
             // Notenschutz Rechtschreibung: R-Kommentare sind nur Hinweise ohne Wertung
             ohneWertung: zeichen === 'R' && ohneRechtschreibung(a.ausgleich) ? true : undefined
           })
         })
+      // Handschrift: Wörter der Stelle im Bild finden (Zitat → Wörter der Abschriftzeilen)
+      if (scan && a.handschrift) bogen.rand = stellenSetzen(bogen.rand, a.handschrift)
     }
     if (hatForm(m, 'ueberarbeitung')) {
       const u = (d.ueberarbeitung ?? {}) as Record<string, unknown>

@@ -36,6 +36,7 @@ import { setzeNamenEin, ersetzeNamen } from '@shared/pseudonymisierung'
 import { kiVermerkText, vermerkSichtbar } from '@shared/kiKennzeichnung'
 import { legende, type Korrekturzeichen } from '../../shared/korrekturzeichen'
 import { EINSTUFUNGEN, einstufungVon, gesamtEinstufen, hatForm, kriterienEinstufen, LEGENDEN, tabellenSumme, wertText } from './art'
+import { anDerHandschrift, HANDSCHRIFT_CSS, markenHtml, randLagen, scanHoeheMm, verbesserungAmRand } from './handschrift/darstellung'
 import { randLayout, scanReihenfolge, type NummerierterKommentar, type Textteil } from './korrekturrand'
 import { klartext } from './abgabeTrennen'
 import { hatMassnahme } from './nachteilsausgleich'
@@ -79,7 +80,9 @@ export const skalenName = (r: Rueckmeldung): string => {
 }
 
 /** Liegen die Randkommentare auf den Scans? */
-export const aufScan = (a: Abgabe): boolean => Boolean(a.bogen?.rand?.some((k) => k.seite != null) && a.scans?.length)
+export const aufScan = (a: Abgabe): boolean =>
+  // Handschrift (09.12.2026): Die Handschrift bleibt im Bogen – auch ohne Kommentare, nie die Abschrift
+  Boolean(a.scans?.length && (a.bogen?.rand?.some((k) => k.seite != null) || a.handschrift?.zeilen.length))
 
 export const SYMBOL: Record<string, string> = { sicher: '●●●', teilweise: '●●○', 'noch nicht': '●○○' }
 export const EINSCHAETZUNG_LEGENDE = '●●● sicher · ●●○ teilweise · ●○○ noch nicht'
@@ -107,6 +110,8 @@ const regexSicher = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$
 export function notizText(k: Pick<RandKommentar, 'zeichen' | 'text'>): string {
   const z = k.zeichen?.trim()
   if (!z) return k.text
+  // Nur das Zeichen als Text („R") – das Zeichen steht schon davor (09.12.2026, sonst „R: R")
+  if (k.text.trim().replace(/:$/, '') === z) return ''
   return k.text.replace(new RegExp(`^\\s*${regexSicher(z)}\\s*:\\s*`), '')
 }
 
@@ -147,7 +152,7 @@ export interface BlattModell {
   absaetze: { teile: Textteil[]; notizen: NummerierterKommentar[] }[] | null
   ohneStelle: NummerierterKommentar[]
   /** Scans: je Seite das Bild und die Notizen dieser Seite (null ohne Scan-Kommentare) */
-  scans: { src: string; notizen: NummerierterKommentar[] }[] | null
+  scans: { src: string; notizen: NummerierterKommentar[]; verhaeltnis?: number }[] | null
   /** Stil der Marke je Nummer (für die Stellen im Text) */
   stilVon: Map<number, ReturnType<typeof markenStil>>
   kasten: KastenAbschnitt[]
@@ -237,7 +242,10 @@ export function blattModell(r: Rueckmeldung, a: Abgabe, opt: BlattOptionen = {})
   const gross = hatMassnahme(a.ausgleich, 'grossdruck')
   if (aufScan(a)) {
     const reihe = scanReihenfolge(rand)
-    scans = a.scans!.map((src, s) => ({ src, notizen: reihe.filter((g) => (g.k.seite ?? 0) === s) }))
+    scans = a.scans!.map((src, s) => {
+      const masse = a.handschrift?.seiten[s]
+      return { src, notizen: reihe.filter((g) => (g.k.seite ?? 0) === s), ...(masse?.b ? { verhaeltnis: masse.h / masse.b } : {}) }
+    })
     for (const g of reihe) stilVon.set(g.nr, markenStil(g.k))
   } else if (a.text.trim()) {
     // Ältere Abgaben tragen noch HTML aus Word (<p>…</p>) – auf dem Blatt steht nur der Text
@@ -662,7 +670,7 @@ export type BlattBlock = BlockKennung &
     | { art: 'kopf' | 'luft' | 'fuss' }
     | { art: 'abs'; index: number; teile: Textteil[]; notizen: NummerierterKommentar[] }
     | { art: 'ohne'; erst: boolean; notizen: NummerierterKommentar[] }
-    | { art: 'scan'; seite: number; src: string; notizen: NummerierterKommentar[] }
+    | { art: 'scan'; seite: number; src: string; notizen: NummerierterKommentar[]; verhaeltnis?: number }
     | {
         art: 'k'
         abschnitt: KastenAbschnitt
@@ -701,7 +709,10 @@ const teilKey = (basis: string, von: number): string => (von ? `${basis}@${von}`
  */
 export function blattBloecke(r: Rueckmeldung, a: Abgabe, md: BlattModell, schnitte: Schnitte = {}, mitFuss = true): BlattBlock[] {
   const out: BlattBlock[] = [{ key: 'kopf', basis: 'kopf', von: 0, art: 'kopf' }]
-  if (md.scans) md.scans.forEach((s, i) => out.push({ key: `scan-${i}`, basis: `scan-${i}`, von: 0, art: 'scan', seite: i, src: s.src, notizen: s.notizen }))
+  if (md.scans)
+    md.scans.forEach((s, i) =>
+      out.push({ key: `scan-${i}`, basis: `scan-${i}`, von: 0, art: 'scan', seite: i, src: s.src, notizen: s.notizen, verhaeltnis: s.verhaeltnis })
+    )
   else if (md.absaetze) {
     md.absaetze.forEach((abs, i) => {
       const basis = `abs-${i}`
@@ -831,6 +842,7 @@ export const BLATT_CSS = `
   display: flex; align-items: center; justify-content: center; box-shadow: 0 0 0 0.4mm #fff; font-family: Calibri, Carlito, Arial, sans-serif; }
 .bl-marker.lob { background: var(--gruen); }
 .bl-luft { height: 7mm; }
+${HANDSCHRIFT_CSS}
 /* Der Kasten bleibt in der Textspalte – links der roten Randlinie, wie auf einer echten Korrektur */
 .bl-k, .bl-fuss { max-width: ${BLATT_MASSE.text - 3.5}mm; }
 .bl-k { background: #fff; z-index: 1; border-left: 0.35mm solid #444; border-right: 0.35mm solid #444; padding: 1mm 5.5mm 1.5mm; }
@@ -933,11 +945,19 @@ function kopfHtml(k: BlattKopf): string {
 }
 
 /** Eine Randnotiz: Nummer, Häkchen bzw. Korrekturzeichen, Text (ein doppeltes Zeichen fällt weg) */
-export function notizHtml(g: NummerierterKommentar, n: (s: string) => string, lage?: NotizLage): string {
+export function notizHtml(
+  g: NummerierterKommentar,
+  n: (s: string) => string,
+  lage?: NotizLage,
+  opt: { ohneNr?: boolean; stil?: string; verbesserung?: string } = {}
+): string {
   const k = g.k
-  return `<div class="bl-notiz ${k.art}"${lage ? ` style="${notizLageStil(lage)}"` : ''}><span class="bl-nr">${g.nr}</span>${
+  const stil = [lage ? notizLageStil(lage) : '', opt.stil ?? ''].filter(Boolean).join(';')
+  const rest = notizText(k).trim()
+  const vr = opt.verbesserung ? `<span class="bl-hs-vr">${esc(n(opt.verbesserung))}</span>${rest ? ' – ' : ''}` : ''
+  return `<div class="bl-notiz ${k.art}"${stil ? ` style="${stil}"` : ''}>${opt.ohneNr ? '' : `<span class="bl-nr">${g.nr}</span>`}${
     k.art === 'lob' ? '<span class="bl-haken">✓</span>' : ''
-  }${k.zeichen ? `<span class="bl-zeichen">${esc(k.zeichen)}:</span>` : ''}${esc(n(notizText(k)))}${k.ohneWertung ? ' <span class="bl-ow">(ohne Wertung)</span>' : ''}</div>`
+  }${k.zeichen ? `<span class="bl-zeichen">${esc(k.zeichen)}${rest || vr ? ':' : ''}</span>` : ''}${vr}${esc(n(notizText(k)))}${k.ohneWertung ? ' <span class="bl-ow">(ohne Wertung)</span>' : ''}</div>`
 }
 
 /** Eine Stelle im Text – angestrichen und nummeriert */
@@ -1063,9 +1083,21 @@ export function blattHtml(r: Rueckmeldung, a: Abgabe, opt: DruckOptionen = {}): 
         case 'kopf':
           return `<div class="bl-block bl-kopf" ${at}>${kopfHtml(md.kopf)}</div>`
         case 'scan': {
-          const marker = b.notizen.map((g) => `<span class="bl-marker ${g.k.art}" style="left:${g.k.x ?? 50}%;top:${g.k.y ?? 50}%">${g.nr}</span>`).join('')
-          return `<div class="bl-block bl-scan" ${at}><div class="bl-text"><div class="bl-scanbild"><img src="${b.src}" alt="">${marker}</div></div><div class="bl-rand">${b.notizen
-            .map((g) => notizHtml(g, n, lage(g)))
+          // Markierungen auf der Handschrift (09.12.2026): Unterstreichung, Verbesserung, Notiz am Rand auf Höhe der Zeile
+          const hoeheMm = scanHoeheMm(b.verhaeltnis)
+          const marken = markenHtml(b.notizen, b.seite, (g) => markenStil(g.k), hoeheMm)
+          const lagen = randLagen(b.notizen, hoeheMm, (k) => n(notizText(k)), md.gross)
+          return `<div class="bl-block bl-scan" ${at}><div class="bl-text"><div class="bl-scanbild"><img src="${b.src}" alt="">${marken}</div></div><div class="bl-rand bl-hs-rand" style="height:${(
+            hoeheMm + 4
+          ).toFixed(1)}mm">${b.notizen
+            .map((g) => {
+              const l = lagen.get(g.k.id)
+              return notizHtml(g, n, undefined, {
+                ohneNr: anDerHandschrift(g.k),
+                stil: l ? `top:${l.oben}mm;--mass:${l.mass}` : undefined,
+                verbesserung: verbesserungAmRand(g.k, hoeheMm) ? g.k.verbesserung : undefined
+              })
+            })
             .join('')}</div></div>`
         }
         case 'abs':
