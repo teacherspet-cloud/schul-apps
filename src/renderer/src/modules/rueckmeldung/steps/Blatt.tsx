@@ -93,6 +93,7 @@ export default function Blatt({
   stift?: StiftWahl | null
 }): React.JSX.Element {
   const [fokus, setFokus] = useState<string | null>(null)
+  const [gewaehlt, setGewaehlt] = useState<string | null>(null)
   const [verschiebt, setVerschiebt] = useState<string | null>(null)
   const [auswahl, setAuswahl] = useState<{ text: string; x: number; y: number } | null>(null)
   const laufend = useLaufendeSchluessel(docId)
@@ -111,7 +112,9 @@ export default function Blatt({
     stab: (s, modus, hinweis) => stelleUeberarbeiten(r, docId, a.id, s, modus, hinweis),
     laeuft: (s) => laufend.has(stelleAuftragsSchluessel(docId, a.id, s)),
     fokus,
-    setFokus
+    setFokus,
+    gewaehlt,
+    waehle: setGewaehlt
   }
   // Fokus nur einmal vergeben (nach dem Anlegen einer Notiz)
   useEffect(() => {
@@ -121,7 +124,35 @@ export default function Blatt({
   useEffect(() => {
     setAuswahl(null)
     setVerschiebt(null)
+    setGewaehlt(null)
   }, [a.id])
+  // Gewählte Notiz: Entf (bzw. Rücktaste) löscht sie, Esc oder ein Klick daneben hebt die Wahl auf. In Eingabefeldern
+  // gehören die Tasten dem Feld. Rückgängig wie jede Änderung mit Strg+Z.
+  useEffect(() => {
+    if (!gewaehlt) return
+    const taste = (e: KeyboardEvent): void => {
+      const ziel = e.target as HTMLElement | null
+      if (e.key === 'Escape') return setGewaehlt(null)
+      if (e.key !== 'Delete' && e.key !== 'Backspace') return
+      if (ziel?.closest?.('input, textarea, [contenteditable="true"], [contenteditable="plaintext-only"]')) return
+      e.preventDefault()
+      setzeRand((rand) => {
+        const i = rand.findIndex((y) => y.id === gewaehlt)
+        if (i >= 0) rand.splice(i, 1)
+      })
+      setGewaehlt(null)
+    }
+    const daneben = (e: PointerEvent): void => {
+      const ziel = e.target as HTMLElement | null
+      if (!ziel?.closest?.(`[data-notiz="${gewaehlt}"], [data-rm-wahl="${gewaehlt}"], .mantine-Menu-dropdown`)) setGewaehlt(null)
+    }
+    window.addEventListener('keydown', taste)
+    window.addEventListener('pointerdown', daneben, true)
+    return () => {
+      window.removeEventListener('keydown', taste)
+      window.removeEventListener('pointerdown', daneben, true)
+    }
+  }, [gewaehlt, setzeRand])
 
   // ---------- Text markieren → Notiz ----------
   const markiert = (): void => {

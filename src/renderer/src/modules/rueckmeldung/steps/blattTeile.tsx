@@ -26,6 +26,9 @@ export interface BlattZusammenhang {
   /** Neu angelegte Notiz, deren Text gleich den Fokus bekommt */
   fokus: string | null
   setFokus: (id: string | null) => void
+  /** Gewählte Notiz (angeklickt bzw. ihre Markierung angefasst) – Entf löscht sie */
+  gewaehlt: string | null
+  waehle: (id: string | null) => void
 }
 
 export const BlattKontext = createContext<BlattZusammenhang | null>(null)
@@ -47,7 +50,8 @@ export function Editierbar({
   label,
   mehrzeilig = false,
   autoFokus = false,
-  className
+  className,
+  leerLoeschen
 }: {
   wert: string
   onText: (text: string) => void
@@ -56,6 +60,8 @@ export function Editierbar({
   mehrzeilig?: boolean
   autoFokus?: boolean
   className?: string
+  /** Entf bzw. Rücktaste in einem leeren Feld: das Ganze löschen (Randnotiz) */
+  leerLoeschen?: () => void
 }): React.JSX.Element {
   const ref = useRef<HTMLSpanElement>(null)
   useLayoutEffect(() => {
@@ -83,6 +89,10 @@ export function Editierbar({
         if ((e.key === 'Enter' && !(mehrzeilig && e.shiftKey)) || e.key === 'Escape') {
           e.preventDefault()
           e.currentTarget.blur()
+        }
+        if (leerLoeschen && (e.key === 'Delete' || e.key === 'Backspace') && !(e.currentTarget.textContent ?? '').trim()) {
+          e.preventDefault()
+          leerLoeschen()
         }
       }}
       onBlur={(e) => {

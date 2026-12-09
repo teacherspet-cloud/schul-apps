@@ -6,8 +6,10 @@ import {
   grundlageAusVokabeltest,
   ohneNamen,
   pruefeBogen,
+  transkriptAnfrage,
   transkriptUebernehmen
 } from '../src/renderer/src/modules/rueckmeldung/generation'
+import { mitName } from '../src/renderer/src/modules/rueckmeldung/blattLayout'
 import { boegenHtml } from '../src/renderer/src/modules/rueckmeldung/ausgabe'
 import { naechstesKuerzel, type Abgabe, type Rueckmeldung } from '../src/renderer/src/modules/rueckmeldung/model/types'
 import { sampleWorksheet } from './worksheetExport.test'
@@ -54,6 +56,31 @@ describe('Rückmeldung', () => {
     expect(a.bilder).toEqual([])
     expect(a.pseudonyme?.map((z) => z.name)).toEqual(['Lea Schmidt', 'Ben'])
     expect(() => transkriptUebernehmen(abgabe(), { text: '' })).toThrow()
+  })
+
+  it('Übertragung (Praxislauf 09.12.2026): eigener Name = Kürzel der Abgabe, weitere „S3-P1" – nie S1, S2 fortlaufend', () => {
+    const a = transkriptUebernehmen(abgabe({ kuerzel: 'S3', text: '', bilder: ['data:image/png;base64,x'] }), {
+      zeilen: [
+        { seite: 0, y: 5, text: 'Lea Schmidt' },
+        { seite: 0, y: 20, text: 'Belfast, directed by Kenneth Branagh. Ben liked it.' }
+      ],
+      eigenerName: 'Lea Schmidt',
+      erkannteNamen: ['Ben', 'Lea Schmidt']
+    })
+    expect(a.pseudonyme).toEqual([
+      { kuerzel: 'S3', name: 'Lea Schmidt' },
+      { kuerzel: 'S3-P1', name: 'Ben' }
+    ])
+    // Der Regisseur steht weiter im Text (die KI meldet Personen des Inhalts nicht)
+    expect(a.text).toContain('directed by Kenneth Branagh. S3-P1 liked it.')
+    expect(a.handschrift?.zeilen[0].text).toBe('S3')
+    // Im Bogen kommen die Namen wieder an ihre Stelle
+    expect(mitName('S3 und S3-P1', a)).toBe('Lea Schmidt und Ben')
+  })
+  it('Abschrift-Prompt: Figuren und Personen des Inhalts sind keine Namen', () => {
+    const u = transkriptAnfrage(abgabe()).user
+    expect(u).toMatch(/eigenerName/)
+    expect(u).toMatch(/Figuren und Personen, über die die Arbeit schreibt/)
   })
 
   it('Kürzel fortlaufend, auch nach dem Entfernen einer Abgabe', () => {

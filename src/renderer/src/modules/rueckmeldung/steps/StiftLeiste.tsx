@@ -11,7 +11,7 @@ const FARBEN: { f: FreihandFarbe; label: string }[] = [
 
 /**
  * Stift-Leiste im Kopf eines Bogens (09.12.2026, Etappe 5): Freihand an/aus, Farbe, dünn/dick, Radierer, Rückgängig.
- * Freihand ist eine eigene Ebene – im Bogen, PDF und Word (dort auf Handschrift-Seiten) sichtbar, zählt nicht in die
+ * Freihand ist eine eigene Ebene – im Bogen, PDF und Word sichtbar, zählt nicht in die
  * Bewertung.
  */
 export default function StiftLeiste({
@@ -27,7 +27,7 @@ export default function StiftLeiste({
 }): React.JSX.Element {
   if (!an)
     return (
-      <Tooltip label="Freihand mit Stift, Maus oder Finger – eigene Ebene über dem Bogen. Sichtbar im Bogen und im PDF, in Word auf Handschrift-Seiten (getippter Text wird dort neu umbrochen). Zählt nicht in die Bewertung.">
+      <Tooltip label="Freihand mit Stift, Maus oder Finger – eigene Ebene über dem Bogen. Sichtbar im Bogen, im PDF und in Word (dort bei getipptem Text ungefähr an derselben Stelle, weil Word selbst umbricht). Zählt nicht in die Bewertung.">
         <Button
           size="xs"
           variant="default"

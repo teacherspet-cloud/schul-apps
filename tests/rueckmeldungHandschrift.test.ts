@@ -146,7 +146,9 @@ describe('Abschrift zeilenweise', () => {
         { seite: 1, y: 14, text: 'that uses colour.', absatz: false }
       ],
       unleserlich: '',
-      erkannteNamen: ['Lena Meyer']
+      // seit 09.12.2026: der eigene Name eigens (bekommt das Kürzel der Abgabe), weitere als S1-P1 …
+      eigenerName: 'Lena Meyer',
+      erkannteNamen: []
     })
     expect(neu.text).toBe('S1: Belfast is a drama that uses colour.')
     expect(neu.scans).toEqual(['data:a', 'data:b'])

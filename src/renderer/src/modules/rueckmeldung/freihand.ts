@@ -1,7 +1,8 @@
 /**
  * Freihand mit Stift (09.12.2026, Konzept „Korrigieren wie auf Papier", Etappe 5, abgestimmt): eine eigene Ebene
  * über dem Bogen – auf Handschrift und getipptem Text, löschbar und rückgängig zu machen, sichtbar in Ansicht, PDF und
- * Word (dort auf den Handschrift-Seiten; getippter Text wird in Word neu umbrochen, darüber lässt sich nichts legen).
+ * Word (auf Handschrift-Seiten ins Seitenbild gezeichnet; bei getipptem Text als schwebendes Bild am Absatz – Word
+ * umbricht den Text selbst, die Striche stehen dort deshalb nur ungefähr an derselben Stelle).
  * Zählt nicht in die Bewertung, die KI sieht sie nicht.
  *
  * Ein Strich hängt an seinem Block (Seite der Handschrift bzw. Absatz: `basis` + `von` wie im Seitenplan) und hat
@@ -83,6 +84,37 @@ export function freihandSvg(striche: FreihandStrich[]): string {
         }" stroke-linecap="round" stroke-linejoin="round"/>`
     )
     .join('')}</svg>`
+}
+
+/** Striche um `dy` mm nach unten verschoben (Word: Teil eines Blocks, der dort anders beginnt) */
+export const verschoben = (striche: FreihandStrich[], dy: number): FreihandStrich[] =>
+  dy ? striche.map((s) => ({ ...s, punkte: s.punkte.map((v, i) => (i % 2 ? Math.round((v + dy) * 10) / 10 : v)) })) : striche
+
+/**
+ * Word (09.12.2026): Striche der Absätze des Schülertexts auf die Absatz-Teile des Word-Dokuments verteilen. Das Blatt
+ * teilt Absatz `abs-<i>` an gemessenen Stellen (`von` = Zeichen im Absatz), Word an geschätzten. Jeder Strich kommt in
+ * den Word-Teil, in dem sein Blatt-Teil beginnt, verschoben um die geschätzten Zeilen dazwischen.
+ * `teile`: je Word-Teil der Absatz (Index im Blatt) und sein erstes Zeichen; Ergebnis: Striche je Word-Teil.
+ */
+export function stricheJeWordTeil(
+  alle: FreihandStrich[] | undefined,
+  teile: { absatz: number; ab: number }[],
+  zeile: { mm: number; zeichen: number }
+): FreihandStrich[][] {
+  const out: FreihandStrich[][] = teile.map(() => [])
+  for (const s of alle ?? []) {
+    const m = /^abs-(\d+)$/.exec(s.basis)
+    if (!m) continue
+    const absatz = Number(m[1])
+    let ziel = -1
+    teile.forEach((t, j) => {
+      if (t.absatz === absatz && t.ab <= s.von) ziel = j
+    })
+    if (ziel < 0) continue
+    const dy = Math.floor((s.von - teile[ziel].ab) / zeile.zeichen) * zeile.mm
+    out[ziel].push(...verschoben([s], dy))
+  }
+  return out
 }
 
 /** Gespeicherte Striche bereinigen */

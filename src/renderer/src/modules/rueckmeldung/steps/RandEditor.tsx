@@ -66,8 +66,11 @@ export function RandNotiz({
     })
   return (
     <div
-      className={`bl-notiz ${k.art} rm-notiz${c.laeuft(stelle) ? ' rm-laeuft' : ''}${k.vorschlag ? ' vorschlag' : ''}`}
+      className={`bl-notiz ${k.art} rm-notiz${c.laeuft(stelle) ? ' rm-laeuft' : ''}${k.vorschlag ? ' vorschlag' : ''}${
+        c.gewaehlt === k.id ? ' rm-gewaehlt' : ''
+      }`}
       style={stil}
+      onPointerDown={() => c.waehle(k.id)}
       data-rand-kommentar
       data-notiz={k.id}
       data-notiz-nr={g.nr}
@@ -249,6 +252,7 @@ export function RandNotiz({
         label={`Randnotiz ${g.nr}`}
         mehrzeilig
         autoFokus={c.fokus === k.id}
+        leerLoeschen={loeschen}
       />
       {k.ohneWertung && <span className="bl-ow"> (ohne Wertung)</span>}
       {k.vorschlag && (
@@ -286,7 +290,7 @@ export function RandNotiz({
       <span className="rm-werkzeug rm-nur-ansicht">
         <KommentarBank k={k} setzeText={ausBank} />
         <Zauberstab stelle={stelle} label="Notiz mit KI bearbeiten" />
-        <Tooltip label="Notiz löschen">
+        <Tooltip label="Notiz löschen (Entf)">
           <ActionIcon size="sm" variant="subtle" color="red" onClick={loeschen} aria-label="Notiz löschen">
             <IconTrash size={14} />
           </ActionIcon>

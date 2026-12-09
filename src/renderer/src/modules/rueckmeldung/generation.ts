@@ -166,7 +166,12 @@ const TRANSKRIPT = obj({
     })
   ),
   unleserlich: str('Stellen, die sich nicht sicher lesen ließen, kurz genannt – sonst leer'),
-  erkannteNamen: arr(str('Personennamen, die in der Arbeit stehen (Name im Kopf, Unterschrift, Namen von Mitschülern)'))
+  eigenerName: str('Name der Person, die die Arbeit geschrieben hat (Kopfzeile, Unterschrift) – sonst leer'),
+  erkannteNamen: arr(
+    str(
+      'Namen WEITERER echter Beteiligter (Mitschüler, Lehrkräfte, Angehörige) – NICHT Figuren aus Film, Buch oder Aufgabe, NICHT Autoren, Regisseure, Schauspieler, historische oder öffentliche Personen'
+    )
+  )
 })
 
 export function transkriptAnfrage(a: Abgabe): StructuredRequest {
@@ -177,7 +182,7 @@ export function transkriptAnfrage(a: Abgabe): StructuredRequest {
       'Übertrage den Text auf den Bildern (in der Reihenfolge der Seiten). Durchgestrichenes weglassen, Einfügungen an ihrer Stelle einsetzen.',
       'ZEILENWEISE: Jede geschriebene Zeile ist ein Eintrag in zeilen – mit genau den Wörtern dieser Zeile auf dem Blatt (nicht zusammenfassen, nicht neu umbrechen), dem Bild (seite) und der Höhe ihrer Mitte (y in Prozent). Ein Trennstrich am Zeilenende bleibt stehen.',
       'Steht die Arbeit auf einem gedruckten Arbeitsblatt, überträgst du NUR, was die Person selbst geschrieben hat – nicht die gedruckte Aufgabenstellung, Überschriften, Kopf- und Fußzeilen des Blatts.',
-      'Personennamen nennst du zusätzlich im Feld erkannteNamen; im Text lässt du sie stehen – die App ersetzt sie.'
+      'NAMEN (Datenschutz): Den Namen der schreibenden Person (Kopfzeile, Unterschrift) nennst du in eigenerName, Namen weiterer echter Beteiligter (Mitschüler, Lehrkräfte, Angehörige) in erkannteNamen; im Text lässt du sie stehen – die App ersetzt sie. Figuren und Personen, über die die Arbeit schreibt (aus Film, Buch, Geschichte, Aufgabe; Autoren, Regisseure, Schauspieler, öffentliche Personen), sind KEINE Namen in diesem Sinn – sie bleiben ungenannt und stehen im Text.'
     ].join('\n'),
     images: a.bilder,
     schemaName: 'rueckmeldung_transkript',
@@ -187,7 +192,7 @@ export function transkriptAnfrage(a: Abgabe): StructuredRequest {
 
 /** Antwort der Übertragung → Text mit Kürzel statt Namen; die Zeilen bleiben für die Lage im Bild (handschrift/bild.ts) */
 export function transkriptUebernehmen(a: Abgabe, daten: unknown): Abgabe {
-  const d = (daten ?? {}) as { text?: unknown; zeilen?: unknown; unleserlich?: unknown; erkannteNamen?: unknown }
+  const d = (daten ?? {}) as { text?: unknown; zeilen?: unknown; unleserlich?: unknown; erkannteNamen?: unknown; eigenerName?: unknown }
   const seiten = Math.max(1, a.bilder.length || a.scans?.length || 1)
   const zeilenRoh: AbschriftZeile[] = (Array.isArray(d.zeilen) ? d.zeilen : [])
     .map((z) => (z ?? {}) as Record<string, unknown>)
@@ -200,9 +205,19 @@ export function transkriptUebernehmen(a: Abgabe, daten: unknown): Abgabe {
     .filter((z) => z.text)
   const roh = (zeilenRoh.length ? textAusZeilen(zeilenRoh) : String(d.text ?? '')).trim()
   if (!roh) throw new Error('Auf den Bildern wurde kein Text erkannt.')
-  const namen = (Array.isArray(d.erkannteNamen) ? d.erkannteNamen : []).map((n) => String(n ?? '').trim()).filter((n) => n.length > 1)
-  // Alle erkannten Namen bekommen das Kürzel der Abgabe – die Arbeit gehört EINER Person; Namen Dritter werden ebenfalls unkenntlich
-  const { text, zuordnung } = ersetzeNamen(roh, namen, a.pseudonyme ?? [])
+  // Namen (Praxislauf 09.12.2026, Belfast: „directed by S1", Figur „Buddy" = S2): der eigene Name bekommt das Kürzel der
+  // Abgabe, weitere Beteiligte „S1-P1" usw. – nie S1, S2 … fortlaufend, das wären die Kürzel anderer Abgaben (und im
+  // Bogen setzte die App dann den falschen Namen ein). Figuren und Personen des Inhalts meldet die KI gar nicht.
+  const eigener = String(d.eigenerName ?? '').trim()
+  const weitere = (Array.isArray(d.erkannteNamen) ? d.erkannteNamen : [])
+    .map((n) => String(n ?? '').trim())
+    .filter((n) => n.length > 1 && n !== eigener)
+  const bisher = [...(a.pseudonyme ?? [])]
+  if (eigener.length > 1 && !bisher.some((z) => z.name === eigener)) bisher.push({ kuerzel: a.kuerzel, name: eigener })
+  let p = bisher.filter((z) => z.kuerzel.startsWith(`${a.kuerzel}-P`)).length
+  for (const n of weitere) if (!bisher.some((z) => z.name === n)) bisher.push({ kuerzel: `${a.kuerzel}-P${++p}`, name: n })
+  const namen = [...(eigener.length > 1 ? [eigener] : []), ...weitere]
+  const { text, zuordnung } = ersetzeNamen(roh, namen, bisher)
   // Dieselben Kürzel in den Zeilen – die Zitate der KI (mit Kürzeln) finden so ihre Wörter
   const zeilen = zeilenRoh.map((z) => ({ ...z, text: zuordnung.length ? ersetzeNamen(z.text, namen, zuordnung).text : z.text }))
   const hinweis = String(d.unleserlich ?? '').trim()

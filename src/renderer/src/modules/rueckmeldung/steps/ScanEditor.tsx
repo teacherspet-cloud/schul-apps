@@ -63,6 +63,8 @@ export default function ScanEditor({
     onPointerDown: (e: React.PointerEvent) => {
       e.stopPropagation()
       e.preventDefault()
+      // Anfassen wählt die Notiz – Entf löscht sie dann
+      c.waehle(id)
       const el = flaeche.current
       const start = lage(e)
       if (!el || !start) return
@@ -195,9 +197,10 @@ export default function ScanEditor({
             t.griff ? (
               <span
                 key={t.key}
-                className={`${t.klasse} ${t.nr != null ? 'rm-marker' : 'rm-hs-zieh'}`}
+                className={`${t.klasse} ${t.nr != null ? 'rm-marker' : 'rm-hs-zieh'}${c.gewaehlt === t.id ? ' rm-gewaehlt' : ''}`}
                 style={t.stil}
                 {...ziehen(t.id)}
+                data-rm-wahl={t.id}
                 aria-label={t.nr != null ? `Marker ${t.nr}` : 'Markierung'}
                 {...(t.nr != null ? { 'data-marker': t.nr } : { 'data-hs-stelle': t.id })}
               >

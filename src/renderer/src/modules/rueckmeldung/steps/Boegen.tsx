@@ -67,7 +67,7 @@ import { trennSchluessel } from '../abgabeAnlegen'
 import { boegenDruckHtml } from '../seitenMessen'
 import { elternUebersetzen, rueckmeldungenErzeugen } from '../auftrag'
 import { hatAusgleich, hatMassnahme } from '../nachteilsausgleich'
-import { scanBilderFuer } from '../scanBild'
+import { freihandPng, scanBilderFuer } from '../scanBild'
 import { alsMp3, vorlesen, vorlesenMoeglich, vorlesenStopp } from '../vorlesen'
 import type { Abgabe, Bogen, RandKommentar, Rueckmeldung } from '../model/types'
 import { useRueckmeldung } from '../store'
@@ -201,7 +201,7 @@ export default function Boegen(): React.JSX.Element | null {
             : {
                 name: `${basis}.docx`,
                 filter: WORD_FILTER,
-                daten: async () => boegenDocx(d, liste, { zeichen, scanBilder: await scanBilderFuer(liste) }),
+                daten: async () => boegenDocx(d, liste, { zeichen, scanBilder: await scanBilderFuer(liste), freihandBild: freihandPng }),
                 ...(seitenHtml
                   ? {
                       seiten: {
@@ -210,7 +210,7 @@ export default function Boegen(): React.JSX.Element | null {
                         mitAuswahl: async (seiten: number[], _m: unknown, anzahl: number) => {
                           const ids = abgabenDerSeiten(seitenHtml, seiten, anzahl)
                           const auswahl = ids ? liste.filter((a) => ids.has(a.id)) : liste
-                          return boegenDocx(d, auswahl, { zeichen, scanBilder: await scanBilderFuer(auswahl) })
+                          return boegenDocx(d, auswahl, { zeichen, scanBilder: await scanBilderFuer(auswahl), freihandBild: freihandPng })
                         }
                       }
                     }

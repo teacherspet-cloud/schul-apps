@@ -5,7 +5,7 @@
  */
 import { HANDSCHRIFT, MARKER_FARBEN, markenStil } from './blattLayout'
 import { SCAN_BREITE_MM, scanHoeheMm, schriftRandVon, verbesserungOben } from './handschrift/darstellung'
-import { FREIHAND_FARBE } from './freihand'
+import { BLOCK_BREITE_MM, FREIHAND_FARBE, type FreihandStrich } from './freihand'
 import { scanReihenfolge } from './korrekturrand'
 import type { Abgabe } from './model/types'
 
@@ -155,6 +155,37 @@ export async function scanMitMarkern(a: Abgabe): Promise<{ dataUrl: string; widt
     out.push({ dataUrl: c.toDataURL('image/jpeg', 0.88), width: w, height: h })
   }
   return out
+}
+
+/**
+ * Freihand-Striche eines Blocks als durchsichtiges PNG (Word, getippter Text): 180 mm breit, so hoch wie der tiefste
+ * Strich; null ohne Striche. 6 Bildpunkte je mm.
+ */
+export function freihandPng(striche: FreihandStrich[]): { dataUrl: string; breiteMm: number; hoeheMm: number } | null {
+  if (!striche.length) return null
+  const PX = 6
+  let unten = 5
+  for (const s of striche) for (let i = 1; i < s.punkte.length; i += 2) unten = Math.max(unten, s.punkte[i] + 3)
+  const hoeheMm = Math.ceil(unten)
+  const c = document.createElement('canvas')
+  c.width = BLOCK_BREITE_MM * PX
+  c.height = hoeheMm * PX
+  const g = c.getContext('2d')
+  if (!g) return null
+  g.lineCap = 'round'
+  g.lineJoin = 'round'
+  for (const st of striche) {
+    const p = st.punkte
+    g.strokeStyle = FREIHAND_FARBE[st.farbe] ?? FREIHAND_FARBE.rot
+    g.lineWidth = Math.max(1, st.breite * PX)
+    g.beginPath()
+    for (let i = 0; i < p.length; i += 2) {
+      if (i) g.lineTo(p[i] * PX, p[i + 1] * PX)
+      else g.moveTo(p[i] * PX, p[i + 1] * PX)
+    }
+    g.stroke()
+  }
+  return { dataUrl: c.toDataURL('image/png'), breiteMm: BLOCK_BREITE_MM, hoeheMm }
 }
 
 export async function scanBilderFuer(abgaben: Abgabe[]): Promise<Map<string, { dataUrl: string; width: number; height: number }[]>> {

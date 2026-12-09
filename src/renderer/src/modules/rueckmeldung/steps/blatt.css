@@ -71,6 +71,18 @@
   font-style: italic;
 }
 
+/* Gewählte Notiz (Entf löscht sie) und ihre Markierung auf der Handschrift */
+.rm-notiz.rm-gewaehlt {
+  outline: 1.5px dashed #1971c2;
+  outline-offset: 1px;
+  border-radius: 3px;
+}
+.rm-gewaehlt.rm-marker,
+.rm-gewaehlt.rm-hs-zieh {
+  outline: 1.5px dashed #1971c2;
+  outline-offset: 1px;
+}
+
 /* Werkzeuge: im Druck gibt es sie nicht, auf dem Blatt erscheinen sie beim Überfahren */
 .rm-notiz {
   position: relative;
@@ -89,6 +101,7 @@
 }
 .rm-notiz:hover .rm-werkzeug,
 .rm-notiz:focus-within .rm-werkzeug,
+.rm-notiz.rm-gewaehlt .rm-werkzeug,
 .rm-werkzeug:has([aria-expanded='true']),
 .rm-laeuft .rm-werkzeug {
   display: inline-flex;
@@ -368,12 +381,21 @@ td.rm-zeile .rm-zeilen-werkzeug {
 .bl-notiz.vorschlag {
   position: relative;
 }
+/* Praxislauf 09.12.2026: dauerhaft eingeblendet verdeckten die Knöpfe den Anfang der Notiz – jetzt nur beim
+   Überfahren, Antippen (gewählte Notiz) oder Fokus, und oberhalb der Notiz statt über ihrem Text */
 .rm-vorschlag-knoepfe {
   position: absolute;
-  left: -3mm;
-  top: -3.5mm;
+  left: -1mm;
+  top: -6mm;
   box-shadow: 0 1px 4px rgba(0, 0, 0, 0.22);
+  display: none;
+}
+.bl-notiz.vorschlag:hover > .rm-vorschlag-knoepfe,
+.bl-notiz.vorschlag:focus-within > .rm-vorschlag-knoepfe,
+.bl-notiz.vorschlag.rm-gewaehlt > .rm-vorschlag-knoepfe {
   display: inline-flex;
+}
+.rm-vorschlag-knoepfe {
   gap: 2px;
   padding: 1px;
   border-radius: 6px;

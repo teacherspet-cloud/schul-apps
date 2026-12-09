@@ -17,7 +17,12 @@ import {
   AlignmentType,
   BorderStyle,
   Document,
+  HorizontalPositionRelativeFrom,
+  ImageRun,
+  LineRuleType,
   Packer,
+  TextWrappingType,
+  VerticalPositionRelativeFrom,
   PageBreak,
   ShadingType,
   Paragraph,
@@ -31,7 +36,8 @@ import {
   WidthType
 } from 'docx'
 import { kiMetaTag, kiVermerkText, kiWordEigenschaften, vermerkSichtbar } from '@shared/kiKennzeichnung'
-import { A4_WIDTH, imageRun, MM, NO_BORDERS, unterLinie } from '../../shared/export/docxKit'
+import { A4_WIDTH, dataUrlBytes, imageRun, MM, NO_BORDERS, unterLinie } from '../../shared/export/docxKit'
+import { stricheJeWordTeil, verschoben, type FreihandStrich } from './freihand'
 import type { Korrekturzeichen } from '../../shared/korrekturzeichen'
 import { spracheNach } from '../../shared/familiensprachen'
 import { einstufungVon, hatForm, tabellenSumme, wertText } from './art'
@@ -72,7 +78,35 @@ export interface AusgabeOptionen {
   zeichen?: Korrekturzeichen[]
   /** Vorbereitete Scan-Bilder mit eingezeichneten Markern (nur Word; im PDF liegen die Marker als Ebene über dem Bild) */
   scanBilder?: Map<string, { dataUrl: string; width: number; height: number }[]>
+  /** Freihand-Striche als Bild (nur Word, getippter Text, Kopf und Kasten; Canvas – ohne Fenster fehlen sie) */
+  freihandBild?: (striche: FreihandStrich[]) => { dataUrl: string; breiteMm: number; hoeheMm: number } | null
 }
+
+/**
+ * Freihand in Word (09.12.2026): die Striche eines Blocks als durchsichtiges Bild, schwebend am ersten Absatz des Blocks
+ * – waagerecht ab dem Satzspiegel (wie im Blatt, 180 mm), senkrecht ab dem Absatz. Word umbricht den Text selbst,
+ * die Striche stehen deshalb ungefähr an derselben Stelle wie im Blatt.
+ */
+function freihandAnker(bild: { dataUrl: string; breiteMm: number; hoeheMm: number } | null): ImageRun[] {
+  if (!bild) return []
+  return [
+    new ImageRun({
+      type: 'png',
+      data: dataUrlBytes(bild.dataUrl).data,
+      transformation: { width: Math.round(bild.breiteMm * PX_MM), height: Math.round(bild.hoeheMm * PX_MM) },
+      floating: {
+        horizontalPosition: { relative: HorizontalPositionRelativeFrom.MARGIN, offset: 0 },
+        verticalPosition: { relative: VerticalPositionRelativeFrom.PARAGRAPH, offset: 0 },
+        allowOverlap: true,
+        layoutInCell: false,
+        behindDocument: false,
+        zIndex: 50,
+        wrap: { type: TextWrappingType.NONE }
+      }
+    })
+  ]
+}
+const PX_MM = 96 / 25.4
 
 /** Nur bestätigte Einstufungen gehen hinaus */
 const bestaetigt = (w: Einstufungswert | null | undefined): Einstufungswert | null => (w?.bestaetigt && w.wert ? w : null)
@@ -121,13 +155,37 @@ export async function boegenDocx(r: Rueckmeldung, abgaben: Abgabe[], opt: Ausgab
     const tr = (text: string, o: { bold?: boolean; italics?: boolean; color?: string; size?: number; font?: string } = {}): TextRun =>
       new TextRun({ text, ...o, size: o.size ?? pt(23) })
     const hand = (text: string, farbe = ROT, size = 21): TextRun => new TextRun({ text, font: HAND, color: farbe, size: pt(size) })
-    const ueber = (text: string): Paragraph => new Paragraph({ spacing: { before: 140, after: 40 }, children: [tr(text, { bold: true, size: pt(23) })] })
+    // Freihand (Etappe 5): Bilder je Block – Kopf, Absätze des Schülertexts (auf die Word-Teile verteilt), Abschnitte
+    // des Kastens (ein späterer Teil eines Abschnitts beginnt dort beim Eintrag `von`, geschätzt 7 mm je Eintrag)
+    const striche = a.bogen?.freihand ?? []
+    const zeile = gross ? { mm: 11, zeichen: 40 } : { mm: 8, zeichen: 52 }
+    const fhBild = (s: FreihandStrich[]): ImageRun[] => (opt.freihandBild && s.length ? freihandAnker(opt.freihandBild(s)) : [])
+    const fhBlock = (basis: string): ImageRun[] => fhBild(striche.filter((s) => s.basis === basis).flatMap((s) => verschoben([s], s.von * 7)))
+    let fhAbsatz: FreihandStrich[][] = []
+    if (striche.some((s) => s.basis.startsWith('abs-')) && md.absaetze) {
+      const laenge = (t: Textteil[]): number => t.reduce((x, y) => x + y.text.length, 0)
+      const ganz = blattModell(r, a, { zeichen: opt.zeichen, vorteilen: false }).absaetze ?? []
+      const teile: { absatz: number; ab: number }[] = []
+      let absatz = 0
+      let ab = 0
+      for (const t of md.absaetze) {
+        if (ab >= laenge(ganz[absatz]?.teile ?? [])) {
+          absatz++
+          ab = 0
+        }
+        teile.push({ absatz, ab })
+        ab += laenge(t.teile)
+      }
+      fhAbsatz = stricheJeWordTeil(striche, teile, zeile)
+    }
+    const ueber = (text: string, basis?: string): Paragraph =>
+      new Paragraph({ spacing: { before: 140, after: 40 }, children: [...(basis ? fhBlock(basis) : []), tr(text, { bold: true, size: pt(23) })] })
     if (i > 0) kinder.push(new Paragraph({ children: [new PageBreak()] }))
 
     // Kopf: Titel, Lerngruppe, Name links – Einstufung rechts
     const e: BlattEinstufung | null = md.kopf.einstufung
     const kopfLinks = [
-      new Paragraph({ children: [tr(md.kopf.titel, { bold: true, size: pt(32) })] }),
+      new Paragraph({ children: [...fhBlock('kopf'), tr(md.kopf.titel, { bold: true, size: pt(32) })] }),
       new Paragraph({ children: [tr(md.kopf.unter, { color: '555555', size: pt(19) })] }),
       new Paragraph({ spacing: { before: 100 }, children: [tr('Name  ', { color: '666666', size: pt(18) }), tr(md.kopf.name, { bold: true })] })
     ]
@@ -211,16 +269,17 @@ export async function boegenDocx(r: Rueckmeldung, abgaben: Abgabe[], opt: Ausgab
         )
       })
     } else if (md.absaetze) {
-      for (const abs of md.absaetze)
+      for (const [j, abs] of md.absaetze.entries())
         zeilen.push(
           new TableRow({
             cantSplit: true,
             children: [
               textZelle([
                 new Paragraph({
-                  spacing: { line: gross ? 440 : 400 },
+                  // Zeilenhöhe genau wie im Blatt (8 bzw. 11 mm) – Freihand-Striche liegen so auf ihren Zeilen
+                  spacing: { line: Math.round(zeile.mm * MM), lineRule: LineRuleType.EXACT },
                   border: unterLinie(linie(LINIE, 4)),
-                  children: abs.teile.flatMap((t) => {
+                  children: ([...fhBild(fhAbsatz[j] ?? [])] as (TextRun | ImageRun)[]).concat(abs.teile.flatMap((t) => {
                     const s = t.art ? stil(t) : null
                     const farbe = s === 'lob' ? GRUEN : ROT
                     // Markierungsarten (09.12.2026): Klammer, Einfügezeichen, Durchstreichen, Textmarker
@@ -241,7 +300,7 @@ export async function boegenDocx(r: Rueckmeldung, abgaben: Abgabe[], opt: Ausgab
                       ...(s === 'einfuegen' && t.nr != null ? [new TextRun({ text: '∧', bold: true, color: ROT, size: pt(20) })] : []),
                       ...(t.nr != null ? [new TextRun({ text: `${s === 'lob' ? '✓' : ''}${t.text ? '' : ','}${t.nr}`, superScript: true, bold: true, color: farbe, size: pt(18) })] : [])
                     ]
-                  })
+                  }) as (TextRun | ImageRun)[])
                 })
               ]),
               randZelle(abs.notizen)
@@ -402,7 +461,7 @@ export async function boegenDocx(r: Rueckmeldung, abgaben: Abgabe[], opt: Ausgab
           const tt = teilTabelle(r, b)
           if (tt)
             kasten.push(
-              ueber(x.titel),
+              ueber(x.titel, `k-${x.art}`),
               teilTab(tt),
               ...(tt.gesamtText ? [new Paragraph({ spacing: { before: 60 }, children: [tr(tt.gesamtText, { bold: true, size: pt(20) })] })] : []),
               ...(tt.zeilen.some((z) => z.gedeckelt)
@@ -412,17 +471,17 @@ export async function boegenDocx(r: Rueckmeldung, abgaben: Abgabe[], opt: Ausgab
           break
         }
         case 'tabelle':
-          kasten.push(ueber(x.titel), raster(tabellenZeilen(r, b), r.tabelle!.kriterien.some((k) => k.punkte)))
+          kasten.push(ueber(x.titel, `k-${x.art}`), raster(tabellenZeilen(r, b), r.tabelle!.kriterien.some((k) => k.punkte)))
           break
         case 'staerken':
-          kasten.push(ueber(x.titel), ...b.staerken.map((s) => new Paragraph({ indent: { left: 300, hanging: 300 }, children: [tr('✓ ', { color: GRUEN, bold: true }), tr(n(s))] })))
+          kasten.push(ueber(x.titel, `k-${x.art}`), ...b.staerken.map((s) => new Paragraph({ indent: { left: 300, hanging: 300 }, children: [tr('✓ ', { color: GRUEN, bold: true }), tr(n(s))] })))
           break
         case 'schritte':
-          kasten.push(ueber(x.titel), ...b.schritte.map((s, k) => new Paragraph({ indent: { left: 300, hanging: 300 }, children: [tr(`${k + 1}. ${n(s)}`)] })))
+          kasten.push(ueber(x.titel, `k-${x.art}`), ...b.schritte.map((s, k) => new Paragraph({ indent: { left: 300, hanging: 300 }, children: [tr(`${k + 1}. ${n(s)}`)] })))
           break
         case 'kriterien':
           kasten.push(
-            ueber(x.titel),
+            ueber(x.titel, `k-${x.art}`),
             tabelle(
               b.kriterien.map((k, j) => {
                 const w = x.mitStufe ? bestaetigt(b.kriterienStufen?.[j]) : null
@@ -433,13 +492,13 @@ export async function boegenDocx(r: Rueckmeldung, abgaben: Abgabe[], opt: Ausgab
           break
         case 'ueberarbeitung':
           if (b.ueberarbeitung) {
-            kasten.push(ueber(x.titel))
+            kasten.push(ueber(x.titel, `k-${x.art}`))
             if (b.ueberarbeitung.zitat) kasten.push(new Paragraph({ children: [tr(`„${n(b.ueberarbeitung.zitat)}“`, { italics: true, color: '444444' })] }))
             kasten.push(new Paragraph({ children: [tr(n(b.ueberarbeitung.auftrag))] }))
           }
           break
         case 'schluss':
-          if (b.schluss) kasten.push(new Paragraph({ spacing: { before: 200 }, children: [hand(n(b.schluss), ROT, 27)] }))
+          if (b.schluss) kasten.push(new Paragraph({ spacing: { before: 200 }, children: [...fhBlock('k-schluss'), hand(n(b.schluss), ROT, 27)] }))
           break
       }
     }

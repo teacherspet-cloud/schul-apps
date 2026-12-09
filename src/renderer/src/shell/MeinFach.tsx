@@ -6,6 +6,8 @@
  *  - Vorgaben (Standard für alle Lehrkräfte des Fachs, persönlich änderbar): Notenschlüssel, Problemwort-Empfindlichkeit,
  *    Erinnerungen für Lernende, schulinterne Operatoren.
  *  - Fachfarbe (schulweit, Entscheidung 09.10.2026).
+ *  - Gemeinsame Kommentarbank der Rückmeldung (09.12.2026): von Lehrkräften geteilte Kommentare bearbeiten, löschen,
+ *    eigene ergänzen.
  * Fachschafts-Material ordnen die Fachobleute direkt in der Liste „Von der Fachschaft" (⋯ an jedem Eintrag).
  */
 import {
@@ -26,12 +28,13 @@ import {
   Title
 } from '@mantine/core'
 import { IconPlus, IconTrash } from '@tabler/icons-react'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { FAECHER, fachVon } from '@shared/faecher'
-import type { FachVorgaben, SchulOperator } from '@shared/fachvorgaben'
+import type { FachVorgaben, GeteilterKommentar, SchulOperator } from '@shared/fachvorgaben'
+import { zeichenFuer, zeichenGruppe } from '../shared/korrekturzeichen'
 import { PROBLEM_STUFE_NAME, PROBLEM_STUFEN } from '@shared/problemWoerter'
 import { operatorenAuswahl } from '@shared/operatoren/zugriff'
-import { fachVorgabenSpeichern, useFachVorgaben } from '../shared/fachvorgaben'
+import { fachVorgabenLaden, fachVorgabenSpeichern, useFachVorgaben } from '../shared/fachvorgaben'
 import { LEHRWERK_GRAMMATIK } from '../shared/lehrwerkGrammatik'
 import { FachSchulbuecher, useSchulbuchKatalog } from '../shared/components/Schulbuecher'
 import { buchName, buecherDesFachs } from '@shared/schulbuecher'
@@ -53,9 +56,12 @@ export default function MeinFach(): React.JSX.Element {
   }, [faecher, fach])
   const [v, setV] = useState<FachVorgaben>({})
   const [farbe, setFarbe] = useState('')
+  /** Kommentare beim Laden – was danach geteilt wurde, geht beim Speichern nicht verloren */
+  const geladeneKommentare = useRef<Set<string>>(new Set())
   useEffect(() => {
     if (!fach) return
     setV(vorgaben[fach] ?? {})
+    geladeneKommentare.current = new Set((vorgaben[fach]?.kommentare ?? []).map((k) => k.id))
     setFarbe(settings.fachfarben?.[fach] ?? '')
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [fach, geladen])
@@ -81,12 +87,20 @@ export default function MeinFach(): React.JSX.Element {
     return <Alert color="gray">Die Vorgaben eines Fachs pflegen die Fachobleute. Ernannt werden sie von der Verwaltung (Schule & Daten › Fachobleute).</Alert>
   const setze = (p: Partial<FachVorgaben>): void => setV((x) => ({ ...x, ...p }))
   const zusatz = v.operatoren?.zusatz ?? []
+  const kommentare = v.kommentare ?? []
+  const setzeKommentare = (k: GeteilterKommentar[]): void => setze({ kommentare: k })
+  const zeichen = fach ? zeichenFuer(fach, settings).filter((z) => z.zeichen) : []
   const setzeZusatz = (z: SchulOperator[]): void => setze({ operatoren: { ...v.operatoren, zusatz: z } })
   const speichern = async (): Promise<void> => {
     if (!fach) return
     setLaeuft(true)
     try {
-      setV(await fachVorgabenSpeichern(fach, v))
+      // Inzwischen von anderen geteilte Kommentare übernehmen (sonst überschriebe das Speichern sie)
+      await fachVorgabenLaden()
+      const neu = (useFachVorgaben.getState().vorgaben[fach]?.kommentare ?? []).filter((k) => !geladeneKommentare.current.has(k.id))
+      const gespeichert = await fachVorgabenSpeichern(fach, { ...v, kommentare: [...(v.kommentare ?? []).filter((k) => k.text.trim()), ...neu] })
+      geladeneKommentare.current = new Set((gespeichert.kommentare ?? []).map((k) => k.id))
+      setV(gespeichert)
       if (farbe && farbe !== settings.fachfarben?.[fach]) {
         await senden('/server/fachfarben', { farben: { ...(settings.fachfarben ?? {}), [fach]: farbe } })
         await useAppSettings.getState().load()
@@ -268,6 +282,84 @@ export default function MeinFach(): React.JSX.Element {
             data-operator-dazu
           >
             Operator hinzufügen
+          </Button>
+        </Stack>
+      </Card>
+
+      {/* Gemeinsame Kommentarbank (Rückmeldung, 09.12.2026): geteilt wird in der Kommentarbank am Bogen */}
+      <Card withBorder data-mein-fach-kommentare>
+        <Title order={4}>Kommentarbank der Fachgruppe</Title>
+        <Text size="sm" c="dimmed" mb="sm">
+          Randkommentare für Rückmeldungen, die Lehrkräfte des Fachs mit der Fachgruppe geteilt haben – erscheinen in der Kommentarbank aller. Platzhalter{' '}
+          {'{verbesserung}'} setzt die Verbesserung der Stelle ein.
+        </Text>
+        <Stack gap="xs">
+          {!kommentare.length && (
+            <Text size="sm" c="dimmed">
+              Noch keine geteilten Kommentare.
+            </Text>
+          )}
+          {kommentare.map((k, i) => {
+            const aendern = (p: Partial<GeteilterKommentar>): void => setzeKommentare(kommentare.map((x, j) => (j === i ? { ...x, ...p } : x)))
+            return (
+              <Group key={k.id} align="flex-start" wrap="nowrap" gap="xs" data-fach-kommentar={k.id}>
+                <Select
+                  data={[
+                    { value: 'fehler', label: 'Fehler' },
+                    { value: 'hinweis', label: 'Hinweis' },
+                    { value: 'lob', label: 'Lob' }
+                  ]}
+                  value={k.art}
+                  onChange={(x) => x && aendern({ art: x })}
+                  allowDeselect={false}
+                  w={110}
+                  aria-label="Art"
+                />
+                <Select
+                  data={[{ value: '', label: '–' }, ...zeichen.map((z) => ({ value: z.zeichen, label: `${z.zeichen} (${z.bedeutung})` }))]}
+                  value={k.zeichen ?? ''}
+                  onChange={(x) => aendern({ zeichen: x || undefined })}
+                  w={150}
+                  aria-label="Korrekturzeichen"
+                  searchable
+                />
+                <Textarea
+                  value={k.text}
+                  onChange={(e) => aendern({ text: e.currentTarget.value })}
+                  autosize
+                  minRows={1}
+                  style={{ flex: 1 }}
+                  aria-label="Kommentar"
+                  description={k.von ? `geteilt von ${k.von}` : undefined}
+                  data-fach-kommentar-text
+                />
+                <ActionIcon
+                  variant="subtle"
+                  color="red"
+                  onClick={() => setzeKommentare(kommentare.filter((_, j) => j !== i))}
+                  aria-label="Kommentar entfernen"
+                  mt={4}
+                  data-fach-kommentar-weg
+                >
+                  <IconTrash size={16} />
+                </ActionIcon>
+              </Group>
+            )
+          })}
+          <Button
+            size="xs"
+            variant="light"
+            leftSection={<IconPlus size={14} />}
+            onClick={() =>
+              setzeKommentare([
+                ...kommentare,
+                { id: `fach-${Date.now().toString(36)}`, gruppe: zeichenGruppe(fach ?? ''), bereich: 'inhalt', art: 'hinweis', ebene: 'aufgabe', text: '' }
+              ])
+            }
+            style={{ alignSelf: 'flex-start' }}
+            data-fach-kommentar-dazu
+          >
+            Kommentar hinzufügen
           </Button>
         </Stack>
       </Card>

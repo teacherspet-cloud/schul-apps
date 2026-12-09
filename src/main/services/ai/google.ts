@@ -184,6 +184,9 @@ function describeError(e: unknown): string {
         }. Die App wartet und versucht es einmal erneut; sonst kurz warten oder den Sparmodus nutzen.`
       return 'Google: Kontingent erschöpft oder zu viele Anfragen (429). Ein Gemini-Abo enthält keine API-Nutzung – bitte in Google AI Studio die Abrechnung bzw. das Kontingent prüfen oder kurz warten.'
     }
+    // 503/500 (09.12.2026): Google meldet Überlast als verschachteltes JSON – die Lehrkraft sah es roh
+    if (e.status === 503 || e.status === 500 || /UNAVAILABLE|high demand|overloaded/i.test(e.message))
+      return 'Google: Das Modell ist gerade überlastet (vorübergehend). Bitte in einigen Minuten erneut versuchen oder in den Einstellungen ein anderes Modell wählen.'
     return `Google-Fehler ${e.status}: ${e.message}`
   }
   if (e instanceof Error) {

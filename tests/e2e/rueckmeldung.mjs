@@ -488,6 +488,43 @@ try {
     pruefe(n === p, `Seitenzahl Ansicht (${n}) = PDF (${p})`)
   }
   await page.locator('[data-rm-blatt]').filter({ visible: true }).first().screenshot({ path: join(out, 'blatt-2.png') })
+  // Freihand auf getipptem Text (09.12.2026): ein Strich unter der ersten Zeile – in Word als schwebendes Bild am Absatz
+  {
+    await sichtbar(page.locator('[data-rm-stift]')).click()
+    const ebeneT = page.locator('[data-rm-freihand="abs-0"]').filter({ visible: true }).first()
+    await ebeneT.scrollIntoViewIfNeeded()
+    const eb = await ebeneT.boundingBox()
+    await page.mouse.move(eb.x + 20, eb.y + 26)
+    await page.mouse.down()
+    for (let i = 1; i <= 10; i++) await page.mouse.move(eb.x + 20 + i * 18, eb.y + 26 + (i % 2 ? 2 : -2))
+    await page.mouse.up()
+    await page.waitForTimeout(300)
+    await sichtbar(page.locator('[data-rm-stift]')).click()
+    const fh = await page.evaluate(() => window.__selftest.rmJetzt()?.abgaben?.flatMap((a) => a.bogen?.freihand ?? []) ?? [])
+    pruefe(fh.some((s) => s.basis === 'abs-0'), 'Freihand-Strich auf dem getippten Text')
+    const wordPfad = join(out, 'blatt-freihand.docx')
+    rmSync(wordPfad, { force: true })
+    await app.evaluate(({ dialog }, p) => {
+      dialog.showSaveDialog = async () => ({ canceled: false, filePath: p })
+    }, wordPfad)
+    await sichtbar(page.locator('[data-rm-word]')).click()
+    const ende7 = Date.now() + 20000
+    while (Date.now() < ende7 && !existsSync(wordPfad)) await page.waitForTimeout(300)
+    await page.waitForTimeout(500)
+    const JSZip = (await import('jszip')).default
+    const xml = existsSync(wordPfad) ? await (await JSZip.loadAsync(readFileSync(wordPfad))).file('word/document.xml').async('string') : ''
+    pruefe(/<wp:anchor /.test(xml), 'Word: der Strich steht als schwebendes Bild am Absatz')
+    console.log('   Strich (mm):', JSON.stringify(fh.find((s) => s.basis === 'abs-0')?.punkte.slice(0, 6)))
+    const pdfF = join(out, 'blatt-freihand.pdf')
+    rmSync(pdfF, { force: true })
+    await app.evaluate(({ dialog }, p) => {
+      dialog.showSaveDialog = async () => ({ canceled: false, filePath: p })
+    }, pdfF)
+    await sichtbar(page.locator('[data-rm-pdf]')).click()
+    const ende8 = Date.now() + 20000
+    while (Date.now() < ende8 && !existsSync(pdfF)) await page.waitForTimeout(300)
+    pruefe(existsSync(pdfF), 'PDF mit Freihand auf getipptem Text gespeichert')
+  }
   await sichtbar(page.locator('[data-rm-ansicht]').getByText('Lerngruppe')).click()
   await page.locator('[data-rm-uebersicht]').filter({ visible: true }).first().waitFor({ timeout: 5000 })
   pruefe((await page.getByText('Belege fehlen', { exact: false }).filter({ visible: true }).count()) > 0, 'Das Fehlerprofil zeigt den Schwerpunkt')

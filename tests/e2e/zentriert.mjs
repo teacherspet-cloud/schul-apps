@@ -274,13 +274,19 @@ try {
   await warte(300)
   await page.keyboard.press('End')
   await page.keyboard.type(' Zoomprobe')
-  await page.locator('body').click({ position: { x: 5, y: 5 } }).catch(() => undefined)
+  // Feld verlassen – nicht per Klick oben links: dort liegt inzwischen das Logo (führt zur Startseite)
+  await page.evaluate(() => document.activeElement?.blur())
   await warte(500)
   const text = await page.evaluate(() => JSON.stringify(window.__selftest.worksheetJetzt().sheets[0].blocks))
   pruefe(text.includes('Zoomprobe'), 'Arbeitsblatt (gezoomt): Text im Blatt geändert')
 
   // Baustein ziehen: Der Griff landet dort, wo losgelassen wurde
-  const griff = page.locator('.ws-side-image [aria-label="Baustein verschieben"]').first()
+  // Die Leiste mit dem Griff erscheint erst beim Überfahren des Bausteins (seit 0.4.348)
+  const seitenBaustein = page.locator('.ws-editor-pages .ws-side-image').filter({ visible: true }).first()
+  await seitenBaustein.scrollIntoViewIfNeeded()
+  await seitenBaustein.hover()
+  await warte(300)
+  const griff = page.locator('.ws-side-image [aria-label="Baustein verschieben"]').filter({ visible: true }).first()
   await griff.scrollIntoViewIfNeeded()
   const g = await griff.boundingBox()
   if (g) {
@@ -395,7 +401,8 @@ try {
   await titel.click()
   await page.keyboard.press('End')
   await page.keyboard.type(' Zoomprobe')
-  await page.locator('body').click({ position: { x: 5, y: 5 } }).catch(() => undefined)
+  // Feld verlassen – nicht per Klick oben links: dort liegt inzwischen das Logo (führt zur Startseite)
+  await page.evaluate(() => document.activeElement?.blur())
   await warte(500)
   const vt = await page.evaluate(() => JSON.stringify(window.__selftest.vtJetzt?.() ?? ''))
   pruefe(vt.includes('Zoomprobe'), 'Vokabeltest (gezoomt): Aufgabentitel im Blatt geändert')
@@ -484,8 +491,13 @@ try {
     pruefe(Math.abs(t0.flaecheLinks) <= 4 || t0.flaecheLinks < 40, `Touch: Fläche reicht bis an den linken Rand (${t0.flaecheLinks} px)`)
     await page.screenshot({ path: join(out, 'touch-1-ohne-leiste.png') })
     const finger = (type, punkte) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: punkte.map((q, i) => ({ x: q.x, y: q.y, id: i })) })
-    const fx = 850
-    const fy = 500
+    // Mitten auf dem sichtbaren Blatt ansetzen – darüber kann ein Hinweis (z. B. zur Seitenzahl) stehen
+    const flaeche = await page.evaluate(() => {
+      const r = [...document.querySelectorAll('.ws-editor-pages .ws-page')].find((el) => !el.closest('.ws-measure') && el.getBoundingClientRect().height > 0)?.getBoundingClientRect()
+      return r ? { x: Math.round(r.left + r.width / 2), y: Math.round((Math.max(r.top, 0) + Math.min(r.bottom, innerHeight - 120)) / 2) } : { x: 850, y: 500 }
+    })
+    const fx = flaeche.x
+    const fy = flaeche.y
     await finger('touchStart', [
       { x: fx - 40, y: fy },
       { x: fx + 40, y: fy }
