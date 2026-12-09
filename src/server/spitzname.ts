@@ -113,6 +113,56 @@ export function codeMitSpitzname(pfad: string): boolean {
 }
 
 /** POST /s/api/rueckkehr {code} – meldet den Spitznamen-Gast auf diesem Gerät wieder an */
+/**
+ * Haken nachträglich (09.12.2026, offener Punkt aus 0.4.371): Jede Freigabe-Art meldet, wie sich der Haken einer
+ * Freigabe (per Code) lesen und setzen lässt – nur für die Lehrkraft, der sie gehört. Die Oberfläche zeigt ihn bei jedem
+ * QR-Code einer bestehenden Freigabe (Zugang in OnlinetestModule.tsx).
+ */
+type SpitznamenArt = 't' | 'f' | 'w' | 'rq' | 'vt' | 'gt'
+interface SpitznamenZugriff {
+  /** Haken der Freigabe; null = gibt es nicht bzw. gehört einer anderen Lehrkraft */
+  lesen: (code: string, lehrkraftId: string) => boolean | null
+  setzen: (code: string, lehrkraftId: string, an: boolean) => boolean
+}
+const zugriffe = new Map<string, SpitznamenZugriff>()
+export function spitznamenZugriff(art: SpitznamenArt, z: SpitznamenZugriff): void {
+  zugriffe.set(art, z)
+}
+/** Für Tabellen mit Spalten code, lehrkraft_id, spitznamen (alle außer Onlinetest) */
+export function spitznamenSpalte(tabelle: string): SpitznamenZugriff {
+  return {
+    lesen: (code, lk) => {
+      const z = datenbank().prepare(`SELECT spitznamen FROM ${tabelle} WHERE code = ? AND code != '' AND lehrkraft_id = ?`).get(code, lk) as
+        | { spitznamen: number }
+        | undefined
+      return z ? Boolean(z.spitznamen) : null
+    },
+    setzen: (code, lk, an) =>
+      Number(datenbank().prepare(`UPDATE ${tabelle} SET spitznamen = ? WHERE code = ? AND code != '' AND lehrkraft_id = ?`).run(an ? 1 : 0, code, lk).changes) > 0
+  }
+}
+
+/** GET /server/spitznamen?art=w&code=ABCD → { an }; POST {art, code, an} → { an } */
+export async function spitznamenRoute(k: Anfrage): Promise<boolean> {
+  const { url, req, res, sitzung } = k
+  if (url.pathname !== '/server/spitznamen') return false
+  if (!sitzung || sitzung.nutzer.rolle === 'schueler') return (json(res, 403, { fehler: 'Nur für Lehrkräfte.' }), true)
+  const lk = sitzung.nutzer.id
+  if (req.method === 'GET') {
+    const z = zugriffe.get(url.searchParams.get('art') ?? '')
+    const an = z?.lesen(String(url.searchParams.get('code') ?? '').toUpperCase(), lk)
+    return (json(res, an == null ? 404 : 200, an == null ? { fehler: 'Freigabe nicht gefunden.' } : { an, iserv: iservBereit() }), true)
+  }
+  if (req.method !== 'POST') return (json(res, 405, { fehler: 'Nicht erlaubt.' }), true)
+  if (typeof req.headers['x-schulapps-token'] !== 'string') return (json(res, 403, { fehler: 'Nur aus der App.' }), true)
+  const k0 = ((await k.koerper()) ?? {}) as Record<string, unknown>
+  const z = zugriffe.get(String(k0.art ?? ''))
+  const code = String(k0.code ?? '').toUpperCase()
+  if (!z || !/^[A-Z0-9]{4,12}$/.test(code) || !z.setzen(code, lk, k0.an === true)) return (json(res, 404, { fehler: 'Freigabe nicht gefunden.' }), true)
+  protokolliereServer('gaeste', `Spitznamen-Gäste ${k0.an === true ? 'erlaubt' : 'nicht mehr erlaubt'} (/s/${String(k0.art)})`, lk)
+  return (json(res, 200, { an: k0.an === true }), true)
+}
+
 export async function rueckkehrRoute(k: Anfrage): Promise<boolean> {
   const { url, req, res } = k
   if (req.method !== 'POST' || url.pathname !== '/s/api/rueckkehr') return false

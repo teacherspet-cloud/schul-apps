@@ -33,7 +33,7 @@ import { imNutzer } from './kontext'
 import { getSettings } from '../main/services/storage/settings'
 import { alleLernenden, gastInLerngruppe, gastName, gehoertZu, iservGruppeVon, lerngruppe, mitgliederVon } from './onlinetest'
 import { iservBereit } from './anmeldung'
-import { spitznameBeitritt, spitznamenAn, spitznamenPruefer } from './spitzname'
+import { spitznameBeitritt, spitznamenAn, spitznamenPruefer, spitznamenSpalte, spitznamenZugriff } from './spitzname'
 import { gastEntfernen } from './gaeste'
 import {
   klasseFuer,
@@ -1331,10 +1331,29 @@ beiBankAenderung(bankKurseNeu)
  * Line 1 – bekommen die neue Form Uhrzeit aus der Bank, wie mit „Grammatik hinzufügen". Einmal je Server.
  */
 const UHRZEIT_NACHTRAG = 'grammatik-uhrzeit-gl1-u2s3-2026-12-08'
+/**
+ * Zweiter Nachtrag (09.12.2026, Entscheidung der Lehrkraft „Alle mit GL1 Unit 2"): Am Server hatte kein Kurs Station 3 –
+ * jetzt bekommt jeder Kurs mit einer Form aus Green Line 1 Unit 2 (Lehrwerk-Angabe Unit 2, oder Genitiv mit Green
+ * Line 1) die Uhrzeit. Einmal je Server.
+ */
+const UHRZEIT_NACHTRAG_U2 = 'grammatik-uhrzeit-gl1-u2-2026-12-09'
+export const istGl1Unit2 = (info: { bank?: string[]; lehrwerk?: { buch?: string; unit?: string } }): boolean => {
+  if (!/green\s*line\s*1(?!\d)/i.test(info.lehrwerk?.buch ?? '')) return false
+  return /(^|\W)unit\s*2(?!\d)/i.test(info.lehrwerk?.unit ?? '') || /^\s*2\s*$/.test(info.lehrwerk?.unit ?? '') || (info.bank ?? []).some((b) => b.startsWith('en.noun.genitive/'))
+}
 export function uhrzeitNachtragenEinmal(): number {
+  return uhrzeitNachtrag(
+    UHRZEIT_NACHTRAG,
+    (bank, info) => bank.includes('en.syn.word_order/svo') || (/green line 1/i.test(info.lehrwerk?.buch ?? '') && bank.includes('en.pron.personal/objekt'))
+  )
+}
+export function uhrzeitUnit2NachtragenEinmal(): number {
+  return uhrzeitNachtrag(UHRZEIT_NACHTRAG_U2, (bank, info) => istGl1Unit2({ ...info, bank }))
+}
+function uhrzeitNachtrag(name: string, passt: (bank: string[], info: GrammatikInfo) => boolean): number {
   try {
     db().exec('CREATE TABLE IF NOT EXISTS wartung (name TEXT PRIMARY KEY, erledigt TEXT NOT NULL)')
-    if (db().prepare('SELECT 1 FROM wartung WHERE name = ?').get(UHRZEIT_NACHTRAG)) return 0
+    if (db().prepare('SELECT 1 FROM wartung WHERE name = ?').get(name)) return 0
     const zeilen = (db().prepare('SELECT * FROM gram_zuweisungen').all() as unknown as Zeile[]).filter((z) => z.vok_id && !istExtra(z))
     const station3 = new Map<string, Zeile>()
     const schonDa = new Set<string>()
@@ -1343,9 +1362,7 @@ export function uhrzeitNachtragenEinmal(): number {
       const k = `${z.lehrkraft_id}|${z.vok_id}`
       if ((info.bank ?? []).includes(UHRZEIT_SCHLUESSEL) || info.themen.includes(UHRZEIT_SCHLUESSEL)) schonDa.add(k)
       if (z.status === 'entfernt') continue
-      const bank = info.bank ?? []
-      const gl1 = /green line 1/i.test(info.lehrwerk?.buch ?? '')
-      if (bank.includes('en.syn.word_order/svo') || (gl1 && bank.includes('en.pron.personal/objekt'))) station3.set(k, z)
+      if (passt(info.bank ?? [], info)) station3.set(k, z)
     }
     let n = 0
     for (const [k, z] of station3) {
@@ -1361,8 +1378,8 @@ export function uhrzeitNachtragenEinmal(): number {
       )
       n += r.ids.length
     }
-    db().prepare('INSERT OR REPLACE INTO wartung (name, erledigt) VALUES (?, ?)').run(UHRZEIT_NACHTRAG, new Date().toISOString())
-    protokolliereServer('grammatik', `WARTUNG ${UHRZEIT_NACHTRAG}: Uhrzeit in ${n} Kursen ergänzt`)
+    db().prepare('INSERT OR REPLACE INTO wartung (name, erledigt) VALUES (?, ?)').run(name, new Date().toISOString())
+    protokolliereServer('grammatik', `WARTUNG ${name}: Uhrzeit in ${n} Kursen ergänzt`)
     return n
   } catch {
     // Beim nächsten Start erneut
@@ -1408,8 +1425,12 @@ export function ausBankZuweisen(
 
 export function grammatikRoute(adresse = ''): (k: Anfrage) => Promise<boolean> {
   // Einmal nach dem Start, wenn die Aufgabenbank eingespielt ist (08.12.2026)
-  setTimeout(() => void uhrzeitNachtragenEinmal(), 5000)
+  setTimeout(() => {
+    uhrzeitNachtragenEinmal()
+    uhrzeitUnit2NachtragenEinmal()
+  }, 5000)
   const link = (code: string): string => `${adresse.replace(/\/$/, '')}/s/gt/${code}`
+  spitznamenZugriff('gt', spitznamenSpalte('gram_zuweisungen'))
   spitznamenPruefer('gt', (c) => {
     const z = nachCode(c)
     return Boolean(z && istOffen(z) && z.code && spitznamenAn(z.spitznamen))

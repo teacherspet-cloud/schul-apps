@@ -90,6 +90,7 @@ import {
 } from '@tabler/icons-react'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { qrSvg } from '../arbeitsblatt/render/qr'
+import { SpitznamenSchalter } from '../../shared/components/SpitznamenHaken'
 import { antwortAlsText, felderVon, loesungAlsText, type Antworten, type Bewertung, type Einheit, type Loesung, type OnlineAufgabe } from './kern'
 import { auffaellig, VorfallAbzeichen, vorfallKurz, type Vorfall } from './VorfallAnzeige'
 import { holen, senden } from './serverApi'
@@ -563,6 +564,7 @@ function QrCode({ wert, mm = 40 }: { wert: string; mm?: number }): React.JSX.Ele
 
 export function Zugang({ code, link }: { code: string; link: string }): React.JSX.Element {
   return (
+    <div data-zugang>
     <Group align="center" gap="lg">
       <QrCode wert={link} />
       <Stack gap={4}>
@@ -584,6 +586,9 @@ export function Zugang({ code, link }: { code: string; link: string }): React.JS
         </Group>
       </Stack>
     </Group>
+    {/* Spitznamen-Gäste auch nachträglich erlauben (09.12.2026) */}
+    <SpitznamenSchalter link={link} code={code} />
+    </div>
   )
 }
 

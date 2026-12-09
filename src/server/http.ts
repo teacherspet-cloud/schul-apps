@@ -18,7 +18,7 @@ import { fruehGrund } from '../shared/schuelerFarben'
 // Härtung (23.10.2026, Prüfung des Schulträgers): Kopfzeilen und Bremse für Code-Abfragen
 import { allgemeineKoepfe, programmSeitenKoepfe, ueberHttps } from './sicherheitsKoepfe'
 import { codeBremseAnfrage } from './codeBremse'
-import { codeMitSpitzname, rueckkehrRoute } from './spitzname'
+import { codeMitSpitzname, rueckkehrRoute, spitznamenRoute } from './spitzname'
 import { darstellungPruefen } from './darstellungFelder'
 import { fachobmannFaecher } from './fachobleute'
 import { appsFuer } from './appFreigaben'
@@ -872,6 +872,8 @@ export function starteServer(opts: ServerOptionen): Promise<Server> {
       return json(res, 403, { fehler: 'Diese App ist für dieses Konto nicht freigegeben.' })
     // Rückkehrcode der Spitznamen-Gäste (03.12.2026, spitzname.ts) – ohne Anmeldung
     if (await rueckkehrRoute(k)) return
+    // Spitznamen-Haken bestehender Freigaben (09.12.2026)
+    if (await spitznamenRoute(k)) return
     for (const route of opts.routen ?? []) if (await route(k)) return
 
     // ---------- Ab hier nur angemeldet

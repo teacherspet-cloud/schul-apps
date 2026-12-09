@@ -8,7 +8,10 @@
  * abgewählt (Entscheidung der Lehrkraft).
  */
 import { Checkbox, Paper, Text } from '@mantine/core'
+import { useEffect, useState } from 'react'
 import { serverIch } from '../plattform'
+import { holen, senden } from '../../modules/onlinetest/serverApi'
+import { notifyError } from '../util'
 
 export function SpitznamenHaken({ qr, wert, setze }: { qr: boolean; wert: boolean; setze: (an: boolean) => void }): React.JSX.Element | null {
   if (!qr || !serverIch()?.iservAnmeldung) return null
@@ -38,5 +41,44 @@ export function SpitznamenHaken({ qr, wert, setze }: { qr: boolean; wert: boolea
         data-spitznamen-haken
       />
     </Paper>
+  )
+}
+
+/**
+ * Haken bei einer BESTEHENDEN Freigabe (09.12.2026): erscheint unter jedem QR-Code (Zugang) – die Art steht im Link
+ * (/s/w/…, /s/t/… usw.). Liest den Stand am Server und ändert ihn sofort; bei fremden Freigaben (nur ansehen) erscheint
+ * er nicht.
+ */
+export function SpitznamenSchalter({ link, code }: { link: string; code: string }): React.JSX.Element | null {
+  const art = /\/s\/(t|f|w|rq|vt|gt)\//.exec(link)?.[1]
+  const iserv = Boolean(serverIch()?.iservAnmeldung)
+  const [an, setAn] = useState<boolean | null>(null)
+  useEffect(() => {
+    if (!art || !iserv) return
+    let aktiv = true
+    holen<{ an: boolean }>(`/server/spitznamen?art=${art}&code=${encodeURIComponent(code)}`).then(
+      (r) => aktiv && setAn(r.an),
+      () => aktiv && setAn(null)
+    )
+    return () => {
+      aktiv = false
+    }
+  }, [art, code, iserv])
+  if (!art || an === null) return null
+  return (
+    <SpitznamenHaken
+      qr
+      wert={an}
+      setze={(neu) => {
+        setAn(neu)
+        senden<{ an: boolean }>('/server/spitznamen', { art, code, an: neu }).then(
+          (r) => setAn(r.an),
+          (e: unknown) => {
+            setAn(!neu)
+            notifyError(e, 'Nicht geändert')
+          }
+        )
+      }}
+    />
   )
 }

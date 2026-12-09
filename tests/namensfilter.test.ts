@@ -25,7 +25,7 @@ describe('Ersetzen vor der KI', () => {
   })
   it('Umlaute und Sonderzeichen; mehrere Personen bekommen verschiedene Platzhalter', () => {
     const { req: r } = schuetzeAnfrage(req('Ayşe Yılmaz und Torge Kornahrens'), schule)
-    expect(r.user).toMatch(/^\[Person-(\d)\] und \[Person-(?!)\d\]$/)
+    expect(r.user).toMatch(/^\[Person-(\d)\] und \[Person-(?!\1)\d\]$/)
   })
   it('Nachnamen, die gewöhnliche Wörter sind, allein NICHT – aber mit Vorname/Anrede schon', () => {
     const { req: r } = schuetzeAnfrage(req('Der Koch kocht. Frau Koch kommt. Lena Koch auch.'), schule)

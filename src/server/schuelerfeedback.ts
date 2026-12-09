@@ -29,7 +29,7 @@ import { alsNutzer, json, setzeSitzungsCookie, type Anfrage, type Aufruf } from 
 import { GAST_BREMSE_MELDUNG, gastBremse } from './bremse'
 import { alleLernenden, gastInLerngruppe, gastName, gehoertZu, klasseVon, lerngruppe, lerngruppenVon, mitgliederVon } from './onlinetest'
 import { iservBereit } from './anmeldung'
-import { spitznameBeitritt, spitznamenAn, spitznamenPruefer } from './spitzname'
+import { spitznameBeitritt, spitznamenAn, spitznamenPruefer, spitznamenSpalte, spitznamenZugriff } from './spitzname'
 import { mitNamensliste, registerVergessen } from './namensschutz'
 import { injektionsVerdacht, LERNENDEN_FEHLER } from '../shared/kiSchutz'
 import { kiGrenzeMeldung } from '../shared/kiGrenzen'
@@ -451,6 +451,7 @@ export function blattFassungen(
 
 export function feedbackRoute(aufruf: Aufruf, adresse = ''): (k: Anfrage) => Promise<boolean> {
   const link = (code: string): string => `${adresse.replace(/\/$/, '')}/s/f/${code}`
+  spitznamenZugriff('f', spitznamenSpalte('feedback_freigaben'))
   spitznamenPruefer('f', (c) => {
     const f = freigabeNachCode(c)
     return Boolean(f && f.status === 'offen' && f.code && spitznamenAn(f.spitznamen))

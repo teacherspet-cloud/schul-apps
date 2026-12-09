@@ -69,6 +69,14 @@ try {
   }
   const code = fr?.code
   pruefe(Boolean(code), `Blatt mit QR-Code freigegeben (${code})`)
+  // Nach dem Freigeben: QR-Fenster (Zugang) zeigt den Haken mit dem gespeicherten Stand – dort auch nachträglich änderbar
+  const zugangHaken = p.locator('[data-zugang] [data-spitznamen-haken]').filter({ visible: true }).first()
+  const zugangDa = await zugangHaken.waitFor({ timeout: 8000 }).then(
+    () => true,
+    () => false
+  )
+  pruefe(zugangDa && (await zugangHaken.isChecked()), 'QR-Fenster: Spitznamen-Haken mit Stand „an"')
+  if (zugangDa) await p.screenshot({ path: join(out, '1b-zugang-haken.png') })
 
   // ---- Gast ohne Anmeldung: Seite statt IServ-Umleitung, Spitzname, Rückkehrcode
   const g1 = await edge.newContext({ viewport: { width: 820, height: 1100 } })
@@ -137,6 +145,24 @@ try {
   pruefe(JSON.stringify(auf).includes('Spitz-Aufgabe'), 'Gast sieht die Aufgabe')
   const u1 = await (await verwaltung.request.get(`${A}/server/verwaltung/uebersicht`, { headers: KOPF })).json()
   pruefe((u1.nutzer ?? []).some((n) => n.name === 'Kiwi' && String(n.benutzer).startsWith('gast-s-')), 'Gastkonto trägt den Spitznamen (gast-s-…)')
+
+  // ---- Haken nachträglich (09.12.2026): bei der Freigabe ohne Haken setzen, nur die eigene Lehrkraft
+  const lesen = async (ctx, code) => ctx.request.get(`${A}/server/spitznamen?art=f&code=${code}`, { headers: KOPF })
+  const l0 = await (await lesen(lk, ohne.code)).json()
+  pruefe(l0.an === false, 'Bestehende Freigabe ohne Haken: Stand „aus"')
+  const fremd = await verwaltung.request.post(`${A}/server/spitznamen`, { headers: KOPF, data: { art: 'f', code: ohne.code, an: true } })
+  pruefe(fremd.status() === 404 || fremd.status() === 403, `Fremde Freigabe lässt sich nicht ändern (${fremd.status()})`)
+  const setzen = await lk.request.post(`${A}/server/spitznamen`, { headers: KOPF, data: { art: 'f', code: ohne.code, an: true } })
+  pruefe(setzen.status() === 200, `Haken nachträglich gesetzt (${setzen.status()})`)
+  const fNach = await g4.request.get(`${A}/s/f/${ohne.code}`, { maxRedirects: 0 })
+  pruefe(fNach.status() === 200, `/s/f danach ohne IServ erreichbar (${fNach.status()})`)
+  const g5 = await edge.newContext()
+  const bNach = await g5.request.post(`${A}/s/api/aufgabe/gast`, { headers: KOPF, data: { code: ohne.code, spitzname: 'Mango' } })
+  pruefe(bNach.status() === 200, `Danach Beitritt mit Spitzname (${bNach.status()})`)
+  // Haken im Fenster mit dem QR-Code (Zugang) – in der App der Lehrkraft
+  const blattCode = code
+  const lw = await (await lk.request.get(`${A}/server/spitznamen?art=w&code=${blattCode}`, { headers: KOPF })).json()
+  pruefe(lw.an === true, 'Blatt-Freigabe: Stand „an" lesbar')
 } catch (e) {
   pruefe(false, `Ablauf abgebrochen – ${e.message.split(String.fromCharCode(10)).slice(0, 4).join(' | ')}`)
 } finally {

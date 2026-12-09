@@ -49,7 +49,7 @@ import { auswerten, mitarbeitAnfrage, mitarbeitAus, type AuswertungsKontext, typ
 import { spurEintragen, spurVon, type SpurQuelle } from './bewertungSpur'
 import { MITARBEIT_NOTEN, type MitarbeitNote, type Strenge } from '../shared/blattAuswertung'
 import { iservBereit } from './anmeldung'
-import { spitznameBeitritt, spitznamenAn, spitznamenPruefer } from './spitzname'
+import { spitznameBeitritt, spitznamenAn, spitznamenPruefer, spitznamenSpalte, spitznamenZugriff } from './spitzname'
 import { mitNamensliste, registerVergessen } from './namensschutz'
 import { blattFassung, blattFassungen, verknuepfteFreigabeAnlegen, verknuepfteFreigabeRunden, verknuepfteFreigabeStatus } from './schuelerfeedback'
 import { PULS_MS } from '../main/services/lanServer'
@@ -674,6 +674,7 @@ function kurz(z: Zeile, ich: NutzerInfo) {
 
 export function blaetterRoute(aufruf: Aufruf, adresse = ''): (k: Anfrage) => Promise<boolean> {
   const link = (code: string): string => `${adresse.replace(/\/$/, '')}/s/w/${code}`
+  spitznamenZugriff('w', spitznamenSpalte('blatt_freigaben'))
   spitznamenPruefer('w', (c) => {
     const z = nachCode(c)
     return Boolean(z && z.status === 'offen' && z.code && spitznamenAn(z.spitznamen))

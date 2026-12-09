@@ -63,7 +63,7 @@ import { imNutzer, type Nutzer } from './kontext'
 import { alsNutzer, json, leseKoerper, setzeSitzungsCookie, type Anfrage, type Aufruf } from './http'
 import { GAST_BREMSE_MELDUNG, gastBremse } from './bremse'
 import { iservBereit } from './anmeldung'
-import { spitznameBeitritt, spitznamenAn, spitznamenPruefer } from './spitzname'
+import { spitznameBeitritt, spitznamenAn, spitznamenPruefer, spitznamenZugriff } from './spitzname'
 import { inIservGruppe, klasseDerLerngruppe } from './klassenliste'
 import { mitNamensliste, registerVergessen } from './namensschutz'
 import { PULS_MS } from '../main/services/lanServer'
@@ -1313,6 +1313,18 @@ function ergebnisFuer(test: Test, t: TeilnahmeZeile) {
 
 export function schuelerRoute(aufruf?: Aufruf): (k: Anfrage) => Promise<boolean> {
   if (aufruf) kiAufruf = aufruf
+  spitznamenZugriff('t', {
+    lesen: (c, lk) => {
+      const t = testNachCode(c)
+      return t && t.lehrkraft_id === lk ? Boolean(t.einstellungen.spitznamen) : null
+    },
+    setzen: (c, lk, an) => {
+      const t = testNachCode(c)
+      if (!t || t.lehrkraft_id !== lk) return false
+      einstellungenSetzen(t, { spitznamen: an })
+      return true
+    }
+  })
   spitznamenPruefer('t', (c) => {
     const t = testNachCode(c)
     return Boolean(t && t.status !== 'beendet' && spitznamenAn(t.einstellungen.spitznamen))

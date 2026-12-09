@@ -99,3 +99,15 @@ describe('Uhrzeit: Aufgaben per Programm', () => {
     }
   })
 })
+
+describe('Nachtrag Uhrzeit in Kursen mit Green Line 1 Unit 2 (09.12.2026)', () => {
+  it('erkennt GL1 Unit 2 an der Unit-Angabe oder am Genitiv, nicht andere Bände oder Units', async () => {
+    const { istGl1Unit2 } = await import('../src/server/grammatik')
+    expect(istGl1Unit2({ lehrwerk: { buch: 'Green Line 1', unit: 'Unit 2' } })).toBe(true)
+    expect(istGl1Unit2({ lehrwerk: { buch: 'Green Line 1 (2024)', unit: '2' } })).toBe(true)
+    expect(istGl1Unit2({ lehrwerk: { buch: 'Green Line 1' }, bank: ['en.noun.genitive/s-genitiv'] })).toBe(true)
+    expect(istGl1Unit2({ lehrwerk: { buch: 'Green Line 1', unit: 'Unit 3' }, bank: ['en.verb.present_simple/fragen'] })).toBe(false)
+    expect(istGl1Unit2({ lehrwerk: { buch: 'Green Line 1', unit: 'Unit 12' } })).toBe(false)
+    expect(istGl1Unit2({ lehrwerk: { buch: 'Green Line 2', unit: 'Unit 2' } })).toBe(false)
+  })
+})

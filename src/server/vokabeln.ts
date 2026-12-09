@@ -47,7 +47,7 @@ import { kursTerminMitOnlinetests, kursTestMitOnlinetests } from '../shared/onli
 import { tageszielVorTest, vorrangSetzen, type VorrangAbschnitt } from '../shared/uebungsVorrang'
 import { abschnitteAusThema, GRAM_PRAEFIX, teilSchluessel, testAuswahlAus, testKeysBereinigt, vorbelegung, type TestAuswahl } from '../shared/testAbschnitte'
 import { iservBereit } from './anmeldung'
-import { spitznameBeitritt, spitznamenAn, spitznamenPruefer } from './spitzname'
+import { spitznameBeitritt, spitznamenAn, spitznamenPruefer, spitznamenSpalte, spitznamenZugriff } from './spitzname'
 import { bereinigeVerbKarten, verbenUnterWoertern, verbKarten, type VerbKarte } from '../shared/verbTraining'
 import { istVerbSprache, type VerbSprache } from '../shared/verben'
 import { verbenFrei } from '../shared/verbFreigabe'
@@ -1266,6 +1266,7 @@ function loesungFuer(v: Vokabel, uebung: Uebung): string {
 
 export function vokabelRoute(adresse = ''): (k: Anfrage) => Promise<boolean> {
   const link = (code: string): string => `${adresse.replace(/\/$/, '')}/s/vt/${code}`
+  spitznamenZugriff('vt', spitznamenSpalte('vok_zuweisungen'))
   spitznamenPruefer('vt', (c) => {
     const z = nachCode(c)
     return Boolean(z && istOffen(z) && z.code && spitznamenAn(z.spitznamen))

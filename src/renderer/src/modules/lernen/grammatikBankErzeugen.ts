@@ -301,7 +301,7 @@ function uhrzeitErzeugt(a: BankAuftrag, melde: (t: string) => void): { regel: Ba
   melde(`Die App rechnet ${uebungen.reduce((n, u) => n + zahlVon(u), 0)} Uhrzeit-Aufgaben …`)
   const zufall = zufallAus(Date.now() % 2147483647)
   // Schon vorhandene Uhrzeiten (aus den gekürzten Sätzen) möglichst nicht wiederholen
-  const belegt = new Set(a.vorhanden.flatMap((v) => v.match(/\d{1,2}:\d{2}/g) ?? []))
+  const belegt = new Set(a.vorhanden.flatMap((v) => v.match(/\b\d{1,2}:\d{2}\b/g) ?? []))
   const regel = a.regel && !istRegelPlatzhalter(a.regel) ? a.regel : UHRZEIT_REGEL
   const regelId = regelIdVon(a.schluessel)
   const roh = uebungen.flatMap((u) => uhrzeitAufgaben(u, niveau, zahlVon(u), zufall, belegt))

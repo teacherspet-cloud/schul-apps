@@ -20,7 +20,7 @@ import { imNutzer } from './kontext'
 import { pdfOhneSkripte } from './druck'
 import { alleLernenden, gastName, gehoertZu, lerngruppe, mitgliederVon, onlinetestStand, reihenTestAnlegen, reihenTestCode } from './onlinetest'
 import { iservBereit } from './anmeldung'
-import { spitznameBeitritt, spitznamenAn, spitznamenPruefer } from './spitzname'
+import { spitznameBeitritt, spitznamenAn, spitznamenPruefer, spitznamenSpalte, spitznamenZugriff } from './spitzname'
 import { mitNamensliste, registerVergessen } from './namensschutz'
 import { gastEntfernen } from './gaeste'
 import { blattFassung, blattFassungen, feedbackStand, feedbackZusatzrunde, verknuepfteFreigabeAnlegen, verknuepfteFreigabeStatus } from './schuelerfeedback'
@@ -811,6 +811,7 @@ function hefterHtml(titel: string, eintraege: { titel: string; text: string }[])
 
 export function reihenRoute(aufruf: Aufruf, adresse = ''): (k: Anfrage) => Promise<boolean> {
   const reiheLink = (code: string): string => `${adresse.replace(/\/$/, '')}/s/rq/${code}`
+  spitznamenZugriff('rq', spitznamenSpalte('reihen_zuweisungen'))
   spitznamenPruefer('rq', (c) => {
     const z = nachCode(c)
     return Boolean(z && z.status === 'offen' && z.code && spitznamenAn(z.spitznamen))
