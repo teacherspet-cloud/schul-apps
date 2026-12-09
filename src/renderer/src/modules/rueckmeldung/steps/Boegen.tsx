@@ -21,6 +21,7 @@ import {
   Tooltip,
   UnstyledButton
 } from '@mantine/core'
+import { randSprache, SPRACH_NAME, zielspracheVon } from '../kommentarbank'
 import BelegeKarte from './BelegeKarte'
 import { offeneVorschlaege, vorschlaegeUebernehmen, vorschlaegeVerwerfen } from '../markieren'
 import { dokumentOeffnenWennBereit, openModule } from '../../../shared/navigation'
@@ -837,6 +838,23 @@ function BogenInhalt({ a, x }: { a: Abgabe; x: BogenAktionen }): React.JSX.Eleme
         </Alert>
       ) : null}
       <BelegeKarte r={r} a={a} docId={docId} />
+      {/* Sprache der Randkommentare (Etappe 4): Zielsprache als Vorgabe, je Rückmeldung auf Deutsch umstellbar */}
+      {zielspracheVon(m.subjectId) && (
+        <Group gap={6} data-rm-kommentarsprache>
+          <Text size="xs" c="dimmed">
+            Randkommentare und Kommentarbank:
+          </Text>
+          <SegmentedControl
+            size="xs"
+            value={randSprache(m)}
+            onChange={(v) => x.update((d) => (d.meta.kommentarSprache = v === 'de' ? 'de' : 'ziel'))}
+            data={[
+              { value: zielspracheVon(m.subjectId)!, label: SPRACH_NAME[zielspracheVon(m.subjectId)!] },
+              { value: 'de', label: 'Deutsch' }
+            ]}
+          />
+        </Group>
+      )}
       <Text size="xs" c="dimmed">
         Texte direkt auf dem Blatt ändern · Stelle markieren (Text auswählen, in der Handschrift über die Wörter ziehen): Fehler, Ausdruck, Lob, Passage,
         Einfügen, Streichen, Textmarker · Menü einer Randnotiz: Art, Markierung, Kriterium, Zeichen · Zauberstab: neu erzeugen oder überarbeiten

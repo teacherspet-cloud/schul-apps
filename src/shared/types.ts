@@ -285,6 +285,11 @@ export interface AppSettings {
    */
   korrekturzeichen?: Record<string, { zeichen: string; bedeutung: string }[]>
   /**
+   * Eigene Kommentare der Kommentarbank (09.12.2026, Rückmeldung Etappe 4) – je Eintrag mit Fachgruppe; bereinigt in
+   * rueckmeldung/kommentarbank.ts (eintraegeBereinigt).
+   */
+  kommentarbank?: unknown[]
+  /**
    * Zeitform in Protokollen, wie sie die Fachschaft festgelegt hat (29.09.2026) – gilt ab
    * Klasse 7 als Vorschlag; leer = Präsens mit man/Passiv (didactics/protokoll.ts).
    */

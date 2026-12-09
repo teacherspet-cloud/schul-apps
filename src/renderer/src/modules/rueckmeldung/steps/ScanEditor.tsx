@@ -144,7 +144,7 @@ export default function ScanEditor({
     window.addEventListener('pointermove', bewegen)
     window.addEventListener('pointerup', ende)
   }
-  const anlegen = (wz: WerkzeugId, marker?: MarkerWahl): void => {
+  const anlegen = (wz: WerkzeugId, marker?: MarkerWahl, z?: string): void => {
     if (!wahl) return
     const { zitat, stellen } = auswahlVon(woerter, wahl.von, wahl.bis, seite)
     const erst = stellen[0]
@@ -156,6 +156,7 @@ export default function ScanEditor({
         zitat,
         text: '',
         ...kommentarAus(wz, c.zeichen, marker),
+        ...(z ? { zeichen: z } : {}),
         seite,
         x: r1(erst.x + erst.w / 2),
         y: r1(erst.y + erst.h),
@@ -213,7 +214,16 @@ export default function ScanEditor({
           ))}
         </div>
       </div>
-      {wahl?.x != null && <MarkierWerkzeug x={wahl.x} y={wahl.y ?? 0} marker={markerKriterien(c.r, c.a)} waehle={anlegen} />}
+      {wahl?.x != null && (
+        <MarkierWerkzeug
+          x={wahl.x}
+          y={wahl.y ?? 0}
+          marker={markerKriterien(c.r, c.a)}
+          waehle={anlegen}
+          zeichen={c.zeichen.map((z) => z.zeichen).filter((z) => /^\p{L}+$/u.test(z))}
+          schliessen={() => setWahl(null)}
+        />
+      )}
       <div className="bl-rand bl-hs-rand" style={{ height: `${(hoehe + 4).toFixed(1)}mm` }}>
         {notizen.map((g) => {
           const l = lagen.get(g.k.id)

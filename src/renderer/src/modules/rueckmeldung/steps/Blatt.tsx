@@ -154,11 +154,11 @@ export default function Blatt({
     document.addEventListener('selectionchange', weg)
     return () => document.removeEventListener('selectionchange', weg)
   }, [auswahl])
-  const notizAnlegen = (wz: WerkzeugId, marker?: MarkerWahl): void => {
+  const notizAnlegen = (wz: WerkzeugId, marker?: MarkerWahl, z?: string): void => {
     if (!auswahl) return
     const id = newId()
     const zitat = ohneName(auswahl.text, a)
-    setzeRand((rand) => rand.push({ id, zitat, text: '', ...kommentarAus(wz, zeichen, marker) }))
+    setzeRand((rand) => rand.push({ id, zitat, text: '', ...kommentarAus(wz, zeichen, marker), ...(z ? { zeichen: z } : {}) }))
     setFokus(id)
     setAuswahl(null)
     window.getSelection()?.removeAllRanges()
@@ -285,7 +285,17 @@ export default function Blatt({
         </div>
       )}
       {auswahl && (
-        <MarkierWerkzeug x={auswahl.x} y={auswahl.y} marker={markerKriterien(r, a)} waehle={notizAnlegen} />
+        <MarkierWerkzeug
+          x={auswahl.x}
+          y={auswahl.y}
+          marker={markerKriterien(r, a)}
+          waehle={notizAnlegen}
+          zeichen={zeichen.map((z) => z.zeichen).filter((z) => /^\p{L}+$/u.test(z))}
+          schliessen={() => {
+            setAuswahl(null)
+            window.getSelection()?.removeAllRanges()
+          }}
+        />
       )}
     </BlattKontext.Provider>
   )

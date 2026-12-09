@@ -267,6 +267,11 @@ export interface Bewertungstabelle {
 
 export interface RueckmeldungMeta {
   /**
+   * Sprache der Randkommentare (09.12.2026, Etappe 4, abgestimmt): in Englisch/Französisch/Spanisch auch in Sek I in
+   * der Zielsprache (Vorgabe), je Rückmeldung auf Deutsch umstellbar. Fehlt: Zielsprache, wo es eine gibt.
+   */
+  kommentarSprache?: 'de' | 'ziel'
+  /**
    * Digitales Arbeitsblatt der Lernenden (03.10.2026): Fazit je Aufgabe und Randkommentare mit
    * wörtlichen Zitaten – sie erscheinen als Markierungen auf dem Blatt der Lernenden.
    */

@@ -27,6 +27,12 @@ export async function fachVorgabenSpeichern(fach: string, vorgaben: FachVorgaben
   return r.vorgaben
 }
 
+/** Einen Kommentar mit der Fachgruppe teilen (Rückmeldung, Kommentarbank) – jede Lehrkraft */
+export async function fachKommentarTeilen(fach: string, kommentar: unknown): Promise<void> {
+  const r = await senden<{ kommentare: FachVorgaben['kommentare'] }>('/server/fachkommentare', { fach, kommentar })
+  useFachVorgaben.setState((s) => ({ vorgaben: { ...s.vorgaben, [fach]: { ...(s.vorgaben[fach] ?? {}), kommentare: r.kommentare } } }))
+}
+
 /** Vorgaben eines Fachs (Kennung) – ohne Server leer */
 export const vorgabenVon = (fach: string | undefined): FachVorgaben | undefined => (fach ? useFachVorgaben.getState().vorgaben[fach] : undefined)
 

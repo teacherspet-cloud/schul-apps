@@ -7,6 +7,8 @@ import type { RandKommentar } from '../model/types'
 import { Editierbar, useBlatt, Zauberstab } from './blattTeile'
 import { kommentarAus, markerKriterien, WERKZEUGE, werkzeugVon } from '../markieren'
 import { kriterienNamen, kriteriumVon } from '../belege'
+import KommentarBank, { kiHinweisFuer, useBank } from './KommentarBank'
+import { bankText, passendeEintraege, randSprache, type BankEintrag } from '../kommentarbank'
 
 export const ART_FARBE: Record<RandKommentar['art'], string> = { fehler: '#c62828', lob: '#2e7d32', hinweis: '#c62828' }
 export const ARTEN: { value: RandKommentar['art']; label: string }[] = [
@@ -52,6 +54,16 @@ export function RandNotiz({
       if (i >= 0) rand.splice(i, 1)
     })
   const stelle = { art: 'rand' as const, id: k.id }
+  const bank = useBank(c.r.meta.subjectId)
+  const sprache = randSprache(c.r.meta)
+  const wahl = { art: k.art, zeichen: k.zeichen, werkzeug: werkzeugVon(k) }
+  const schnell = k.text.trim() ? [] : passendeEintraege(bank.liste, wahl, '', 3)
+  /** Text aus der Bank übernehmen; ein Zeichen des Eintrags gilt, wenn die Notiz noch keins hat */
+  const ausBank = (t: string, e: BankEintrag): void =>
+    aendern((y) => {
+      y.text = c.roh(t)
+      if (e.zeichen && !y.zeichen && c.zeichen.some((z) => z.zeichen === e.zeichen)) y.zeichen = e.zeichen
+    })
   return (
     <div
       className={`bl-notiz ${k.art} rm-notiz${c.laeuft(stelle) ? ' rm-laeuft' : ''}${k.vorschlag ? ' vorschlag' : ''}`}
@@ -253,7 +265,26 @@ export function RandNotiz({
           </Tooltip>
         </span>
       )}
+      {/* Leere Notiz (eben markiert): Vorschläge aus der Kommentarbank und KI-Vorschlag direkt darunter (Etappe 4) */}
+      {!k.text.trim() && (
+        <span className="rm-bank-schnell rm-nur-ansicht" data-kein-text data-rm-bank-schnell>
+          {schnell.map((e) => (
+            <button key={e.id} type="button" onClick={() => ausBank(bankText(e, sprache, k.verbesserung), e)} data-rm-bank-schnell-eintrag={e.id}>
+              {bankText(e, sprache, k.verbesserung || '…')}
+            </button>
+          ))}
+          <button
+            type="button"
+            className="rm-bank-ki"
+            onClick={() => c.stab({ art: 'rand', id: k.id }, 'hinweis', kiHinweisFuer(k, passendeEintraege(bank.liste, wahl), sprache))}
+            data-rm-bank-schnell-ki
+          >
+            ✨ KI-Vorschlag
+          </button>
+        </span>
+      )}
       <span className="rm-werkzeug rm-nur-ansicht">
+        <KommentarBank k={k} setzeText={ausBank} />
         <Zauberstab stelle={stelle} label="Notiz mit KI bearbeiten" />
         <Tooltip label="Notiz löschen">
           <ActionIcon size="sm" variant="subtle" color="red" onClick={loeschen} aria-label="Notiz löschen">

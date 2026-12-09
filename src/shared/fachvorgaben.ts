@@ -30,11 +30,55 @@ export interface FachVorgaben {
   erinnerungen?: 'an' | 'aus'
   /** Schulinterne Operatoren: zusätzliche (mit Erklärung) und nicht verwendete (Namen) */
   operatoren?: { zusatz?: SchulOperator[]; weglassen?: string[] }
+  /**
+   * Gemeinsame Kommentarbank der Fachgruppe (09.12.2026, Rückmeldung Etappe 4): Lehrkräfte teilen einzelne Kommentare,
+   * die Fachobleute pflegen die Liste (Löschen über die ganzen Vorgaben).
+   */
+  kommentare?: GeteilterKommentar[]
   /** Wer zuletzt geändert hat (Name) und wann */
   geaendert?: { von: string; am: string }
 }
 
 export type AlleFachVorgaben = Record<string, FachVorgaben>
+
+/** Ein geteilter Kommentar der Fachgruppe (Felder wie BankEintrag in rueckmeldung/kommentarbank.ts) */
+export interface GeteilterKommentar {
+  id: string
+  gruppe: string
+  bereich: string
+  art: string
+  ebene: string
+  text: string
+  zeichen?: string
+  werkzeug?: string
+  von?: string
+}
+
+/** Geteilte Kommentare bereinigen (höchstens 300, Text bis 400 Zeichen, ohne Doppelte) */
+export function kommentareBereinigt(roh: unknown): GeteilterKommentar[] {
+  const gesehen = new Set<string>()
+  const t = (x: unknown, n: number): string => String(x ?? '').trim().slice(0, n)
+  const out: GeteilterKommentar[] = []
+  for (const x of Array.isArray(roh) ? roh : []) {
+    const r = (x ?? {}) as Record<string, unknown>
+    const text = t(r.text, 400)
+    if (!text || gesehen.has(text.toLowerCase())) continue
+    gesehen.add(text.toLowerCase())
+    out.push({
+      id: t(r.id, 60) || `fach-${out.length}`,
+      gruppe: t(r.gruppe, 20) || 'allgemein',
+      bereich: t(r.bereich, 20) || 'inhalt',
+      art: ['fehler', 'hinweis', 'lob'].includes(String(r.art)) ? String(r.art) : 'hinweis',
+      ebene: t(r.ebene, 20) || 'aufgabe',
+      text,
+      ...(t(r.zeichen, 8) ? { zeichen: t(r.zeichen, 8) } : {}),
+      ...(t(r.werkzeug, 20) ? { werkzeug: t(r.werkzeug, 20) } : {}),
+      ...(t(r.von, 80) ? { von: t(r.von, 80) } : {})
+    })
+    if (out.length >= 300) break
+  }
+  return out
+}
 
 const text = (x: unknown, n: number): string =>
   String(x ?? '')
@@ -75,6 +119,8 @@ export function vorgabenBereinigt(roh: unknown): FachVorgaben {
   const ps = Number(r.problemStufe)
   if (Number.isInteger(ps) && ps >= 1 && ps <= 5) aus.problemStufe = ps
   if (r.erinnerungen === 'an' || r.erinnerungen === 'aus') aus.erinnerungen = r.erinnerungen
+  const kommentare = kommentareBereinigt(r.kommentare)
+  if (kommentare.length) aus.kommentare = kommentare
   if (r.operatoren && typeof r.operatoren === 'object') {
     const o = r.operatoren as Record<string, unknown>
     const zusatz = (Array.isArray(o.zusatz) ? o.zusatz : [])

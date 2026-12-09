@@ -35,6 +35,7 @@ import { tabelleText } from './tabelle'
 import { begruendungMitDeckel, oberstufeVon, sprachRegeln, tabelleDeckeln, teileDeckeln, teileDeckelSatz, umfangBefund } from './sprachmassstab'
 import { klartext, ohneKiTest } from './abgabeTrennen'
 import { stellenSetzen, textAusZeilen, type AbschriftZeile } from './handschrift/lage'
+import { randSprache, SPRACH_NAME } from './kommentarbank'
 import { fundstellenRegel, kiAufgaben } from './fundstellen'
 import type { Abgabe, Bogen, BogenKriterium, Einschaetzung, Einstufungswert, Grundlage, GrundlageArt, RandKommentar, Rueckmeldung } from './model/types'
 
@@ -461,6 +462,10 @@ export function bogenAnfrage(r: Rueckmeldung, a: Abgabe, system: string, ctx: Bo
     ...teilRegeln(r),
     hatForm(m, 'rand') || scan
       ? `- Korrekturrand (29.09.2026: Fehler zuverlässig markieren): JEDEN Rechtschreib-, Grammatik-, Zeichensetzungs- und Wortfehler einzeln markieren – art „fehler", Zitat = nur das fehlerhafte Wort bzw. die kurze Wortgruppe, Text = Korrekturzeichen-Bedeutung knapp und die VERBESSERUNG (z. B. „dargestellt"). Keinen Fehler auslassen, auch wenn es viele sind (bis zu 60 Kommentare); bei Wiederholung desselben Fehlers jede Stelle markieren. Zusätzlich 2–5 Kommentare mit Lob bzw. inhaltlichen Hinweisen. Reihenfolge wie im Text. Das Zitat steht WÖRTLICH so in der Arbeit (mit dem Fehler). Markierung: „klammer" für Kommentare zu einer ganzen Passage (Satz oder mehr), „einfuegen" wenn etwas fehlt (Zitat = das Wort davor), „streichen" für Überflüssiges, „welle" für Ausdruck/Stil, sonst „strich". ${zeichenListe.length ? ` Korrekturzeichen NUR aus dieser Liste (bei Lob und Hinweisen leer): ${zeichenListe.join('; ')}.` : ''}`
+      : '',
+    // Sprache der Randkommentare (Etappe 4): Zielsprache in Englisch/Französisch/Spanisch, umstellbar
+    (hatForm(m, 'rand') || scan) && randSprache(m) !== 'de'
+      ? `- Die Randkommentare (text) und Verbesserungen schreibst du auf ${SPRACH_NAME[randSprache(m)]} – kurz und auf dem Niveau der Lerngruppe; Korrekturzeichen bleiben wie sie sind. Alle übrigen Teile des Bogens bleiben auf Deutsch.`
       : '',
     scan
       ? '- Die Arbeit liegt auch als Bild bei (Handschrift): Gib für jeden Randkommentar Seite und ungefähre Lage (x, y in Prozent) der Stelle im Bild an. Das Zitat steht WÖRTLICH so im Text der Arbeit (dieselben Wörter wie dort, mit Fehlern) – die App findet daran die Wörter in der Handschrift. Bei Fehlern steht die Verbesserung kurz in verbesserung (sie wird über das Wort geschrieben); text ist der Kommentar am Rand.'

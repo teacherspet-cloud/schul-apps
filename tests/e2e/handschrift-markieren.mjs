@@ -106,7 +106,9 @@ writeFileSync(
         rand,
         fehler: [{ kategorie: 'Rechtschreibung', beispiel: 'wit' }]
       },
-      rueckmeldung_teile: { teile: [] }
+      rueckmeldung_teile: { teile: [] },
+      // Zauberstab/KI-Vorschlag einer Randnotiz (Etappe 4)
+      rueckmeldung_stelle: { rand: { zitat: 'has', text: 'KI-Vorschlag: Zeitform prüfen', art: 'fehler', zeichen: 'R' } }
     }
   })
 )
@@ -317,6 +319,48 @@ try {
   pruefe(ma?.markierung === 'marker' && ma.farbe && ma.kriterium === 'Filmische Mittel', `Textmarker mit Kriterium „${ma?.kriterium}"`)
   pruefe((await zeile.locator('[data-rm-markerlegende]').count()) === 1, 'Legende der Textmarker im Bogen')
   await bildEl.screenshot({ path: join(out, 'bearbeitet.png') })
+
+  // Etappe 4 (09.12.2026): Tastenkürzel, KI-Vorschlag, Kommentarbank, „In meine Bank"
+  const w4 = z2.woerter.at(-1)
+  await bildEl.scrollIntoViewIfNeeded()
+  await page.waitForTimeout(200)
+  const bild4 = await bildEl.boundingBox()
+  await page.mouse.click(bild4.x + ((w4.k.x + w4.k.w / 2) / 100) * bild4.width, bild4.y + ((w4.k.y + w4.k.h / 2) / 100) * bild4.height)
+  await werkzeug('fehler').waitFor({ timeout: 5000 })
+  await page.keyboard.press('R')
+  await page.waitForTimeout(400)
+  const perTaste = await letzte()
+  pruefe(perTaste?.zeichen === 'R' && perTaste.zitat === w4.t && !perTaste.text, `Taste „R": Fehler mit Zeichen R an „${w4.t}"`)
+  const schnell = zeile.locator(`[data-notiz="${perTaste.id}"] [data-rm-bank-schnell-eintrag]`)
+  pruefe((await schnell.count()) >= 1, `Leere Notiz zeigt Vorschläge aus der Kommentarbank (${await schnell.count()})`)
+  await zeile.locator(`[data-notiz="${perTaste.id}"] [data-rm-bank-schnell-ki]`).click()
+  let kiText = ''
+  for (let i = 0; i < 40 && !kiText; i++) {
+    await page.waitForTimeout(250)
+    kiText = (await page.evaluate((i) => window.__selftest.rmJetzt()?.abgaben?.[0]?.bogen?.rand?.find((r) => r.id === i)?.text ?? '', perTaste.id)) || ''
+  }
+  const stelleAnfrage = anfragen().filter((z) => z.schemaName === 'rueckmeldung_stelle').pop()
+  pruefe(/KI-Vorschlag/.test(kiText) && /Kommentarbank/.test(stelleAnfrage?.user ?? ''), `KI-Vorschlag mit Bausteinen der Bank („${kiText}")`)
+  // Bank-Fenster: Eintrag wählen, dann in die eigene Bank übernehmen
+  const notiz4 = zeile.locator(`[data-notiz="${perTaste.id}"]`)
+  await notiz4.hover()
+  await notiz4.locator('[data-rm-bank]').click()
+  const fenster = page.locator('[data-rm-bank-fenster]').filter({ visible: true })
+  await fenster.waitFor({ timeout: 5000 })
+  const ersterEintrag = fenster.locator('[data-rm-bank-eintrag]').first()
+  const eintragText = (await ersterEintrag.locator('p, div').first().textContent())?.trim()
+  await ersterEintrag.click()
+  await page.waitForTimeout(300)
+  const nachBank = await page.evaluate((i) => window.__selftest.rmJetzt()?.abgaben?.[0]?.bogen?.rand?.find((r) => r.id === i)?.text ?? '', perTaste.id)
+  pruefe(nachBank && nachBank !== kiText, `Eintrag aus der Bank übernommen („${nachBank}")`)
+  await notiz4.hover()
+  await notiz4.locator('[data-rm-bank]').click()
+  await fenster.locator('[data-rm-bank-speichern]').click()
+  await page.waitForTimeout(500)
+  const bank = await page.evaluate(() => window.api.settings.get().then((s) => s.kommentarbank ?? []))
+  pruefe(bank.some((e) => e.text === nachBank), 'In die eigene Kommentarbank übernommen')
+  await page.keyboard.press('Escape')
+  void eintragText
 
   // Etappe 3 (09.12.2026): Belege & Zählung – Kriterium zuordnen, Flüchtigkeit, Bewertung aus den Belegen vorschlagen
   const karte = zeile.locator('[data-rm-belege]')
