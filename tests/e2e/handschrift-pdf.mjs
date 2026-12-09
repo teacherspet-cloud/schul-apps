@@ -40,7 +40,7 @@ async function blatt(hand) {
     return pdf.save()
   }
   // Handschrift: viele kurze Bézier-Striche entlang der Linien
-  for (let z = 0; z < 10; z++) {
+  for (let z = 0; z < 12; z++) {
     for (let w = 0; w < 14; w++) {
       const x = 45 + w * 36
       seite.drawSvgPath(`M 0 0 C 4 -12, 10 -12, 12 0 C 14 8, 20 8, 24 -4`, { x, y: 690 - z * 28, borderWidth: 1.2, borderColor: rgb(0.1, 0.1, 0.4) })

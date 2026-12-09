@@ -53,8 +53,20 @@ describe('Handschrift im PDF', () => {
     expect(istHandschriftSeite(b)).toBe(true)
   })
   it('nur Striche (ohne Erkennung) oder nur unsichtbarer Text (Scan mit Texterkennung) zählen je für sich', () => {
-    expect(istHandschriftSeite(seitenBefund(...seite({ striche: 80, text: 100 }), OPS))).toBe(true)
+    expect(istHandschriftSeite(seitenBefund(...seite({ striche: 160, text: 100 }), OPS))).toBe(true)
     expect(istHandschriftSeite(seitenBefund(...seite({ unsichtbar: 40 }), OPS))).toBe(true)
-    expect(istHandschriftSeite(seitenBefund(...seite({ striche: 10, text: 100 }), OPS))).toBe(false)
+    expect(istHandschriftSeite(seitenBefund(...seite({ striche: 90, text: 100 }), OPS))).toBe(false)
   })
+})
+
+it('gefüllte Kurvenflächen (Logo, Titelgrafik, abgerundete Kästen) sind keine Tinte', () => {
+  const fn: number[] = []
+  const args: unknown[] = []
+  for (let i = 0; i < 200; i++) {
+    fn.push(OPS.constructPath)
+    args.push([i % 2 ? OPS.fill : OPS.fillStroke, [kurve], null])
+  }
+  const b = seitenBefund(fn, args, OPS)
+  expect(b.tinte).toBe(0)
+  expect(istHandschriftSeite(b)).toBe(false)
 })

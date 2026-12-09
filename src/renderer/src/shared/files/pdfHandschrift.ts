@@ -8,7 +8,7 @@
  * (die Striche) blieb ungelesen. Ein Scan mit Texterkennung hat dasselbe Muster (Bild + unsichtbarer Text).
  *
  * Befund je Seite aus der Befehlsliste von pdf.js: unsichtbare Textstücke und gezeichnete Kurvenstriche (Tinte).
- * Gedruckte Linien und Kästen sind gerade Striche und zählen nicht.
+ * Gedruckte Linien und Kästen sind gerade Striche, Logos gefüllte Flächen – beides zählt nicht.
  */
 
 /** Befehlsnummern aus pdf.js (OPS) – als Parameter, damit der Befund ohne pdf.js prüfbar bleibt */
@@ -35,8 +35,8 @@ export interface SeitenBefund {
   tinte: number
 }
 
-/** Ab so vielen Kurvenpfaden auf einer Seite gilt sie als handschriftlich (ein Wort sind meist mehrere Striche) */
-export const TINTE_AB = 60
+/** Ab so vielen Kurvenstrichen gilt eine Seite als handschriftlich – etwa vier geschriebene Zeilen (eine iPad-Zeile hat ~40 Striche; Titelgrafiken der Lehrpläne bis 84) */
+export const TINTE_AB = 150
 /** Ab so vielen unsichtbaren Textstücken liegt eine Texterkennung über der Seite */
 export const UNSICHTBAR_AB = 5
 
@@ -57,7 +57,9 @@ function hatKurve(daten: unknown): boolean {
 
 export function seitenBefund(fnArray: ArrayLike<number>, argsArray: ArrayLike<unknown>, OPS: PdfOps): SeitenBefund {
   const befund: SeitenBefund = { text: 0, unsichtbar: 0, tinte: 0 }
-  const malen = new Set([OPS.stroke, OPS.closeStroke, OPS.fill, OPS.eoFill, OPS.fillStroke, OPS.eoFillStroke, OPS.closeFillStroke, OPS.closeEOFillStroke])
+  // Nur reine Striche: Gefüllte Kurvenflächen sind Logos, Titelgrafiken, abgerundete Kästen (Gegenprobe mit Lehrplänen
+  // und Formularen 09.12.2026) – die Stift-Striche vom iPad sind gezogene Linien
+  const malen = new Set([OPS.stroke, OPS.closeStroke])
   let modus = 0
   for (let i = 0; i < fnArray.length; i++) {
     const fn = fnArray[i]
