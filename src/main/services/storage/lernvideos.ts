@@ -13,7 +13,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, statSync } from 'fs'
 import { join, resolve, sep } from 'path'
 import { loescheDatei, writeAtomic } from './atomar'
 import { erzeugeAblage } from './dokumente'
-import { korbAbgelaufen, type Lernvideo } from '@shared/lernvideo'
+import { korbAbgelaufen, videoIdVonDatei, type Lernvideo } from '@shared/lernvideo'
 import { audioPath } from '../audio/elevenlabs'
 
 export const LERNVIDEO_ABLAGE = erzeugeAblage('lernvideos', 'Lernvideo')
@@ -57,6 +57,26 @@ export function dateiSpeichern(id: string, daten: Uint8Array, mime: string): { f
   return { fileName, bytes: daten.length, mime }
 }
 
+/** Höchstgröße einer vom Anbieter geladenen Datei (Sprecher-Avatar, Clip) */
+export const ANBIETER_MAX_BYTES = 400 * 1024 * 1024
+
+/** Vom Anbieter erzeugtes Video ablegen (Sprecher „<id>-s.mp4", Clip „<id>-c-<szene>.mp4") */
+export function anbieterDateiSpeichern(fileName: string, daten: Uint8Array): number {
+  if (!(daten instanceof Uint8Array) || !daten.length) throw new Error('Der Anbieter hat ein leeres Video geliefert.')
+  if (daten.length > ANBIETER_MAX_BYTES) throw new Error('Das gelieferte Video ist zu groß.')
+  writeAtomic(medienPfad(fileName), daten)
+  return daten.length
+}
+
+export function medienEntfernen(fileName: string | undefined): void {
+  if (!fileName) return
+  try {
+    loescheDatei(medienPfad(fileName))
+  } catch {
+    /* ungültiger Name – nichts zu löschen */
+  }
+}
+
 /** Datei als data:-URL für die Vorschau in der App (nur kleine Dateien sinnvoll) */
 export function dateiLesen(fileName: string): Uint8Array | null {
   const p = medienPfad(fileName)
@@ -75,13 +95,9 @@ const payloadVon = (id: string): Lernvideo | null => {
 /** Alles zu einem Video endgültig entfernen: Dokument, Videodatei, Stimme */
 function endgueltigEntfernen(id: string): void {
   const v = payloadVon(id)
-  if (v?.datei?.fileName) {
-    try {
-      loescheDatei(medienPfad(v.datei.fileName))
-    } catch {
-      /* ungültiger Name – nichts zu löschen */
-    }
-  }
+  medienEntfernen(v?.datei?.fileName)
+  medienEntfernen(v?.sprecher?.fileName)
+  for (const s of v?.drehbuch ?? []) medienEntfernen(s.clip?.fileName)
   if (v?.ton?.fileName) {
     try {
       loescheDatei(audioPath(v.ton.fileName))
@@ -108,6 +124,7 @@ export function aufraeumen(jetzt = Date.now()): number {
   try {
     for (const f of readdirSync(medienOrdner())) {
       const id = f.replace(/\.[a-z0-9]+$/, '')
+      if (bekannt.has(videoIdVonDatei(f))) continue
       // Verwaist und älter als ein Tag (eine gerade hochgeladene Datei gehört evtl. zu einem noch ungespeicherten Video)
       if (!bekannt.has(id) && jetzt - statSync(join(medienOrdner(), f)).mtimeMs > 86_400_000) loescheDatei(join(medienOrdner(), f))
     }
@@ -126,8 +143,32 @@ export function lernvideoListe(): Lernvideo[] {
     .sort((a, b) => b.geaendert.localeCompare(a.geaendert))
 }
 
-export function lernvideoSpeichern(v: Lernvideo): Lernvideo {
+/**
+ * Speichern. Sprecher-Avatar und Anschauungsclips gehören dem Dienst (services/video/videoKi.ts): Was der Editor
+ * schickt, übernimmt sie aus der Ablage (sonst überschriebe ein verspätetes Speichern einen gerade fertigen Avatar).
+ * Clips von Folien, die es nicht mehr gibt, werden gelöscht. `vomDienst` speichert unverändert.
+ */
+export function lernvideoSpeichern(v: Lernvideo, vomDienst = false): Lernvideo {
   pruefeId(v.id)
+  if (!vomDienst) {
+    const alt = payloadVon(v.id)
+    const clips = new Map((alt?.drehbuch ?? []).filter((s) => s.clip).map((s) => [s.id, s.clip!]))
+    const { sprecher: _s, ...rest } = v
+    v = {
+      ...rest,
+      ...(alt?.sprecher ? { sprecher: alt.sprecher } : {}),
+      ...(v.drehbuch
+        ? {
+            drehbuch: v.drehbuch.map(({ clip: _c, ...sz }) => {
+              const c = clips.get(sz.id)
+              return c ? { ...sz, clip: c } : sz
+            })
+          }
+        : {})
+    }
+    const bleibt = new Set((v.drehbuch ?? []).map((s) => s.id))
+    for (const [id, c] of clips) if (!bleibt.has(id)) medienEntfernen(c.fileName)
+  }
   const neu: Lernvideo = { ...v, geaendert: new Date().toISOString() }
   LERNVIDEO_ABLAGE.save({ id: v.id, name: v.titel, stats: {}, payload: neu })
   return neu

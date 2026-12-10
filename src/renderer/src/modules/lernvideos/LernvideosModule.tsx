@@ -6,7 +6,7 @@
 import { ActionIcon, Alert, Badge, Button, Center, Container, Group, Loader, Menu, Modal, SegmentedControl, Stack, Table, Text, TextInput, Tooltip } from '@mantine/core'
 import { IconDots, IconFileUpload, IconLink, IconMovie, IconPencil, IconPlus, IconRestore, IconSearch, IconSparkles, IconTrash } from '@tabler/icons-react'
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { dauerText, korbBis, LERNVIDEO_KORB_TAGE, vorschlaegeFuer, type Lernvideo, type VideoArt, type VideoStufe } from '@shared/lernvideo'
+import { sprecherBereit, dauerText, korbBis, LERNVIDEO_KORB_TAGE, vorschlaegeFuer, type Lernvideo, type VideoArt, type VideoStufe } from '@shared/lernvideo'
 import { AppKopf } from '../../shared/components/AppKopf'
 import { aufServer } from '../../shared/plattform'
 import { useAppSettings } from '../../shared/settingsStore'
@@ -75,6 +75,8 @@ function fassung(v: Lernvideo, stufe: Exclude<VideoStufe, 'standard'>): Lernvide
 const standText = (v: Lernvideo): { text: string; farbe: string } => {
   if (v.geloescht) return { text: 'Papierkorb', farbe: 'red' }
   if (v.art === 'erklaerfilm') {
+    if (v.sprecher?.status === 'laeuft') return { text: 'Avatar entsteht', farbe: 'blue' }
+    if (v.ton && sprecherBereit(v)) return { text: 'Mit Avatar', farbe: 'green' }
     if (v.ton) return { text: 'Vertont', farbe: 'green' }
     if (v.drehbuchFrei) return { text: 'Geprüft', farbe: 'teal' }
     if (v.drehbuch?.length) return { text: 'Drehbuch', farbe: 'yellow' }
@@ -97,7 +99,14 @@ export default function LernvideosModule(): React.JSX.Element {
 
   const laden = useCallback(async () => {
     try {
-      setListe(await window.api.lernvideos.liste())
+      const l = await window.api.lernvideos.liste()
+      setListe(l)
+      // Laufende Avatar-Aufträge (Etappe 3) einmal nachfragen – ist einer fertig, die Liste auffrischen
+      const laufend = l.filter((x) => x.sprecher?.status === 'laeuft')
+      if (laufend.length)
+        void Promise.all(laufend.map((x) => window.api.lernvideos.sprecherStand(x.id).catch(() => x))).then((neu) => {
+          if (neu.some((x) => x.sprecher?.status !== 'laeuft')) setListe((alt) => alt?.map((y) => neu.find((x) => x.id === y.id) ?? y) ?? alt)
+        })
     } catch (e) {
       notifyError(e, 'Lernvideos nicht geladen')
       setListe([])

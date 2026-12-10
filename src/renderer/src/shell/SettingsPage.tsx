@@ -359,6 +359,8 @@ export default function SettingsPage(): React.JSX.Element {
               </BildsucheKarte>
 
               <HoertextCard settings={settings} update={update} klappbar />
+              {/* Video-KI der Lernvideos (Etappe 3, 10.12.2026) */}
+              {appFreigegeben('lernvideos') && <LernvideoKiCard />}
               {/* Gesprächs-KI für das Sprechprüfungstraining (19.10.2026) – getrennt von der Hörtexte-KI */}
               {(appFreigegeben('sprechpruefungen') || appFreigegeben('sprachenlernen') || appFreigegeben('meineklassen')) && <GespraechCard settings={settings} update={update} />}
               {/* Standardstimme je Sprache für die Vokabel-Aussprache (05.10.2026) */}
@@ -949,6 +951,38 @@ export function HoertextCard({ settings, update, klappbar = false }: { settings:
             </Text>
           </div>
         )}
+      </Stack>
+    </KartenRahmen>
+  )
+}
+
+/**
+ * Video-KI der Lernvideo-App (Etappe 3, 10.12.2026): HeyGen für den Sprecher-Avatar (eigener Schlüssel oder der der
+ * Schule); Anschauungsclips laufen über den Google-Schlüssel (Reiter „KI-Zugang“).
+ */
+function LernvideoKiCard(): React.JSX.Element {
+  const heygen = useSchluesselDa('heygen')
+  const google = useSchluesselDa('google')
+  return (
+    <KartenRahmen
+      klappbar
+      id="lernvideos"
+      titel="Lernvideos"
+      titelAbstand="md"
+      status={heygen ? 'Sprecher-Avatar eingerichtet' : 'ohne Sprecher-Avatar'}
+      ton={heygen ? 'ok' : 'neutral'}
+      rahmen={{ 'data-ki-karte': 'lernvideos' }}
+    >
+      <Stack gap="sm">
+        <SecretField name="heygen" label="HeyGen-API-Schlüssel (optional)" placeholder="HeyGen → Settings → API" keyUrl="app.heygen.com/settings?nav=API" />
+        <Text size="xs" c="dimmed">
+          Für den Sprecher-Avatar: Ein fertiger Avatar von HeyGen spricht die geprüfte Vertonung eines Erklärfilms lippensynchron. Abgerechnet wird nach
+          Verbrauch über das HeyGen-Guthaben (Faustregel etwa 0,06 € je Sekunde); vor jedem Auftrag zeigt die App die Schätzung.
+        </Text>
+        <Text size="xs" c="dimmed">
+          Anschauungsclips (wenige Sekunden zu einer Folie) erzeugt Gemini Omni über den Google-Schlüssel aus dem Reiter „KI-Zugang“
+          {google ? ' – ist eingerichtet.' : ' – dort ist noch keiner hinterlegt.'}
+        </Text>
       </Stack>
     </KartenRahmen>
   )

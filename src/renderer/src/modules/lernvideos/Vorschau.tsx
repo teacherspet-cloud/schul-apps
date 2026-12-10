@@ -4,7 +4,7 @@
  */
 import { Badge, Box, Group, Loader, Stack, Text } from '@mantine/core'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { szeneZurZeit, type Lernvideo, type Szene } from '@shared/lernvideo'
+import { sprecherBereit, szeneZurZeit, type Lernvideo, type Szene } from '@shared/lernvideo'
 
 /** Text mit hervorgehobenen Stellen */
 function markiert(text: string, hervorheben: string[]): React.ReactNode[] {
@@ -26,10 +26,28 @@ function markiert(text: string, hervorheben: string[]): React.ReactNode[] {
     }
     teile = neu
   }
-  return teile.map((t, i) => (typeof t === 'string' ? t : <mark key={i} style={{ background: '#ffe08a', borderRadius: 3, padding: '0 2px' }}>{t.h}</mark>))
+  return teile.map((t, i) =>
+    typeof t === 'string' ? (
+      t
+    ) : (
+      <mark key={i} style={{ background: '#ffe08a', borderRadius: 3, padding: '0 2px' }}>
+        {t.h}
+      </mark>
+    )
+  )
 }
 
-export function Folie({ s, klein }: { s: Szene | undefined; klein?: boolean }): React.JSX.Element {
+export function Folie({
+  s,
+  klein,
+  clipUrl,
+  platzRechts
+}: {
+  s: Szene | undefined
+  klein?: boolean
+  clipUrl?: string | null
+  platzRechts?: boolean
+}): React.JSX.Element {
   const merk = s?.art === 'merksatz'
   return (
     <Box
@@ -39,25 +57,50 @@ export function Folie({ s, klein }: { s: Szene | undefined; klein?: boolean }): 
         background: merk ? '#fff6d6' : '#fdfcf7',
         color: '#1d2329',
         borderRadius: 12,
-        padding: klein ? '4% 5%' : '5% 6%',
+        padding: klein ? '4% 5%' : platzRechts && !clipUrl ? '5% 28% 5% 6%' : '5% 6%',
         display: 'flex',
-        flexDirection: 'column',
+        flexDirection: clipUrl ? 'row' : 'column',
+        alignItems: clipUrl ? 'flex-start' : undefined,
+        gap: clipUrl ? '4%' : undefined,
         justifyContent: 'center',
         textAlign: s?.art === 'titel' ? 'center' : 'left',
         overflow: 'hidden'
       }}
     >
       {s ? (
-        <>
-          <div style={{ fontWeight: 700, color: merk ? '#8a5a00' : '#1b4f72', fontSize: klein ? 15 : s.art === 'titel' ? 34 : 26, marginBottom: klein ? 4 : 12 }}>{s.ueberschrift}</div>
-          <ul style={{ margin: 0, paddingLeft: s.art === 'titel' ? 0 : '1.2em', listStyle: s.art === 'titel' ? 'none' : undefined, fontSize: klein ? 11 : 19, lineHeight: 1.45 }}>
+        <div style={{ flex: 1, alignSelf: 'center' }}>
+          <div
+            style={{ fontWeight: 700, color: merk ? '#8a5a00' : '#1b4f72', fontSize: klein ? 15 : s.art === 'titel' ? 34 : 26, marginBottom: klein ? 4 : 12 }}
+          >
+            {s.ueberschrift}
+          </div>
+          <ul
+            style={{
+              margin: 0,
+              paddingLeft: s.art === 'titel' ? 0 : '1.2em',
+              listStyle: s.art === 'titel' ? 'none' : undefined,
+              fontSize: klein ? 11 : 19,
+              lineHeight: 1.45
+            }}
+          >
             {s.punkte.map((p, i) => (
               <li key={i}>{markiert(p, s.hervorheben)}</li>
             ))}
           </ul>
-        </>
+        </div>
       ) : (
         <Text c="dimmed">Noch keine Folien.</Text>
+      )}
+      {s && clipUrl && (
+        <video
+          src={clipUrl}
+          muted
+          loop
+          autoPlay
+          playsInline
+          data-lernvideo-clip
+          style={{ width: '46%', aspectRatio: '16 / 9', objectFit: 'cover', borderRadius: 10, flex: 'none' }}
+        />
       )}
     </Box>
   )
@@ -69,6 +112,38 @@ export function Vorschau({ v }: { v: Lernvideo }): React.JSX.Element {
   const [laedt, setLaedt] = useState(false)
   const [szene, setSzene] = useState(0)
   const audio = useRef<HTMLAudioElement>(null)
+  const sprecherEl = useRef<HTMLVideoElement>(null)
+  const [sprecher, setSprecher] = useState<string | null>(null)
+  const [clips, setClips] = useState<Record<string, string>>({})
+  const mitSprecher = v.art === 'erklaerfilm' && sprecherBereit(v)
+
+  // Sprecher-Avatar und Clips (Etappe 3) als Blob laden
+  useEffect(() => {
+    let weg = false
+    const urls: string[] = []
+    const laden = async (fileName: string): Promise<string | null> => {
+      const d = await window.api.lernvideos.dateiLesen(fileName).catch(() => null)
+      if (!d || weg) return null
+      const u = URL.createObjectURL(new Blob([d as BlobPart], { type: 'video/mp4' }))
+      urls.push(u)
+      return u
+    }
+    setSprecher(null)
+    setClips({})
+    if (mitSprecher && v.sprecher?.fileName) void laden(v.sprecher.fileName).then((u) => !weg && setSprecher(u))
+    for (const s of v.drehbuch ?? []) if (s.clip) void laden(s.clip.fileName).then((u) => u && !weg && setClips((alt) => ({ ...alt, [s.id]: u })))
+    return () => {
+      weg = true
+      urls.forEach((u) => URL.revokeObjectURL(u))
+    }
+  }, [mitSprecher, v.sprecher?.fileName, v.sprecher?.bytes, (v.drehbuch ?? []).map((s) => s.clip?.fileName + String(s.clip?.erstellt)).join('|')])
+
+  // Avatar folgt dem Ton (stumm; derselbe Ablauf wie die Abspielseite)
+  const gleich = (): void => {
+    const a = audio.current
+    const s = sprecherEl.current
+    if (a && s && Math.abs(s.currentTime - a.currentTime) > 0.4) s.currentTime = a.currentTime
+  }
 
   useEffect(() => {
     let weg = false
@@ -102,11 +177,37 @@ export function Vorschau({ v }: { v: Lernvideo }): React.JSX.Element {
   const d = v.drehbuch ?? []
 
   if (laedt) return <Loader size="sm" />
-  if (v.art === 'datei') return video ? <video src={video} controls style={{ width: '100%', borderRadius: 12 }} data-lernvideo-video /> : <Text c="dimmed">Noch keine Videodatei.</Text>
+  if (v.art === 'datei')
+    return video ? (
+      <video src={video} controls style={{ width: '100%', borderRadius: 12 }} data-lernvideo-video />
+    ) : (
+      <Text c="dimmed">Noch keine Videodatei.</Text>
+    )
   if (v.art === 'link') return <Text size="sm">Verweis: {v.link?.url || '–'}</Text>
   return (
     <Stack gap="xs" data-lernvideo-vorschau>
-      <Folie s={d[szene]} />
+      <Box pos="relative">
+        <Folie s={d[szene]} clipUrl={d[szene] ? clips[d[szene].id] : null} platzRechts={Boolean(sprecher)} />
+        {sprecher && (
+          <video
+            ref={sprecherEl}
+            src={sprecher}
+            muted
+            playsInline
+            data-lernvideo-sprecher-video
+            style={{
+              position: 'absolute',
+              right: '2%',
+              bottom: '3%',
+              width: '22%',
+              aspectRatio: '1',
+              objectFit: 'cover',
+              borderRadius: 12,
+              boxShadow: '0 4px 16px rgba(0,0,0,.3)'
+            }}
+          />
+        )}
+      </Box>
       <Text size="sm" ta="center" mih={40}>
         {d[szene]?.sprechtext}
       </Text>
@@ -116,7 +217,17 @@ export function Vorschau({ v }: { v: Lernvideo }): React.JSX.Element {
           src={ton}
           controls
           style={{ width: '100%' }}
-          onTimeUpdate={(e) => v.ton && setSzene(szeneZurZeit(v.ton.zeitmarken, e.currentTarget.currentTime))}
+          onTimeUpdate={(e) => {
+            if (v.ton) setSzene(szeneZurZeit(v.ton.zeitmarken, e.currentTarget.currentTime))
+            if (!e.currentTarget.paused) gleich()
+          }}
+          onPlay={() => {
+            gleich()
+            void sprecherEl.current?.play().catch(() => undefined)
+          }}
+          onPause={() => sprecherEl.current?.pause()}
+          onSeeked={gleich}
+          onRateChange={(e) => sprecherEl.current && (sprecherEl.current.playbackRate = e.currentTarget.playbackRate)}
         />
       ) : (
         <Text size="xs" c="dimmed">

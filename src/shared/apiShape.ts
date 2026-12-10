@@ -411,7 +411,17 @@ export function buildApi(call: Call, extras: ApiExtras) {
       datei: (id: string, daten: Uint8Array, mime: string) => call<{ fileName: string; bytes: number; mime: string }>('lernvideos:datei', id, daten, mime),
       dateiLesen: (fileName: string) => call<Uint8Array | null>('lernvideos:datei-lesen', fileName),
       /** Adresse für Lernende (nur am Server, sonst null) */
-      adresse: (id: string) => call<string | null>('lernvideos:adresse', id)
+      adresse: (id: string) => call<string | null>('lernvideos:adresse', id),
+      // Etappe 3 (10.12.2026): Sprecher-Avatar (HeyGen) und Anschauungsclips (Gemini Omni)
+      avatare: () => call<{ id: string; name: string; geschlecht?: string; vorschauBild?: string }[]>('lernvideos:avatare'),
+      /** `schaetzungEuro`: die bestätigte Schätzung – der Server prüft damit das Monatsbudget (Schulschlüssel) */
+      sprecherStarten: (id: string, avatar: { id: string; name: string; vorschauBild?: string }, schaetzungEuro: number) =>
+        call<{ video: import('./lernvideo').Lernvideo; sekunden: number }>('lernvideos:sprecher-starten', id, avatar, schaetzungEuro),
+      sprecherStand: (id: string) => call<import('./lernvideo').Lernvideo>('lernvideos:sprecher-stand', id),
+      sprecherEntfernen: (id: string) => call<import('./lernvideo').Lernvideo>('lernvideos:sprecher-entfernen', id),
+      clip: (id: string, szeneId: string, prompt: string, sekunden: number) =>
+        call<{ video: import('./lernvideo').Lernvideo; sekunden: number }>('lernvideos:clip', id, szeneId, prompt, sekunden),
+      clipEntfernen: (id: string, szeneId: string) => call<import('./lernvideo').Lernvideo>('lernvideos:clip-entfernen', id, szeneId)
     },
     papierkorb: {
       list: () => call<PapierkorbEintrag[]>('papierkorb:list'),

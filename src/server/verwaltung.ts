@@ -74,7 +74,9 @@ export const TEILBARE_SCHLUESSEL: SecretName[] = [
   'elevenlabs',
   'pixabay',
   // Aussprache im Sprechtraining (19.10.2026)
-  'azure_speech'
+  'azure_speech',
+  // Sprecher-Avatar der Lernvideos (Etappe 3, 10.12.2026)
+  'heygen'
 ]
 
 /** Für main/services/storage/settings.ts `setzeGeheimRueckfall`: freigegebener Schlüssel oder nichts */

@@ -55,6 +55,7 @@ import { holen } from '../onlinetest/serverApi'
 import { geschaetzteSekunden, notebookLmText, sprachName, wpmFuer, zielsprache } from './drehbuch'
 import { drehbuchErstellen, LERNVIDEO_GEAENDERT } from './auftrag'
 import { Folie, Vorschau } from './Vorschau'
+import { ClipKnopf, dienstFelder, SprecherKarte } from './VideoKi'
 
 const LEERE_TABELLE: CefrTable = { version: 1, states: [] }
 const NIVEAUS = ['A1', 'A2', 'B1', 'B2', 'C1']
@@ -129,6 +130,8 @@ export function LernvideoEditor({ start, onZurueck }: { start: Lernvideo; onZuru
   }, [stimmen, tonSprache, settings.audio.voices])
 
   const setze = (p: Partial<Lernvideo>): void => setV((alt) => ({ ...alt, ...p }))
+  /** Ergebnis der Video-KI (Sprecher, Clips) übernehmen – der Rest bleibt, wie er im Editor steht */
+  const vomDienst = (x: Lernvideo): void => setV((alt) => dienstFelder(alt, x))
   /** Sofort speichern (vor einem KI-Auftrag und beim Verlassen) */
   const jetztSpeichern = async (): Promise<void> => {
     letzter.current = JSON.stringify(v)
@@ -468,6 +471,7 @@ export function LernvideoEditor({ start, onZurueck }: { start: Lernvideo; onZuru
                         onChange={(e) => szeneAendern(i, { sprechtext: e.currentTarget.value })}
                         data-lernvideo-sprechtext={i}
                       />
+                      <ClipKnopf v={v} szene={s} onVideo={vomDienst} speichern={jetztSpeichern} />
                     </Stack>
                   </Grid.Col>
                 </Grid>
@@ -522,6 +526,8 @@ export function LernvideoEditor({ start, onZurueck }: { start: Lernvideo; onZuru
           )}
         </Card>
       )}
+
+      {v.art === 'erklaerfilm' && Boolean(v.drehbuch?.length) && <SprecherKarte v={v} tonVeraltet={tonVeraltet} onVideo={vomDienst} speichern={jetztSpeichern} />}
 
       {v.herkunft === 'notebooklm' && (
         <Card withBorder data-lernvideo-notebooklm>

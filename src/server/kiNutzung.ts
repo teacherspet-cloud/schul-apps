@@ -31,6 +31,7 @@ import type { Aufruf } from './http'
 
 // Arten der Aufträge und Limit-Erkennung: gemeinsam mit dem eigenen Verbrauch der Lehrkraft (09.10.2026, shared/kiArten.ts)
 import { artVonSchema, istLimit, KI_ARTEN, type KiArt } from '@shared/kiArten'
+import { clipSekunden, euroText, videoKosten } from '@shared/lernvideo'
 export { artVonSchema, istLimit, KI_ARTEN, type KiArt }
 
 export type Zugangsart = 'schule' | 'privat' | 'keiner'
@@ -449,6 +450,8 @@ export interface NutzungsUmgebung {
   budgetErschoepft?: (nutzerId: string) => boolean
   /** Vertonung buchen (22.10.2026): Vorgabe `fremdNutzungBuchen` dieser Datei */
   fremdBuchen?: typeof fremdNutzungBuchen
+  /** Budgetstand für Video-Aufträge (10.12.2026): Vorgabe `budgetStandFuer` – für Tests austauschbar */
+  budgetStand?: (nutzerId: string) => { verbraucht: number; grenze: number } | null
 }
 
 const KI_KANAELE = new Set(['ai:structured', 'ai:image', 'ai:websuche'])
@@ -468,6 +471,8 @@ export function mitKiNutzung(aufruf: Aufruf, u: NutzungsUmgebung): Aufruf {
   return async (kanal, args) => {
     // Vertonung (22.10.2026): Zeichen über den Schlüssel der Schule zum Budget der Lehrkraft (Faustregel-Preis)
     if (kanal === 'audio:speak') return vertonungZaehlen(aufruf, kanal, args, u)
+    // Video-KI der Lernvideos (Etappe 3, 10.12.2026): Budget vorher prüfen, Sekunden danach buchen
+    if (kanal === 'lernvideos:sprecher-starten' || kanal === 'lernvideos:clip') return videoZaehlen(aufruf, kanal, args, u)
     if (!KI_KANAELE.has(kanal)) return aufruf(kanal, args)
     let fall: Omit<Nutzungsfall, 'ergebnis'> | null = null
     try {
@@ -508,6 +513,42 @@ export function mitKiNutzung(aufruf: Aufruf, u: NutzungsUmgebung): Aufruf {
       throw e
     }
   }
+}
+
+/**
+ * Sprecher-Avatar (HeyGen) bzw. Anschauungsclip (Google, Gemini Omni) – nur über den Schlüssel der Schule gezählt:
+ * Reicht das Monatsbudget der Lehrkraft für die Schätzung nicht, lehnt der Server ab (Entscheidung 10.12.2026:
+ * Kostenschätzung vor jedem Auftrag + Monatsgrenze je Lehrkraft). Gebucht werden die tatsächlichen Sekunden.
+ */
+async function videoZaehlen(aufruf: Aufruf, kanal: string, args: unknown[], u: NutzungsUmgebung): Promise<unknown> {
+  const n = (() => {
+    try {
+      return u.nutzer()
+    } catch {
+      return undefined
+    }
+  })()
+  if (!n || n.rolle === 'schueler') return aufruf(kanal, args)
+  const anbieter = kanal === 'lernvideos:clip' ? 'google' : 'heygen'
+  const schule = zugangsArt({ abo: false, eigenerSchluessel: u.eigenerSchluessel(anbieter), schulSchluessel: u.schulSchluessel(anbieter) }) === 'schule'
+  if (schule) {
+    const schaetzung = kanal === 'lernvideos:clip' ? videoKosten('gemini', clipSekunden(args[3])) : Math.max(0, Number(args[2]) || 0)
+    const stand = (u.budgetStand ?? budgetStandFuer)(n.id)
+    if (stand && stand.verbraucht + schaetzung > stand.grenze)
+      throw new Error(
+        `Das KI-Budget dieses Monats über den Zugang der Schule reicht dafür nicht (${euroText(stand.verbraucht)} von ${euroText(
+          stand.grenze
+        )} verbraucht, Auftrag etwa ${euroText(schaetzung)}). Die Verwaltung kann die Grenze anheben – oder du trägst einen eigenen Schlüssel ein.`
+      )
+  }
+  const wert = (await aufruf(kanal, args)) as { sekunden?: number } | undefined
+  try {
+    if (schule && wert && Number(wert.sekunden) > 0)
+      (u.fremdBuchen ?? fremdNutzungBuchen)({ nutzerId: n.id, anbieter, art: 'video', sekunden: Number(wert.sekunden) })
+  } catch {
+    // Zählen ist Beiwerk
+  }
+  return wert
 }
 
 /** `audio:speak` ausführen und – nur über den Schlüssel der Schule – die vertonten Zeichen buchen */
@@ -581,7 +622,7 @@ export const FAUSTREGEL_FREMD = {
   ttsJeZeichen: { elevenlabs: 0.0002, openai: 0.000015, azure_speech: 0.000015, sonst: 0.0002 } as Record<string, number>
 }
 
-export type FremdArt = 'realtime' | 'moderation' | 'tts'
+export type FremdArt = 'realtime' | 'moderation' | 'tts' | 'video'
 
 /** Geschätzte Euro einer Nutzung ohne Token (Faustregel, siehe oben) */
 export function fremdKosten(o: { anbieter: string; art: FremdArt; sekunden?: number; zeichen?: number }): number {
@@ -589,6 +630,8 @@ export function fremdKosten(o: { anbieter: string; art: FremdArt; sekunden?: num
   const z = Number.isFinite(o.zeichen) ? Math.max(0, o.zeichen!) : 0
   if (o.art === 'realtime') return s * FAUSTREGEL_FREMD.realtimeJeSekunde
   if (o.art === 'moderation') return z * FAUSTREGEL_FREMD.moderationJeZeichen
+  // Lernvideos (Etappe 3): Sekunden fertiges Video – HeyGen-Avatar bzw. Gemini-Omni-Clip (shared/lernvideo.ts)
+  if (o.art === 'video') return videoKosten(o.anbieter === 'google' ? 'gemini' : 'heygen', s)
   return z * (FAUSTREGEL_FREMD.ttsJeZeichen[o.anbieter] ?? FAUSTREGEL_FREMD.ttsJeZeichen.sonst)
 }
 
@@ -596,7 +639,7 @@ export function fremdKosten(o: { anbieter: string; art: FremdArt; sekunden?: num
  * Nutzung ohne Token buchen (Sprechtraining: Realtime-Minuten und Moderation; Vertonung: Zeichen). Zählt wie
  * `merkeKiNutzung` je Tag und Lehrkraft, mit geschätzten Euro (Feld `k`). Fehler werden verschluckt.
  */
-export function fremdNutzungBuchen(o: { nutzerId: string; anbieter: string; art: 'realtime' | 'moderation' | 'tts'; sekunden?: number; zeichen?: number }): void {
+export function fremdNutzungBuchen(o: { nutzerId: string; anbieter: string; art: FremdArt; sekunden?: number; zeichen?: number }): void {
   try {
     if (!o?.nutzerId) return
     const jetzt = new Date()
@@ -604,7 +647,7 @@ export function fremdNutzungBuchen(o: { nutzerId: string; anbieter: string; art:
     const tag = tagVon(jetzt)
     const zeile = d.prepare('SELECT daten FROM ki_nutzung WHERE tag = ? AND nutzer_id = ?').get(tag, o.nutzerId) as { daten?: string } | undefined
     const daten = lies(zeile?.daten)
-    const art: KiArt = o.art === 'tts' ? 'hoertext' : 'sonstiges'
+    const art: KiArt = o.art === 'tts' ? 'hoertext' : o.art === 'video' ? 'lernvideo' : 'sonstiges'
     const anbieter = String(o.anbieter || '?').replace(/\|/g, '/').slice(0, 40)
     const k = `${art}|${anbieter}|${o.art}`
     const z = (daten[k] ??= { a: 0, j: 0, f: 0, l: 0 })

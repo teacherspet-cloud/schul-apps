@@ -105,7 +105,7 @@ const DIENSTE: Record<string, Omit<Empfaenger, 'id'>> = {
   },
   google: {
     name: 'Google (Schnittstelle zu den Gemini-Modellen)',
-    zweck: 'Texte und Rückmeldungen erzeugen, Bilder erzeugen',
+    zweck: 'Texte und Rückmeldungen erzeugen, Bilder und kurze Anschauungsclips für Lernvideos erzeugen',
     ort: 'USA und weitere Länder',
     drittland: true,
     lernende: true
@@ -122,6 +122,13 @@ const DIENSTE: Record<string, Omit<Empfaenger, 'id'>> = {
     zweck: 'Bilder zu Vokabeln suchen – nur Suchwörter, keine Daten von Lernenden',
     ort: 'Deutschland',
     drittland: false,
+    lernende: false
+  },
+  heygen: {
+    name: 'HeyGen (Sprecher-Avatar für Lernvideos)',
+    zweck: 'Einen fertigen Avatar zur geprüften Tonaufnahme eines Lernvideos sprechen lassen – nur die Aufnahme der Lehrkraft, keine Daten von Lernenden',
+    ort: 'USA',
+    drittland: true,
     lernende: false
   },
   azure_speech: {
@@ -158,7 +165,7 @@ export function empfaengerAus(freigegeben: string[]): Empfaenger[] {
     if (k && !k.nurPc)
       aus.push({ id, name: k.label, zweck: 'Texte und Rückmeldungen erzeugen', ort: k.datenort, drittland: KOMPATIBEL_DRITTLAND[id] ?? null, lernende: true })
   }
-  const rang = (e: Empfaenger): number => (e.id === 'elevenlabs' || e.id === 'azure_speech' ? 1 : e.id === 'pixabay' ? 2 : 0)
+  const rang = (e: Empfaenger): number => (e.id === 'elevenlabs' || e.id === 'azure_speech' || e.id === 'heygen' ? 1 : e.id === 'pixabay' ? 2 : 0)
   return aus.sort((a, b) => rang(a) - rang(b))
 }
 

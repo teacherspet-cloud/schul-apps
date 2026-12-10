@@ -1,6 +1,8 @@
 // Lernvideo-App (Etappe 2, 10.12.2026): Erklärfilm anlegen (Vorschläge aus dem Jahrgang), KI-Drehbuch, Prüfung und
 // Freigabe, Vertonen, Adresse für Lernende, Abspielseite mit Kontrollfrage (Lösung prüft der Server), Stand,
 // Basis-Fassung, Papierkorb (Adresse spielt weiter) und Wiederherstellen.
+// Etappe 3: Sprecher-Avatar (HeyGen) und Anschauungsclip (Gemini Omni) über die Attrappe {"video":{"laeufe":1}}:
+// Kostenschätzung auf dem Knopf, Statusabfrage bis fertig, Abspielseite mit Avatar in der Ecke und Clip in der Folie.
 // Server lokal mit KI-/TTS-Attrappe: {"tts":{...},"antworten":{"lernvideo_drehbuch":{...}}} in SCHULAPPS_KI_ATTRAPPE.
 // Aufruf: node tests/e2e/server-lernvideos.mjs <Ausgabeordner> [adresse] [admin] [passwort]
 import { chromium } from 'playwright-core'
@@ -28,8 +30,13 @@ const api = async (channel, ...args) => {
   if (!j.ok) throw new Error(`${channel}: ${j.error ?? j.fehler ?? JSON.stringify(j)}`)
   return j.value
 }
+let googleDa = true
 try {
   await ctx.request.post(`${A}/auth/lokal`, { form: { benutzer: admin.benutzer, passwort: admin.passwort, ziel: '/' }, headers: { origin: A }, maxRedirects: 0 })
+  // Etappe 3: Schlüssel nur als Platzhalter (die Attrappe ruft keinen Anbieter); am Ende wieder entfernt
+  await api('secrets:set', 'heygen', 'attrappe')
+  googleDa = await api('secrets:has', 'google')
+  if (!googleDa) await api('secrets:set', 'google', 'attrappe')
   const p = await ctx.newPage()
   const fehler = []
   p.on('pageerror', (e) => fehler.push(e.message))
@@ -84,6 +91,30 @@ try {
   await p.locator('[data-lernvideo-vertonen]').click()
   await p.locator('[data-lernvideo-ton-veraltet]').waitFor({ state: 'detached', timeout: 30000 })
 
+  // Etappe 3
+  await p.locator('[data-lernvideo-avatar-waehlen]').click()
+  await p.locator('[data-lernvideo-avatar="probe-avatar-1"]').click()
+  const avKnopf = p.locator('[data-lernvideo-avatar-starten]')
+  const avText = await avKnopf.innerText()
+  pruefe(/Kostenpflichtig erzeugen – ca\. \d+,\d\d €/.test(avText), `Kostenschätzung auf dem Knopf: ${avText}`)
+  await avKnopf.click()
+  await p.locator('[data-lernvideo-sprecher="fertig"]').waitFor({ timeout: 40000 })
+  pruefe(true, 'Sprecher-Avatar fertig (Statusabfrage)')
+  await p.locator('[data-lernvideo-sprecher-video]').waitFor({ timeout: 15000 })
+  pruefe(true, 'Vorschau zeigt den Avatar vor der Folie')
+  await p.locator('[data-lernvideo-clip-knopf]').nth(1).click()
+  pruefe((await p.locator('textarea[data-lernvideo-clip-prompt]').inputValue()).includes('No text'), 'Clip: Vorschlag aus der Folie')
+  pruefe(/ca\. \d+,\d\d €/.test(await p.locator('[data-lernvideo-clip-erzeugen]').innerText()), 'Clip: Kostenschätzung auf dem Knopf')
+  await p.locator('[data-lernvideo-clip-erzeugen]').click()
+  await p.locator('[data-lernvideo-clip-weg]').first().waitFor({ timeout: 30000 })
+  pruefe((await p.locator('[data-lernvideo-clip-knopf]').nth(1).innerText()).includes('Clip (6 s)'), 'Clip an Folie 2')
+  // Ein verspätetes Speichern des Editors darf Avatar und Clip nicht überschreiben
+  await p.locator('input[data-lernvideo-titel]').fill(`Simple past ${N}`)
+  await p.waitForTimeout(1500)
+  const gespeichert = await api('lernvideos:holen', id)
+  pruefe(gespeichert?.sprecher?.status === 'fertig' && gespeichert?.drehbuch?.[1]?.clip?.sekunden === 6, 'Avatar und Clip bleiben nach dem Speichern erhalten')
+  await p.screenshot({ path: join(out, '1b-avatar-clip.png'), fullPage: true })
+
   // Adresse für Lernende
   await p.locator('[data-lernvideo-adresse]').click()
   await p.locator('[data-lernvideo-url]').waitFor({ timeout: 10000 })
@@ -99,9 +130,17 @@ try {
   s.on('pageerror', (e) => sFehler.push(e.message))
   const daten = await (await fremd.request.get(`${url}/daten.json`)).text()
   pruefe(!daten.includes('"richtig"') && !daten.includes('Lerngruppe') && daten.includes('zeitmarken'), 'daten.json ohne Lösung und Zielgruppe')
+  pruefe(daten.includes('"sprecher":true') && daten.includes('"clip":true') && !daten.includes('-s.mp4') && !daten.includes('No text'), 'daten.json: Avatar und Clip als Merkmal, ohne Dateinamen und Prompt')
+  const spr = await fremd.request.get(`${url}/sprecher`, { headers: { range: 'bytes=0-' } })
+  pruefe(spr.status() === 206 && spr.headers()['content-type'] === 'video/mp4', `Avatar wird gestreamt (${spr.status()})`)
+  const clipAntwort = await fremd.request.get(`${url}/clip/1`)
+  const clip0 = await fremd.request.get(`${url}/clip/0`)
+  pruefe(clipAntwort.status() === 200 && clip0.status() === 410, `Clip nur an Folie 2 (${clipAntwort.status()}/${clip0.status()})`)
   await s.goto(url)
   await s.locator('#folie h2').waitFor({ timeout: 10000 })
   pruefe((await s.locator('#folie h2').innerText()).includes('Simple past'), 'Abspielseite zeigt die erste Folie')
+  pruefe(await s.locator('#sprecher').isVisible(), 'Abspielseite: Avatar in der Ecke')
+  pruefe(await s.locator('#sprecherwahl').isVisible(), 'Abspielseite: Avatar ausblendbar')
   // Hinter die erste Folie springen → Frage erscheint (Video hält an)
   const bereit = await s.evaluate(() => new Promise((ok) => {
     const a = document.getElementById('ton')
@@ -124,7 +163,7 @@ try {
   // Übersicht, Basis-Fassung
   await p.locator('[data-lernvideo-zurueck]').click()
   await p.locator(`[data-lernvideo-zeile="${id}"]`).waitFor({ timeout: 10000 })
-  pruefe((await p.locator(`[data-lernvideo-zeile="${id}"]`).innerText()).toLowerCase().includes('vertont'), 'Liste: Stand „Vertont"')
+  pruefe((await p.locator(`[data-lernvideo-zeile="${id}"]`).innerText()).toLowerCase().includes('mit avatar'), 'Liste: Stand „Mit Avatar"')
   await p.locator(`[data-lernvideo-zeile="${id}"] [data-lernvideo-mehr]`).click()
   await p.locator('[data-lernvideo-fassung="basis"]').click()
   await p.locator('[data-lernvideo-editor]').waitFor({ timeout: 10000 })
@@ -159,6 +198,8 @@ try {
   console.error(e)
   problems.push(String(e))
 } finally {
+  await api('secrets:set', 'heygen', '').catch(() => undefined)
+  if (!googleDa) await api('secrets:set', 'google', '').catch(() => undefined)
   await browser.close()
 }
 console.log(problems.length ? `\n${problems.length} Problem(e)` : '\nAlles in Ordnung.')

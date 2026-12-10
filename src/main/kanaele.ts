@@ -133,6 +133,7 @@ import { raeumeHoertexteAuf, verwaisteHoertexte } from './services/storage/hoert
 import { aufnahmeAusKorb, aufnahmeInKorb, hoertextListe, hoertextSetzen } from './services/storage/hoertextBestand'
 import { dateiLesen, dateiSpeichern, lernvideoHolen, lernvideoKorb, lernvideoListe, lernvideoSpeichern } from './services/storage/lernvideos'
 import type { Lernvideo } from '@shared/lernvideo'
+import { clipEntfernen, clipErzeugen, heygenAvatare, sprecherEntfernen, sprecherStand, sprecherStarten, type AvatarEintrag } from './services/video/videoKi'
 import { erstellePaket, leseGeoeffnetesPaketEin, oeffnePaket } from './services/paket/wege'
 import { leseZertifikat, signierePdf } from './services/export/pdfSignatur'
 import type { PaketArt } from './services/paket/paket'
@@ -543,6 +544,13 @@ export function registriereKanaele(handle: Handle, u: Umgebung): void {
   handle('lernvideos:datei-lesen', (fileName: string) => dateiLesen(String(fileName)))
   // Adresse für Lernende (/v/<kennung>): nur der Server vergibt sie (server/lernvideos.ts) – am PC ohne Server keine
   handle('lernvideos:adresse', () => null)
+  // Etappe 3 (10.12.2026; services/video/videoKi.ts): Sprecher-Avatar (HeyGen) und Anschauungsclips (Gemini Omni)
+  handle('lernvideos:avatare', () => heygenAvatare())
+  handle('lernvideos:sprecher-starten', (id: string, avatar: AvatarEintrag) => sprecherStarten(String(id), avatar))
+  handle('lernvideos:sprecher-stand', (id: string) => sprecherStand(String(id)))
+  handle('lernvideos:sprecher-entfernen', (id: string) => sprecherEntfernen(String(id)))
+  handle('lernvideos:clip', (id: string, szeneId: string, prompt: string, sekunden: number) => clipErzeugen(String(id), String(szeneId), String(prompt ?? ''), Number(sekunden)))
+  handle('lernvideos:clip-entfernen', (id: string, szeneId: string) => clipEntfernen(String(id), String(szeneId)))
   handle('hoertexte:aufnahme-aus-korb', (datei: string, offen: string[]) => aufnahmeAusKorb(String(datei), Array.isArray(offen) ? offen.map(String) : []))
   handle('papierkorb:wiederherstellen', (id: string) => korbWiederherstellen(String(id)))
   handle('papierkorb:loeschen', (id: string) => korbEndgueltig(String(id)))

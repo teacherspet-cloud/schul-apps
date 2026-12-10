@@ -40,7 +40,9 @@ interface KiZugaengeDaten {
 
 const DIENSTE: Record<string, string> = {
   elevenlabs: 'ElevenLabs (Hörtexte)',
-  pixabay: 'Pixabay (Bilder)'
+  pixabay: 'Pixabay (Bilder)',
+  azure_speech: 'Azure Speech (Aussprache)',
+  heygen: 'HeyGen (Sprecher-Avatar der Lernvideos)'
 }
 
 export const anbieterName = (id: string): string =>

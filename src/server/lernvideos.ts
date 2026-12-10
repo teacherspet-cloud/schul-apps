@@ -14,6 +14,8 @@
  *   GET  /v/<kennung>/daten.json      öffentliche Fassung (ohne Lösungen, ohne Zielgruppe)
  *   GET  /v/<kennung>/ton.mp3         Stimme des Erklärfilms (Bereichsanfragen)
  *   GET  /v/<kennung>/video           eigene Videodatei (Bereichsanfragen)
+ *   GET  /v/<kennung>/sprecher        Sprecher-Avatar zur Vertonung (Etappe 3, HeyGen) – läuft stumm im Takt des Tons
+ *   GET  /v/<kennung>/clip/<n>        Anschauungsclip der Folie n (Etappe 3, Gemini Omni; stumm, in Schleife)
  *   POST /v/<kennung>/antwort         {frage, wahl} → {richtig, loesung, erklaerung}
  *   GET  /server/lernvideo/stand      eigene Videos: {videoId: {kennung, abrufe, fragen: {frageId: {antworten, richtig}}}}
  */
@@ -24,7 +26,7 @@ import { datenbank, type NutzerInfo } from './datenbank'
 import { nutzerOrdner } from './pfade'
 import { json, type Anfrage } from './http'
 import { klarZumStreamen } from './shims/fs'
-import { antwortPruefen, korbAbgelaufen, oeffentlicheFassung, type Lernvideo } from '@shared/lernvideo'
+import { antwortPruefen, korbAbgelaufen, oeffentlicheFassung, sprecherBereit, type Lernvideo } from '@shared/lernvideo'
 import { fachVon } from '@shared/faecher'
 
 const SCHEMA = `
@@ -131,25 +133,32 @@ function start(d){
  else if(d.hatDatei){var v=$('video');v.hidden=false;v.src='/v/'+k+'/video';$('folie').hidden=true;$('steuer').hidden=true;v.addEventListener('ended',function(){fragenNacheinander(fragen)})}
  else if(d.link){$('folie').innerHTML='';var a=el('a','knopf','Video öffnen');a.href=d.link.url;a.target='_blank';a.rel='noopener noreferrer';$('folie').appendChild(a);$('steuer').hidden=true;
   if(fragen.length){var q=el('button','knopf','Fragen zum Video');q.type='button';q.addEventListener('click',function(){fragenNacheinander(fragen)});$('folie').appendChild(q)}}
- else if(d.drehbuch){folieZeigen(d.drehbuch[0]);$('steuer').hidden=true}
- function folieZeigen(s){var f=$('folie');f.innerHTML='';if(!s)return;f.setAttribute('data-art',s.art);
-  f.appendChild(el('h2',null,s.ueberschrift));var ul=el('ul');
+ else if(d.drehbuch){folieZeigen(d.drehbuch[0],0);$('steuer').hidden=true}
+ function folieZeigen(s,nr){var f=$('folie');f.innerHTML='';if(!s)return;f.setAttribute('data-art',s.art);f.className=s.clip?'mit-clip':'';
+  var tx=el('div','text');f.appendChild(tx);tx.appendChild(el('h2',null,s.ueberschrift));var ul=el('ul');
   (s.punkte||[]).forEach(function(p){var li=el('li');var teile=[p];(s.hervorheben||[]).forEach(function(h){if(!h)return;var neu=[];teile.forEach(function(t){if(typeof t!=='string'){neu.push(t);return}var i,r=t;while((i=r.toLowerCase().indexOf(h.toLowerCase()))>=0){neu.push(r.slice(0,i));neu.push({h:r.slice(i,i+h.length)});r=r.slice(i+h.length)}neu.push(r)});teile=neu});
    teile.forEach(function(t){if(typeof t==='string')li.appendChild(document.createTextNode(t));else li.appendChild(el('mark',null,t.h))});ul.appendChild(li)});
-  f.appendChild(ul)}
+  tx.appendChild(ul);
+  if(s.clip){var c=el('video','clip');c.muted=true;c.loop=true;c.autoplay=true;c.playsInline=true;c.setAttribute('playsinline','');c.setAttribute('aria-hidden','true');c.src='/v/'+k+'/clip/'+nr;f.appendChild(c);var p=c.play();if(p&&p.catch)p.catch(function(){})}}
  function film(d){
   var a=$('ton'),z=d.zeitmarken||[],n=d.drehbuch.length,jetzt=-1,halt={};
   a.src='/v/'+k+'/ton.mp3';
+  if(d.sprecher){var sp=$('sprecher');sp.muted=true;sp.src='/v/'+k+'/sprecher';sp.hidden=false;$('folie').classList.add('mit-sprecher');$('sprecherwahl').hidden=false;
+   var gleich=function(){if(Math.abs(sp.currentTime-a.currentTime)>0.4)sp.currentTime=a.currentTime};
+   a.addEventListener('play',function(){gleich();var p=sp.play();if(p&&p.catch)p.catch(function(){})});
+   a.addEventListener('pause',function(){sp.pause()});a.addEventListener('seeked',gleich);a.addEventListener('timeupdate',function(){if(!a.paused)gleich()});
+   a.addEventListener('ratechange',function(){sp.playbackRate=a.playbackRate});
+   $('sp').addEventListener('change',function(){sp.hidden=!$('sp').checked;$('buehne').classList.toggle('ohne-sprecher',!$('sp').checked)})}
   fragen.forEach(function(f){halt[f.nachSzene]=f});
   var kap=$('kapitel'),hatKap=false;d.drehbuch.forEach(function(s,i){if(s.kapitel&&(i===0||s.kapitel!==d.drehbuch[i-1].kapitel)){hatKap=true;var b=el('button','chip','Kapitel '+s.kapitel+': '+s.ueberschrift);b.type='button';b.addEventListener('click',function(){a.currentTime=z[i]||0;a.play()});kap.appendChild(b)}});kap.hidden=!hatKap;
   function szene(t){var i=0;for(var j=0;j<z.length;j++)if(t>=z[j])i=j;return Math.min(i,n-1)}
   a.addEventListener('timeupdate',function(){var i=szene(a.currentTime);
    if(jetzt>=0&&i>jetzt&&halt[jetzt]&&!beantwortet[halt[jetzt].id]){var f=halt[jetzt];a.pause();a.currentTime=Math.max(0,(z[i]||0)-0.05);frageZeigen(f,function(){a.play()});return}
-   if(i!==jetzt){jetzt=i;folieZeigen(d.drehbuch[i]);$('untertitel').textContent=$('ut').checked?(d.transkript||[])[i]||'':'';$('stand').textContent='Folie '+(i+1)+' von '+n}});
+   if(i!==jetzt){jetzt=i;folieZeigen(d.drehbuch[i],i);if(d.sprecher&&$('sp').checked)$('folie').classList.add('mit-sprecher');$('untertitel').textContent=$('ut').checked?(d.transkript||[])[i]||'':'';$('stand').textContent='Folie '+(i+1)+' von '+n}});
   a.addEventListener('ended',function(){var f=halt[n-1];if(f&&!beantwortet[f.id])frageZeigen(f,function(){})});
   $('ut').addEventListener('change',function(){$('untertitel').textContent=$('ut').checked&&jetzt>=0?(d.transkript||[])[jetzt]||'':''});
   $('tempo').addEventListener('change',function(){a.playbackRate=Number($('tempo').value)||1});
-  folieZeigen(d.drehbuch[0]);$('stand').textContent='Folie 1 von '+n}
+  folieZeigen(d.drehbuch[0],0);if(d.sprecher)$('folie').classList.add('mit-sprecher');$('stand').textContent='Folie 1 von '+n}
 }})()`
 const SEITEN_HASH = `'sha256-${createHash('sha256').update(SEITEN_JS).digest('base64')}'`
 
@@ -175,6 +184,14 @@ h1 { font-size: 1.25rem; margin: 4px 0 14px; }
 #folie ul { margin: 0; padding-left: 1.2em; font-size: clamp(1rem, 2.6vw, 1.6rem); } #folie li { margin: .35em 0; }
 #folie mark { background: #ffe08a; color: inherit; padding: 0 .15em; border-radius: 3px; }
 #folie .knopf { align-self: center; margin: 8px; }
+#buehne { position: relative; }
+#folie.mit-clip { flex-direction: row; align-items: flex-start; gap: 4%; }
+#folie.mit-clip .text { flex: 1; align-self: center; }
+#folie .clip { width: 46%; aspect-ratio: 16/9; border-radius: 10px; object-fit: cover; background: #e9e6dc; flex: none; }
+#folie.mit-sprecher:not(.mit-clip) { padding-right: 28%; }
+#buehne.ohne-sprecher #folie.mit-sprecher:not(.mit-clip) { padding-right: 6%; }
+#sprecher { position: absolute; right: 2%; bottom: 3%; width: 22%; aspect-ratio: 1; object-fit: cover; border-radius: 14px; background: #fdfcf7; box-shadow: 0 4px 16px rgba(0,0,0,.35); }
+#sprecher[hidden] { display: none; }
 video { width: 100%; border-radius: 14px; background: #000; }
 #untertitel { min-height: 1.5em; margin: 10px 0 0; text-align: center; font-size: 1.05rem; }
 #steuer { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; margin-top: 12px; }
@@ -201,13 +218,14 @@ footer { font-size: .8rem; opacity: .65; margin-top: 16px; }
 <body data-kennung="${esc(kennung)}">
 <main>
 <h1>${esc(titel || 'Lernvideo')}</h1>
-<div id="folie" aria-live="polite">Lädt …</div>
+<div id="buehne"><div id="folie" aria-live="polite">Lädt …</div><video id="sprecher" playsinline muted preload="auto" aria-hidden="true" hidden></video></div>
 <video id="video" controls playsinline preload="metadata" hidden></video>
 <p id="untertitel" aria-live="polite"></p>
 <div id="steuer">
 <audio id="ton" controls preload="metadata"></audio>
 <label>Tempo <select id="tempo"><option value="0.75">0,75×</option><option value="1" selected>1×</option><option value="1.25">1,25×</option></select></label>
 <label><input type="checkbox" id="ut" checked> Untertitel</label>
+<label id="sprecherwahl" hidden><input type="checkbox" id="sp" checked> Sprecher</label>
 <span id="stand"></span>
 </div>
 <div id="kapitel" hidden></div>
@@ -300,7 +318,7 @@ export async function lernvideoRoute(k: Anfrage): Promise<boolean> {
     if (sitzung.nutzer.rolle === 'schueler') return (json(res, 403, { fehler: 'Nur für Lehrkräfte.' }), true)
     return (json(res, 200, standFuer(sitzung.nutzer.id)), true)
   }
-  const m = /^\/v\/([A-Za-z0-9_-]+)(?:\/(daten\.json|ton\.mp3|video|antwort))?$/.exec(url.pathname)
+  const m = /^\/v\/([A-Za-z0-9_-]+)(?:\/(daten\.json|ton\.mp3|video|sprecher|antwort|clip\/\d{1,3}))?$/.exec(url.pathname)
   if (!m) return false
   const teil = m[2] ?? ''
   if (teil === 'antwort' ? req.method !== 'POST' : req.method !== 'GET') return false
@@ -331,6 +349,20 @@ export async function lernvideoRoute(k: Anfrage): Promise<boolean> {
     const p = v.datei ? videoDatei(f.nutzer_id, v.datei.fileName) : null
     if (!p) return nicht(410)
     streamen(k, p, v.datei!.mime || 'video/mp4', zaehlen)
+    return true
+  }
+  if (teil === 'sprecher') {
+    // Kein Zählen: der Ton zählt den Abruf schon
+    const p = sprecherBereit(v) ? videoDatei(f.nutzer_id, v.sprecher!.fileName!) : null
+    if (!p) return nicht(410)
+    streamen(k, p, 'video/mp4', () => undefined)
+    return true
+  }
+  if (teil.startsWith('clip/')) {
+    const s = v.art === 'erklaerfilm' ? v.drehbuch?.[Number(teil.slice(5))] : undefined
+    const p = s?.clip ? videoDatei(f.nutzer_id, s.clip.fileName) : null
+    if (!p) return nicht(410)
+    streamen(k, p, 'video/mp4', () => undefined)
     return true
   }
   // Antwort auf eine Kontrollfrage

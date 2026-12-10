@@ -37,6 +37,31 @@ export interface Szene {
   sprechtext: string
   /** Kapitel (bei längeren Filmen), ab 1 */
   kapitel?: number
+  /** Anschauungsclip zur Folie (Etappe 3: Gemini Omni, stumm, wenige Sekunden) – läuft in der Folie in Schleife */
+  clip?: { fileName: string; sekunden: number; prompt: string; erstellt: string }
+}
+
+/**
+ * Sprecher-Avatar (Etappe 3, 10.12.2026): HeyGen bewegt einen Avatar lippensynchron zur vorhandenen, von der Lehrkraft
+ * geprüften Vertonung (ElevenLabs). Die Abspielseite zeigt die Folien groß und den Avatar davor in der Ecke – im Takt
+ * derselben Zeitmarken, Kontrollfragen und Kapitel bleiben. Wird neu vertont, ist der Avatar veraltet.
+ */
+export interface SprecherAuftrag {
+  anbieter: 'heygen'
+  avatarId: string
+  avatarName: string
+  vorschauBild?: string
+  /** Kennung des Auftrags beim Anbieter */
+  auftragId?: string
+  status: 'laeuft' | 'fertig' | 'fehler'
+  fehler?: string
+  gestartet: string
+  /** Für welche Vertonung (Länge in Sekunden) – weicht sie ab, ist der Avatar veraltet */
+  tonSekunden: number
+  /** Geschätzte Kosten beim Start (Euro) */
+  euro: number
+  fileName?: string
+  bytes?: number
 }
 
 export interface Kontrollfrage {
@@ -92,6 +117,8 @@ export interface Lernvideo {
   drehbuchFrei?: boolean
   /** Vertonung des Erklärfilms: eine Datei, Beginn jeder Szene in Sekunden */
   ton?: { fileName: string; sekunden: number; zeitmarken: number[]; skript: string; stimme: string }
+  /** Sprecher-Avatar zur Vertonung (Etappe 3) */
+  sprecher?: SprecherAuftrag
   /** Eigene Datei oder NotebookLM-Video (MP4/WebM) */
   datei?: { fileName: string; bytes: number; mime: string; sekunden?: number }
   /** Netzvideo */
@@ -128,7 +155,7 @@ export const zielLaenge = (jahrgang: number): number => {
 export const KAPITEL_AB = 300
 
 const NIVEAU_RANG: Record<string, number> = { 'Pre-A1': 0, A1: 1, 'A1+': 1.5, A2: 2, 'A2+': 2.5, B1: 3, 'B1+': 3.5, B2: 4, C1: 5, C2: 6 }
-const niveauRang = (n: string | undefined): number => (n ? (NIVEAU_RANG[n.trim()] ?? NIVEAU_RANG[n.trim().slice(0, 2)] ?? -1) : -1)
+const niveauRang = (n: string | undefined): number => (n ? NIVEAU_RANG[n.trim()] ?? NIVEAU_RANG[n.trim().slice(0, 2)] ?? -1 : -1)
 
 /** Sprache der Erklärung: Fremdsprachen ab Klasse 9 bzw. B1 in der Zielsprache, sonst Deutsch; andere Fächer Deutsch */
 export function sprachVorschlag(z: Pick<Zielgruppe, 'jahrgang' | 'niveau'>, hatZielsprache: boolean): ErklaerSprache {
@@ -168,7 +195,11 @@ export function vorschlaegeFuer(z: Zielgruppe, hatZielsprache: boolean): Pick<Le
 const woerter = (s: string): number => s.split(/\s+/).filter(Boolean).length
 
 /** Sprechtext aller Szenen */
-export const drehbuchSkript = (d: Szene[]): string => d.map((s) => s.sprechtext.trim()).filter(Boolean).join('\n')
+export const drehbuchSkript = (d: Szene[]): string =>
+  d
+    .map((s) => s.sprechtext.trim())
+    .filter(Boolean)
+    .join('\n')
 
 /** Geschätzte Länge des Drehbuchs (Sekunden) – mit kurzer Pause je Folie */
 export function drehbuchSekunden(d: Szene[], wpm: number): number {
@@ -199,7 +230,8 @@ export function pruefeDrehbuch(d: Szene[], zielSekunden: number, wpm: number): D
     const abgelesen = s.punkte.filter((p) => p.trim().length > 25 && sprech.includes(p.toLowerCase().replace(/\s+/g, ' ').trim()))
     if (abgelesen.length >= 2) out.push({ art: 'ablesen', text: `Folie ${i + 1}: Die Stimme liest die Stichpunkte wörtlich vor – lieber erklären.`, szene: i })
   })
-  if (!d.some((s) => s.art === 'merksatz' || s.art === 'zusammenfassung')) out.push({ art: 'kein-merksatz', text: 'Es fehlt ein Merksatz bzw. eine Zusammenfassung am Ende.' })
+  if (!d.some((s) => s.art === 'merksatz' || s.art === 'zusammenfassung'))
+    out.push({ art: 'kein-merksatz', text: 'Es fehlt ein Merksatz bzw. eine Zusammenfassung am Ende.' })
   return out
 }
 
@@ -244,7 +276,10 @@ export const korbAbgelaufen = (geloescht: string, jetzt = Date.now()): boolean =
 export function fragenBereinigen(roh: Partial<Kontrollfrage>[], szenen: number, neueId: () => string): Kontrollfrage[] {
   return roh
     .map((f) => {
-      const optionen = (Array.isArray(f.optionen) ? f.optionen : []).map((o) => String(o).trim()).filter(Boolean).slice(0, 4)
+      const optionen = (Array.isArray(f.optionen) ? f.optionen : [])
+        .map((o) => String(o).trim())
+        .filter(Boolean)
+        .slice(0, 4)
       const richtig = Number(f.richtig)
       return {
         id: f.id || neueId(),
@@ -266,7 +301,9 @@ export function fragenBereinigen(roh: Partial<Kontrollfrage>[], szenen: number, 
 export interface LernvideoOeffentlich {
   titel: string
   art: VideoArt
-  drehbuch?: Pick<Szene, 'art' | 'ueberschrift' | 'punkte' | 'hervorheben' | 'kapitel'>[]
+  drehbuch?: (Pick<Szene, 'art' | 'ueberschrift' | 'punkte' | 'hervorheben' | 'kapitel'> & { clip?: true })[]
+  /** Sprecher-Avatar vorhanden (/v/<kennung>/sprecher) */
+  sprecher?: true
   zeitmarken?: number[]
   sekunden?: number
   hatTon: boolean
@@ -287,7 +324,15 @@ export function oeffentlicheFassung(v: Lernvideo, sprachCode: string): Lernvideo
     art: v.art,
     ...(film
       ? {
-          drehbuch: v.drehbuch!.map((s) => ({ art: s.art, ueberschrift: s.ueberschrift, punkte: s.punkte, hervorheben: s.hervorheben, ...(s.kapitel ? { kapitel: s.kapitel } : {}) })),
+          drehbuch: v.drehbuch!.map((s) => ({
+            art: s.art,
+            ueberschrift: s.ueberschrift,
+            punkte: s.punkte,
+            hervorheben: s.hervorheben,
+            ...(s.kapitel ? { kapitel: s.kapitel } : {}),
+            ...(s.clip ? { clip: true as const } : {})
+          })),
+          ...(sprecherBereit(v) ? { sprecher: true as const } : {}),
           transkript: v.drehbuch!.map((s) => s.sprechtext)
         }
       : {}),
@@ -301,8 +346,10 @@ export function oeffentlicheFassung(v: Lernvideo, sprachCode: string): Lernvideo
       v.herkunft === 'notebooklm'
         ? 'Mit KI erstellt (NotebookLM) und von der Lehrkraft geprüft.'
         : v.herkunft === 'ki'
-          ? 'Drehbuch und Stimme mit KI erstellt und von der Lehrkraft geprüft.'
-          : '',
+        ? `Drehbuch und Stimme${sprecherBereit(v) ? ', Sprecher-Avatar' : ''}${
+            v.drehbuch?.some((s) => s.clip) ? ', Anschauungsclips' : ''
+          } mit KI erstellt und von der Lehrkraft geprüft.`
+        : '',
     sprache: v.sprache === 'ziel' ? sprachCode : 'de'
   }
 }
@@ -313,3 +360,52 @@ export function antwortPruefen(v: Pick<Lernvideo, 'fragen'>, frageId: string, wa
   if (!f) return null
   return { richtig: wahl === f.richtig, loesung: f.richtig, ...(f.erklaerung ? { erklaerung: f.erklaerung } : {}) }
 }
+
+// ---------------------------------------------------------------- Etappe 3: Sprecher-Avatar und Anschauungsclips
+
+/** Ist der Sprecher-Avatar fertig und passt er zur aktuellen Vertonung? */
+export function sprecherBereit(v: Pick<Lernvideo, 'sprecher' | 'ton'>): boolean {
+  const s = v.sprecher
+  return Boolean(s && s.status === 'fertig' && s.fileName && v.ton && Math.abs(s.tonSekunden - v.ton.sekunden) < 0.5)
+}
+
+/** Avatar zu einer älteren Vertonung (nach dem Neu-Vertonen) */
+export function sprecherVeraltet(v: Pick<Lernvideo, 'sprecher' | 'ton'>): boolean {
+  const s = v.sprecher
+  return Boolean(s && s.status === 'fertig' && (!v.ton || Math.abs(s.tonSekunden - v.ton.sekunden) >= 0.5))
+}
+
+/**
+ * FAUSTREGEL der Kosten (Stand 12/2026, Euro, eher großzügig; die Anbieter rechnen in US-Dollar bzw. Guthaben):
+ *  - HeyGen Avatar IV über die Schnittstelle: etwa 2,30–4,80 $ je Minute → 0,06 € je Sekunde.
+ *  - Gemini Omni 1.2 Flash, 720p: etwa 0,07 $ je Sekunde → 0,07 € je Sekunde.
+ * Die Schätzung steht vor jedem Auftrag zur Bestätigung; über den Schlüssel der Schule zählt sie zum Monatsbudget.
+ */
+export const VIDEO_EURO_JE_SEKUNDE: Record<'heygen' | 'gemini', number> = { heygen: 0.06, gemini: 0.07 }
+
+export const videoKosten = (anbieter: 'heygen' | 'gemini', sekunden: number): number =>
+  Math.round(Math.max(0, sekunden) * VIDEO_EURO_JE_SEKUNDE[anbieter] * 100) / 100
+
+export const euroText = (e: number): string => `${e.toFixed(2).replace('.', ',')} €`
+
+/** Länge eines Anschauungsclips (Sekunden; Gemini Omni: 3–15) */
+export const CLIP_SEKUNDEN = [4, 6, 8] as const
+export const clipSekunden = (s: unknown): number => {
+  const n = Math.round(Number(s))
+  return Number.isFinite(n) ? Math.min(15, Math.max(3, n)) : 6
+}
+
+/** Vorschlag für die Bildbeschreibung eines Clips aus der Folie: ohne Text im Bild, ohne Sprache */
+export function clipVorschlag(s: Pick<Szene, 'ueberschrift' | 'punkte'>, thema: string): string {
+  const inhalt = [s.ueberschrift, ...s.punkte]
+    .map((t) => t.trim())
+    .filter(Boolean)
+    .join('; ')
+  return `Short calm educational b-roll clip for a school lesson about "${thema}", illustrating: ${inhalt}. Realistic, friendly, age-appropriate. No text, no captions, no letters, no logos, no speech.`
+}
+
+/** Dateiname eines Clips (Medienordner) – gehört zum Video <id> */
+export const clipDateiName = (videoId: string, szeneId: string): string => `${videoId}-c-${szeneId.replace(/[^A-Za-z0-9]/g, '').slice(0, 12)}.mp4`
+
+/** Zu welchem Video gehört eine Datei im Medienordner? (Sprecher „<id>-s.mp4", Clips „<id>-c-<szene>.mp4") */
+export const videoIdVonDatei = (fileName: string): string => fileName.replace(/\.[a-z0-9]+$/i, '').replace(/-(s|c-[A-Za-z0-9]+)$/, '')

@@ -114,6 +114,12 @@ export function mitNamensschutz(aufruf: Aufruf): Aufruf {
       if (z.anzahl) protokolliereServer('namensschutz', `${z.anzahl} Namen vor der KI ersetzt (${kanal})`, n?.id)
       return stelleWiederHer(await aufruf(kanal, [text, ...args.slice(1)]), z)
     }
+    // Bildbeschreibung eines Anschauungsclips (Lernvideos Etappe 3, Gemini Omni): Namen ersetzen wie bei Bildaufträgen
+    if (kanal === 'lernvideos:clip' && typeof args[2] === 'string') {
+      const { text, z } = schuetzeText(args[2], namensMuster())
+      if (z.anzahl) protokolliereServer('namensschutz', `${z.anzahl} Namen vor der KI ersetzt (${kanal})`, n?.id)
+      return aufruf(kanal, [args[0], args[1], text, ...args.slice(3)])
+    }
     if (kanal === 'audio:speak' && args[0] && typeof args[0] === 'object') {
       try {
         const req = args[0] as TtsRequest

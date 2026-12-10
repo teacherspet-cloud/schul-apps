@@ -18,11 +18,13 @@ export const KI_ARTEN = {
   elternbrief: 'Elternbrief',
   bild: 'Bilder',
   hoertext: 'Vertonung',
+  lernvideo: 'Lernvideos',
   sonstiges: 'Sonstiges'
 } as const
 export type KiArt = keyof typeof KI_ARTEN
 
 const ART_MUSTER: [RegExp, KiArt][] = [
+  [/^lernvideo/, 'lernvideo'],
   [
     /^(worksheet|outline|task_solution|solved_example|glossar|zusatzfragen|figurbeschreibung|zeitleiste|sprechblasen|versuch|schaltplan|zeichnung|stoff|competence|lernziele|ich_kann|vorwissen|blatt_|textauswahl|text_lesbarkeit|mc_|review|bewertungsraster|hoertext|listening|hoervokabular|baustein)/,
     'arbeitsblatt'

@@ -70,6 +70,12 @@ interface AttrappenDatei {
    * Dialog-Schnittstelle. Jeder Auftrag landet als `schemaName: "tts"` im Protokoll.
    */
   tts?: { zeichenJeSekunde?: number }
+  /**
+   * Video-KI ohne Netz (Etappe 3 Lernvideos, 10.12.2026): Sprecher-Avatar (HeyGen) und Anschauungsclips (Gemini Omni)
+   * liefern den Inhalt von `datei` (sonst ein paar Platzhalter-Bytes). Der Avatar ist nach `laeufe` Statusabfragen fertig
+   * (Vorgabe 1). Jeder Auftrag landet als `schemaName: "video"` im Protokoll.
+   */
+  video?: { datei?: string; laeufe?: number }
 }
 
 /** Wie oft je Auftragsart schon geantwortet wurde – für `folge` */
@@ -246,4 +252,28 @@ export class AttrappeProvider implements AiProvider {
   async websuche(): Promise<Netzfund[]> {
     return lies().websuche ?? []
   }
+}
+
+/** Video der Attrappe (undefined = echter Anbieter) */
+export function attrappeVideo(art: string, beschreibung: string): { daten: Uint8Array; laeufe: number } | undefined {
+  if (!attrappeAktiv()) return undefined
+  const datei = lies()
+  if (!datei.video) return undefined
+  if (datei.protokoll) {
+    try {
+      appendFileSync(datei.protokoll, `${JSON.stringify({ schemaName: 'video', system: art, user: beschreibung, bilder: 0 })}
+`)
+    } catch {
+      // Nur für Tests
+    }
+  }
+  let daten: Uint8Array = new TextEncoder().encode('attrappe-video')
+  if (datei.video.datei) {
+    try {
+      daten = new Uint8Array(readFileSync(datei.video.datei))
+    } catch {
+      // Platzhalter
+    }
+  }
+  return { daten, laeufe: Math.max(1, datei.video.laeufe ?? 1) }
 }

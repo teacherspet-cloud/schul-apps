@@ -22,7 +22,7 @@ export type AiProviderId = KernAnbieterId | KompatibelId
 export const KERN_ANBIETER: KernAnbieterId[] = ['openai', 'anthropic', 'google']
 export const istKernAnbieter = (id: string): id is KernAnbieterId => KERN_ANBIETER.includes(id as KernAnbieterId)
 export type ImageProviderId = 'openai' | 'google' | 'anthropic' | 'none'
-export type SecretName = AiProviderId | 'pixabay' | 'elevenlabs' | 'iserv' | 'azure_speech'
+export type SecretName = AiProviderId | 'pixabay' | 'elevenlabs' | 'iserv' | 'azure_speech' | 'heygen'
 export type ModelKind = 'text' | 'image'
 
 export interface AiProviderInfo {

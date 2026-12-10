@@ -103,7 +103,7 @@ export const SCHREIBER: Record<string, readonly string[]> = {
   lernvideos: ['lernvideos']
 }
 
-const SCHREIBEN = new Set(['save', 'thumb', 'delete', 'speichern', 'korb', 'datei'])
+const SCHREIBEN = new Set(['save', 'thumb', 'delete', 'speichern', 'korb', 'datei', 'sprecher-starten', 'sprecher-stand', 'sprecher-entfernen', 'clip', 'clip-entfernen'])
 
 /**
  * Darf jemand mit diesen Apps diesen Kanal nutzen? `apps = null` heißt: alles (Admin, Exe ohne Server). Gesperrt
