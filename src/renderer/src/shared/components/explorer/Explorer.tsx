@@ -45,6 +45,8 @@ import {
   IconFolderPlus,
   IconFolderShare,
   IconLayoutGrid,
+  IconLink,
+  IconLinkOff,
   IconList,
   IconFolder,
   IconUsersGroup,
@@ -52,12 +54,15 @@ import {
   IconPencil,
   IconRoute,
   IconShare,
+  IconRestore,
   IconTrash,
+  IconTrashX,
   IconWand
 } from '@tabler/icons-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { create } from 'zustand'
 import type { Themenbereich } from '@shared/themen'
+import type { PapierkorbEintrag } from '@shared/apiShape'
 import { bereicheMitInhalt, kinderVon, materialSchluessel, nachfahrenVon, pfadVon } from '@shared/themen'
 import { istReiheMaterial } from '@shared/reiheMaterial'
 import { modules } from '../../../modules/registry'
@@ -67,7 +72,7 @@ import { neuAnlegen, openDocument } from '../../navigation'
 import { setzeFachVorgabe } from '../../fachVorgabe'
 import { appFreigegeben, aufServer, nurPcNetz } from '../../plattform'
 import { holen } from '../../../modules/onlinetest/serverApi'
-import { elternBaum, SONDER_NAME, sonderHoch, sonderPfad, sonderTeile, type Brief } from './explorerSonder'
+import { elternBaum, kommtInPapierkorb, SONDER_NAME, sonderHoch, sonderPfad, sonderTeile, type Brief } from './explorerSonder'
 import { useReiheZuordnung } from '../../reiheZuordnung'
 import { offenLesen, offenMerken } from '../../sitzung'
 import { chronologisch, zeitpunktVon } from '../../themenChronologie'
@@ -81,6 +86,7 @@ import {
   neuImBereich,
   reihenfolgeSetzen,
   useThemen,
+  verknuepfen,
   verschieben
 } from '../../themenbereiche'
 import { SORTIERUNGEN, schluesselVon, sortiere, umstellen, type Sortierung } from '../../themenVorschlag'
@@ -180,15 +186,16 @@ export interface ExplorerProps<M extends BibliotheksEintrag> {
 
 /** `spezial`: Sonderbereich (explorerSonder.ts) – Unterrichtsreihen, Freigaben, Elternbriefe */
 type Ort = { fachId: string | null; bereichId: string | null; spezial?: string | null }
-type SonderSymbol = 'reihen' | 'reihe' | 'freigaben' | 'eltern' | 'ordner' | 'fachschaft'
+type SonderSymbol = 'reihen' | 'reihe' | 'freigaben' | 'eltern' | 'ordner' | 'fachschaft' | 'papierkorb'
 type Eintrag =
   | { art: 'fach'; key: string; fachId: string }
   | { art: 'ordner'; key: string; b: Themenbereich }
-  | { art: 'material'; key: string; m: Material }
+  /** `link`: als Verknüpfung in diesem Ordner gezeigt (Etappe 4) – das Material liegt woanders */
+  | { art: 'material'; key: string; m: Material; link?: string }
   /** Sonderordner (Etappe 2): öffnet einen Sonder-Ort */
   | { art: 'sonder'; key: string; ziel: string; titel: string; anzahl: number; symbol: SonderSymbol }
   /** Verweis auf etwas in einem anderen Programm (Freigabe, Elternbrief, Reihe) – öffnet dort */
-  | { art: 'verweis'; key: string; titel: string; detail: string; moduleId: string; docId: string; datum: string; fs?: FachFreigabe }
+  | { art: 'verweis'; key: string; titel: string; detail: string; moduleId: string; docId: string; datum: string; fs?: FachFreigabe; korb?: PapierkorbEintrag }
 interface FreigabeKurz {
   id: string
   titel: string
@@ -341,6 +348,38 @@ export function Explorer<M extends BibliotheksEintrag>({
   const reihenMit = reihen.filter((r) => sonderAlle || reiheMaterial(r.id).length > 0)
   // Fachschaft (Etappe 3): Material anderer – im Programm nur seine Art; Ausgeblendetes nur für die, die ordnen dürfen
   const fsAlle = useFachschaftEintraege()
+  // Papierkorb (Etappe 4): gelöschtes Material 30 Tage – im Programm nur seine Art
+  const [korb, setKorb] = useState<PapierkorbEintrag[]>([])
+  const korbLaden = (): void =>
+    void window.api.papierkorb?.list().then(
+      (l) => setKorb(l),
+      () => undefined
+    )
+  useEffect(() => korbLaden(), [eigene])
+  const korbListe = korb.filter((k) => sonderAlle || k.art === moduleId)
+  const korbVerweis = (k: PapierkorbEintrag): Eintrag => ({
+    art: 'verweis',
+    key: `v:korb:${k.id}`,
+    titel: k.name,
+    detail: `gelöscht ${datum(k.geloescht)} · endgültig weg ab ${datum(k.bis)}`,
+    moduleId: k.art,
+    docId: k.docId,
+    datum: k.geloescht,
+    korb: k
+  })
+  const wiederherstellen = async (liste: PapierkorbEintrag[]): Promise<void> => {
+    try {
+      for (const k of liste) await window.api.papierkorb.wiederherstellen(k.id)
+      notifySuccess(liste.length === 1 ? `„${liste[0].name}“ ist wiederhergestellt.` : `${liste.length} Materialien wiederhergestellt.`)
+    } catch (e) {
+      notifyError(e, 'Wiederherstellen hat nicht geklappt')
+    }
+    korbLaden()
+    void eigen?.bib.neuLaden?.()
+    void ladeThemen(true).catch(() => undefined)
+    void ladeMaterialien().then((l) => setGeladen(l.filter((m) => m.moduleId !== 'vokabelliste')))
+  }
+  const [korbEndgueltig, setKorbEndgueltig] = useState<PapierkorbEintrag[] | 'alle' | null>(null)
   // Findet eine Suche nur Fachschaftsmaterial, steht darüber der Hinweis – dann kein „Nichts gefunden“ (10.10.2026)
   const fachschaftTreffer = useFachschaftTreffer((z) => z.n > 0)
   const fsListe = (fsAlle ?? []).filter((f) => !f.eigen && (!f.ausgeblendet || f.darfOrdnen) && (sonderAlle || f.art === moduleId))
@@ -364,6 +403,9 @@ export function Explorer<M extends BibliotheksEintrag>({
     ...(sonderAlle && briefe.length ? [{ art: 'sonder' as const, key: 's:eltern', ziel: 'eltern', titel: SONDER_NAME.eltern, anzahl: briefe.length, symbol: 'eltern' as const }] : []),
     ...(fsListe.length
       ? [{ art: 'sonder' as const, key: 's:fachschaft', ziel: 'fachschaft', titel: SONDER_NAME.fachschaft, anzahl: fsListe.length, symbol: 'fachschaft' as const }]
+      : []),
+    ...(korbListe.length
+      ? [{ art: 'sonder' as const, key: 's:papierkorb', ziel: 'papierkorb', titel: SONDER_NAME.papierkorb, anzahl: korbListe.length, symbol: 'papierkorb' as const }]
       : [])
   ]
   const sonderInhalt = (s: string): Eintrag[] => {
@@ -379,6 +421,7 @@ export function Explorer<M extends BibliotheksEintrag>({
         ...sortiere(reiheMaterial(t[1]), sortierung, undefined, arten()).map((m) => ({ art: 'material' as const, key: schluesselVon(m), m }))
       ]
     }
+    if (t[0] === 'papierkorb') return korbListe.map(korbVerweis)
     if (t[0] === 'fachschaft' && t.length === 1)
       return fsFaecher.map((f) => ({
         art: 'sonder',
@@ -502,10 +545,17 @@ export function Explorer<M extends BibliotheksEintrag>({
     if (!ort.fachId) return [...faecher.map((f) => ({ art: 'fach' as const, key: `f:${f}`, fachId: f })), ...wurzeln]
     return [
       ...kinder(ort.fachId, ort.bereichId).map((b) => ({ art: 'ordner' as const, key: `b:${b.id}`, b })),
-      ...inOrdner(ort.fachId, ort.bereichId).map((m) => ({ art: 'material' as const, key: schluesselVon(m), m }))
+      ...inOrdner(ort.fachId, ort.bereichId).map((m) => ({ art: 'material' as const, key: schluesselVon(m), m })),
+      // Verknüpfungen (Etappe 4): weiteres Material, das zusätzlich hier erscheint
+      ...(ort.bereichId
+        ? (daten.verknuepfungen?.[ort.bereichId] ?? []).flatMap((k) => {
+            const m = sichtbar.find((x) => schluesselVon(x) === k)
+            return m && zuordnung(m) !== ort.bereichId ? [{ art: 'material' as const, key: `l:${k}`, m, link: ort.bereichId! }] : []
+          })
+        : [])
     ]
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [suche, treffer, ort, faecher, daten, sichtbar.length, sortierung, sichtbareBereiche, baende, reihen, freigaben, briefe, reiheZuordnung, geladen, sonderAlle, fsAlle])
+  }, [suche, treffer, ort, faecher, daten, sichtbar.length, sortierung, sichtbareBereiche, baende, reihen, freigaben, briefe, reiheZuordnung, geladen, sonderAlle, fsAlle, korb])
   const keys = eintraege.map((e) => e.key)
   const nachKey = new Map(eintraege.map((e) => [e.key, e]))
   const gewaehlt = auswahl.map((k) => nachKey.get(k)).filter((e): e is Eintrag => Boolean(e))
@@ -516,6 +566,7 @@ export function Explorer<M extends BibliotheksEintrag>({
   const eigenEintrag = (m: Material): M | undefined => (eigen && m.moduleId === moduleId ? eigen.nachId.get(m.id) : undefined)
   const oeffnen = (e: Eintrag): void => {
     if (e.art === 'sonder') return setOrt({ fachId: null, bereichId: null, spezial: e.ziel })
+    if (e.art === 'verweis' && e.korb) return void wiederherstellen([e.korb])
     if (e.art === 'verweis') return void (e.fs ? freigabeOeffnen(e.fs) : openDocument(e.moduleId, e.docId))
     if (e.art === 'fach') return setOrt({ fachId: e.fachId, bereichId: null })
     if (e.art === 'ordner') return setOrt({ fachId: e.b.fachId, bereichId: e.b.id })
@@ -532,12 +583,20 @@ export function Explorer<M extends BibliotheksEintrag>({
   }
   const loeschenFragen = (liste: Eintrag[]): void => {
     if (nurPcNetz()) return
+    // Verknüpfungen: nur die Verknüpfung entfernen – ohne Rückfrage, mit „Rückgängig"
+    const links = liste.filter((e): e is Extract<Eintrag, { art: 'material' }> => e.art === 'material' && !!e.link)
+    if (links.length) {
+      const b = bereich(links[0].link!)
+      if (b) void verknuepfen(links.map((e) => schluesselVon(e.m)), b, false)
+      liste = liste.filter((e) => !(e.art === 'material' && e.link))
+      if (!liste.length) return
+    }
     const passend = liste.filter((e) => e.art === 'ordner' || (e.art === 'material' && eigenEintrag(e.m)))
     if (passend.length) setLoeschen(passend)
     else if (liste.length) notifySuccess('Material anderer Programme wird in seinem eigenen Programm gelöscht.')
   }
   const ausschneiden = (liste: Eintrag[], modus: 'aus' | 'kopie'): void => {
-    const mat = liste.filter((e) => e.art === 'material').map((e) => e.key)
+    const mat = liste.flatMap((e) => (e.art === 'material' && !(modus === 'aus' && e.link) ? [schluesselVon(e.m)] : []))
     const ord = modus === 'aus' ? liste.flatMap((e) => (e.art === 'ordner' ? [e.b.id] : [])) : []
     if (modus === 'kopie' && liste.some((e) => e.art === 'ordner')) notifySuccess('Ordner lassen sich nur ausschneiden – kopiert werden die Materialien.')
     if (!mat.length && !ord.length) return
@@ -734,6 +793,12 @@ export function Explorer<M extends BibliotheksEintrag>({
       }
       try {
         const liste = JSON.parse(ev.dataTransfer.getData(MIME)) as string[]
+        // Mit gedrückter Alt-Taste (wie im Windows-Explorer): eine Verknüpfung statt Verschieben
+        if (ev.altKey && b) {
+          void verknuepfen(liste, b)
+          setAuswahl([])
+          return
+        }
         const noetig = liste.filter((k) => !(daten.zuordnungen[k]?.von === 'hand' && daten.zuordnungen[k]?.bereichId === (b?.id ?? null)))
         if (noetig.length) void verschieben(noetig, b)
         setAuswahl([])
@@ -816,7 +881,9 @@ export function Explorer<M extends BibliotheksEintrag>({
               ? IconMail
               : e.symbol === 'fachschaft'
                 ? IconUsersGroup
-                : IconFolder
+                : e.symbol === 'papierkorb'
+                  ? IconTrash
+                  : IconFolder
       return <I size={gross ? 56 : 18} stroke={1.6} className="explorer-sonder-symbol" />
     }
     if (e.art === 'verweis') {
@@ -883,6 +950,16 @@ export function Explorer<M extends BibliotheksEintrag>({
   }
   const marken = (e: Eintrag): React.ReactNode => {
     if (e.art !== 'material') return null
+    if (e.link) {
+      const wo = bereich(zuordnung(e.m))
+      return (
+        <Tooltip label={`Verknüpfung – das Material liegt in „${wo?.name ?? fachAnzeige(fachVon(e.m))}“`} withinPortal>
+          <span className="explorer-link" aria-label="Verknüpfung" data-explorer-link>
+            <IconLink size={12} />
+          </span>
+        </Tooltip>
+      )
+    }
     const x = eigenEintrag(e.m)
     const z = daten.zuordnungen[e.key]
     return (
@@ -928,7 +1005,7 @@ export function Explorer<M extends BibliotheksEintrag>({
     ...(e.art === 'ordner' && e.b.wortlaut && e.b.wortlaut !== e.b.name ? { title: e.b.wortlaut, 'data-wortlaut': e.b.wortlaut } : {}),
     role: 'row',
     'aria-selected': auswahl.includes(e.key),
-    draggable: e.art === 'material' || e.art === 'ordner' || (e.art === 'verweis' && !!e.fs),
+    draggable: (e.art === 'material' && !e.link) || e.art === 'ordner' || (e.art === 'verweis' && !!e.fs),
     onDragStart: (ev: React.DragEvent) => ziehStart(e, ev),
     onDragEnd: () => setGezogenerBereich(null),
     onClick: (ev: React.MouseEvent) => klick(e, ev),
@@ -965,6 +1042,7 @@ export function Explorer<M extends BibliotheksEintrag>({
       if (e.symbol === 'reihen') return n === 1 ? '1 Reihe' : `${n} Reihen`
       if (e.symbol === 'freigaben') return n === 1 ? '1 Freigabe' : `${n} Freigaben`
       if (e.symbol === 'fachschaft' || e.ziel.startsWith('fachschaft')) return n === 1 ? '1 Material' : `${n} Materialien`
+      if (e.symbol === 'papierkorb') return n === 1 ? '1 gelöschtes' : `${n} gelöschte`
       if (e.symbol === 'eltern' || e.ziel.startsWith('eltern')) return n === 1 ? '1 Brief' : `${n} Briefe`
       return n === 1 ? '1 Material' : `${n} Materialien`
     }
@@ -1027,7 +1105,14 @@ export function Explorer<M extends BibliotheksEintrag>({
   const kachel = (e: Eintrag): React.JSX.Element => (
     <div key={e.key} className="explorer-kachel" {...eintragProps(e)}>
       <div className="explorer-kachel-punkte">{punkte(e)}</div>
-      <div className="explorer-kachel-bild">{symbol(e, true)}</div>
+      <div className="explorer-kachel-bild">
+        {symbol(e, true)}
+        {e.art === 'material' && e.link && (
+          <span className="explorer-link-gross" aria-hidden>
+            <IconLink size={16} />
+          </span>
+        )}
+      </div>
       {umbenennenFeld(e) ?? (
         <>
           <Text size="sm" fw={500} lineClamp={2} ta="center" title={name(e)}>
@@ -1255,9 +1340,65 @@ export function Explorer<M extends BibliotheksEintrag>({
           <Menu.Item leftSection={<IconClipboard size={14} />} disabled={!kannEinfuegen} onClick={() => void einfuegen(zielOrdner, ort.fachId)}>
             Einfügen
           </Menu.Item>
+          {zielOrdner && ablage.modus === 'kopie' && ablage.materialien.length > 0 && !suche && (
+            <Menu.Item leftSection={<IconLink size={14} />} onClick={() => void verknuepfen(ablage.materialien, zielOrdner)} data-explorer-verknuepfung-einfuegen>
+              Als Verknüpfung einfügen
+            </Menu.Item>
+          )}
           <Menu.Item leftSection={<IconList size={14} />} onClick={() => setAuswahl(keys)}>
             Alles auswählen
           </Menu.Item>
+        </>
+      )
+    if (e.art === 'material' && e.link) {
+      const wo = zuordnung(e.m)
+      return (
+        <>
+          <Menu.Item leftSection={<IconFolderOpen size={14} />} onClick={() => oeffnen(e)}>
+            Öffnen
+          </Menu.Item>
+          <Menu.Item
+            leftSection={<IconFolderShare size={14} />}
+            onClick={() => {
+              setOrt({ fachId: bereich(wo)?.fachId ?? fachVon(e.m), bereichId: wo })
+              window.setTimeout(() => setAuswahl([schluesselVon(e.m)]), 50)
+            }}
+            data-explorer-original
+          >
+            Original anzeigen
+          </Menu.Item>
+          <Menu.Item leftSection={<IconLinkOff size={14} />} color="red" onClick={() => loeschenFragen(mehrere ? gewaehlt : [e])} data-explorer-verknuepfung-weg>
+            Verknüpfung entfernen
+          </Menu.Item>
+        </>
+      )
+    }
+    if (e.art === 'verweis' && e.korb) {
+      const liste = mehrere ? gewaehlt.flatMap((x) => (x.art === 'verweis' && x.korb ? [x.korb] : [])) : [e.korb]
+      return (
+        <>
+          <Menu.Item leftSection={<IconRestore size={14} />} onClick={() => void wiederherstellen(liste)} data-explorer-wiederherstellen>
+            Wiederherstellen
+          </Menu.Item>
+          {!nurPcNetz() && (
+            <Menu.Item leftSection={<IconTrashX size={14} />} color="red" onClick={() => setKorbEndgueltig(liste)} data-explorer-endgueltig>
+              Endgültig löschen
+            </Menu.Item>
+          )}
+        </>
+      )
+    }
+    if (e.art === 'sonder' && e.symbol === 'papierkorb')
+      return (
+        <>
+          <Menu.Item leftSection={<IconFolderOpen size={14} />} onClick={() => oeffnen(e)}>
+            Öffnen
+          </Menu.Item>
+          {!nurPcNetz() && (
+            <Menu.Item leftSection={<IconTrashX size={14} />} color="red" onClick={() => setKorbEndgueltig('alle')} data-explorer-korb-leeren>
+              Papierkorb leeren
+            </Menu.Item>
+          )}
         </>
       )
     if (e.art === 'sonder' || e.art === 'verweis')
@@ -1327,6 +1468,11 @@ export function Explorer<M extends BibliotheksEintrag>({
             In diesen Ordner einfügen
           </Menu.Item>
         )}
+        {e.art === 'ordner' && !mehrere && ablage.modus === 'kopie' && ablage.materialien.length > 0 && (
+          <Menu.Item leftSection={<IconLink size={14} />} onClick={() => void verknuepfen(ablage.materialien, e.b)} data-explorer-verknuepfung-einfuegen>
+            Als Verknüpfung einfügen
+          </Menu.Item>
+        )}
         {x && !mehrere && (
           <Menu.Item leftSection={<IconCopy size={14} />} onClick={() => void eigen!.bib.kopieren(x.id)}>
             Kopie anlegen
@@ -1380,6 +1526,20 @@ export function Explorer<M extends BibliotheksEintrag>({
   }
 
   // ---------- Löschen ----------
+
+  /** Kommt diese Art in den Papierkorb? (Rückmeldungen nicht – Löschkonzept) */
+  const korbArt = (e: Eintrag): boolean => e.art === 'material' && kommtInPapierkorb(e.m.moduleId)
+  const korbEndgueltigLos = async (): Promise<void> => {
+    const was = korbEndgueltig
+    setKorbEndgueltig(null)
+    try {
+      if (was === 'alle') await window.api.papierkorb.leeren()
+      else for (const k of was ?? []) await window.api.papierkorb.loeschen(k.id)
+    } catch (e) {
+      notifyError(e)
+    }
+    korbLaden()
+  }
 
   const loeschenLos = async (): Promise<void> => {
     const liste = loeschen ?? []
@@ -1648,8 +1808,10 @@ export function Explorer<M extends BibliotheksEintrag>({
             {loeschen?.length === 1
               ? loeschen[0].art === 'ordner'
                 ? `Ordner „${loeschen[0].b.name}“ löschen? Die Materialien darin bleiben erhalten und rücken eine Ebene höher.`
-                : `„${name(loeschen[0])}“ endgültig löschen? Exportierte Dateien bleiben erhalten.`
-              : `${loeschen?.length ?? 0} Elemente löschen? Materialien werden endgültig gelöscht, Ordner geben ihren Inhalt eine Ebene nach oben ab.`}
+                : korbArt(loeschen[0])
+                  ? `„${name(loeschen[0])}“ löschen? Es liegt danach 30 Tage im Papierkorb und lässt sich dort wiederherstellen.`
+                  : `„${name(loeschen[0])}“ endgültig löschen? Exportierte Dateien bleiben erhalten.`
+              : `${loeschen?.length ?? 0} Elemente löschen? Materialien kommen für 30 Tage in den Papierkorb (Rückmeldungen werden sofort gelöscht), Ordner geben ihren Inhalt eine Ebene nach oben ab.`}
           </Text>
           <Group justify="flex-end" gap="xs">
             <Button variant="default" onClick={() => setLoeschen(null)}>
@@ -1657,6 +1819,26 @@ export function Explorer<M extends BibliotheksEintrag>({
             </Button>
             <Button color="red" autoFocus onClick={() => void loeschenLos()} data-explorer-loeschen-ja>
               Löschen
+            </Button>
+          </Group>
+        </Stack>
+      </Modal>
+      {/* Papierkorb (Etappe 4): endgültig löschen bzw. leeren – mit Rückfrage */}
+      <Modal opened={korbEndgueltig !== null} onClose={() => setKorbEndgueltig(null)} title="Endgültig löschen" size="md">
+        <Stack gap="sm" data-explorer-endgueltig-frage>
+          <Text size="sm">
+            {korbEndgueltig === 'alle'
+              ? 'Den Papierkorb leeren? Alles darin ist danach endgültig weg.'
+              : korbEndgueltig?.length === 1
+                ? `„${korbEndgueltig[0].name}“ endgültig löschen? Es lässt sich danach nicht mehr wiederherstellen.`
+                : `${korbEndgueltig?.length ?? 0} Materialien endgültig löschen? Sie lassen sich danach nicht mehr wiederherstellen.`}
+          </Text>
+          <Group justify="flex-end" gap="xs">
+            <Button variant="default" onClick={() => setKorbEndgueltig(null)}>
+              Abbrechen
+            </Button>
+            <Button color="red" autoFocus onClick={() => void korbEndgueltigLos()} data-explorer-endgueltig-ja>
+              Endgültig löschen
             </Button>
           </Group>
         </Stack>

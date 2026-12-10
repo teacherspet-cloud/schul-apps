@@ -187,6 +187,10 @@ export const ERLAUBTE_KANAELE: readonly string[] = [
   'themen:bereich',
   'themen:verschieben',
   'themen:zuordnen',
+  // Explorer Etappe 4 (09.12.2026): Verknüpfungen; Papierkorb ansehen und wiederherstellen (endgültig löschen nur am PC/Server)
+  'themen:verknuepfen',
+  'papierkorb:list',
+  'papierkorb:wiederherstellen',
   'themen:uebernehmen',
   'themen:reihenfolge',
   'themen:automatik',

@@ -15,6 +15,16 @@ import type { MedienAnfrage, MehrdeutigFilter, MehrdeutigZeile, SinnAngabe, Sinn
 import type { TonPruefung } from './tonPruefung'
 import type { SatzFassung } from './satzFassung'
 import { vorhandenName, type BeiVorhanden, type VorhandenWahlFn } from './vorhanden'
+
+/** Eintrag im Papierkorb (gleiche Felder wie KorbEintrag in main/services/storage/papierkorb.ts) */
+export interface PapierkorbEintrag {
+  id: string
+  art: string
+  docId: string
+  name: string
+  geloescht: string
+  bis: string
+}
 import type { MaskottchenInfo } from './maskottchen'
 import type { LehrplanDatei } from './lehrplan'
 import type { VerbListe, VerbListeMeta } from './verben'
@@ -380,6 +390,13 @@ export function buildApi(call: Call, extras: ApiExtras) {
     /** Rückmeldung (29.09.2026): Vorlagen für Bewertungstabellen, gemerkte Nachteilsausgleiche (nur auf diesem Rechner) */
     bewertungstabellen: dokumentAblage('bewertungstabellen'),
     nachteilsausgleiche: dokumentAblage('nachteilsausgleiche'),
+    /** Papierkorb (09.12.2026, Explorer Etappe 4): gelöschtes Material 30 Tage wiederherstellbar (main/services/storage/papierkorb.ts) */
+    papierkorb: {
+      list: () => call<PapierkorbEintrag[]>('papierkorb:list'),
+      wiederherstellen: (id: string) => call<{ art: string; id: string; name: string }>('papierkorb:wiederherstellen', id),
+      loeschen: (id: string) => call<PapierkorbEintrag[]>('papierkorb:loeschen', id),
+      leeren: () => call<PapierkorbEintrag[]>('papierkorb:leeren')
+    },
     exams: {
       list: () => call<SavedExamMeta[]>('exams:list'),
       get: (id: string) => call<SavedExam>('exams:get', id),
@@ -443,6 +460,8 @@ export function buildApi(call: Call, extras: ApiExtras) {
       verschieben: (id: string, elternId: string | null) => call<ThemenDaten>('themen:verschieben', id, elternId),
       /** Zuordnungen setzen; null entfernt den Eintrag */
       zuordnen: (eintraege: Record<string, Zuordnung | null>) => call<ThemenDaten>('themen:zuordnen', eintraege),
+      /** Verknüpfungen (09.12.2026): Material zusätzlich in einem Ordner zeigen (an) bzw. die Verknüpfung entfernen */
+      verknuepfen: (bereichId: string, schluessel: string[], an: boolean) => call<ThemenDaten>('themen:verknuepfen', bereichId, schluessel, an),
       /** Vorschläge der Automatik übernehmen und für diese Fächer die Automatik einschalten */
       uebernehmen: (vorschlaege: BereichsUebernahme[], automatik: string[]) => call<ThemenDaten>('themen:uebernehmen', vorschlaege, automatik),
       reihenfolge: (schluessel: string, liste: string[]) => call<ThemenDaten>('themen:reihenfolge', schluessel, liste),

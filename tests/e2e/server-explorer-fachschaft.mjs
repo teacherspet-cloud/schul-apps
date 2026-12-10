@@ -118,6 +118,21 @@ try {
     `Ziehen in „Unit 3": zweite Kopie liegt dort (${nachZug.length} Kopien)`
   )
   await p.screenshot({ path: join(out, '2-gezogen.png'), fullPage: true })
+
+  // ---------- Etappe 4 am Server: Papierkorb je Lehrkraft, Verknüpfung
+  await ben.api('sheets:delete', `fx-b-${N}`)
+  const korbBen = await ben.api('papierkorb:list')
+  pruefe(korbBen.some((k) => k.docId === `fx-b-${N}`), 'Server: Gelöschtes liegt in Bens Papierkorb')
+  pruefe(!(await lea.api('papierkorb:list')).some((k) => k.docId === `fx-b-${N}`), 'Server: Leas Papierkorb ist getrennt')
+  await ben.api('papierkorb:wiederherstellen', korbBen.find((k) => k.docId === `fx-b-${N}`).id)
+  const wieder = await ben.api('sheets:list')
+  pruefe(wieder.some((b) => b.id === `fx-b-${N}`), 'Server: wiederhergestellt')
+  pruefe((await ben.api('themen:list')).zuordnungen[`arbeitsblatt:fx-b-${N}`]?.bereichId === `fx-ord-${N}`, 'Server: wieder in „Unit 3"')
+  // Öffnen aus der Fachschaft legt eine stille Arbeitskopie an – deren Aufräumen kommt nicht in den Papierkorb
+  for (let i = 0; i < 2; i++) await ben.ctx.request.post(`${A}/server/fachschaft/oeffnen`, { headers: KOPF, data: { freigabe: (await (await ben.ctx.request.get(`${A}/server/fachschaft`, { headers: KOPF })).json()).eintraege.find((x) => x.titel === TITEL)?.id } })
+  pruefe(!(await ben.api('papierkorb:list')).some((k) => k.name === TITEL), 'Server: ersetzte Arbeitskopie nicht im Papierkorb')
+  const v = await ben.api('themen:verknuepfen', `fx-ord-${N}`, [`arbeitsblatt:${kopie.id}`], true)
+  pruefe((v.verknuepfungen?.[`fx-ord-${N}`] ?? []).includes(`arbeitsblatt:${kopie.id}`), 'Server: Verknüpfung gespeichert')
 } catch (e) {
   problems.push(String(e?.stack ?? e))
   console.log(e)

@@ -39,6 +39,9 @@ export const SERVER_KANAELE: ReadonlySet<string> = new Set([
   'verbrauch:kontingent',
   // Eigenes Material löschen – die eigene Ablage, nicht die eines anderen
   ...MATERIAL.map((m) => `${m}:delete`),
+  // Papierkorb (09.12.2026): endgültig löschen bzw. leeren – die eigene Ablage
+  'papierkorb:loeschen',
+  'papierkorb:leeren',
   'nachteilsausgleiche:list',
   'textbooks:delete',
   'verbLists:delete',

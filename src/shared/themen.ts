@@ -84,6 +84,11 @@ export interface ThemenDaten {
    * In Version 1 stand hier nur `true` für Fächer, in denen ein Vorschlag übernommen war.
    */
   automatik: Record<string, boolean>
+  /**
+   * Verknüpfungen (09.12.2026, Explorer Etappe 4): je Ordner weitere Materialien, die dort ZUSÄTZLICH erscheinen – das
+   * Material selbst bleibt in seinem Bereich. Schlüssel: Bereichs-Kennung; Werte: Material-Schlüssel.
+   */
+  verknuepfungen?: Record<string, string[]>
 }
 
 export const leereThemen = (): ThemenDaten => ({ version: 2, bereiche: [], zuordnungen: {}, reihenfolge: {}, automatik: {} })
@@ -155,6 +160,15 @@ export function pruefeThemen(roh: unknown): ThemenDaten {
   if (r.reihenfolge && typeof r.reihenfolge === 'object')
     for (const [k, v] of Object.entries(r.reihenfolge)) if (Array.isArray(v)) d.reihenfolge[k] = v.filter((s) => typeof s === 'string')
   if (r.automatik && typeof r.automatik === 'object') for (const [k, v] of Object.entries(r.automatik)) if (typeof v === 'boolean') d.automatik[k] = v
+  if (r.verknuepfungen && typeof r.verknuepfungen === 'object') {
+    const v: Record<string, string[]> = {}
+    for (const [k, liste] of Object.entries(r.verknuepfungen))
+      if (ids.has(k) && Array.isArray(liste)) {
+        const ok = [...new Set(liste.filter((x): x is string => typeof x === 'string' && x.includes(':')))]
+        if (ok.length) v[k] = ok
+      }
+    if (Object.keys(v).length) d.verknuepfungen = v
+  }
   return doppelteZusammenfuehren(d)
 }
 
@@ -360,8 +374,33 @@ export function bereichLoeschen(d: ThemenDaten, id: string): ThemenDaten {
   for (const [k, z] of Object.entries(d.zuordnungen)) zuordnungen[k] = z.bereichId && weg.has(z.bereichId) ? { ...z, bereichId: ziel, am: jetzt() } : z
   const reihenfolge = { ...d.reihenfolge }
   for (const x of weg) delete reihenfolge[x]
-  return { ...d, bereiche: d.bereiche.filter((b) => !weg.has(b.id)), zuordnungen, reihenfolge }
+  // Verknüpfungen eines gelöschten Ordners fallen weg (das Material selbst bleibt, wo es ist)
+  const verknuepfungen = { ...(d.verknuepfungen ?? {}) }
+  for (const x of weg) delete verknuepfungen[x]
+  return { ...d, bereiche: d.bereiche.filter((b) => !weg.has(b.id)), zuordnungen, reihenfolge, verknuepfungen }
 }
+
+/**
+ * Verknüpfungen setzen (an) bzw. entfernen (aus). Eine Verknüpfung in den Ordner, in dem das Material ohnehin liegt,
+ * entsteht nicht. Unbekannte Ordner werden abgewiesen.
+ */
+export function verknuepfen(d: ThemenDaten, bereichId: string, schluessel: string[], an: boolean): ThemenDaten {
+  if (!d.bereiche.some((b) => b.id === bereichId)) throw new Error('Den Ordner gibt es nicht mehr.')
+  const alt = d.verknuepfungen?.[bereichId] ?? []
+  const neu = an
+    ? [...new Set([...alt, ...schluessel.filter((k) => k.includes(':') && d.zuordnungen[k]?.bereichId !== bereichId)])]
+    : alt.filter((k) => !schluessel.includes(k))
+  const verknuepfungen = { ...(d.verknuepfungen ?? {}) }
+  if (neu.length) verknuepfungen[bereichId] = neu
+  else delete verknuepfungen[bereichId]
+  return { ...d, verknuepfungen }
+}
+
+/** Ordner, in denen ein Material als Verknüpfung steht */
+export const verknuepftIn = (d: Pick<ThemenDaten, 'verknuepfungen'>, schluessel: string): string[] =>
+  Object.entries(d.verknuepfungen ?? {})
+    .filter(([, liste]) => liste.includes(schluessel))
+    .map(([id]) => id)
 
 /** Setzt oder entfernt (null) Zuordnungen. Unbekannte Bereiche werden abgewiesen. */
 export function zuordnen(d: ThemenDaten, eintraege: Record<string, Zuordnung | null>): ThemenDaten {

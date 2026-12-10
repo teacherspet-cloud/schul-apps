@@ -43,6 +43,7 @@ import { mitBildRegeln } from '@shared/bildRegeln'
 import { alsAnfrage, sinnBereinigt, type MedienAnfrage } from '@shared/medienBedeutung'
 import { istAdmin, nurAdmin } from './services/rolle'
 import { ABLAGEN, type DokumentEingabe } from './services/storage/dokumente'
+import { inDenKorb, korbEndgueltig, korbLeeren, korbListe, korbWiederherstellen } from './services/storage/papierkorb'
 import { existsSync, readFileSync, writeFileSync } from 'fs'
 import { basename, join } from 'path'
 import {
@@ -119,6 +120,7 @@ import {
   themenBereichSetzen,
   themenReihenfolge,
   themenUebernehmen,
+  themenVerknuepfen,
   themenZuordnen
 } from './services/storage/themen'
 import { leseLehrplan } from './services/storage/lehrplan'
@@ -484,11 +486,11 @@ export function registriereKanaele(handle: Handle, u: Umgebung): void {
   handle('tests:list', () => listTests())
   handle('tests:get', (id: string) => getTest(id))
   handle('tests:save', (input: SavedTestInput) => saveTest(input))
-  handle('tests:delete', (id: string) => deleteTest(id))
+  handle('tests:delete', (id: string) => (inDenKorb('vokabeltest', id), deleteTest(id)))
   handle('exams:list', () => listExams())
   handle('exams:get', (id: string) => getExam(id))
   handle('exams:save', (input: SavedExamInput) => saveExam(input))
-  handle('exams:delete', (id: string) => deleteExam(id))
+  handle('exams:delete', (id: string) => (inDenKorb('klassenarbeit', id), deleteExam(id)))
   // Neue Programme (Großprogramm 0.4): Rückmeldung und Elternbrief – gemeinsame Ablage (storage/dokumente.ts)
   handle('rueckmeldungen:list', () => ABLAGEN.rueckmeldungen.list())
   handle('rueckmeldungen:get', (id: string) => ABLAGEN.rueckmeldungen.get(id))
@@ -497,11 +499,11 @@ export function registriereKanaele(handle: Handle, u: Umgebung): void {
   handle('elternbriefe:list', () => ABLAGEN.elternbriefe.list())
   handle('elternbriefe:get', (id: string) => ABLAGEN.elternbriefe.get(id))
   handle('elternbriefe:save', (input: DokumentEingabe) => ABLAGEN.elternbriefe.save(input))
-  handle('elternbriefe:delete', (id: string) => ABLAGEN.elternbriefe.delete(id))
+  handle('elternbriefe:delete', (id: string) => (inDenKorb('elternbrief', id), ABLAGEN.elternbriefe.delete(id)))
   handle('tafelbilder:list', () => ABLAGEN.tafelbilder.list())
   handle('tafelbilder:get', (id: string) => ABLAGEN.tafelbilder.get(id))
   handle('tafelbilder:save', (input: DokumentEingabe) => ABLAGEN.tafelbilder.save(input))
-  handle('tafelbilder:delete', (id: string) => ABLAGEN.tafelbilder.delete(id))
+  handle('tafelbilder:delete', (id: string) => (inDenKorb('tafelbild', id), ABLAGEN.tafelbilder.delete(id)))
   handle('bewertungstabellen:list', () => ABLAGEN.bewertungstabellen.list())
   handle('bewertungstabellen:get', (id: string) => ABLAGEN.bewertungstabellen.get(id))
   handle('bewertungstabellen:save', (input: DokumentEingabe) => ABLAGEN.bewertungstabellen.save(input))
@@ -514,15 +516,20 @@ export function registriereKanaele(handle: Handle, u: Umgebung): void {
   handle('grammarTests:list', () => listGrammarTests())
   handle('grammarTests:get', (id: string) => getGrammarTest(id))
   handle('grammarTests:save', (input: SavedGrammarTestInput) => saveGrammarTest(input))
-  handle('grammarTests:delete', (id: string) => deleteGrammarTest(id))
+  handle('grammarTests:delete', (id: string) => (inDenKorb('grammatiktest', id), deleteGrammarTest(id)))
   handle('kurztests:list', () => listKurztests())
   handle('kurztests:get', (id: string) => getKurztest(id))
   handle('kurztests:save', (input: SavedKurztestInput) => saveKurztest(input))
-  handle('kurztests:delete', (id: string) => deleteKurztest(id))
+  handle('kurztests:delete', (id: string) => (inDenKorb('lernzielkontrolle', id), deleteKurztest(id)))
   handle('sheets:list', () => listWorksheets())
   handle('sheets:get', (id: string) => getWorksheet(id))
   handle('sheets:save', (input: SavedWorksheetInput) => saveWorksheet(input))
-  handle('sheets:delete', (id: string) => deleteWorksheet(id))
+  handle('sheets:delete', (id: string) => (inDenKorb('arbeitsblatt', id), deleteWorksheet(id)))
+  // Papierkorb (09.12.2026, Explorer Etappe 4): 30 Tage wiederherstellbar; Rückmeldungen nicht (Löschkonzept)
+  handle('papierkorb:list', () => korbListe())
+  handle('papierkorb:wiederherstellen', (id: string) => korbWiederherstellen(String(id)))
+  handle('papierkorb:loeschen', (id: string) => korbEndgueltig(String(id)))
+  handle('papierkorb:leeren', () => korbLeeren())
   handle('sheets:thumb', (id: string, thumb: string) => setWorksheetThumb(id, thumb))
   handle('textbooks:list', () => listTextbooks())
   handle('textbooks:get', (id: string) => getTextbook(id))
@@ -552,6 +559,8 @@ export function registriereKanaele(handle: Handle, u: Umgebung): void {
   handle('themen:delete', (id: string) => themenBereichLoeschen(id))
   handle('themen:verschieben', (id: string, elternId: string | null) => themenBereichVerschieben(id, elternId))
   handle('themen:zuordnen', (eintraege: Record<string, Zuordnung | null>) => themenZuordnen(eintraege))
+  // Verknüpfungen (09.12.2026, Explorer Etappe 4)
+  handle('themen:verknuepfen', (bereichId: string, schluessel: string[], an: boolean) => themenVerknuepfen(String(bereichId), Array.isArray(schluessel) ? schluessel.map(String) : [], an === true))
   handle('themen:uebernehmen', (vorschlaege: BereichsUebernahme[], automatik: string[]) => themenUebernehmen(vorschlaege, automatik))
   handle('themen:reihenfolge', (schluessel: string, liste: string[]) => themenReihenfolge(schluessel, liste))
   handle('themen:automatik', (fachId: string, an: boolean) => themenAutomatik(fachId, an))

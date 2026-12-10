@@ -1,4 +1,5 @@
 import { AppKopf } from './AppKopf'
+import { kommtInPapierkorb } from './explorer/explorerSonder'
 import { ActionIcon, Alert, Badge, Button, Card, Group, Menu, Stack, Text, TextInput, Title } from '@mantine/core'
 import { nurPcNetz } from '../plattform'
 import { FachschaftSchalter, FachschaftsListe, NurFachschaftHinweis, TeilenMenuePunkt, useFachschaftAnsicht, useFachschaftDaten, useFachschaftTreffer } from './Fachordner'
@@ -436,7 +437,11 @@ export function EintragRueckfragen<M extends BibliotheksEintrag>({ bib, eintrag 
       {bib.loeschen?.id === eintrag.id && (
         <Alert color="red" mt="xs" p="xs">
           <Group justify="space-between" wrap="nowrap">
-            <Text size="sm">„{eintrag.name}“ endgültig löschen? Exportierte Dateien bleiben erhalten.</Text>
+            <Text size="sm">
+              {kommtInPapierkorb(bib.moduleId)
+                ? `„${eintrag.name}“ löschen? Es liegt danach 30 Tage im Papierkorb und lässt sich dort wiederherstellen.`
+                : `„${eintrag.name}“ endgültig löschen? Exportierte Dateien bleiben erhalten.`}
+            </Text>
             <Group gap="xs" wrap="nowrap">
               <Button size="xs" variant="default" onClick={() => bib.setLoeschen(null)}>
                 Abbrechen

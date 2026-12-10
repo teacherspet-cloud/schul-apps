@@ -21,6 +21,7 @@ import { faecherAusGruppen } from '@shared/iservFaecher'
 import { ALLGEMEIN, fachAusDokument, freigabeFach, freigabeSichtbar } from '@shared/fachschaftFach'
 import { getSettings } from '../main/services/storage/settings'
 import { erstellePaket, lesePaketEin, WEGE } from '../main/services/paket/wege'
+import { ohneKorb } from '../main/services/storage/papierkorb'
 import type { PaketArt } from '../main/services/paket/paket'
 import { aktuellerNutzer, imNutzer } from './kontext'
 import { alleNutzer, datenbank, nutzerNachId, protokolliereServer } from './datenbank'
@@ -368,4 +369,5 @@ let entferneAufruf: Aufruf | null = null
 export const setzeEntferner = (a: Aufruf): void => {
   entferneAufruf = a
 }
-const entferne = (art: PaketArt, id: string): unknown => entferneAufruf?.(`${KANAL[art]}:delete`, [id])
+// Stille Arbeitskopien: ohne Papierkorb (kein Material der Lehrkraft)
+const entferne = (art: PaketArt, id: string): unknown => ohneKorb(() => entferneAufruf?.(`${KANAL[art]}:delete`, [id]))

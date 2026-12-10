@@ -290,3 +290,25 @@
   color: var(--mantine-color-violet-5);
   flex-shrink: 0;
 }
+
+/* Verknüpfung (Etappe 4): kleiner Pfeil wie im Windows-Explorer */
+.explorer-link {
+  display: inline-flex;
+  align-items: center;
+  color: var(--mantine-color-blue-5);
+  flex-shrink: 0;
+}
+.explorer-kachel-bild {
+  position: relative;
+}
+.explorer-link-gross {
+  position: absolute;
+  left: 8px;
+  bottom: 8px;
+  display: inline-flex;
+  padding: 2px;
+  border-radius: 4px;
+  background: var(--mantine-color-body);
+  color: var(--mantine-color-blue-5);
+  box-shadow: 0 0 0 1px var(--mantine-color-default-border);
+}

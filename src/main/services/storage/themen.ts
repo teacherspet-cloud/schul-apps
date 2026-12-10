@@ -15,6 +15,7 @@ import {
   ThemenDaten,
   Themenbereich,
   uebernehmen,
+  verknuepfen,
   zuordnen,
   Zuordnung
 } from '@shared/themen'
@@ -49,6 +50,8 @@ export const themenBereichLoeschen = (id: string): ThemenDaten => schreibe(berei
 /** Unter einen anderen Bereich hängen oder nach oben (null) – Paket 12 */
 export const themenBereichVerschieben = (id: string, elternId: string | null): ThemenDaten => schreibe(bereichVerschieben(leseThemen(), id, elternId))
 export const themenZuordnen = (eintraege: Record<string, Zuordnung | null>): ThemenDaten => schreibe(zuordnen(leseThemen(), eintraege))
+export const themenVerknuepfen = (bereichId: string, schluessel: string[], an: boolean): ThemenDaten =>
+  schreibe(verknuepfen(leseThemen(), bereichId, schluessel, an))
 export const themenUebernehmen = (vorschlaege: BereichsUebernahme[], automatik: string[]): ThemenDaten =>
   schreibe(uebernehmen(leseThemen(), vorschlaege, automatik, neueId))
 

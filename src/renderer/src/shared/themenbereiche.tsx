@@ -226,6 +226,25 @@ export async function verschieben(schluessel0: string[], ziel: Themenbereich | n
   }
 }
 
+/**
+ * Verknüpfungen (09.12.2026, Explorer Etappe 4): Material zusätzlich in einem Ordner zeigen (an) bzw. die Verknüpfung
+ * entfernen – das Material selbst bleibt, wo es ist. Mit „Rückgängig".
+ */
+export async function verknuepfen(schluessel: string[], ziel: Themenbereich, an = true): Promise<void> {
+  if (!schluessel.length) return
+  try {
+    setze(await window.api.themen.verknuepfen(ziel.id, schluessel, an))
+    zeigeRueckgaengig(
+      an ? `${anzahl(schluessel.length)} als Verknüpfung in „${ziel.name}“.` : `Verknüpfung in „${ziel.name}“ entfernt.`,
+      async () => {
+        setze(await window.api.themen.verknuepfen(ziel.id, schluessel, !an))
+      }
+    )
+  } catch (e) {
+    notifyError(e, 'Die Verknüpfung ließ sich nicht ändern')
+  }
+}
+
 export async function reihenfolgeSetzen(schluessel: string, liste: string[]): Promise<void> {
   try {
     setze(await window.api.themen.reihenfolge(schluessel, liste))

@@ -55,7 +55,8 @@ describe('Bestandsaufnahme lokaler Ablagen', () => {
   it('Schülerdaten liegen nie ungeschützt – außer als ausdrückliche Ausgabe', () => {
     const offen = ALLE_LOKALEN_SPEICHER.filter((s) => s.personenbezug === 'schueler' && /^Klartext/.test(s.schutz))
     expect(offen).toEqual([])
-    expect([...PERSONENBEZOGENE_ORDNER].sort()).toEqual(['elternbriefe', 'nachteilsausgleiche', 'rueckmeldungen'])
+    // Papierkorb (09.12.2026): kann Elternbriefe enthalten – verschlüsselt wie diese
+    expect([...PERSONENBEZOGENE_ORDNER].sort()).toEqual(['elternbriefe', 'nachteilsausgleiche', 'papierkorb', 'rueckmeldungen'])
   })
 
   it('erkennt Pfade in personenbezogenen Ordnern', () => {

@@ -81,6 +81,8 @@ export const DATEI_ABLAGEN: LokalerSpeicher[] = [
   { id: 'rueckmeldungen', art: 'ordner', geraete: ['pc', 'ipad'], personenbezug: 'schueler', inhalt: 'Rückmeldungen: Namen, Schülertexte, Einstufungen, Noten', schutz: VERSCHLUESSELT, quellen: [DOKUMENTE] },
   { id: 'elternbriefe', art: 'ordner', geraete: ['pc', 'ipad'], personenbezug: 'schueler', inhalt: 'Elternbriefe: Namen der Kinder, Anlässe', schutz: VERSCHLUESSELT, quellen: [DOKUMENTE] },
   { id: 'nachteilsausgleiche', art: 'ordner', geraete: ['pc', 'ipad'], personenbezug: 'schueler', inhalt: 'gemerkte Nachteilsausgleiche je Person (Name, Maßnahmen)', schutz: VERSCHLUESSELT, quellen: [DOKUMENTE] },
+  // Papierkorb (09.12.2026): gelöschtes Material 30 Tage – auch Elternbriefe, daher verschlüsselt; Rückmeldungen nie
+  { id: 'papierkorb', art: 'ordner', geraete: ['pc', 'ipad'], personenbezug: 'schueler', inhalt: 'gelöschtes Material für 30 Tage (Arbeitsblätter, Tests, Tafelbilder, Elternbriefe – keine Rückmeldungen)', schutz: VERSCHLUESSELT, quellen: ['src/main/services/storage/papierkorb.ts'] },
   { id: 'sicherungen', art: 'ordner', geraete: ['pc'], personenbezug: 'schueler', inhalt: 'tägliche Sicherungen (Kopien aller Ablagen)', schutz: 'nur verschlüsselt (Umschlag mit dem Datenschlüssel)', quellen: ['src/main/services/storage/autoSicherung.ts'] },
   { id: 'bewertungstabellen', art: 'ordner', geraete: ['pc', 'ipad'], personenbezug: 'keiner', inhalt: 'Vorlagen für Bewertungstabellen (Kriterien)', schutz: 'Klartext', quellen: [DOKUMENTE] },
   { id: 'tafelbilder', art: 'ordner', geraete: ['pc', 'ipad'], personenbezug: 'keiner', inhalt: 'Tafelbilder', schutz: 'Klartext', quellen: [DOKUMENTE] },

@@ -8,7 +8,7 @@
  * 'eltern:<Schuljahr>:<Klasse>'.
  */
 
-export const SONDER_WURZELN = ['reihen', 'freigaben', 'eltern', 'fachschaft'] as const
+export const SONDER_WURZELN = ['reihen', 'freigaben', 'eltern', 'fachschaft', 'papierkorb'] as const
 export type SonderWurzel = (typeof SONDER_WURZELN)[number]
 
 export const SONDER_NAME: Record<SonderWurzel, string> = {
@@ -16,8 +16,14 @@ export const SONDER_NAME: Record<SonderWurzel, string> = {
   freigaben: 'Freigegebene Blätter',
   eltern: 'Elternbriefe',
   // Etappe 3 (09.12.2026): Material der Fachschaft – nur lesen, Ziehen in einen eigenen Ordner = eigene Kopie
-  fachschaft: 'Fachschaft'
+  fachschaft: 'Fachschaft',
+  // Etappe 4 (09.12.2026): gelöschtes Material 30 Tage
+  papierkorb: 'Papierkorb'
 }
+
+/** Programme, deren Material beim Löschen in den Papierkorb kommt (wie KORB_ARTEN in main/services/storage/papierkorb.ts) */
+export const KORB_PROGRAMME = ['arbeitsblatt', 'vokabeltest', 'klassenarbeit', 'lernzielkontrolle', 'grammatiktest', 'elternbrief', 'tafelbild']
+export const kommtInPapierkorb = (moduleId: string | undefined): boolean => KORB_PROGRAMME.includes(moduleId ?? '')
 
 /** Schuljahr eines Datums: ab August das neue („2026/27") */
 export function schuljahrVon(iso: string | undefined): string {
@@ -97,6 +103,7 @@ export function sonderPfad(s: string, reiheName: (id: string) => string, fachNam
       ...(t[2] ? [{ name: t[2] === 'Ohne Klasse' ? t[2] : `Klasse ${t[2]}`, ziel: s }] : [])
     ]
   if (t[0] === 'freigaben') return [{ name: SONDER_NAME.freigaben, ziel: 'freigaben' }]
+  if (t[0] === 'papierkorb') return [{ name: SONDER_NAME.papierkorb, ziel: 'papierkorb' }]
   if (t[0] === 'reihen') return [{ name: SONDER_NAME.reihen, ziel: 'reihen' }]
   return []
 }

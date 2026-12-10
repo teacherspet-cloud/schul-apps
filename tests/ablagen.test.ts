@@ -16,6 +16,7 @@ const NICHT_SICHERN: Record<string, string> = {
   'secrets.json': 'API-Schlüssel stünden in der Sicherung im Klartext',
   'fenster.json': 'Fensterlage dieses Bildschirms',
   sicherungen: 'die Sicherungen selbst',
+  papierkorb: 'gelöschtes Material (09.12.2026) – nach 30 Tagen ohnehin weg; eine Sicherung soll Gelöschtes nicht zurückbringen',
   'protokoll.log': 'Fehlerprotokoll dieses Rechners',
   'verbrauch.json': 'Verbrauchszählung dieses Rechners',
   'aussprache-woerterbuecher.json': 'Kennungen der Aussprache-Wörterbücher bei ElevenLabs (09.10.2026) – entstehen beim Vertonen von selbst neu',
