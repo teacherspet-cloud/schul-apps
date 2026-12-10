@@ -56,7 +56,6 @@ export function LernendeWahl({ wahl }: { wahl: (a: LernendeAuswahl | null) => vo
     else wahl(einzelne.length ? { lerngruppeId: '', schueler: einzelne } : null)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [art, gruppe, einzelne])
-  const alleLernenden = useAlleLernenden()
   return (
     <Stack gap="xs">
       <SegmentedControl
@@ -70,17 +69,7 @@ export function LernendeWahl({ wahl }: { wahl: (a: LernendeAuswahl | null) => vo
       {art === 'gruppe' ? (
         <Select label="Lerngruppe" data={gruppenAuswahl(gruppen)} value={gruppe} onChange={setGruppe} placeholder="wählen …" data-lernende-gruppe />
       ) : (
-        <MultiSelect
-          label="Lernende"
-          data={alleLernenden.daten}
-          value={einzelne}
-          onChange={setEinzelne}
-          searchable
-          clearable
-          nothingFoundMessage="Kein Schülerkonto mit diesem Namen"
-          placeholder={alleLernenden.geladen && !alleLernenden.anzahl ? 'Noch keine Schülerkonten angelegt' : 'Namen suchen …'}
-          data-lernende-einzeln
-        />
+        <EinzelneLernendeSuche label="Lernende" value={einzelne} onChange={setEinzelne} attribut="data-lernende-einzeln" />
       )}
     </Stack>
   )
@@ -96,11 +85,16 @@ export function EinzelneLernendeSuche({
   value,
   onChange,
   label = 'oder einzelne Lernende',
+  beschreibung,
+  attribut,
   style
 }: {
   value: string[]
   onChange: (benutzer: string[]) => void
   label?: string
+  beschreibung?: string
+  /** Zusätzliches data-Attribut am Eingabefeld (für Tests), z. B. „data-zuweisen-einzelne" */
+  attribut?: string
   style?: React.CSSProperties
 }): React.JSX.Element {
   const [liste, setListe] = useState<LernendeEintrag[] | null>(null)
@@ -115,7 +109,8 @@ export function EinzelneLernendeSuche({
   const nachBenutzer = new Map(alle.map((l) => [l.benutzer, l]))
   const beschriftung = (l: LernendeEintrag): string => (l.klasse ? `${l.name} (${l.klasse})` : l.name)
   const klasse = suche.trim() ? klasseAusEingabe(alle, suche) : null
-  const treffer = sucheLernende(alle, suche)
+  // Erst nach dem ersten Buchstaben (10.12.2026, Wunsch der Lehrkraft): ohne Eingabe keine Namensliste
+  const treffer = suche.trim() ? sucheLernende(alle, suche) : []
   // Gewählte bleiben in den Daten (sonst verschwindet ihr Kärtchen), Treffer dahinter
   const daten = [
     ...(klasse ? [{ value: `klasse:${klasse.klasse}`, label: `Alle aus ${klasse.klasse} hinzufügen (${klasse.lernende.length})` }] : []),
@@ -146,8 +141,10 @@ export function EinzelneLernendeSuche({
       clearable
       hidePickedOptions
       maxDropdownHeight={280}
-      placeholder={value.length ? '' : liste === null ? 'lädt …' : 'Name oder Klasse suchen …'}
-      nothingFoundMessage={liste === null ? 'lädt …' : 'Niemand gefunden'}
+      description={beschreibung}
+      placeholder={value.length ? '' : liste === null ? 'lädt …' : liste.length ? 'Name oder Klasse eintippen …' : 'Noch keine Schülerkonten angelegt'}
+      nothingFoundMessage={liste === null ? 'lädt …' : suche.trim() ? 'Niemand gefunden' : 'Name oder Klasse eintippen …'}
+      {...(attribut ? { [attribut]: true } : {})}
       data-einzelne-suche
       wrapperProps={{ 'data-einzelne-suche-feld': true }}
     />

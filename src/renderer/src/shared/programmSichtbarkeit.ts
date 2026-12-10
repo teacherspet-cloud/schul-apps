@@ -95,6 +95,8 @@ export const PROGRAMM_FAECHER: Record<string, ProgrammFaecher> = {
   tafelbild: 'alle',
   // Hörtexte (10.12.2026): Hörverstehen gibt es in den Sprachen und in Deutsch (Zuhören)
   hoertexte: [...SPRACH_FAECHER, 'deutsch'],
+  // Lernvideos (10.12.2026): Erklärfilme für jedes Fach
+  lernvideos: 'alle',
   elternbrief: 'alle',
   // Die Listen als Werkzeug der Vokabeltests ganz am Ende (Wunsch der Lehrkraft, 29.09.2026)
   vokabelliste: SPRACH_FAECHER

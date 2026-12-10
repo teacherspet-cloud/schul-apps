@@ -401,6 +401,18 @@ export function buildApi(call: Call, extras: ApiExtras) {
         call<{ datei: string; bis: string; materialien: string[] }>('hoertexte:aufnahme-in-korb', datei, offen),
       aufnahmeAusKorb: (datei: string, offen: string[]) => call<{ ok: boolean; materialien: string[] }>('hoertexte:aufnahme-aus-korb', datei, offen)
     },
+    // Lernvideo-App (Etappe 2, 10.12.2026)
+    lernvideos: {
+      liste: () => call<import('./lernvideo').Lernvideo[]>('lernvideos:liste'),
+      holen: (id: string) => call<import('./lernvideo').Lernvideo | null>('lernvideos:holen', id),
+      speichern: (v: import('./lernvideo').Lernvideo) => call<import('./lernvideo').Lernvideo>('lernvideos:speichern', v),
+      /** In den Papierkorb (hinein = true) oder zurück */
+      korb: (id: string, hinein: boolean) => call<import('./lernvideo').Lernvideo>('lernvideos:korb', id, hinein),
+      datei: (id: string, daten: Uint8Array, mime: string) => call<{ fileName: string; bytes: number; mime: string }>('lernvideos:datei', id, daten, mime),
+      dateiLesen: (fileName: string) => call<Uint8Array | null>('lernvideos:datei-lesen', fileName),
+      /** Adresse für Lernende (nur am Server, sonst null) */
+      adresse: (id: string) => call<string | null>('lernvideos:adresse', id)
+    },
     papierkorb: {
       list: () => call<PapierkorbEintrag[]>('papierkorb:list'),
       wiederherstellen: (id: string) => call<{ art: string; id: string; name: string }>('papierkorb:wiederherstellen', id),

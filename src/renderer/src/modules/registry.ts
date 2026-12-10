@@ -19,6 +19,7 @@ const VerwaltungModule = lazy(() => import('./verwaltung/VerwaltungModule'))
 const GrammatikformenModule = lazy(() => import('./grammatikformen/GrammatikformenModule'))
 const SprechpruefungenModule = lazy(() => import('./sprechpruefungen/SprechpruefungenModule'))
 const HoertexteModule = lazy(() => import('./hoertexte/HoertexteModule'))
+const LernvideosModule = lazy(() => import('./lernvideos/LernvideosModule'))
 import { siehtLehrwerkApps } from '../shared/fachobleute'
 import { aufServer, serverIch } from '../shared/plattform'
 import { PROGRAMM_FAECHER, SPRACH_FAECHER, type ProgrammFaecher } from '../shared/programmSichtbarkeit'
@@ -260,6 +261,19 @@ export const modules: SchulModule[] = [
     faecher: PROGRAMM_FAECHER.hoertexte,
     component: HoertexteModule
   },
+  // Lernvideos (Etappe 2, 10.12.2026): Erklärfilme passend zur Lerngruppe, NotebookLM-Videos, eigene Dateien und Links
+  {
+    id: 'lernvideos',
+    name: 'Lernvideos',
+    description:
+      'Erklärfilme passend zu Lerngruppe, Jahrgang und Fach: KI-Drehbuch prüfen, vertonen lassen, mit Kontrollfragen und QR-Code für die Lernenden. Dazu Videos aus NotebookLM, eigene Dateien und Links.',
+    icon: programmSymbol('lernvideos', 'red'),
+    color: 'red',
+    illustration: illustration('lernvideos'),
+    leistenbild: leistenbild('lernvideos'),
+    faecher: PROGRAMM_FAECHER.lernvideos,
+    component: LernvideosModule
+  },
   {
     id: 'elternbrief',
     name: 'Elternbriefe',
@@ -361,7 +375,7 @@ export interface ModulGruppe {
 export const LEISTE_OBEN = ['meineklassen']
 export const MODUL_GRUPPEN: ModulGruppe[] = [
   { id: 'unterricht', name: 'Unterricht', apps: ['laufendereihen', 'freigaben', 'rueckmeldung', 'onlinetest', 'sprachenlernen'] },
-  { id: 'planung', name: 'Planung', apps: ['arbeitsblatt', 'unterrichtsreihe', 'tafelbild', 'hoertexte'] },
+  { id: 'planung', name: 'Planung', apps: ['arbeitsblatt', 'unterrichtsreihe', 'tafelbild', 'hoertexte', 'lernvideos'] },
   { id: 'pruefung', name: 'Tests', apps: ['vokabeltest', 'grammatiktest', 'lernzielkontrolle', 'klassenarbeit'] },
   { id: 'verwaltung', name: 'Organisation', apps: ['elternbrief', 'vokabelliste', 'grammatikformen', 'sprechpruefungen', 'verwaltung'] }
 ]

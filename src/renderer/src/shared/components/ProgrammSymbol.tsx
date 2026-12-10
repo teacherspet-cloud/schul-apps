@@ -52,6 +52,7 @@ export type ProgrammSymbolForm =
   | 'grammatiktraining'
   | 'sprachenlernen'
   | 'hoertexte'
+  | 'lernvideos'
 
 const BLEISTIFT = 'M11 21L12 17L18.5 10.5A2.12 2.12 0 0 1 21.5 13.5L15 20Z'
 const GLOBUS = 'M6 13A4.5 4.5 0 1 0 6 22A4.5 4.5 0 1 0 6 13Z'
@@ -64,6 +65,17 @@ const heft = (x: number, y: number, breite: number, hoehe: number): string =>
 
 const KOPFHOERER = 'M8 21V15A6 6 0 0 1 20 15V21'
 const FORMEN: Record<ProgrammSymbolForm, Form> = {
+  // Lernvideos (10.12.2026): Bildschirm mit Abspiel-Dreieck und Fortschrittsleiste
+  lernvideos: {
+    hinten: [
+      { d: 'M4 4H20A2 2 0 0 1 22 6V16A2 2 0 0 1 20 18H4A2 2 0 0 1 2 16V6A2 2 0 0 1 4 4Z', art: 'strich' },
+      { d: 'M2 21H22', art: 'strich' }
+    ],
+    vorn: [
+      { d: 'M10 8L15.5 11L10 14Z', art: 'akzent' },
+      { d: 'M2 21H9', art: 'strich', breite: 2.5 }
+    ]
+  },
   // Hörtexte (10.12.2026): Blatt mit Zeilen, davor ein Kopfhörer
   hoertexte: {
     aussparen: 'M7 14H21V22H7Z',

@@ -1,0 +1,345 @@
+/**
+ * Lernvideos für die Lernenden (Etappe 2, 10.12.2026; shared/lernvideo.ts).
+ *
+ *  - Jedes Video bekommt eine Freigabe mit 128-Bit-Zufallskennung: <adresse>/v/<kennung> (Kanal lernvideos:adresse,
+ *    am Server in start.ts beantwortet). Die Seite braucht KEINE Anmeldung (wie Hörtexte, QR-Code auf dem Blatt).
+ *  - Die Seite zeigt beim Erklärfilm die Folien im Takt der Stimme (Zeitmarken je Folie), Untertitel, Tempo und
+ *    Kapitel; bei eigenen Dateien/NotebookLM das Video, bei Links den Verweis. Kontrollfragen (optional je Video): Der
+ *    Film hält nach der Folie an; die Lösung prüft der Server (die richtige Antwort steht nicht in der Seite).
+ *  - Antworten werden gezählt; von angemeldeten Lernenden mit Schülerkonto merkt sich der Server die Kennung des
+ *    Kontos (keine Namen), damit die Lehrkraft den Stand sieht – wie bei freigegebenen Blättern.
+ *  - Ein Video im Papierkorb spielt 30 Tage weiter; danach (oder endgültig gelöscht) „nicht mehr verfügbar".
+ *
+ *   GET  /v/<kennung>                 Abspielseite
+ *   GET  /v/<kennung>/daten.json      öffentliche Fassung (ohne Lösungen, ohne Zielgruppe)
+ *   GET  /v/<kennung>/ton.mp3         Stimme des Erklärfilms (Bereichsanfragen)
+ *   GET  /v/<kennung>/video           eigene Videodatei (Bereichsanfragen)
+ *   POST /v/<kennung>/antwort         {frage, wahl} → {richtig, loesung, erklaerung}
+ *   GET  /server/lernvideo/stand      eigene Videos: {videoId: {kennung, abrufe, fragen: {frageId: {antworten, richtig}}}}
+ */
+import { createReadStream, existsSync, readFileSync, statSync } from 'node:fs'
+import { createHash, randomBytes } from 'node:crypto'
+import { join } from 'node:path'
+import { datenbank, type NutzerInfo } from './datenbank'
+import { nutzerOrdner } from './pfade'
+import { json, type Anfrage } from './http'
+import { klarZumStreamen } from './shims/fs'
+import { antwortPruefen, korbAbgelaufen, oeffentlicheFassung, type Lernvideo } from '@shared/lernvideo'
+import { fachVon } from '@shared/faecher'
+
+const SCHEMA = `
+CREATE TABLE IF NOT EXISTS lernvideo_freigaben (
+  kennung TEXT PRIMARY KEY,
+  nutzer_id TEXT NOT NULL REFERENCES nutzer(id) ON DELETE CASCADE,
+  video_id TEXT NOT NULL,
+  erstellt TEXT NOT NULL,
+  abrufe INTEGER NOT NULL DEFAULT 0,
+  UNIQUE (nutzer_id, video_id)
+);
+CREATE TABLE IF NOT EXISTS lernvideo_antworten (
+  kennung TEXT NOT NULL REFERENCES lernvideo_freigaben(kennung) ON DELETE CASCADE,
+  frage_id TEXT NOT NULL,
+  konto TEXT NOT NULL DEFAULT '',
+  richtig INTEGER NOT NULL,
+  zeit TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS lernvideo_antworten_kennung ON lernvideo_antworten (kennung);`
+
+let bereit = false
+const db = () => {
+  const d = datenbank()
+  if (!bereit) {
+    d.exec(SCHEMA)
+    bereit = true
+  }
+  return d
+}
+
+/** Für Tests nach einer neuen Datenbank */
+export const lernvideosZuruecksetzen = (): void => {
+  bereit = false
+}
+
+const gueltigeId = (id: string): boolean => /^[A-Za-z0-9_-]{4,64}$/.test(id)
+
+/** Freigabe für ein Video des Nutzers anlegen (oder die vorhandene liefern) */
+export function videoFreigabe(nutzerId: string, videoId: string): string {
+  if (!gueltigeId(videoId)) throw new Error('Ungültige Kennung (Lernvideo).')
+  const da = db().prepare('SELECT kennung FROM lernvideo_freigaben WHERE nutzer_id = ? AND video_id = ?').get(nutzerId, videoId) as { kennung: string } | undefined
+  if (da) return da.kennung
+  const kennung = randomBytes(16).toString('base64url')
+  db().prepare('INSERT INTO lernvideo_freigaben (kennung, nutzer_id, video_id, erstellt) VALUES (?, ?, ?, ?)').run(kennung, nutzerId, videoId, new Date().toISOString())
+  return kennung
+}
+
+/** Adresse für die Lernenden (Kanal lernvideos:adresse) */
+export const videoAdresse = (nutzerId: string, videoId: string, adresse: string): string => `${adresse.replace(/\/$/, '')}/v/${videoFreigabe(nutzerId, videoId)}`
+
+interface Fund {
+  nutzer_id: string
+  video_id: string
+}
+
+function finde(kennung: string): Fund | null {
+  if (!/^[A-Za-z0-9_-]{16,40}$/.test(kennung)) return null
+  return (db().prepare('SELECT nutzer_id, video_id FROM lernvideo_freigaben WHERE kennung = ?').get(kennung) as Fund | undefined) ?? null
+}
+
+/** Das Video lesen (Ablage der Lehrkraft; am Server entschlüsselt shims/fs.ts) – null, wenn es weg oder abgelaufen ist */
+export function videoLesen(f: Fund): Lernvideo | null {
+  const datei = join(nutzerOrdner(f.nutzer_id), 'lernvideos', `${f.video_id}.json`)
+  if (!existsSync(datei)) return null
+  try {
+    const v = (JSON.parse(readFileSync(datei, 'utf8')) as { payload?: Lernvideo }).payload
+    if (!v || (v.geloescht && korbAbgelaufen(v.geloescht))) return null
+    return v
+  } catch {
+    return null
+  }
+}
+
+const esc = (s: string): string => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
+
+// ---------------------------------------------------------------- Abspielseite
+
+/*
+ * Ablauf im Browser: daten.json laden; beim Erklärfilm steuert der Ton die Folie (Zeitmarken), am Ende einer Folie mit
+ * Frage hält er an. Bei Datei/Link kommen die Fragen nach dem Video. Kein Fremdcode, keine Cookies nötig.
+ */
+const SEITEN_JS = `(function(){
+var k=document.body.getAttribute('data-kennung'),$=function(i){return document.getElementById(i)};
+function el(t,c,x){var e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e}
+fetch('/v/'+k+'/daten.json').then(function(r){if(!r.ok)throw 0;return r.json()}).then(start,function(){$('folie').textContent='Dieses Video ist nicht mehr verfügbar.'});
+function start(d){
+ document.documentElement.lang=d.sprache||'de';
+ if(d.kiHinweis){$('ki').textContent=d.kiHinweis}
+ var fragen=d.fragen||[],beantwortet={};
+ function frageZeigen(f,weiter){
+  var box=$('frage');box.innerHTML='';box.hidden=false;
+  box.appendChild(el('h2',null,'Kurze Frage'));box.appendChild(el('p','frage-text',f.frage));
+  var liste=el('div','optionen'),fertig=false;
+  f.optionen.forEach(function(o,i){var b=el('button','knopf',o);b.type='button';b.addEventListener('click',function(){if(fertig)return;fertig=true;
+   fetch('/v/'+k+'/antwort',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({frage:f.id,wahl:i})}).then(function(r){return r.json()}).then(function(a){
+    beantwortet[f.id]=true;var kn=liste.querySelectorAll('button');for(var j=0;j<kn.length;j++){kn[j].disabled=true;if(j===a.loesung)kn[j].classList.add('richtig')}
+    if(!a.richtig)b.classList.add('falsch');
+    box.appendChild(el('p','rueck',(a.richtig?'Richtig! ':'Nicht ganz. ')+(a.erklaerung||'')));
+    var w=el('button','knopf weiter','Weiter');w.type='button';w.addEventListener('click',function(){box.hidden=true;weiter()});box.appendChild(w);w.focus()
+   },function(){box.hidden=true;weiter()})});liste.appendChild(b)});
+  box.appendChild(liste);liste.querySelector('button').focus()}
+ function fragenNacheinander(rest){if(!rest.length)return;var f=rest[0];if(beantwortet[f.id])return fragenNacheinander(rest.slice(1));frageZeigen(f,function(){fragenNacheinander(rest.slice(1))})}
+ if(d.drehbuch&&d.hatTon){film(d)}
+ else if(d.hatDatei){var v=$('video');v.hidden=false;v.src='/v/'+k+'/video';$('folie').hidden=true;$('steuer').hidden=true;v.addEventListener('ended',function(){fragenNacheinander(fragen)})}
+ else if(d.link){$('folie').innerHTML='';var a=el('a','knopf','Video öffnen');a.href=d.link.url;a.target='_blank';a.rel='noopener noreferrer';$('folie').appendChild(a);$('steuer').hidden=true;
+  if(fragen.length){var q=el('button','knopf','Fragen zum Video');q.type='button';q.addEventListener('click',function(){fragenNacheinander(fragen)});$('folie').appendChild(q)}}
+ else if(d.drehbuch){folieZeigen(d.drehbuch[0]);$('steuer').hidden=true}
+ function folieZeigen(s){var f=$('folie');f.innerHTML='';if(!s)return;f.setAttribute('data-art',s.art);
+  f.appendChild(el('h2',null,s.ueberschrift));var ul=el('ul');
+  (s.punkte||[]).forEach(function(p){var li=el('li');var teile=[p];(s.hervorheben||[]).forEach(function(h){if(!h)return;var neu=[];teile.forEach(function(t){if(typeof t!=='string'){neu.push(t);return}var i,r=t;while((i=r.toLowerCase().indexOf(h.toLowerCase()))>=0){neu.push(r.slice(0,i));neu.push({h:r.slice(i,i+h.length)});r=r.slice(i+h.length)}neu.push(r)});teile=neu});
+   teile.forEach(function(t){if(typeof t==='string')li.appendChild(document.createTextNode(t));else li.appendChild(el('mark',null,t.h))});ul.appendChild(li)});
+  f.appendChild(ul)}
+ function film(d){
+  var a=$('ton'),z=d.zeitmarken||[],n=d.drehbuch.length,jetzt=-1,halt={};
+  a.src='/v/'+k+'/ton.mp3';
+  fragen.forEach(function(f){halt[f.nachSzene]=f});
+  var kap=$('kapitel'),hatKap=false;d.drehbuch.forEach(function(s,i){if(s.kapitel&&(i===0||s.kapitel!==d.drehbuch[i-1].kapitel)){hatKap=true;var b=el('button','chip','Kapitel '+s.kapitel+': '+s.ueberschrift);b.type='button';b.addEventListener('click',function(){a.currentTime=z[i]||0;a.play()});kap.appendChild(b)}});kap.hidden=!hatKap;
+  function szene(t){var i=0;for(var j=0;j<z.length;j++)if(t>=z[j])i=j;return Math.min(i,n-1)}
+  a.addEventListener('timeupdate',function(){var i=szene(a.currentTime);
+   if(jetzt>=0&&i>jetzt&&halt[jetzt]&&!beantwortet[halt[jetzt].id]){var f=halt[jetzt];a.pause();a.currentTime=Math.max(0,(z[i]||0)-0.05);frageZeigen(f,function(){a.play()});return}
+   if(i!==jetzt){jetzt=i;folieZeigen(d.drehbuch[i]);$('untertitel').textContent=$('ut').checked?(d.transkript||[])[i]||'':'';$('stand').textContent='Folie '+(i+1)+' von '+n}});
+  a.addEventListener('ended',function(){var f=halt[n-1];if(f&&!beantwortet[f.id])frageZeigen(f,function(){})});
+  $('ut').addEventListener('change',function(){$('untertitel').textContent=$('ut').checked&&jetzt>=0?(d.transkript||[])[jetzt]||'':''});
+  $('tempo').addEventListener('change',function(){a.playbackRate=Number($('tempo').value)||1});
+  folieZeigen(d.drehbuch[0]);$('stand').textContent='Folie 1 von '+n}
+}})()`
+const SEITEN_HASH = `'sha256-${createHash('sha256').update(SEITEN_JS).digest('base64')}'`
+
+export const videoCsp = `default-src 'none'; style-src 'unsafe-inline'; media-src 'self'; connect-src 'self'; script-src ${SEITEN_HASH}; base-uri 'none'; form-action 'none'`
+
+export function videoSeite(kennung: string, titel: string): string {
+  return `<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>${esc(titel || 'Lernvideo')}</title>
+<style>
+:root { color-scheme: dark; }
+body { margin: 0; min-height: 100vh; font: 17px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; background: #11181d; color: #e6edf1; padding: 16px; box-sizing: border-box; }
+main { max-width: 880px; margin: 0 auto; }
+h1 { font-size: 1.25rem; margin: 4px 0 14px; }
+#folie { background: #fdfcf7; color: #1d2329; border-radius: 14px; aspect-ratio: 16/9; padding: 5% 6%; box-sizing: border-box; overflow: hidden; display: flex; flex-direction: column; justify-content: center; }
+#folie h2 { font-size: clamp(1.2rem, 3.6vw, 2.2rem); margin: 0 0 .6em; color: #1b4f72; }
+#folie[data-art="titel"] { text-align: center; } #folie[data-art="titel"] ul { list-style: none; padding: 0; } #folie[data-art="titel"] h2 { font-size: clamp(1.5rem, 5vw, 3rem); }
+#folie[data-art="merksatz"] { background: #fff6d6; } #folie[data-art="merksatz"] h2 { color: #8a5a00; }
+#folie ul { margin: 0; padding-left: 1.2em; font-size: clamp(1rem, 2.6vw, 1.6rem); } #folie li { margin: .35em 0; }
+#folie mark { background: #ffe08a; color: inherit; padding: 0 .15em; border-radius: 3px; }
+#folie .knopf { align-self: center; margin: 8px; }
+video { width: 100%; border-radius: 14px; background: #000; }
+#untertitel { min-height: 1.5em; margin: 10px 0 0; text-align: center; font-size: 1.05rem; }
+#steuer { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; margin-top: 12px; }
+#steuer audio { flex: 1 1 320px; }
+label { font-size: .9rem; }
+select { font: inherit; font-size: .9rem; background: #24323b; color: #e6edf1; border: 1px solid #5a7484; border-radius: 8px; padding: 4px 6px; }
+#stand { font-size: .85rem; opacity: .7; }
+#kapitel { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.chip { font: inherit; font-size: .8rem; padding: 4px 10px; border-radius: 999px; border: 1px solid #5a7484; background: #1b252c; color: #e6edf1; cursor: pointer; }
+#frage { position: fixed; inset: 0; background: rgba(8,12,15,.82); display: grid; place-items: center; padding: 16px; }
+#frage[hidden] { display: none; }
+#frage > * { max-width: 560px; width: 100%; }
+#frage h2 { margin: 0 0 6px; font-size: 1.1rem; }
+.frage-text { font-size: 1.15rem; margin: 0 0 12px; }
+.optionen { display: grid; gap: 8px; }
+.knopf { font: inherit; padding: 10px 16px; border-radius: 10px; border: 1px solid #5a7484; background: #24323b; color: #e6edf1; cursor: pointer; text-align: left; text-decoration: none; }
+.knopf:focus-visible, .chip:focus-visible { outline: 3px solid #8cc8ff; outline-offset: 2px; }
+.knopf.richtig { border-color: #4caf7a; background: #1f3d2c; } .knopf.falsch { border-color: #d0605a; background: #43201f; }
+.weiter { margin-top: 12px; text-align: center; }
+.rueck { margin: 12px 0 0; }
+footer { font-size: .8rem; opacity: .65; margin-top: 16px; }
+</style>
+</head>
+<body data-kennung="${esc(kennung)}">
+<main>
+<h1>${esc(titel || 'Lernvideo')}</h1>
+<div id="folie" aria-live="polite">Lädt …</div>
+<video id="video" controls playsinline preload="metadata" hidden></video>
+<p id="untertitel" aria-live="polite"></p>
+<div id="steuer">
+<audio id="ton" controls preload="metadata"></audio>
+<label>Tempo <select id="tempo"><option value="0.75">0,75×</option><option value="1" selected>1×</option><option value="1.25">1,25×</option></select></label>
+<label><input type="checkbox" id="ut" checked> Untertitel</label>
+<span id="stand"></span>
+</div>
+<div id="kapitel" hidden></div>
+<footer><span id="ki"></span> Schul-Apps · Lernvideo</footer>
+</main>
+<div id="frage" role="dialog" aria-modal="true" aria-label="Kurze Frage" hidden></div>
+<script>${SEITEN_JS}</script>
+</body>
+</html>`
+}
+
+// ---------------------------------------------------------------- Dateien streamen
+
+function streamen(k: Anfrage, datei: string, mime: string, zaehlen: () => void): void {
+  // Aufnahmen, die bis 0.4.391 versehentlich verschlüsselt abgelegt wurden (shims/fs.ts), klar zurückschreiben
+  klarZumStreamen(datei)
+  const groesse = statSync(datei).size
+  const bereich = /^bytes=(\d*)-(\d*)$/.exec(String(k.req.headers.range ?? ''))
+  if (bereich) {
+    const start = bereich[1] ? Number(bereich[1]) : Math.max(0, groesse - Number(bereich[2]))
+    const ende = bereich[1] && bereich[2] ? Math.min(groesse - 1, Number(bereich[2])) : groesse - 1
+    if (start >= groesse || start > ende) {
+      k.res.writeHead(416, { 'content-range': `bytes */${groesse}` }).end()
+      return
+    }
+    if (start === 0) zaehlen()
+    k.res.writeHead(206, { 'content-type': mime, 'content-range': `bytes ${start}-${ende}/${groesse}`, 'accept-ranges': 'bytes', 'content-length': ende - start + 1, 'cache-control': 'no-cache' })
+    createReadStream(datei, { start, end: ende }).pipe(k.res)
+    return
+  }
+  zaehlen()
+  k.res.writeHead(200, { 'content-type': mime, 'accept-ranges': 'bytes', 'content-length': groesse, 'cache-control': 'no-cache' })
+  createReadStream(datei).pipe(k.res)
+}
+
+/** Ton liegt bei den Hörtexten (audio:speak mit Kennung lv-<id>) – auch im Hörtext-Papierkorb */
+function tonDatei(nutzerId: string, fileName: string): string | null {
+  if (!/^[A-Za-z0-9_-]{1,80}\.mp3$/.test(fileName)) return null
+  for (const teil of [[fileName], ['korb', fileName]]) {
+    const p = join(nutzerOrdner(nutzerId), 'hoertexte', ...teil)
+    if (existsSync(p)) return p
+  }
+  return null
+}
+
+function videoDatei(nutzerId: string, fileName: string): string | null {
+  if (!/^[A-Za-z0-9_-]{4,64}\.(mp4|webm|mov)$/.test(fileName)) return null
+  const p = join(nutzerOrdner(nutzerId), 'lernvideo-medien', fileName)
+  return existsSync(p) ? p : null
+}
+
+// ---------------------------------------------------------------- Stand für die Lehrkraft
+
+export interface VideoStand {
+  kennung: string
+  abrufe: number
+  fragen: Record<string, { antworten: number; richtig: number; konten: number }>
+}
+
+export function standFuer(nutzerId: string): Record<string, VideoStand> {
+  const freigaben = db().prepare('SELECT kennung, video_id, abrufe FROM lernvideo_freigaben WHERE nutzer_id = ?').all(nutzerId) as unknown as {
+    kennung: string
+    video_id: string
+    abrufe: number
+  }[]
+  const out: Record<string, VideoStand> = {}
+  for (const f of freigaben) {
+    const zeilen = db()
+      .prepare(
+        "SELECT frage_id, COUNT(*) AS antworten, SUM(richtig) AS richtig, COUNT(DISTINCT CASE WHEN konto <> '' THEN konto END) AS konten FROM lernvideo_antworten WHERE kennung = ? GROUP BY frage_id"
+      )
+      .all(f.kennung) as unknown as { frage_id: string; antworten: number; richtig: number; konten: number }[]
+    out[f.video_id] = {
+      kennung: f.kennung,
+      abrufe: f.abrufe,
+      fragen: Object.fromEntries(zeilen.map((z) => [z.frage_id, { antworten: z.antworten, richtig: z.richtig ?? 0, konten: z.konten }]))
+    }
+  }
+  return out
+}
+
+const istSchuelerKonto = (n: NutzerInfo | undefined): boolean => n?.rolle === 'schueler'
+
+// ---------------------------------------------------------------- Route
+
+export async function lernvideoRoute(k: Anfrage): Promise<boolean> {
+  const { req, res, url, sitzung } = k
+  if (url.pathname === '/server/lernvideo/stand' && req.method === 'GET') {
+    if (!sitzung) return (json(res, 401, { fehler: 'Nicht angemeldet.' }), true)
+    if (sitzung.nutzer.rolle === 'schueler') return (json(res, 403, { fehler: 'Nur für Lehrkräfte.' }), true)
+    return (json(res, 200, standFuer(sitzung.nutzer.id)), true)
+  }
+  const m = /^\/v\/([A-Za-z0-9_-]+)(?:\/(daten\.json|ton\.mp3|video|antwort))?$/.exec(url.pathname)
+  if (!m) return false
+  const teil = m[2] ?? ''
+  if (teil === 'antwort' ? req.method !== 'POST' : req.method !== 'GET') return false
+  const nicht = (code = 404): boolean => (res.writeHead(code, { 'content-type': 'text/plain; charset=utf-8' }).end('Dieses Lernvideo ist nicht (mehr) verfügbar.'), true)
+  const f = finde(m[1])
+  if (!f) return nicht()
+  const v = videoLesen(f)
+  if (!v) return nicht(410)
+  if (!teil) {
+    res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'content-security-policy': videoCsp })
+    res.end(videoSeite(m[1], v.titel))
+    return true
+  }
+  const zaehlen = (): void => void db().prepare('UPDATE lernvideo_freigaben SET abrufe = abrufe + 1 WHERE kennung = ?').run(m[1])
+  if (teil === 'daten.json') {
+    const sprache = fachVon(v.ziel.fachId)?.sprache ?? 'de'
+    // Links ohne Datei/Ton zählen beim Laden der Daten
+    if (v.art === 'link') zaehlen()
+    return (json(res, 200, oeffentlicheFassung(v, sprache)), true)
+  }
+  if (teil === 'ton.mp3') {
+    const p = v.ton ? tonDatei(f.nutzer_id, v.ton.fileName) : null
+    if (!p) return nicht(410)
+    streamen(k, p, 'audio/mpeg', zaehlen)
+    return true
+  }
+  if (teil === 'video') {
+    const p = v.datei ? videoDatei(f.nutzer_id, v.datei.fileName) : null
+    if (!p) return nicht(410)
+    streamen(k, p, v.datei!.mime || 'video/mp4', zaehlen)
+    return true
+  }
+  // Antwort auf eine Kontrollfrage
+  const b = ((await k.koerper()) ?? {}) as { frage?: unknown; wahl?: unknown }
+  const erg = v.fragenAn ? antwortPruefen(v, String(b.frage ?? ''), Number(b.wahl)) : null
+  if (!erg) return (json(res, 404, { fehler: 'Frage nicht gefunden.' }), true)
+  const konto = istSchuelerKonto(sitzung?.nutzer) ? sitzung!.nutzer.id : ''
+  db()
+    .prepare('INSERT INTO lernvideo_antworten (kennung, frage_id, konto, richtig, zeit) VALUES (?, ?, ?, ?, ?)')
+    .run(m[1], String(b.frage), konto, erg.richtig ? 1 : 0, new Date().toISOString())
+  return (json(res, 200, erg), true)
+}

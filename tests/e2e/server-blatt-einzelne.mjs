@@ -85,6 +85,9 @@ try {
   const suche = p.getByRole('dialog').locator('input[data-einzelne-suche]').first()
   pruefe(await suche.isVisible(), 'Rechts neben „Lerngruppe": Suche „oder einzelne Lernende"')
   await suche.click()
+  await p.waitForTimeout(400)
+  // Ohne Eingabe keine Namensliste (10.12.2026) – erst nach dem ersten Buchstaben
+  pruefe((await p.getByRole('option').count()) === 0, 'ohne Eingabe: keine Lernenden angezeigt')
   await suche.fill('ozturk jur')
   const opt = p.getByRole('option', { name: new RegExp(`Jürgen Öztürk \\(${KLASSE}\\)`) })
   pruefe(await opt.isVisible().catch(() => false) || (await opt.waitFor({ timeout: 5000 }).then(() => true, () => false)), '„ozturk jur" findet Jürgen Öztürk (Umlaute egal, Reihenfolge egal)')

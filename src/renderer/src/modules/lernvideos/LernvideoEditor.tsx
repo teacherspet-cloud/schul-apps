@@ -1,0 +1,714 @@
+/**
+ * Ein Lernvideo bearbeiten (Etappe 2, 10.12.2026): Zielgruppe (mit Lerngruppe und deren Vorwissen), Anpassung (Sprache,
+ * Sprachniveau, Länge – vorgeschlagen aus Jahrgang/Fach/GER, änderbar), Inhalt je Art (Erklärfilm: KI-Drehbuch prüfen,
+ * freigeben, vertonen; NotebookLM: Steuerungstext + Datei; eigene Datei; Link), Kontrollfragen, Freigabe für Lernende.
+ */
+import {
+  ActionIcon,
+  Alert,
+  Badge,
+  Button,
+  Card,
+  Checkbox,
+  CopyButton,
+  FileButton,
+  Grid,
+  Group,
+  Image,
+  List,
+  NumberInput,
+  Radio,
+  SegmentedControl,
+  Select,
+  Stack,
+  Switch,
+  Text,
+  Textarea,
+  TextInput,
+  Title,
+  Tooltip
+} from '@mantine/core'
+import { IconArrowDown, IconArrowLeft, IconArrowUp, IconCopy, IconExternalLink, IconMicrophone, IconPlus, IconSparkles, IconTrash, IconUpload } from '@tabler/icons-react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import {
+  dauerText,
+  laengeRichtwert,
+  pruefeDrehbuch,
+  vorschlaegeFuer,
+  type Kontrollfrage,
+  type Lernvideo,
+  type Szene,
+  type Zielgruppe
+} from '@shared/lernvideo'
+import { fachVon } from '@shared/faecher'
+import type { CefrTable, TtsVoice } from '@shared/types'
+import { TTS_DEFAULTS } from '@shared/voiceSettings'
+import HaeufigSelect from '../../shared/components/HaeufigSelect'
+import SchulortFelder from '../../shared/components/SchulortFelder'
+import { LerngruppeWahl, type VorwissenAntwort } from '../../shared/lerngruppeVorwissen'
+import { aufServer } from '../../shared/plattform'
+import { useAppSettings } from '../../shared/settingsStore'
+import { notifyError, notifySuccess } from '../../shared/util'
+import { SUBJECTS, subjectById } from '../arbeitsblatt/model/subjects'
+import { qrDataUrl } from '../arbeitsblatt/render/qr'
+import { holen } from '../onlinetest/serverApi'
+import { geschaetzteSekunden, notebookLmText, sprachName, wpmFuer, zielsprache } from './drehbuch'
+import { drehbuchErstellen, LERNVIDEO_GEAENDERT } from './auftrag'
+import { Folie, Vorschau } from './Vorschau'
+
+const LEERE_TABELLE: CefrTable = { version: 1, states: [] }
+const NIVEAUS = ['A1', 'A2', 'B1', 'B2', 'C1']
+const ART_NAME: Record<Szene['art'], string> = { titel: 'Titel', regel: 'Regel', beispiel: 'Beispiel', merksatz: 'Merksatz', zusammenfassung: 'Zusammenfassung' }
+const neueId = (): string => Math.random().toString(36).slice(2, 10)
+
+interface Stand {
+  abrufe: number
+  fragen: Record<string, { antworten: number; richtig: number; konten: number }>
+}
+
+export function LernvideoEditor({ start, onZurueck }: { start: Lernvideo; onZurueck: () => void }): React.JSX.Element {
+  const [v, setV] = useState<Lernvideo>(start)
+  const [wunsch, setWunsch] = useState('')
+  const [stimmen, setStimmen] = useState<TtsVoice[]>([])
+  const [stimme, setStimme] = useState<string | null>(null)
+  const [vertont, setVertont] = useState(false)
+  const [laedtHoch, setLaedtHoch] = useState(false)
+  const [stand, setStand] = useState<Stand | null>(null)
+  const settings = useAppSettings((s) => s.settings)
+  const letzter = useRef(JSON.stringify(start))
+
+  // Speichern, sobald sich etwas ändert (kurz verzögert)
+  useEffect(() => {
+    const json = JSON.stringify(v)
+    if (json === letzter.current) return
+    const t = setTimeout(() => {
+      letzter.current = json
+      void window.api.lernvideos.speichern(v).catch((e) => notifyError(e, 'Lernvideo nicht gespeichert'))
+    }, 700)
+    return () => clearTimeout(t)
+  }, [v])
+
+  // KI-Drehbuch kommt über die Auftragsleiste zurück
+  useEffect(() => {
+    const neu = (e: Event): void => {
+      const id = (e as CustomEvent<string>).detail
+      if (id !== v.id) return
+      // Nur das Ergebnis der KI übernehmen – Eingaben seit dem Start des Auftrags bleiben erhalten
+      void window.api.lernvideos.holen(id).then((x) => {
+        if (!x) return
+        setV((alt) => ({ ...alt, titel: x.titel, drehbuch: x.drehbuch, fragen: x.fragen, drehbuchFrei: x.drehbuchFrei, herkunft: x.herkunft }))
+      })
+    }
+    window.addEventListener(LERNVIDEO_GEAENDERT, neu)
+    return () => window.removeEventListener(LERNVIDEO_GEAENDERT, neu)
+  }, [v.id])
+
+  useEffect(() => {
+    if (v.art !== 'erklaerfilm') return
+    void window.api.audio.voices().then(
+      (l) => setStimmen(l.filter((x) => x.usable !== false)),
+      () => setStimmen([])
+    )
+  }, [v.art])
+
+  useEffect(() => {
+    if (!aufServer()) return
+    void holen<Record<string, Stand>>('/server/lernvideo/stand').then(
+      (s) => setStand(s[v.id] ?? null),
+      () => setStand(null)
+    )
+  }, [v.id])
+
+  const code = zielsprache(v.ziel.fachId)
+  const tonSprache = v.sprache === 'ziel' && code ? code : 'de'
+  useEffect(() => {
+    if (!stimmen.length) return
+    const vorgabe = settings.audio.voices[tonSprache]
+    const passend = stimmen.find((x) => x.language?.startsWith(tonSprache))
+    setStimme((alt) => (alt && stimmen.some((x) => x.id === alt) ? alt : vorgabe && stimmen.some((x) => x.id === vorgabe) ? vorgabe : (passend?.id ?? stimmen[0].id)))
+  }, [stimmen, tonSprache, settings.audio.voices])
+
+  const setze = (p: Partial<Lernvideo>): void => setV((alt) => ({ ...alt, ...p }))
+  /** Sofort speichern (vor einem KI-Auftrag und beim Verlassen) */
+  const jetztSpeichern = async (): Promise<void> => {
+    letzter.current = JSON.stringify(v)
+    await window.api.lernvideos.speichern(v)
+  }
+  /** Zielgruppe ändern; Vorschläge (Sprache, Niveau, Länge) ziehen nach */
+  const zielAendern = (p: Partial<Zielgruppe>): void =>
+    setV((alt) => {
+      const ziel = { ...alt.ziel, ...p }
+      return { ...alt, ziel, ...vorschlaegeFuer(ziel, Boolean(zielsprache(ziel.fachId))) }
+    })
+
+  const lerngruppeWaehlen = (g: { id: string; name: string } | null, a: VorwissenAntwort | null): void => {
+    if (!g || !a) return zielAendern({ lerngruppe: undefined, vorwissen: undefined, lehrwerk: undefined, bekannteWoerter: undefined })
+    const fach = SUBJECTS.find((s) => s.label === a.gruppe.fach || fachVon(s.id)?.label === a.gruppe.fach)
+    zielAendern({
+      lerngruppe: { id: g.id, name: g.name },
+      ...(a.jahrgang ? { jahrgang: a.jahrgang } : {}),
+      ...(fach ? { fachId: fach.id, fach: fach.label } : {}),
+      vorwissen: a.text || undefined,
+      lehrwerk: a.lehrwerk ? `${a.lehrwerk.buch}${a.lehrwerk.unit ? `, ${a.lehrwerk.unit}` : ''}` : undefined,
+      bekannteWoerter: a.woerter.length ? a.woerter : undefined
+    })
+  }
+
+  const wpm = wpmFuer(v)
+  const befunde = useMemo(() => (v.drehbuch ? pruefeDrehbuch(v.drehbuch, v.zielSekunden, wpm) : []), [v.drehbuch, v.zielSekunden, wpm])
+  const [von, bis] = laengeRichtwert(v.ziel.jahrgang)
+  const tonVeraltet = Boolean(v.ton && v.drehbuch && v.ton.skript !== v.drehbuch.map((s) => s.sprechtext.trim()).join('\n'))
+
+  const szeneAendern = (i: number, p: Partial<Szene>): void =>
+    setV((alt) => ({ ...alt, drehbuchFrei: false, drehbuch: (alt.drehbuch ?? []).map((s, k) => (k === i ? { ...s, ...p } : s)) }))
+  const szeneSchieben = (i: number, um: number): void =>
+    setV((alt) => {
+      const d = [...(alt.drehbuch ?? [])]
+      const j = i + um
+      if (j < 0 || j >= d.length) return alt
+      ;[d[i], d[j]] = [d[j], d[i]]
+      return { ...alt, drehbuch: d, drehbuchFrei: false }
+    })
+  const szeneWeg = (i: number): void =>
+    setV((alt) => ({
+      ...alt,
+      drehbuchFrei: false,
+      drehbuch: (alt.drehbuch ?? []).filter((_, k) => k !== i),
+      fragen: alt.fragen.filter((f) => f.nachSzene !== i).map((f) => (f.nachSzene > i ? { ...f, nachSzene: f.nachSzene - 1 } : f))
+    }))
+  const szeneNeu = (): void =>
+    setV((alt) => ({ ...alt, drehbuchFrei: false, drehbuch: [...(alt.drehbuch ?? []), { id: neueId(), art: 'beispiel', ueberschrift: '', punkte: [], hervorheben: [], sprechtext: '' }] }))
+
+  const frageAendern = (i: number, p: Partial<Kontrollfrage>): void => setV((alt) => ({ ...alt, fragen: alt.fragen.map((f, k) => (k === i ? { ...f, ...p } : f)) }))
+
+  const vertonen = async (): Promise<void> => {
+    if (!v.drehbuch?.length || !stimme) return
+    setVertont(true)
+    try {
+      const r = await window.api.audio.speak({
+        id: `lv-${v.id}`,
+        turns: v.drehbuch.map((s) => ({ voiceId: stimme, text: s.sprechtext.trim() })),
+        languageCode: tonSprache,
+        settings: { ...TTS_DEFAULTS, speed: v.ziel.jahrgang <= 6 || (v.sprache === 'ziel' && wpm < 115) ? 0.9 : 1 },
+        skript: v.drehbuch.map((s) => s.sprechtext.trim()).join('\n')
+      })
+      const zeitmarken = r.zeitmarken?.length === v.drehbuch.length ? r.zeitmarken : v.drehbuch.map((_, i) => ((r.sekunden ?? 0) * i) / v.drehbuch!.length)
+      setze({
+        ton: { fileName: r.fileName, sekunden: r.sekunden ?? 0, zeitmarken, skript: v.drehbuch.map((s) => s.sprechtext.trim()).join('\n'), stimme },
+        herkunft: 'ki'
+      })
+      notifySuccess(`Vertont: ${dauerText(r.sekunden ?? 0)}`)
+    } catch (e) {
+      notifyError(e, 'Vertonen nicht möglich')
+    } finally {
+      setVertont(false)
+    }
+  }
+
+  const dateiWaehlen = async (f: File | null): Promise<void> => {
+    if (!f) return
+    setLaedtHoch(true)
+    try {
+      const mime = f.type || (f.name.toLowerCase().endsWith('.webm') ? 'video/webm' : 'video/mp4')
+      const d = await window.api.lernvideos.datei(v.id, new Uint8Array(await f.arrayBuffer()), mime)
+      const sekunden = await new Promise<number | undefined>((ok) => {
+        const el = document.createElement('video')
+        el.preload = 'metadata'
+        el.onloadedmetadata = () => ok(Number.isFinite(el.duration) ? Math.round(el.duration) : undefined)
+        el.onerror = () => ok(undefined)
+        el.src = URL.createObjectURL(f)
+      })
+      setze({ datei: { ...d, ...(sekunden ? { sekunden } : {}) } })
+      notifySuccess('Video übernommen')
+    } catch (e) {
+      notifyError(e, 'Video nicht übernommen')
+    } finally {
+      setLaedtHoch(false)
+    }
+  }
+
+  const adresseHolen = async (): Promise<void> => {
+    try {
+      const url = await window.api.lernvideos.adresse(v.id)
+      if (!url) return notifyError(new Error('Adressen für Lernende vergibt nur der Schul-Apps-Server.'), 'Keine Adresse')
+      setze({ url })
+    } catch (e) {
+      notifyError(e, 'Keine Adresse')
+    }
+  }
+
+  const z = v.ziel
+  return (
+    <Stack gap="md" data-lernvideo-editor={v.id}>
+      <Group justify="space-between">
+        <Button variant="subtle" leftSection={<IconArrowLeft size={16} />} onClick={() => void jetztSpeichern().finally(onZurueck)} data-lernvideo-zurueck>
+          Zur Übersicht
+        </Button>
+        <Group gap="xs">
+          {v.stufe !== 'standard' && <Badge color={v.stufe === 'basis' ? 'teal' : 'grape'}>{v.stufe === 'basis' ? 'Basis-Fassung' : 'Plus-Fassung'}</Badge>}
+          {v.geloescht && <Badge color="red">Im Papierkorb</Badge>}
+        </Group>
+      </Group>
+      <TextInput label="Titel" value={v.titel} onChange={(e) => setze({ titel: e.currentTarget.value })} data-lernvideo-titel />
+
+      <Grid gap="md">
+        <Grid.Col span={{ base: 12, md: 6 }}>
+          <Card withBorder>
+            <Title order={4} mb="sm">
+              Zielgruppe
+            </Title>
+            <Stack gap="sm">
+              <LerngruppeWahl wert={z.lerngruppe ?? null} fachId={z.fachId} onWahl={lerngruppeWaehlen} />
+              <SchulortFelder
+                table={LEERE_TABELLE}
+                stateId={z.bundeslandId ?? settings.defaults?.stateId ?? 'NI'}
+                schoolTypeId={z.schulformId ?? settings.defaults?.schoolTypeId ?? 'gymnasium'}
+                schoolTypeName={z.schulform ?? ''}
+                searchable
+                onChange={(p) =>
+                  zielAendern({
+                    ...(p.stateId ? { bundeslandId: p.stateId, bundesland: p.stateId } : {}),
+                    ...(p.schoolTypeId ? { schulformId: p.schoolTypeId } : {}),
+                    ...(p.schoolTypeName ? { schulform: p.schoolTypeName } : {})
+                  })
+                }
+              />
+              <Group grow align="flex-start">
+                <HaeufigSelect
+                  art="fach"
+                  label="Fach"
+                  data={SUBJECTS.map((s) => ({ value: s.id, label: s.label }))}
+                  value={z.fachId}
+                  onChange={(id) => id && zielAendern({ fachId: id, fach: subjectById(id).label })}
+                  allowDeselect={false}
+                  searchable
+                  data-lernvideo-fach
+                />
+                <Select
+                  label="Jahrgang"
+                  data={Array.from({ length: 9 }, (_, i) => i + 5).map((g) => ({ value: String(g), label: `Klasse ${g}` }))}
+                  value={String(z.jahrgang)}
+                  onChange={(g) => g && zielAendern({ jahrgang: Number(g) })}
+                  allowDeselect={false}
+                  data-lernvideo-jahrgang
+                />
+                {code && (
+                  <Select label="GER-Niveau" placeholder="–" clearable data={NIVEAUS} value={z.niveau ?? null} onChange={(n) => zielAendern({ niveau: n ?? undefined })} />
+                )}
+              </Group>
+              {z.lehrwerk && <Text size="sm">Lehrwerk-Stand: {z.lehrwerk}</Text>}
+              <Textarea
+                label="Vorwissen der Lerngruppe"
+                description="Aus der Lerngruppe übernommen (ohne Namen) – änderbar; die KI knüpft daran an."
+                autosize
+                minRows={2}
+                maxRows={8}
+                value={z.vorwissen ?? ''}
+                onChange={(e) => setV((alt) => ({ ...alt, ziel: { ...alt.ziel, vorwissen: e.currentTarget.value } }))}
+              />
+            </Stack>
+          </Card>
+        </Grid.Col>
+        <Grid.Col span={{ base: 12, md: 6 }}>
+          <Card withBorder>
+            <Title order={4} mb="sm">
+              Anpassung
+            </Title>
+            <Stack gap="sm">
+              <TextInput label="Thema" value={v.thema} onChange={(e) => setze({ thema: e.currentTarget.value })} placeholder="z. B. simple past – regelmäßige Verben" data-lernvideo-thema />
+              <Textarea label="Lernziel" autosize minRows={1} value={v.lernziel} onChange={(e) => setze({ lernziel: e.currentTarget.value })} placeholder="Die Lernenden können …" />
+              {code && (
+                <div>
+                  <Text size="sm" fw={500}>
+                    Sprache der Erklärung
+                  </Text>
+                  <SegmentedControl
+                    value={v.sprache}
+                    onChange={(s) => setze({ sprache: s as Lernvideo['sprache'] })}
+                    data={[
+                      { value: 'de', label: `Deutsch, Beispiele auf ${sprachName(code)}` },
+                      { value: 'ziel', label: `Ganz auf ${sprachName(code)}` }
+                    ]}
+                    data-lernvideo-sprache
+                  />
+                  <Text size="xs" c="dimmed">
+                    Vorschlag: bis Klasse 8 (unter B1) auf Deutsch, danach in der Zielsprache – nur bekannter Wortschatz.
+                  </Text>
+                </div>
+              )}
+              <div>
+                <Text size="sm" fw={500}>
+                  Sprachniveau
+                </Text>
+                <SegmentedControl
+                  value={v.sprachNiveau}
+                  onChange={(s) => setze({ sprachNiveau: s as Lernvideo['sprachNiveau'] })}
+                  data={[
+                    { value: 'einfach', label: 'Einfach' },
+                    { value: 'standard', label: 'Standard' },
+                    { value: 'fach', label: 'Fachsprache' }
+                  ]}
+                />
+              </div>
+              <NumberInput
+                label="Länge (Minuten)"
+                description={`Richtwert für Klasse ${z.jahrgang}: ${dauerText(von)} bis ${dauerText(bis)}; längere Filme werden in Kapitel geteilt.`}
+                min={1}
+                max={12}
+                step={0.5}
+                decimalScale={1}
+                value={v.zielSekunden / 60}
+                onChange={(m) => typeof m === 'number' && setze({ zielSekunden: Math.round(m * 60) })}
+                data-lernvideo-laenge
+              />
+              <Switch
+                label="Kontrollfragen – das Video hält an, die Lernenden antworten"
+                checked={v.fragenAn}
+                onChange={(e) => setze({ fragenAn: e.currentTarget.checked })}
+                data-lernvideo-fragen-an
+              />
+            </Stack>
+          </Card>
+        </Grid.Col>
+      </Grid>
+
+      {v.art === 'erklaerfilm' && (
+        <Card withBorder data-lernvideo-drehbuch>
+          <Group justify="space-between" mb="sm">
+            <Title order={4}>Drehbuch</Title>
+            {v.drehbuch?.length ? (
+              <Text size="sm" c="dimmed">
+                {v.drehbuch.length} Folien · etwa {dauerText(geschaetzteSekunden(v))} (Ziel {dauerText(v.zielSekunden)})
+              </Text>
+            ) : null}
+          </Group>
+          <Group align="flex-end" mb="sm">
+            <TextInput
+              style={{ flex: 1 }}
+              label={v.drehbuch?.length ? 'Änderungswunsch (optional)' : 'Hinweise für die KI (optional)'}
+              placeholder={v.drehbuch?.length ? 'z. B. ein Beispiel mehr zu Signalwörtern' : 'z. B. Beispiele rund um Sport'}
+              value={wunsch}
+              onChange={(e) => setWunsch(e.currentTarget.value)}
+            />
+            <Button
+              leftSection={<IconSparkles size={16} />}
+              disabled={!v.thema.trim()}
+              onClick={() => void jetztSpeichern().then(() => drehbuchErstellen(v, wunsch), (e) => notifyError(e, 'Lernvideo nicht gespeichert'))}
+              data-lernvideo-ki
+            >
+              {v.drehbuch?.length ? (wunsch.trim() ? 'Überarbeiten lassen' : 'Neu erstellen lassen') : 'Drehbuch erstellen lassen'}
+            </Button>
+          </Group>
+          {befunde.length > 0 && (
+            <Alert color="yellow" mb="sm" title="Prüfung des Drehbuchs" data-lernvideo-befunde>
+              <List size="sm">
+                {befunde.map((b, i) => (
+                  <List.Item key={i}>{b.text}</List.Item>
+                ))}
+              </List>
+            </Alert>
+          )}
+          <Stack gap="sm">
+            {(v.drehbuch ?? []).map((s, i) => (
+              <Card key={s.id} withBorder padding="sm" data-lernvideo-szene={i}>
+                <Grid gap="sm">
+                  <Grid.Col span={{ base: 12, md: 4 }}>
+                    <Folie s={s} />
+                  </Grid.Col>
+                  <Grid.Col span={{ base: 12, md: 8 }}>
+                    <Stack gap={6}>
+                      <Group gap="xs" wrap="nowrap">
+                        <Badge variant="light">{i + 1}</Badge>
+                        {s.kapitel && <Badge variant="outline">Kapitel {s.kapitel}</Badge>}
+                        <Select
+                          size="xs"
+                          w={150}
+                          data={Object.entries(ART_NAME).map(([value, label]) => ({ value, label }))}
+                          value={s.art}
+                          onChange={(a) => a && szeneAendern(i, { art: a as Szene['art'] })}
+                          allowDeselect={false}
+                        />
+                        <TextInput size="xs" style={{ flex: 1 }} value={s.ueberschrift} onChange={(e) => szeneAendern(i, { ueberschrift: e.currentTarget.value })} placeholder="Überschrift" />
+                        <Tooltip label="Nach oben">
+                          <ActionIcon variant="subtle" disabled={i === 0} onClick={() => szeneSchieben(i, -1)} aria-label="Nach oben">
+                            <IconArrowUp size={16} />
+                          </ActionIcon>
+                        </Tooltip>
+                        <Tooltip label="Nach unten">
+                          <ActionIcon variant="subtle" disabled={i === (v.drehbuch?.length ?? 0) - 1} onClick={() => szeneSchieben(i, 1)} aria-label="Nach unten">
+                            <IconArrowDown size={16} />
+                          </ActionIcon>
+                        </Tooltip>
+                        <Tooltip label="Folie entfernen">
+                          <ActionIcon variant="subtle" color="red" onClick={() => szeneWeg(i)} aria-label="Folie entfernen">
+                            <IconTrash size={16} />
+                          </ActionIcon>
+                        </Tooltip>
+                      </Group>
+                      <Textarea
+                        size="xs"
+                        label="Stichpunkte (je Zeile einer)"
+                        autosize
+                        minRows={2}
+                        value={s.punkte.join('\n')}
+                        onChange={(e) => szeneAendern(i, { punkte: e.currentTarget.value.split('\n') })}
+                      />
+                      <TextInput
+                        size="xs"
+                        label="Hervorheben (durch Komma getrennt)"
+                        value={s.hervorheben.join(', ')}
+                        onChange={(e) => szeneAendern(i, { hervorheben: e.currentTarget.value.split(',').map((x) => x.trim()) })}
+                      />
+                      <Textarea
+                        size="xs"
+                        label="Sprechtext"
+                        autosize
+                        minRows={2}
+                        value={s.sprechtext}
+                        onChange={(e) => szeneAendern(i, { sprechtext: e.currentTarget.value })}
+                        data-lernvideo-sprechtext={i}
+                      />
+                    </Stack>
+                  </Grid.Col>
+                </Grid>
+              </Card>
+            ))}
+            <Group>
+              <Button variant="light" leftSection={<IconPlus size={16} />} onClick={szeneNeu}>
+                Folie hinzufügen
+              </Button>
+            </Group>
+          </Stack>
+
+          {Boolean(v.drehbuch?.length) && (
+            <Stack gap="sm" mt="md">
+              <Checkbox
+                label="Drehbuch geprüft – fachlich richtig und passend für die Lerngruppe"
+                checked={Boolean(v.drehbuchFrei)}
+                onChange={(e) => setze({ drehbuchFrei: e.currentTarget.checked })}
+                data-lernvideo-frei
+              />
+              <Group align="flex-end">
+                <Select
+                  label={`Stimme (${tonSprache === 'de' ? 'Deutsch' : sprachName(tonSprache)})`}
+                  data={stimmen.map((x) => ({ value: x.id, label: `${x.name}${x.language ? ` · ${x.language}` : ''}` }))}
+                  value={stimme}
+                  onChange={setStimme}
+                  searchable
+                  w={320}
+                  data-lernvideo-stimme
+                />
+                <Button
+                  leftSection={<IconMicrophone size={16} />}
+                  loading={vertont}
+                  disabled={!v.drehbuchFrei || !stimme || befunde.some((b) => b.art === 'leer')}
+                  onClick={() => void vertonen()}
+                  data-lernvideo-vertonen
+                >
+                  {v.ton ? 'Neu vertonen' : 'Vertonen'}
+                </Button>
+                {!v.drehbuchFrei && (
+                  <Text size="xs" c="dimmed">
+                    Vertont wird erst nach der Prüfung des Drehbuchs.
+                  </Text>
+                )}
+              </Group>
+              {tonVeraltet && (
+                <Alert color="orange" data-lernvideo-ton-veraltet>
+                  Der Sprechtext wurde nach dem Vertonen geändert – bitte neu vertonen, sonst passen Folien und Stimme nicht zusammen.
+                </Alert>
+              )}
+            </Stack>
+          )}
+        </Card>
+      )}
+
+      {v.herkunft === 'notebooklm' && (
+        <Card withBorder data-lernvideo-notebooklm>
+          <Title order={4} mb="xs">
+            Video mit NotebookLM
+          </Title>
+          <List type="ordered" size="sm" spacing={6}>
+            <List.Item>In NotebookLM ein Notizbuch anlegen und die Quellen hochladen (z. B. Arbeitsblatt, Lehrbuchseite als PDF).</List.Item>
+            <List.Item>
+              Im Studio „Video-Übersicht" › „Anpassen" wählen und den Steuerungstext unten einfügen – er enthält Zielgruppe, Länge, Sprache und Niveau.
+            </List.Item>
+            <List.Item>Das fertige Video herunterladen und hier hochladen. Vorher ansehen und fachlich prüfen.</List.Item>
+          </List>
+          <Textarea mt="sm" readOnly autosize minRows={4} maxRows={12} value={notebookLmText(v)} data-lernvideo-steuertext />
+          <Group mt="xs">
+            <CopyButton value={notebookLmText(v)}>
+              {({ copied, copy }) => (
+                <Button variant="light" leftSection={<IconCopy size={16} />} onClick={copy}>
+                  {copied ? 'Kopiert' : 'Steuerungstext kopieren'}
+                </Button>
+              )}
+            </CopyButton>
+            <Button variant="light" component="a" href="https://notebooklm.google.com" target="_blank" rel="noopener noreferrer" leftSection={<IconExternalLink size={16} />}>
+              NotebookLM öffnen
+            </Button>
+          </Group>
+        </Card>
+      )}
+
+      {v.art === 'datei' && (
+        <Card withBorder>
+          <Title order={4} mb="xs">
+            Videodatei
+          </Title>
+          <Group>
+            <FileButton onChange={(f) => void dateiWaehlen(f)} accept="video/mp4,video/webm,video/quicktime">
+              {(p) => (
+                <Button {...p} loading={laedtHoch} leftSection={<IconUpload size={16} />} data-lernvideo-hochladen>
+                  {v.datei ? 'Andere Datei wählen' : 'Video hochladen (MP4/WebM, bis 45 MB)'}
+                </Button>
+              )}
+            </FileButton>
+            {v.datei && (
+              <Text size="sm">
+                {Math.round(v.datei.bytes / 1024 / 102.4) / 10} MB{v.datei.sekunden ? ` · ${dauerText(v.datei.sekunden)}` : ''}
+              </Text>
+            )}
+          </Group>
+        </Card>
+      )}
+
+      {v.art === 'link' && (
+        <Card withBorder>
+          <Title order={4} mb="xs">
+            Link
+          </Title>
+          <Group grow>
+            <TextInput label="Adresse" value={v.link?.url ?? ''} onChange={(e) => setze({ link: { ...v.link, url: e.currentTarget.value.trim() } })} placeholder="https://…" data-lernvideo-link />
+            <TextInput label="Plattform" value={v.link?.plattform ?? ''} onChange={(e) => setze({ link: { url: v.link?.url ?? '', ...v.link, plattform: e.currentTarget.value } })} placeholder="z. B. Mediathek" />
+          </Group>
+        </Card>
+      )}
+
+      {v.fragenAn && (
+        <Card withBorder data-lernvideo-fragen>
+          <Group justify="space-between" mb="sm">
+            <Title order={4}>Kontrollfragen</Title>
+            <Button
+              variant="light"
+              size="xs"
+              leftSection={<IconPlus size={14} />}
+              disabled={v.fragen.length >= 3}
+              onClick={() =>
+                setze({ fragen: [...v.fragen, { id: neueId(), nachSzene: Math.max(0, (v.drehbuch?.length ?? 1) - 1), frage: '', optionen: ['', '', ''], richtig: 0 }] })
+              }
+            >
+              Frage hinzufügen
+            </Button>
+          </Group>
+          {!v.fragen.length && (
+            <Text size="sm" c="dimmed">
+              {v.art === 'erklaerfilm' ? 'Die KI schlägt beim Drehbuch 2–3 Fragen vor.' : 'Die Fragen erscheinen nach dem Video.'}
+            </Text>
+          )}
+          <Stack gap="sm">
+            {v.fragen.map((f, i) => (
+              <Card key={f.id} withBorder padding="sm" data-lernvideo-frage={i}>
+                <Stack gap={6}>
+                  <Group align="flex-end" wrap="nowrap">
+                    <TextInput style={{ flex: 1 }} size="xs" label={`Frage ${i + 1}`} value={f.frage} onChange={(e) => frageAendern(i, { frage: e.currentTarget.value })} />
+                    {v.art === 'erklaerfilm' && (
+                      <Select
+                        size="xs"
+                        w={150}
+                        label="Nach Folie"
+                        data={(v.drehbuch ?? []).map((_, k) => ({ value: String(k), label: `Folie ${k + 1}` }))}
+                        value={String(f.nachSzene)}
+                        onChange={(x) => x && frageAendern(i, { nachSzene: Number(x) })}
+                        allowDeselect={false}
+                      />
+                    )}
+                    <ActionIcon variant="subtle" color="red" onClick={() => setze({ fragen: v.fragen.filter((_, k) => k !== i) })} aria-label="Frage entfernen">
+                      <IconTrash size={16} />
+                    </ActionIcon>
+                  </Group>
+                  <Radio.Group value={String(f.richtig)} onChange={(x) => frageAendern(i, { richtig: Number(x) })}>
+                    <Stack gap={4}>
+                      {f.optionen.map((o, k) => (
+                        <Group key={k} gap="xs" wrap="nowrap">
+                          <Radio value={String(k)} aria-label="richtige Antwort" />
+                          <TextInput
+                            size="xs"
+                            style={{ flex: 1 }}
+                            value={o}
+                            onChange={(e) => frageAendern(i, { optionen: f.optionen.map((x, j) => (j === k ? e.currentTarget.value : x)) })}
+                            placeholder={`Antwort ${k + 1}`}
+                          />
+                        </Group>
+                      ))}
+                    </Stack>
+                  </Radio.Group>
+                  <TextInput size="xs" label="Erklärung nach der Antwort" value={f.erklaerung ?? ''} onChange={(e) => frageAendern(i, { erklaerung: e.currentTarget.value })} />
+                  {stand?.fragen[f.id] && (
+                    <Text size="xs" c="dimmed">
+                      {stand.fragen[f.id].antworten} Antworten, davon {stand.fragen[f.id].richtig} richtig
+                      {stand.fragen[f.id].konten ? ` · ${stand.fragen[f.id].konten} Lernende mit Konto` : ''}
+                    </Text>
+                  )}
+                </Stack>
+              </Card>
+            ))}
+          </Stack>
+        </Card>
+      )}
+
+      <Grid gap="md">
+        <Grid.Col span={{ base: 12, md: 7 }}>
+          <Card withBorder>
+            <Title order={4} mb="sm">
+              Vorschau
+            </Title>
+            <Vorschau v={v} />
+          </Card>
+        </Grid.Col>
+        <Grid.Col span={{ base: 12, md: 5 }}>
+          <Card withBorder data-lernvideo-freigabe>
+            <Title order={4} mb="sm">
+              Für Lernende
+            </Title>
+            {v.url ? (
+              <Stack gap="xs" align="flex-start">
+                <Image src={qrDataUrl(v.url, 40)} w={140} h={140} alt="QR-Code" />
+                <Text size="sm" style={{ wordBreak: 'break-all' }} data-lernvideo-url>
+                  {v.url}
+                </Text>
+                <Group gap="xs">
+                  <CopyButton value={v.url}>
+                    {({ copied, copy }) => (
+                      <Button size="xs" variant="light" onClick={copy}>
+                        {copied ? 'Kopiert' : 'Adresse kopieren'}
+                      </Button>
+                    )}
+                  </CopyButton>
+                  <Button size="xs" variant="light" component="a" href={v.url} target="_blank" rel="noopener noreferrer">
+                    Öffnen
+                  </Button>
+                </Group>
+                {stand && <Text size="xs" c="dimmed">{stand.abrufe} Abrufe</Text>}
+                <Text size="xs" c="dimmed">
+                  Ohne Anmeldung abspielbar; in Arbeitsblätter über den Baustein „Video" (Adresse einfügen) mit QR-Code.
+                </Text>
+              </Stack>
+            ) : (
+              <Stack gap="xs" align="flex-start">
+                <Text size="sm" c="dimmed">
+                  Die Lernenden öffnen das Video über eine Adresse bzw. einen QR-Code – ohne Anmeldung.
+                </Text>
+                <Button onClick={() => void adresseHolen()} disabled={!aufServer()} data-lernvideo-adresse>
+                  Adresse und QR-Code erzeugen
+                </Button>
+                {!aufServer() && <Text size="xs" c="dimmed">Nur über den Schul-Apps-Server.</Text>}
+              </Stack>
+            )}
+          </Card>
+        </Grid.Col>
+      </Grid>
+    </Stack>
+  )
+}
+

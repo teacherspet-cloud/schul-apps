@@ -47,6 +47,8 @@ const AUSNAHMEN: Record<string, string> = {
   'vok_gaeste.anmelde': 'nur Prüfwert (HMAC, codePruefwert), Suchschlüssel',
   'gram_gaeste.wieder': 'nur Prüfwert (HMAC, codePruefwert)',
   'hoertext_freigaben.kennung': 'zufällige Freigabekennung (Link)',
+  'lernvideo_freigaben.kennung': 'zufällige Freigabekennung (Link, 10.12.2026)',
+  'lernvideo_antworten.kennung': 'Freigabekennung des Videos (Verweis auf das Video, keine Person)',
   'hoertext_freigaben.datei': 'technischer Dateiname der Aufnahme ([A-Za-z0-9_-].mp3), Suchschlüssel',
   'onlinetest_figuren.png': 'Maskottchen-Bild des Tests (KI-Figur), keine Person',
   'reihen_dateien.typ': 'MIME-Typ',

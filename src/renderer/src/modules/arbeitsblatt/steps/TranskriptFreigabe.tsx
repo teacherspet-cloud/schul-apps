@@ -4,10 +4,10 @@
  * Abspielseite /h/<kennung> aus der Sitzung, ob der Knopf „Transkript anzeigen" erscheint (src/server/hoertexte.ts).
  * Beim Speichern geht das Skript des Hörtexts mit – so passt das Transkript auch zu eingelesenen Hördateien.
  */
-import { Badge, Button, Group, MultiSelect, SegmentedControl, Stack, Text } from '@mantine/core'
+import { Badge, Button, Group, SegmentedControl, Stack, Text } from '@mantine/core'
 import { useEffect, useState } from 'react'
 import { holen, senden } from '../../onlinetest/serverApi'
-import { useAlleLernenden } from '../../lernen/LernendeWahl'
+import { EinzelneLernendeSuche } from '../../lernen/LernendeWahl'
 import { notifyError, notifySuccess } from '../../../shared/util'
 
 type Wer = 'aus' | 'alle' | 'einzelne'
@@ -34,7 +34,6 @@ export function TranskriptFreigabe({ url, skript }: { url: string; skript: strin
   const [schueler, setSchueler] = useState<string[]>([])
   const [laeuft, setLaeuft] = useState(false)
   const [fehlt, setFehlt] = useState(false)
-  const lernende = useAlleLernenden()
 
   useEffect(() => {
     if (!kennung) return
@@ -94,17 +93,7 @@ export function TranskriptFreigabe({ url, skript }: { url: string; skript: strin
         w="fit-content"
       />
       {wer === 'einzelne' && (
-        <MultiSelect
-          label="Ausgewählte Lernende"
-          data={lernende.daten}
-          value={schueler}
-          onChange={setSchueler}
-          searchable
-          clearable
-          nothingFoundMessage="Kein Schülerkonto mit diesem Namen"
-          placeholder={lernende.geladen && !lernende.anzahl ? 'Noch keine Schülerkonten angelegt' : 'Namen suchen …'}
-          data-transkript-lernende
-        />
+        <EinzelneLernendeSuche label="Ausgewählte Lernende" value={schueler} onChange={setSchueler} attribut="data-transkript-lernende" />
       )}
       {gespeichert && !gespeichert.hatText && !skript.trim() && wer !== 'aus' && (
         <Text size="xs" c="orange">

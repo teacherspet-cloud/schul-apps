@@ -29,13 +29,39 @@ const pfadVon = (p: echt.PathOrFileDescriptor): string | null =>
 /** Gehört die Datei zu den geschützten Ablagen? */
 export function geschuetzteDatei(p: echt.PathOrFileDescriptor): boolean {
   const pfad = pfadVon(p)
-  if (!pfad || OHNE.has(extname(pfad).toLowerCase())) return false
+  /*
+   * Zwischendateien (10.12.2026, Befund beim Lernvideo-Test): writeAtomic schreibt erst „x.mp3.1a2b3c4d.tmp" und benennt
+   * dann um – an der Endung „.tmp" war die Ausnahme für Ton und Video nicht zu erkennen, die Aufnahmen lagen verschlüsselt
+   * auf der Platte und wurden verschlüsselt gestreamt (Abspielseiten /h/ und /v/ blieben stumm).
+   */
+  const ohneZwischen = pfad?.replace(/\.[0-9a-f]{8}\.tmp$|\.verschl-tmp$/i, '')
+  if (!pfad || !ohneZwischen || OHNE.has(extname(ohneZwischen).toLowerCase())) return false
   // Anmeldedaten der KI-Programme (<DATEN>/nutzer/<id>/ki/…) lesen Codex und Claude selbst
   const nutzer = join(DATEN, 'nutzer') + sep
   if (pfad.startsWith(nutzer) && pfad.slice(nutzer.length).split(sep)[1] === 'ki') return false
   // … ebenso ohne angemeldeten Nutzer (<DATEN>/system/ki, serverKiOrdner außerhalb einer Anfrage)
   if (pfad.startsWith(join(DATEN, 'system', 'ki') + sep)) return false
   return BEREICHE().some((b) => pfad.startsWith(b))
+}
+
+/**
+ * Ton/Video zum Streamen klar ablegen: Eine (versehentlich) verschlüsselte Aufnahme wird einmal entschlüsselt
+ * zurückgeschrieben – createReadStream liest die Platte ohne diese Schicht. Liefert true, wenn umgeschrieben wurde.
+ */
+export function klarZumStreamen(p: string): boolean {
+  if (!OHNE.has(extname(p).toLowerCase())) return false
+  const fd = echt.openSync(p, 'r')
+  const kopf = Buffer.alloc(KOPF.length)
+  try {
+    echt.readSync(fd, kopf, 0, KOPF.length, 0)
+  } finally {
+    echt.closeSync(fd)
+  }
+  if (!kopf.equals(KOPF)) return false
+  const klar = dateiVon(echt.readFileSync(p))
+  echt.writeFileSync(`${p}.klar-tmp`, klar)
+  echt.renameSync(`${p}.klar-tmp`, p)
+  return true
 }
 
 export const istVerschluesselt = (b: Buffer): boolean => b.length >= KOPF.length + 28 && b.subarray(0, KOPF.length).equals(KOPF)

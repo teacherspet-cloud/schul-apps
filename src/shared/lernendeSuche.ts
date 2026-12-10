@@ -11,6 +11,8 @@ export interface LernendeEintrag {
   klasse: string
   /** In einer eigenen Lerngruppe der Lehrkraft */
   eigen?: boolean
+  /** Weiterer Suchbegriff, z. B. der IServ-Benutzername eines verbundenen Gastkontos (10.12.2026) */
+  auch?: string
 }
 
 /** Für den Vergleich: klein, ohne Akzente, ä/ö/ü/ß wie ae/oe/ue/ss geschrieben */
@@ -33,7 +35,7 @@ const flach = (s: string): string => normiert(s.replace(/ä/gi, 'a').replace(/ö
 export function passtLernende(l: LernendeEintrag, eingabe: string): boolean {
   const woerter = normiert(eingabe).split(' ').filter(Boolean)
   if (!woerter.length) return true
-  const teile = [...new Set([...normiert(l.name).split(' '), ...flach(l.name).split(' '), normiert(l.klasse).replace(/ /g, '')])].filter(Boolean)
+  const teile = [...new Set([...normiert(l.name).split(' '), ...flach(l.name).split(' '), ...normiert(l.auch ?? '').split(' '), normiert(l.klasse).replace(/ /g, '')])].filter(Boolean)
   const klasse = normiert(l.klasse).replace(/ /g, '')
   return woerter.every((w) => teile.some((t) => t.startsWith(w)) || (klasse !== '' && klasse === w.replace(/ /g, '')))
 }

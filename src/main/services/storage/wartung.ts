@@ -74,6 +74,9 @@ const MATERIAL = [
   'nachteilsausgleiche',
   'piktogramme',
   'hoertexte',
+  // Lernvideos (10.12.2026): Drehbücher/Fragen und eigene bzw. NotebookLM-Videodateien
+  'lernvideos',
+  'lernvideo-medien',
   // Medienbank der Vokabeln: Beispielbilder und Aussprache (05.10.2026) – haben KI-Kontingent gekostet
   'medienbank'
 ]

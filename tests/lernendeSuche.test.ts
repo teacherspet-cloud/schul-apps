@@ -30,3 +30,13 @@ describe('Suche nach Lernenden', () => {
     expect(klasseAusEingabe(L, 'lea')).toBeNull()
   })
 })
+
+describe('mit IServ verbundene Gastkonten (10.12.2026)', () => {
+  it('findet über den IServ-Benutzernamen, auch wenn der Gastname gekürzt ist', () => {
+    const l = [{ benutzer: 'gast-x1', name: 'Jost D.', klasse: '7b', auch: 'jost.diekmann' }]
+    expect(sucheLernende(l, 'jost diekmann')).toHaveLength(1)
+    expect(sucheLernende(l, 'diekm')).toHaveLength(1)
+    expect(sucheLernende(l, 'jost')).toHaveLength(1)
+    expect(sucheLernende(l, 'meier')).toHaveLength(0)
+  })
+})

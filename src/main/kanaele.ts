@@ -131,6 +131,8 @@ import { bestand, pruefeSicherung, sicherung, werkszustand, wiederherstellen } f
 import { ruhendZustand } from './services/storage/ruhend'
 import { raeumeHoertexteAuf, verwaisteHoertexte } from './services/storage/hoertexteAufraeumen'
 import { aufnahmeAusKorb, aufnahmeInKorb, hoertextListe, hoertextSetzen } from './services/storage/hoertextBestand'
+import { dateiLesen, dateiSpeichern, lernvideoHolen, lernvideoKorb, lernvideoListe, lernvideoSpeichern } from './services/storage/lernvideos'
+import type { Lernvideo } from '@shared/lernvideo'
 import { erstellePaket, leseGeoeffnetesPaketEin, oeffnePaket } from './services/paket/wege'
 import { leseZertifikat, signierePdf } from './services/export/pdfSignatur'
 import type { PaketArt } from './services/paket/paket'
@@ -532,6 +534,15 @@ export function registriereKanaele(handle: Handle, u: Umgebung): void {
   handle('hoertexte:liste', () => hoertextListe())
   handle('hoertexte:setzen', (art: string, docId: string, block: Record<string, unknown>) => hoertextSetzen(String(art), String(docId), block))
   handle('hoertexte:aufnahme-in-korb', (datei: string, offen: string[]) => aufnahmeInKorb(String(datei), Array.isArray(offen) ? offen.map(String) : []))
+  // Lernvideo-App (Etappe 2, 10.12.2026; storage/lernvideos.ts)
+  handle('lernvideos:liste', () => lernvideoListe())
+  handle('lernvideos:holen', (id: string) => lernvideoHolen(String(id)))
+  handle('lernvideos:speichern', (v: Lernvideo) => lernvideoSpeichern(v))
+  handle('lernvideos:korb', (id: string, hinein: boolean) => lernvideoKorb(String(id), hinein !== false))
+  handle('lernvideos:datei', (id: string, daten: Uint8Array, mime: string) => dateiSpeichern(String(id), daten, String(mime)))
+  handle('lernvideos:datei-lesen', (fileName: string) => dateiLesen(String(fileName)))
+  // Adresse für Lernende (/v/<kennung>): nur der Server vergibt sie (server/lernvideos.ts) – am PC ohne Server keine
+  handle('lernvideos:adresse', () => null)
   handle('hoertexte:aufnahme-aus-korb', (datei: string, offen: string[]) => aufnahmeAusKorb(String(datei), Array.isArray(offen) ? offen.map(String) : []))
   handle('papierkorb:wiederherstellen', (id: string) => korbWiederherstellen(String(id)))
   handle('papierkorb:loeschen', (id: string) => korbEndgueltig(String(id)))

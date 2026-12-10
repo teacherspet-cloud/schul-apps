@@ -1,0 +1,359 @@
+/**
+ * Lernvideos (Etappe 2, 10.12.2026; abgestimmt mit der Lehrkraft): Erklärfilme passend zur Lerngruppe (KI-Drehbuch,
+ * Prüfung, Vertonung), Videos aus NotebookLM, eigene Dateien und Links – mit Kontrollfragen und QR-Code.
+ * Ein Video je Lerngruppe; Basis- bzw. Plus-Fassung auf Knopfdruck. Löschen: Warnung, 30 Tage Papierkorb.
+ */
+import { ActionIcon, Alert, Badge, Button, Center, Container, Group, Loader, Menu, Modal, SegmentedControl, Stack, Table, Text, TextInput, Tooltip } from '@mantine/core'
+import { IconDots, IconFileUpload, IconLink, IconMovie, IconPencil, IconPlus, IconRestore, IconSearch, IconSparkles, IconTrash } from '@tabler/icons-react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { dauerText, korbBis, LERNVIDEO_KORB_TAGE, vorschlaegeFuer, type Lernvideo, type VideoArt, type VideoStufe } from '@shared/lernvideo'
+import { AppKopf } from '../../shared/components/AppKopf'
+import { aufServer } from '../../shared/plattform'
+import { useAppSettings } from '../../shared/settingsStore'
+import { notifyError, notifySuccess } from '../../shared/util'
+import { subjectById } from '../arbeitsblatt/model/subjects'
+import { holen } from '../onlinetest/serverApi'
+import { drehbuchErstellen } from './auftrag'
+import { geschaetzteSekunden, zielsprache } from './drehbuch'
+import { LernvideoEditor } from './LernvideoEditor'
+
+type Neu = 'erklaerfilm' | 'notebooklm' | 'datei' | 'link'
+type Filter = 'alle' | VideoArt | 'korb'
+
+const ART_NAME: Record<VideoArt, string> = { erklaerfilm: 'Erklärfilm', datei: 'Videodatei', link: 'Link' }
+
+const neueId = (): string => `lv${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`
+
+/** Neues Video mit Fach, Land und Schulform aus den Einstellungen; Vorschläge aus dem Jahrgang */
+function neuesVideo(art: Neu): Lernvideo {
+  const s = useAppSettings.getState().settings
+  const fachId = s.eigeneFaecher?.[0] ?? 'englisch'
+  const ziel = {
+    fachId,
+    fach: subjectById(fachId).label,
+    jahrgang: 7,
+    bundeslandId: s.defaults?.stateId,
+    bundesland: s.defaults?.stateId,
+    schulformId: s.defaults?.schoolTypeId
+  }
+  const jetzt = new Date().toISOString()
+  return {
+    id: neueId(),
+    titel: 'Neues Lernvideo',
+    art: art === 'notebooklm' ? 'datei' : art,
+    thema: '',
+    lernziel: '',
+    ziel,
+    stufe: 'standard',
+    ...vorschlaegeFuer(ziel, Boolean(zielsprache(fachId))),
+    fragen: [],
+    fragenAn: art === 'erklaerfilm',
+    herkunft: art === 'erklaerfilm' ? 'ki' : art === 'notebooklm' ? 'notebooklm' : 'eigen',
+    erstellt: jetzt,
+    geaendert: jetzt
+  }
+}
+
+/** Basis- bzw. Plus-Fassung: eigenes Video mit derselben Zielgruppe, das Drehbuch schreibt die KI neu */
+function fassung(v: Lernvideo, stufe: Exclude<VideoStufe, 'standard'>): Lernvideo {
+  const jetzt = new Date().toISOString()
+  const { url: _u, ton: _t, datei: _d, geloescht: _g, drehbuchFrei: _f, ...rest } = v
+  return {
+    ...rest,
+    id: neueId(),
+    titel: `${v.titel.replace(/ \((Basis|Plus)\)$/, '')} (${stufe === 'basis' ? 'Basis' : 'Plus'})`,
+    stufe,
+    grundVideo: v.id,
+    drehbuch: undefined,
+    fragen: [],
+    sprachNiveau: stufe === 'basis' && v.sprachNiveau !== 'einfach' ? 'einfach' : v.sprachNiveau,
+    erstellt: jetzt,
+    geaendert: jetzt
+  }
+}
+
+const standText = (v: Lernvideo): { text: string; farbe: string } => {
+  if (v.geloescht) return { text: 'Papierkorb', farbe: 'red' }
+  if (v.art === 'erklaerfilm') {
+    if (v.ton) return { text: 'Vertont', farbe: 'green' }
+    if (v.drehbuchFrei) return { text: 'Geprüft', farbe: 'teal' }
+    if (v.drehbuch?.length) return { text: 'Drehbuch', farbe: 'yellow' }
+    return { text: 'Entwurf', farbe: 'gray' }
+  }
+  if (v.art === 'datei') return v.datei ? { text: 'Bereit', farbe: 'green' } : { text: 'Ohne Datei', farbe: 'gray' }
+  return v.link?.url ? { text: 'Bereit', farbe: 'green' } : { text: 'Ohne Adresse', farbe: 'gray' }
+}
+
+const dauer = (v: Lernvideo): string =>
+  v.ton?.sekunden ? dauerText(v.ton.sekunden) : v.datei?.sekunden ? dauerText(v.datei.sekunden) : v.drehbuch?.length ? `≈ ${dauerText(geschaetzteSekunden(v))}` : '–'
+
+export default function LernvideosModule(): React.JSX.Element {
+  const [liste, setListe] = useState<Lernvideo[] | null>(null)
+  const [offen, setOffen] = useState<Lernvideo | null>(null)
+  const [filter, setFilter] = useState<Filter>('alle')
+  const [suche, setSuche] = useState('')
+  const [abrufe, setAbrufe] = useState<Record<string, number>>({})
+  const [loeschen, setLoeschen] = useState<Lernvideo | null>(null)
+
+  const laden = useCallback(async () => {
+    try {
+      setListe(await window.api.lernvideos.liste())
+    } catch (e) {
+      notifyError(e, 'Lernvideos nicht geladen')
+      setListe([])
+    }
+    if (aufServer())
+      void holen<Record<string, { abrufe: number }>>('/server/lernvideo/stand').then(
+        (s) => setAbrufe(Object.fromEntries(Object.entries(s).map(([id, x]) => [id, x.abrufe]))),
+        () => undefined
+      )
+  }, [])
+  useEffect(() => {
+    if (!offen) void laden()
+  }, [offen, laden])
+
+  const neu = async (art: Neu): Promise<void> => {
+    const v = neuesVideo(art)
+    try {
+      await window.api.lernvideos.speichern(v)
+      setOffen(v)
+    } catch (e) {
+      notifyError(e, 'Lernvideo nicht angelegt')
+    }
+  }
+
+  const fassungAnlegen = async (v: Lernvideo, stufe: 'basis' | 'plus'): Promise<void> => {
+    const f = fassung(v, stufe)
+    try {
+      await window.api.lernvideos.speichern(f)
+      if (f.art === 'erklaerfilm' && f.thema.trim()) drehbuchErstellen(f)
+      setOffen(f)
+    } catch (e) {
+      notifyError(e, 'Fassung nicht angelegt')
+    }
+  }
+
+  const korb = async (v: Lernvideo, hinein: boolean): Promise<void> => {
+    try {
+      await window.api.lernvideos.korb(v.id, hinein)
+      notifySuccess(hinein ? `In den Papierkorb gelegt – ${LERNVIDEO_KORB_TAGE} Tage wiederherstellbar` : 'Wiederhergestellt')
+      setLoeschen(null)
+      await laden()
+    } catch (e) {
+      notifyError(e, hinein ? 'Nicht gelöscht' : 'Nicht wiederhergestellt')
+    }
+  }
+
+  const sichtbar = useMemo(() => {
+    const q = suche.trim().toLowerCase()
+    return (liste ?? []).filter((v) => {
+      if (filter === 'korb' ? !v.geloescht : v.geloescht) return false
+      if (filter !== 'alle' && filter !== 'korb' && v.art !== filter) return false
+      if (!q) return true
+      return [v.titel, v.thema, v.ziel.fach, v.ziel.lerngruppe?.name ?? '', ...(v.drehbuch ?? []).map((s) => s.sprechtext)].some((t) => t.toLowerCase().includes(q))
+    })
+  }, [liste, filter, suche])
+
+  if (offen)
+    return (
+      <Container size="xl" py="md">
+        <LernvideoEditor key={offen.id} start={offen} onZurueck={() => setOffen(null)} />
+      </Container>
+    )
+
+  const fassungen = (v: Lernvideo): Lernvideo[] => (liste ?? []).filter((x) => x.grundVideo === v.id && !x.geloescht)
+
+  return (
+    <Container size="xl" py="md">
+      <AppKopf
+        suche={false}
+        links={
+          <SegmentedControl
+            value={filter}
+            onChange={(f) => setFilter(f as Filter)}
+            data={[
+              { value: 'alle', label: 'Alle' },
+              { value: 'erklaerfilm', label: 'Erklärfilme' },
+              { value: 'datei', label: 'Dateien' },
+              { value: 'link', label: 'Links' },
+              { value: 'korb', label: 'Papierkorb' }
+            ]}
+            data-lernvideo-filter
+          />
+        }
+        rechts={
+          <TextInput
+            leftSection={<IconSearch size={14} />}
+            placeholder="Suchen"
+            value={suche}
+            onChange={(e) => setSuche(e.currentTarget.value)}
+            data-lernvideo-suche
+          />
+        }
+        hauptknopf={
+          <Menu position="bottom-end" withinPortal>
+            <Menu.Target>
+              <Button leftSection={<IconPlus size={16} />} data-lernvideo-neu>
+                Neues Lernvideo
+              </Button>
+            </Menu.Target>
+            <Menu.Dropdown>
+              <Menu.Item leftSection={<IconSparkles size={16} />} onClick={() => void neu('erklaerfilm')} data-lernvideo-neu-art="erklaerfilm">
+                Erklärfilm mit KI (Folien + Stimme)
+              </Menu.Item>
+              <Menu.Item leftSection={<IconMovie size={16} />} onClick={() => void neu('notebooklm')} data-lernvideo-neu-art="notebooklm">
+                Video aus NotebookLM
+              </Menu.Item>
+              <Menu.Item leftSection={<IconFileUpload size={16} />} onClick={() => void neu('datei')} data-lernvideo-neu-art="datei">
+                Eigene Videodatei
+              </Menu.Item>
+              <Menu.Item leftSection={<IconLink size={16} />} onClick={() => void neu('link')} data-lernvideo-neu-art="link">
+                Link zu einem Video
+              </Menu.Item>
+            </Menu.Dropdown>
+          </Menu>
+        }
+      />
+
+      {liste === null ? (
+        <Center py="xl">
+          <Loader />
+        </Center>
+      ) : !sichtbar.length ? (
+        <Alert mt="md" color="gray">
+          {filter === 'korb' ? 'Der Papierkorb ist leer.' : liste.length ? 'Keine Lernvideos zu dieser Auswahl.' : 'Noch keine Lernvideos – oben rechts „Neues Lernvideo".'}
+        </Alert>
+      ) : (
+        <Table mt="md" highlightOnHover verticalSpacing="xs" data-lernvideo-tabelle>
+          <Table.Thead>
+            <Table.Tr>
+              <Table.Th>Lernvideo</Table.Th>
+              <Table.Th>Zielgruppe</Table.Th>
+              <Table.Th>Dauer</Table.Th>
+              <Table.Th>Stand</Table.Th>
+              {aufServer() && <Table.Th>Abrufe</Table.Th>}
+              <Table.Th />
+            </Table.Tr>
+          </Table.Thead>
+          <Table.Tbody>
+            {sichtbar.map((v) => {
+              const st = standText(v)
+              return (
+                <Table.Tr key={v.id} data-lernvideo-zeile={v.id} style={{ cursor: v.geloescht ? undefined : 'pointer' }} onClick={() => !v.geloescht && setOffen(v)}>
+                  <Table.Td>
+                    <Text fw={600}>{v.titel}</Text>
+                    <Group gap={4}>
+                      <Text size="xs" c="dimmed">
+                        {ART_NAME[v.art]}
+                        {v.thema ? ` · ${v.thema}` : ''}
+                      </Text>
+                      {v.herkunft !== 'eigen' && (
+                        <Badge size="xs" variant="outline">
+                          {v.herkunft === 'notebooklm' ? 'NotebookLM' : 'KI'}
+                        </Badge>
+                      )}
+                      {v.stufe !== 'standard' && (
+                        <Badge size="xs" color={v.stufe === 'basis' ? 'teal' : 'grape'}>
+                          {v.stufe === 'basis' ? 'Basis' : 'Plus'}
+                        </Badge>
+                      )}
+                      {v.fragenAn && v.fragen.length > 0 && (
+                        <Badge size="xs" variant="light" color="orange">
+                          {v.fragen.length} Fragen
+                        </Badge>
+                      )}
+                    </Group>
+                  </Table.Td>
+                  <Table.Td>
+                    <Text size="sm">{v.ziel.fach}</Text>
+                    <Text size="xs" c="dimmed">
+                      Kl. {v.ziel.jahrgang}
+                      {v.ziel.niveau ? ` · ${v.ziel.niveau}` : ''}
+                      {v.ziel.lerngruppe ? ` · ${v.ziel.lerngruppe.name}` : ''}
+                    </Text>
+                  </Table.Td>
+                  <Table.Td>{dauer(v)}</Table.Td>
+                  <Table.Td>
+                    <Badge color={st.farbe} variant="light">
+                      {st.text}
+                    </Badge>
+                    {v.geloescht && (
+                      <Text size="xs" c="dimmed">
+                        bis {new Date(korbBis(v.geloescht)).toLocaleDateString('de-DE')}
+                      </Text>
+                    )}
+                  </Table.Td>
+                  {aufServer() && <Table.Td>{abrufe[v.id] ?? 0}</Table.Td>}
+                  <Table.Td onClick={(e) => e.stopPropagation()}>
+                    <Group gap={4} justify="flex-end" wrap="nowrap">
+                      {v.geloescht ? (
+                        <Button size="xs" variant="light" leftSection={<IconRestore size={14} />} onClick={() => void korb(v, false)} data-lernvideo-wiederherstellen>
+                          Wiederherstellen
+                        </Button>
+                      ) : (
+                        <>
+                          <Tooltip label="Bearbeiten">
+                            <ActionIcon variant="subtle" onClick={() => setOffen(v)} aria-label="Bearbeiten">
+                              <IconPencil size={16} />
+                            </ActionIcon>
+                          </Tooltip>
+                          <Menu position="bottom-end" withinPortal>
+                            <Menu.Target>
+                              <ActionIcon variant="subtle" aria-label="Mehr" data-lernvideo-mehr>
+                                <IconDots size={16} />
+                              </ActionIcon>
+                            </Menu.Target>
+                            <Menu.Dropdown>
+                              {v.stufe === 'standard' && (
+                                <>
+                                  <Menu.Item onClick={() => void fassungAnlegen(v, 'basis')} data-lernvideo-fassung="basis">
+                                    Basis-Fassung erstellen (Förderung)
+                                  </Menu.Item>
+                                  <Menu.Item onClick={() => void fassungAnlegen(v, 'plus')} data-lernvideo-fassung="plus">
+                                    Plus-Fassung erstellen (Forderung)
+                                  </Menu.Item>
+                                  <Menu.Divider />
+                                </>
+                              )}
+                              <Menu.Item color="red" leftSection={<IconTrash size={14} />} onClick={() => setLoeschen(v)} data-lernvideo-loeschen>
+                                Löschen …
+                              </Menu.Item>
+                            </Menu.Dropdown>
+                          </Menu>
+                        </>
+                      )}
+                    </Group>
+                  </Table.Td>
+                </Table.Tr>
+              )
+            })}
+          </Table.Tbody>
+        </Table>
+      )}
+
+      <Modal opened={Boolean(loeschen)} onClose={() => setLoeschen(null)} title="Lernvideo löschen?" centered>
+        {loeschen && (
+          <Stack gap="sm">
+            <Text size="sm">„{loeschen.titel}" kommt in den Papierkorb und lässt sich {LERNVIDEO_KORB_TAGE} Tage lang wiederherstellen.</Text>
+            {loeschen.url && (
+              <Alert color="orange" data-lernvideo-loeschen-warnung>
+                Das Video hat eine Adresse für Lernende (QR-Code). Sie spielt noch {LERNVIDEO_KORB_TAGE} Tage weiter, danach nicht mehr – gedruckte QR-Codes führen dann ins Leere.
+              </Alert>
+            )}
+            {fassungen(loeschen).length > 0 && (
+              <Alert color="yellow">Die Basis- bzw. Plus-Fassung bleibt erhalten ({fassungen(loeschen).map((f) => f.titel).join(', ')}).</Alert>
+            )}
+            <Group justify="flex-end">
+              <Button variant="default" onClick={() => setLoeschen(null)}>
+                Abbrechen
+              </Button>
+              <Button color="red" onClick={() => void korb(loeschen, true)} data-lernvideo-loeschen-bestaetigen>
+                In den Papierkorb
+              </Button>
+            </Group>
+          </Stack>
+        )}
+      </Modal>
+    </Container>
+  )
+}

@@ -22,7 +22,6 @@ import {
   Group,
   Loader,
   Modal,
-  MultiSelect,
   Progress,
   SegmentedControl,
   Select,
@@ -56,7 +55,7 @@ import GrammatikAuswahl from '../arbeitsblatt/steps/GrammatikAuswahl'
 import { SUBJECTS } from '../arbeitsblatt/model/subjects'
 import { Zugang } from '../onlinetest/OnlinetestModule'
 import { holen, senden } from '../onlinetest/serverApi'
-import { useAlleLernenden } from './LernendeWahl'
+import { EinzelneLernendeSuche } from './LernendeWahl'
 import { VerbFreigabe } from './VerbFreigabe'
 import { istVerbSprache, type VerbEintrag } from '@shared/verben'
 import { formSpalten, verbAufgaben, verbKarten } from '@shared/verbTraining'
@@ -344,7 +343,6 @@ export function Freigeben({ schliessen, vorgabe }: { schliessen: () => void; vor
   // „Planen …" (09.10.2026, wie bei Vokabeln): gilt beim Freigeben nach der Sichtung
   const [plan, setPlan] = useState<PlanWahl>(planStart)
   const { gruppen } = useLerngruppen()
-  const alleLernenden = useAlleLernenden()
   const fach = faecher.find((f) => f.id === fachId)
   /*
    * Themenauswahl wie im Arbeitsblatt (GrammatikAuswahl, abgestimmt 06.10.2026). Seit 07.10.2026 mehrere Themen
@@ -855,15 +853,7 @@ export function Freigeben({ schliessen, vorgabe }: { schliessen: () => void; vor
               ) : art === 'gruppe' ? (
                 <Select label="Lerngruppe" data={gruppenAuswahl(gruppen)} value={gruppe} onChange={setGruppe} placeholder="wählen …" data-grammatik-gruppe />
               ) : art === 'einzeln' ? (
-                <MultiSelect
-                  label="Lernende"
-                  data={alleLernenden.daten}
-                  value={einzelne}
-                  onChange={setEinzelne}
-                  searchable
-                  clearable
-                  placeholder="Namen suchen …"
-                />
+                <EinzelneLernendeSuche label="Lernende" value={einzelne} onChange={setEinzelne} />
               ) : (
                 <Text size="sm" c="dimmed">
                   Wer den QR-Code scannt, übt mit – mit Konto direkt, sonst mit Vorname und Anfangsbuchstabe.

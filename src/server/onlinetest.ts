@@ -71,6 +71,7 @@ import { terminBereinigt, terminSichtbar, type OnlineTermin } from '@shared/onli
 import { tagVon } from '@shared/schulkalender'
 import { akzeptierteListe, alternativeEntfernen, beimUrteil, listeSortiert, schonAkzeptierteMarkieren } from './akzeptierteAlternativen'
 import { spurEintragen, spurLoeschen, spurVon } from './bewertungSpur'
+import { alleVerknuepfungen, verknuepfungVon } from './kontoVerknuepfung'
 
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS lerngruppen (
@@ -249,7 +250,18 @@ export const vorschauGruppe = (lehrkraftId: string, klassenName: string): string
  * der Lehrkraft stand). Gäste nicht, gesperrte Konten nicht.
  */
 export function alleLernenden(): NutzerInfo[] {
-  return alleNutzer().filter((n) => n.rolle === 'schueler' && n.quelle !== 'gast' && !n.gesperrt)
+  /*
+   * Gastkonten, die mit einem IServ-Konto verbunden sind (10.12.2026, Befund der Lehrkraft: ein Schüler, der sich über
+   * IServ angemeldet hatte, fehlte in der Suche „einzelne Lernende"): Wer sich über IServ anmeldet und dabei mit seinem
+   * früheren Code-/QR-Gastkonto verbunden wird, bleibt technisch „gast" – ist aber ein echtes Schülerkonto.
+   */
+  const verbunden = new Set(alleVerknuepfungen().map((v) => v.nutzerId))
+  return alleNutzer().filter((n) => n.rolle === 'schueler' && (n.quelle !== 'gast' || verbunden.has(n.id)) && !n.gesperrt)
+}
+
+/** IServ-Benutzername eines verbundenen Gastkontos (z. B. „j.mustermann") – als zusätzlicher Suchbegriff */
+export function iservNameVon(nutzerId: string): string {
+  return verknuepfungVon(nutzerId)?.benutzer ?? ''
 }
 
 /**

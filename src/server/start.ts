@@ -89,6 +89,7 @@ import { oeffentlicheTexteRoute } from './oeffentlicheTexte'
 import { druckBeenden } from './druck'
 import { mitNamensschutz } from './namensschutz'
 import { hoertextRoute, mitFreigabe, skriptAusAnfrage } from './hoertexte'
+import { lernvideoRoute, videoAdresse } from './lernvideos'
 import { medienRoute } from './medien'
 import { dublettenMelder, dublettenPruefen, medienKorpusQuelle } from '../main/services/storage/medienbank'
 import { serverKorpus } from './wartungMedienBedeutungen'
@@ -203,8 +204,10 @@ async function main(): Promise<void> {
   setzeEntferner(roh)
   // Hörtexte: jede Aufnahme bekommt eine Adresse für den QR-Code (hoertexte.ts)
   const aufruf = async (kanal: string, args: unknown[]): Promise<unknown> => {
-    const wert = await geschuetzt(kanal, args)
     const n = aktuellerNutzer()
+    // Lernvideos (10.12.2026): die Adresse /v/<kennung> vergibt der Server
+    if (n && kanal === 'lernvideos:adresse') return videoAdresse(n.id, String(args[0] ?? ''), adresse)
+    const wert = await geschuetzt(kanal, args)
     // Transkript für Lernende (23.10.2026): das vertonte Skript geht mit in die Freigabe
     if (n && (kanal === 'audio:speak' || kanal === 'audio:import')) return mitFreigabe(wert, n.id, adresse, undefined, kanal === 'audio:speak' ? skriptAusAnfrage(args[0]) : undefined)
     return wert
@@ -273,6 +276,8 @@ async function main(): Promise<void> {
       // Vorgaben der Fächer: Curriculum und Standards, gepflegt von den Fachobleuten (13.10.2026, fachvorgaben.ts)
       fachvorgabenRoute(),
       hoertextRoute,
+      // Lernvideos für Lernende /v/<kennung> und Stand für die Lehrkraft (10.12.2026, lernvideos.ts)
+      lernvideoRoute,
       // Medienbank der Vokabeln für Lernende (05.10.2026)
       medienRoute,
       feedbackRoute(aufruf, adresse),

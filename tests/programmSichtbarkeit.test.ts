@@ -21,6 +21,8 @@ describe('Reihenfolge der Programme', () => {
       'tafelbild',
       // Hörtexte (10.12.2026) hinter den Tafelbildern
       'hoertexte',
+      // Lernvideos (10.12.2026) hinter den Hörtexten
+      'lernvideos',
       'elternbrief',
       'vokabelliste'
     ])
@@ -50,6 +52,8 @@ describe('Programme nach eigenen Fächern', () => {
       'klassenarbeit',
       'rueckmeldung',
       'tafelbild',
+      // Lernvideos (10.12.2026) für jedes Fach
+      'lernvideos',
       'elternbrief'
     ])
   })
@@ -61,6 +65,8 @@ describe('Programme nach eigenen Fächern', () => {
       'klassenarbeit',
       'rueckmeldung',
       'tafelbild',
+      // Lernvideos (10.12.2026) für jedes Fach
+      'lernvideos',
       'elternbrief'
     ])
   })

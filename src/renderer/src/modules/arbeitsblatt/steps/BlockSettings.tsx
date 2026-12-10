@@ -1,5 +1,7 @@
 import { STUFEN_WERTE, stufenLabel } from '../../../shared/verstehen/stufen'
 import ProtokollEinstellungen from './ProtokollEinstellungen'
+import { Fragment } from 'react'
+import { LernvideoWahl } from '../../lernvideos/LernvideoWahl'
 import { Anchor, Button, Group, Popover, Select, Slider, Stack, Switch, Text, Textarea, TextInput } from '@mantine/core'
 import ZahlFeld from '../../../shared/components/ZahlFeld'
 import { wortzahl } from '../generation/kuerzung'
@@ -1045,7 +1047,20 @@ export function BlockSettings({
             </>
           )}
           {block.type === 'video' && (
-            <>
+            <Fragment key={block.url}>
+              {/* Lernvideo-App (10.12.2026): eigenes Lernvideo samt Adresse für den QR-Code übernehmen */}
+              <LernvideoWahl
+                onWahl={(u) =>
+                  update((d) => {
+                    if (d.type !== 'video') return
+                    d.sourceTitle = u.titel
+                    d.url = u.url
+                    d.platform = 'Schul-Apps (Lernvideo)'
+                    if (u.minuten) d.minutes = u.minuten
+                    d.section = ''
+                  })
+                }
+              />
               <TextInput
                 size="xs"
                 label="Titel des Videos"
@@ -1079,7 +1094,7 @@ export function BlockSettings({
               <Text size="xs" c="dimmed">
                 Zeitmarken und Hinweise für die Lehrkraft stehen im Lösungsteil dieses Bausteins.
               </Text>
-            </>
+            </Fragment>
           )}
         </Stack>
       </Popover.Dropdown>

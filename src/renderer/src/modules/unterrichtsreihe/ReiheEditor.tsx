@@ -8,7 +8,7 @@
  * die echte Schülerseite als Musterschüler (ReiheVorschau.tsx), der Ablauf-Simulator heißt im Expertenmodus „Ablauf testen".
  */
 import { AlleOptionen, NurExperte, OptionenBereich } from '../../shared/components/NurExperte'
-import { useAlleLernenden } from '../lernen/LernendeWahl'
+import { EinzelneLernendeSuche } from '../lernen/LernendeWahl'
 import HaeufigSelect from '../../shared/components/HaeufigSelect'
 import {
   ActionIcon,
@@ -1155,7 +1155,6 @@ export function Zuweisen({ reiheId, reihe, schliessen, gruppeVorwahl }: { reiheI
   }, [])
   const inGruppe = alle.filter((m) => m.gruppeId === gruppe)
   // Einzelne Lernende: alle Schülerkonten der Schule, nach Klasse (03.10.2026)
-  const alleLernenden = useAlleLernenden()
   if (qr)
     return (
       <Modal opened onClose={schliessen} title="Reihe für Gäste – QR-Code" size="lg">
@@ -1222,17 +1221,12 @@ export function Zuweisen({ reiheId, reihe, schliessen, gruppeVorwahl }: { reiheI
             denselben Code dazu.
           </Text>
         ) : (
-          <MultiSelect
+          <EinzelneLernendeSuche
             label="Lernende"
-            description="Alle Schülerkonten der Schule, nach Klasse – zum Beispiel für eine Förder- oder Fordergruppe."
-            data={alleLernenden.daten}
+            beschreibung="Alle Schülerkonten der Schule – Name oder Klasse eintippen, zum Beispiel für eine Förder- oder Fordergruppe."
             value={einzelne}
             onChange={setEinzelne}
-            searchable
-            clearable
-            nothingFoundMessage="Kein Schülerkonto mit diesem Namen"
-            placeholder={alleLernenden.geladen && !alleLernenden.anzahl ? 'Noch keine Schülerkonten angelegt' : 'Namen suchen …'}
-            data-zuweisen-einzelne
+            attribut="data-zuweisen-einzelne"
           />
         )}
         <NurExperte>

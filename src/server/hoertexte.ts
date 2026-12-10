@@ -27,6 +27,7 @@ import { join } from 'node:path'
 import { datenbank, fehlerKurz, protokolliereServer, type NutzerInfo } from './datenbank'
 import { nutzerOrdner } from './pfade'
 import { json, type Anfrage } from './http'
+import { klarZumStreamen } from './shims/fs'
 
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS hoertext_freigaben (
@@ -300,6 +301,8 @@ export async function hoertextRoute(k: Anfrage): Promise<boolean> {
   }
   const datei = aufnahmeDatei(f)
   if (!datei) return (k.res.writeHead(410, { 'content-type': 'text/plain; charset=utf-8' }).end('Dieser Hörtext ist nicht mehr verfügbar.'), true)
+  // Versehentlich verschlüsselt abgelegte Aufnahmen (bis 0.4.391, shims/fs.ts) einmal klar zurückschreiben
+  klarZumStreamen(datei)
   const groesse = statSync(datei).size
   // Bereichsanfragen: Safari auf dem iPad spielt Ton nur damit ab
   const bereich = /^bytes=(\d*)-(\d*)$/.exec(String(k.req.headers.range ?? ''))

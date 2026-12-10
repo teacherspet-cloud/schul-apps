@@ -13,7 +13,7 @@
 import { useDokumentOeffner, useUebersichtZeiger } from '../../shared/navigation'
 import { ListenSuche } from '../../shared/components/AppSuche'
 import { AppKopf, useProgrammFarbe } from '../../shared/components/AppKopf'
-import { useAlleLernenden } from './LernendeWahl'
+import { EinzelneLernendeSuche } from './LernendeWahl'
 import {
   ActionIcon,
   Badge,
@@ -23,7 +23,6 @@ import {
   Group,
   Loader,
   Modal,
-  MultiSelect,
   SegmentedControl,
   Select,
   SimpleGrid,
@@ -364,7 +363,6 @@ function Freigeben({ schliessen }: { schliessen: () => void }): React.JSX.Elemen
   useEffect(() => {
     if (auswahl) setTitel(auswahl.titel)
   }, [auswahl])
-  const alleLernenden = useAlleLernenden()
   const los = async (): Promise<void> => {
     if (nurGrammatik) {
       if (!sprache) return
@@ -475,16 +473,7 @@ function Freigeben({ schliessen }: { schliessen: () => void }): React.JSX.Elemen
             data-vokabel-gruppe
           />
         ) : (
-          <MultiSelect
-            label="Lernende"
-            data={alleLernenden.daten}
-            value={einzelne}
-            onChange={setEinzelne}
-            searchable
-            clearable
-            nothingFoundMessage="Kein Schülerkonto mit diesem Namen"
-            placeholder="Namen suchen …"
-          />
+          <EinzelneLernendeSuche label="Lernende" value={einzelne} onChange={setEinzelne} />
         )}
         {art !== 'code' && (
           <Switch

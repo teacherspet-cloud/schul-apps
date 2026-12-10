@@ -27,7 +27,7 @@ import { alleNutzer, datenbank, fehlerKurz, nutzerAnlegen, nutzerNachId, OHNE_VO
 import { imNutzer } from './kontext'
 import { alsNutzer, json, setzeSitzungsCookie, type Anfrage, type Aufruf } from './http'
 import { GAST_BREMSE_MELDUNG, gastBremse } from './bremse'
-import { alleLernenden, gastInLerngruppe, gastName, gehoertZu, klasseVon, lerngruppe, lerngruppenVon, mitgliederVon } from './onlinetest'
+import { alleLernenden, iservNameVon, gastInLerngruppe, gastName, gehoertZu, klasseVon, lerngruppe, lerngruppenVon, mitgliederVon } from './onlinetest'
 import { iservBereit } from './anmeldung'
 import { spitznameBeitritt, spitznamenAn, spitznamenPruefer, spitznamenSpalte, spitznamenZugriff } from './spitzname'
 import { mitNamensliste, registerVergessen } from './namensschutz'
@@ -651,7 +651,11 @@ export function feedbackRoute(aufruf: Aufruf, adresse = ''): (k: Anfrage) => Pro
       const eigene = new Set(lerngruppenVon(ich.id).flatMap((g) => mitgliederVon(g).map((n) => n.benutzer)))
       return (
         json(res, 200, {
-          lernende: alleLernenden().map((n) => ({ benutzer: n.benutzer, name: n.name || n.benutzer, klasse: klasseVon(n), eigen: eigene.has(n.benutzer) }))
+          lernende: alleLernenden().map((n) => {
+            // Mit IServ verbundene Gastkonten (10.12.2026): auch unter dem IServ-Namen findbar („j.mustermann")
+            const auch = n.quelle === 'gast' ? iservNameVon(n.id) : ''
+            return { benutzer: n.benutzer, name: n.name || n.benutzer, klasse: klasseVon(n), eigen: eigene.has(n.benutzer), ...(auch ? { auch } : {}) }
+          })
         }),
         true
       )
