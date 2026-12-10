@@ -148,6 +148,7 @@ export function worksheetMetaFor(exam: Exam, part?: ExamPart): WorksheetMeta {
     // Korrektur- und Notizrand wie beim Arbeitsblatt
     correctionMargin: m.correctionMargin,
     notesMargin: m.notesMargin,
+    wortzahlFremd: m.wortzahlFremd,
     anmerkungen: m.anmerkungen,
     showSchool: m.showSchool,
     aiCanary: m.aiCanary,

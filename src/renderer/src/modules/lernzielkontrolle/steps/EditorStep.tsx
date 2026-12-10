@@ -36,7 +36,8 @@ import { aiCall, useLernzielkontrolle } from '../store'
 import { KURZTEST_FILTER, serializeKurztest } from '../project'
 import { defaultKurztestName } from '../library'
 import EditorLeiste from '../../../shared/components/EditorLeiste'
-import BlattoptionenFelder from '../../../shared/components/BlattoptionenFelder'
+import { subjectById } from '../../arbeitsblatt/model/subjects'
+import BlattoptionenFelder, { wortzahlSchalter } from '../../../shared/components/BlattoptionenFelder'
 import { anmerkungsArt, hatAnmerkungen } from '../../arbeitsblatt/didactics/anmerkungen'
 import CanaryDialog from '../../../shared/components/CanaryDialog'
 import { canaryWordFor } from '../../../shared/aiCanary'
@@ -386,6 +387,7 @@ function EditorInhalt(): React.JSX.Element {
             schulangaben={{ checked: test.meta.showSchool !== false, onChange: (an) => update((d) => (d.meta.showSchool = an)) }}
             korrekturrand={{ checked: Boolean(test.meta.correctionMargin), onChange: (an) => update((d) => (d.meta.correctionMargin = an)) }}
             notizrand={voll ? { checked: Boolean(test.meta.notesMargin), onChange: (an) => update((d) => (d.meta.notesMargin = an)) } : undefined}
+            wortzahlFremd={wortzahlSchalter(test.meta, subjectById(test.meta.subjectId).foreignLanguage, (an) => update((d) => (d.meta.wortzahlFremd = an)))}
             anmerkungen={
               voll
                 ? hatAnmerkungen(test.varianten.flatMap((v) => v.blocks))

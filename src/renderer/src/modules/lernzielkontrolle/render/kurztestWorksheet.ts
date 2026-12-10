@@ -92,6 +92,7 @@ export function worksheetMetaForKurztest(test: Kurztest): WorksheetMeta {
     showSchool: m.showSchool,
     correctionMargin: m.correctionMargin,
     notesMargin: m.notesMargin,
+    wortzahlFremd: m.wortzahlFremd,
     anmerkungen: m.anmerkungen,
     aiCanary: m.aiCanary,
     aiCanaryWords: m.aiCanaryWords,

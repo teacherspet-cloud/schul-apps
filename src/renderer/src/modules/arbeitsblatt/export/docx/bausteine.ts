@@ -30,7 +30,7 @@ import { galleryColumns, LONG_TEXT_CHARS, shortLink, splitParagraphs } from '../
 import { COPYRIGHT_NOTE, QR_NOTE, videoKindById } from '../../didactics/videoTasks'
 import { AI_AUDIO_NOTE, audioRulesFor, playsLabelFor } from '../../didactics/audioRules'
 import { headerLine } from '../../didactics/sourceHeader'
-import { AMPEL_KOPF, EINSCHAETZUNG_KOPF, kopfSpracheVon, wortzahlText } from '../../../../shared/kopfSprache'
+import { AMPEL_KOPF, EINSCHAETZUNG_KOPF, kopfSpracheVon, wortzahlSprache, wortzahlText } from '../../../../shared/kopfSprache'
 import { anmerkungenVon, anmerkungsArt, materialWortzahl, type Anmerkung } from '../../didactics/anmerkungen'
 import { gridDrawing } from '../../render/gridSvg'
 import { FIGUR_FARBE, konstruktionHoeheMm, konstruktionSkizze, mitKonstruktion } from '../../render/konstruktionSvg'
@@ -276,7 +276,7 @@ export async function blockInhalt(ctx: Ctx, block: WsBlock, numbers: Map<string,
             suppressLineNumbers: true,
             alignment: AlignmentType.RIGHT,
             spacing: { before: 60 },
-            children: [run(`(${wortzahlText(woerter, ctx.ws.meta.labelLanguage)})`, { size: Math.round(ctx.size * SATZ.wortzahlSchrift), color: '555555' })]
+            children: [run(`(${wortzahlText(woerter, wortzahlSprache(ctx.ws.meta, subjectById(ctx.ws.meta.subjectId).foreignLanguage))})`, { size: Math.round(ctx.size * SATZ.wortzahlSchrift), color: '555555' })]
           })
         )
       if (block.source)

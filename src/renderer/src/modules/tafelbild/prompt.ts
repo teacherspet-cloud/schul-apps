@@ -75,7 +75,7 @@ export const INHALT_SCHEMA = obj({
   beziehungen: arr(obj({ von: str(), nach: str(), beschriftung: str(), art: enumOf(['pfeil', 'doppelpfeil', 'linie']) })),
   aspekte: arr(str('Vergleichsaspekt (nur Tabelle)')),
   merksatz: obj({ titel: str('z. B. „Merke!"'), text: str(), lueckenWoerter: arr(str()) }),
-  hausaufgabe: str('kurz, mit Operator; leer, wenn keine'),
+  hausaufgabe: str('nur eine echte Hausaufgabe, die den Stundeninhalt übt, vertieft oder erweitert (keine Aufgabe der Stunde/des Arbeitsblatts); kurz, mit Operator; sonst leer'),
   zeichnungen: arr(
     obj({
       art: enumOf(ZEICHNUNG_ARTEN),

@@ -22,6 +22,7 @@ import { phraseSheetModus } from '../generation/prompts'
 import { zeigtUebersetzung } from '../didactics/phraseRules'
 import { anredeFuerMeta, anweisungenDeutsch, anweisungsSprache } from '../didactics/anrede'
 import { anredeText } from '../../../shared/anrede'
+import { wortzahlSprache } from '../../../shared/kopfSprache'
 import { druckDesign } from '../../../shared/fachfarben'
 import { boardList } from '../didactics/boardDesign'
 import { seitenSchluessel, type SeitenKandidat } from './deckblatt'
@@ -186,6 +187,7 @@ export function contextFor(ws: Worksheet, sheet: Sheet, mode: WsMode, extra: Par
     wordLimit: ws.meta.wordLimit,
     subjectId: ws.meta.subjectId,
     labelLanguage: ws.meta.labelLanguage,
+    wortzahlSprache: wortzahlSprache(ws.meta, subjectById(ws.meta.subjectId).foreignLanguage),
     anweisungsSprache: anweisungsSprache(ws.meta),
     anrede: anredeFuerMeta(ws.meta),
     // Textauswahl-Menü (01.10.2026): nur Fach, Jahrgang, Schulform, Thema – keine Personendaten

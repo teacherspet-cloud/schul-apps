@@ -65,7 +65,8 @@ import { deckblattVorschau } from '../../render/deckblattVorschau'
 import { deckblattBilder } from '../../render/deckblattBilder'
 import { DeckblattSeitenwahl, DeckblattWerkzeuge } from '../DeckblattWerkzeuge'
 import EditorLeiste from '../../../../shared/components/EditorLeiste'
-import BlattoptionenFelder from '../../../../shared/components/BlattoptionenFelder'
+import { subjectById } from '../../model/subjects'
+import BlattoptionenFelder, { wortzahlSchalter } from '../../../../shared/components/BlattoptionenFelder'
 import { anmerkungsArt, hatAnmerkungen } from '../../didactics/anmerkungen'
 import CanaryDialog from '../../../../shared/components/CanaryDialog'
 import IllustrationenOption from '../IllustrationenOption'
@@ -738,6 +739,7 @@ function EditorInhalt(): React.JSX.Element {
             nachSchule={voll ? <IllustrationenOption ws={ws} update={update} /> : undefined}
             korrekturrand={voll ? { checked: Boolean(ws.meta.correctionMargin), onChange: (an) => update((w) => (w.meta.correctionMargin = an)) } : undefined}
             notizrand={voll ? { checked: Boolean(ws.meta.notesMargin), onChange: (an) => update((w) => (w.meta.notesMargin = an)) } : undefined}
+            wortzahlFremd={wortzahlSchalter(ws.meta, subjectById(ws.meta.subjectId).foreignLanguage, (an) => update((w) => (w.meta.wortzahlFremd = an)))}
             anmerkungen={
               voll && hatAnmerkungen(ws.sheets.flatMap((s) => s.blocks))
                 ? { wert: anmerkungsArt(ws.meta), onChange: (art) => update((w) => (w.meta.anmerkungen = art)) }

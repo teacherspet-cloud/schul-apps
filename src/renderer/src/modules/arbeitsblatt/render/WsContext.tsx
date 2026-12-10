@@ -73,6 +73,8 @@ export interface WsContextValue {
   anweisungsSprache?: string
   /** Sprache der festen Beschriftungen (Klassenarbeit in der Fremdsprache: en/fr/es) */
   labelLanguage?: KopfSprache
+  /** Sprache der Wortanzahl unter Materialtexten (10.12.2026, shared/kopfSprache.ts `wortzahlSprache`) */
+  wortzahlSprache?: KopfSprache
   /** Anrede der Lernenden in den festen Texten der App: Sek I du, Sek II Sie (Paket 8b) */
   anrede?: Anrede
   /** Die Hörtexte liegen als Dateianlage im PDF – nur dann der Hinweis am Baustein */

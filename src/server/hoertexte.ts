@@ -255,13 +255,38 @@ async function transkriptRoute(k: Anfrage): Promise<boolean> {
   return (e ? json(res, 200, e) : json(res, 404, { fehler: 'Hörtext-Freigabe nicht gefunden.' }), true)
 }
 
+/** Pfad der Aufnahme – auch aus dem Papierkorb (hoertexte/korb, 30 Tage); null, wenn es sie nicht mehr gibt */
+function aufnahmeDatei(f: Pick<Fund, 'nutzer_id' | 'datei'>): string | null {
+  for (const teil of [[f.datei], ['korb', f.datei]]) {
+    const p = join(nutzerOrdner(f.nutzer_id), 'hoertexte', ...teil)
+    if (existsSync(p)) return p
+  }
+  return null
+}
+
+/** Abrufe der eigenen Hörtexte (Hörtext-App, 10.12.2026): GET /server/hoertext/abrufe → { kennung: abrufe } */
+function abrufeRoute(k: Anfrage): boolean {
+  const { req, res, sitzung, url } = k
+  if (url.pathname !== '/server/hoertext/abrufe' || req.method !== 'GET') return false
+  if (!sitzung) return (json(res, 401, { fehler: 'Nicht angemeldet.' }), true)
+  if (sitzung.nutzer.rolle === 'schueler') return (json(res, 403, { fehler: 'Nur für Lehrkräfte.' }), true)
+  const zeilen = db().prepare('SELECT kennung, abrufe FROM hoertext_freigaben WHERE nutzer_id = ?').all(sitzung.nutzer.id) as unknown as {
+    kennung: string
+    abrufe: number
+  }[]
+  json(res, 200, Object.fromEntries(zeilen.map((z) => [z.kennung, z.abrufe])))
+  return true
+}
+
 /** /h/<kennung> und /h/<kennung>/ton.mp3 – ohne Anmeldung; dazu die Transkript-Einstellung der Lehrkraft */
 export async function hoertextRoute(k: Anfrage): Promise<boolean> {
   if (await transkriptRoute(k)) return true
+  if (abrufeRoute(k)) return true
   const m = /^\/h\/([A-Za-z0-9_-]+)(\/ton\.mp3)?$/.exec(k.url.pathname)
   if (!m || k.req.method !== 'GET') return false
   const f = finde(m[1])
   if (!f) return (k.res.writeHead(404, { 'content-type': 'text/plain; charset=utf-8' }).end('Dieser Hörtext ist nicht (mehr) freigegeben.'), true)
+  // Hörtext-App (10.12.2026): Eine gelöschte Aufnahme liegt 30 Tage im Papierkorb und spielt so lange weiter
   if (!m[2]) {
     // Transkript nur, wenn die Freigabe es dieser Person erlaubt – sonst kommt der Text gar nicht erst zum Gerät
     const text = f.transkript.trim() && transkriptErlaubt(transkriptWahlVon(f.transkript_wahl), k.sitzung?.nutzer) ? f.transkript : ''
@@ -273,8 +298,8 @@ export async function hoertextRoute(k: Anfrage): Promise<boolean> {
     k.res.end(abspielseite(m[1], f.titel, text))
     return true
   }
-  const datei = join(nutzerOrdner(f.nutzer_id), 'hoertexte', f.datei)
-  if (!existsSync(datei)) return (json(k.res, 404, { fehler: 'Die Aufnahme fehlt.' }), true)
+  const datei = aufnahmeDatei(f)
+  if (!datei) return (k.res.writeHead(410, { 'content-type': 'text/plain; charset=utf-8' }).end('Dieser Hörtext ist nicht mehr verfügbar.'), true)
   const groesse = statSync(datei).size
   // Bereichsanfragen: Safari auf dem iPad spielt Ton nur damit ab
   const bereich = /^bytes=(\d*)-(\d*)$/.exec(String(k.req.headers.range ?? ''))

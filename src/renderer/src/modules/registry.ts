@@ -18,6 +18,7 @@ const UnterrichtsreiheModule = lazy(() => import('./unterrichtsreihe/Unterrichts
 const VerwaltungModule = lazy(() => import('./verwaltung/VerwaltungModule'))
 const GrammatikformenModule = lazy(() => import('./grammatikformen/GrammatikformenModule'))
 const SprechpruefungenModule = lazy(() => import('./sprechpruefungen/SprechpruefungenModule'))
+const HoertexteModule = lazy(() => import('./hoertexte/HoertexteModule'))
 import { siehtLehrwerkApps } from '../shared/fachobleute'
 import { aufServer, serverIch } from '../shared/plattform'
 import { PROGRAMM_FAECHER, SPRACH_FAECHER, type ProgrammFaecher } from '../shared/programmSichtbarkeit'
@@ -246,6 +247,19 @@ export const modules: SchulModule[] = [
     faecher: PROGRAMM_FAECHER.tafelbild,
     component: TafelbildModule
   },
+  // Hörtexte (10.12.2026, Wunsch der Lehrkraft): alle Hörverstehenstexte der Materialien an einer Stelle
+  {
+    id: 'hoertexte',
+    name: 'Hörtexte',
+    description:
+      'Alle Hörtexte aus Arbeitsblättern, Klassenarbeiten und Lernzielkontrollen: anhören, Skript und Stimmen bearbeiten, neu vertonen, QR-Code, Transkript für Lernende, Aufnahmen löschen und wiederherstellen.',
+    icon: programmSymbol('hoertexte', 'pink'),
+    color: 'pink',
+    illustration: illustration('hoertexte'),
+    leistenbild: leistenbild('hoertexte'),
+    faecher: PROGRAMM_FAECHER.hoertexte,
+    component: HoertexteModule
+  },
   {
     id: 'elternbrief',
     name: 'Elternbriefe',
@@ -347,7 +361,7 @@ export interface ModulGruppe {
 export const LEISTE_OBEN = ['meineklassen']
 export const MODUL_GRUPPEN: ModulGruppe[] = [
   { id: 'unterricht', name: 'Unterricht', apps: ['laufendereihen', 'freigaben', 'rueckmeldung', 'onlinetest', 'sprachenlernen'] },
-  { id: 'planung', name: 'Planung', apps: ['arbeitsblatt', 'unterrichtsreihe', 'tafelbild'] },
+  { id: 'planung', name: 'Planung', apps: ['arbeitsblatt', 'unterrichtsreihe', 'tafelbild', 'hoertexte'] },
   { id: 'pruefung', name: 'Tests', apps: ['vokabeltest', 'grammatiktest', 'lernzielkontrolle', 'klassenarbeit'] },
   { id: 'verwaltung', name: 'Organisation', apps: ['elternbrief', 'vokabelliste', 'grammatikformen', 'sprechpruefungen', 'verwaltung'] }
 ]

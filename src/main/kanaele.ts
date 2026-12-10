@@ -130,6 +130,7 @@ import type { BereichsUebernahme, Themenbereich, Zuordnung } from '@shared/theme
 import { bestand, pruefeSicherung, sicherung, werkszustand, wiederherstellen } from './services/storage/wartung'
 import { ruhendZustand } from './services/storage/ruhend'
 import { raeumeHoertexteAuf, verwaisteHoertexte } from './services/storage/hoertexteAufraeumen'
+import { aufnahmeAusKorb, aufnahmeInKorb, hoertextListe, hoertextSetzen } from './services/storage/hoertextBestand'
 import { erstellePaket, leseGeoeffnetesPaketEin, oeffnePaket } from './services/paket/wege'
 import { leseZertifikat, signierePdf } from './services/export/pdfSignatur'
 import type { PaketArt } from './services/paket/paket'
@@ -527,6 +528,11 @@ export function registriereKanaele(handle: Handle, u: Umgebung): void {
   handle('sheets:delete', (id: string) => (inDenKorb('arbeitsblatt', id), deleteWorksheet(id)))
   // Papierkorb (09.12.2026, Explorer Etappe 4): 30 Tage wiederherstellbar; Rückmeldungen nicht (Löschkonzept)
   handle('papierkorb:list', () => korbListe())
+  // Hörtext-App (10.12.2026): alle Hörtexte auflisten; Aufnahme in den Papierkorb (30 Tage) und zurück
+  handle('hoertexte:liste', () => hoertextListe())
+  handle('hoertexte:setzen', (art: string, docId: string, block: Record<string, unknown>) => hoertextSetzen(String(art), String(docId), block))
+  handle('hoertexte:aufnahme-in-korb', (datei: string, offen: string[]) => aufnahmeInKorb(String(datei), Array.isArray(offen) ? offen.map(String) : []))
+  handle('hoertexte:aufnahme-aus-korb', (datei: string, offen: string[]) => aufnahmeAusKorb(String(datei), Array.isArray(offen) ? offen.map(String) : []))
   handle('papierkorb:wiederherstellen', (id: string) => korbWiederherstellen(String(id)))
   handle('papierkorb:loeschen', (id: string) => korbEndgueltig(String(id)))
   handle('papierkorb:leeren', () => korbLeeren())

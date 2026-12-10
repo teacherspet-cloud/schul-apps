@@ -1438,6 +1438,8 @@ export interface WorksheetMeta {
    * durchgehend englisch beschriftet sind.
    */
   labelLanguage?: KopfSprache
+  /** Wortanzahl unter Materialtexten in der Fremdsprache (true) bzw. auf Deutsch (false); fehlt = wie labelLanguage (10.12.2026) */
+  wortzahlFremd?: boolean
   /**
    * Wort hinter dem Titel im Lösungsteil („– Lösungen"). Fehlt = „Lösungen". Die
    * Klassenarbeit setzt „Erwartungshorizont" – das ist dort der Fachbegriff, auch in

@@ -2,6 +2,7 @@ import { Checkbox, Select, Tooltip } from '@mantine/core'
 import type { DesignTemplate } from '@shared/design'
 import { KI_VERMERK_STANDARD, type KiHerkunft, type KiVermerk } from '@shared/kiKennzeichnung'
 import { canaryNote, canaryWordFor, canaryWords } from '../aiCanary'
+import { kopfSpracheVon, wortzahlIstFremd, wortzahlText, wortzahlUmschaltbar } from '../kopfSprache'
 import type { UeberthemaFelder } from '../ueberthema'
 import UeberthemaFeld from './UeberthemaFeld'
 import VorlagenfarbeSchalter from './VorlagenfarbeSchalter'
@@ -31,6 +32,23 @@ export interface KiTestOption {
   onAus: () => void
 }
 
+/** Umschalter „Wortanzahl in der Fremdsprache" für ein Blatt – undefined, wenn das Fach keine Fremdsprache hat */
+export function wortzahlSchalter(
+  meta: { labelLanguage?: string; wortzahlFremd?: boolean },
+  fremdsprache: string | undefined,
+  onChange: (an: boolean) => void
+): (Schalter & { sprache: string; beispiel: string }) | undefined {
+  if (!wortzahlUmschaltbar(fremdsprache)) return undefined
+  const code = kopfSpracheVon(fremdsprache)
+  let sprache = code as string
+  try {
+    sprache = new Intl.DisplayNames(['de'], { type: 'language' }).of(code) ?? code
+  } catch {
+    // ältere Umgebung: Kürzel
+  }
+  return { checked: wortzahlIstFremd(meta, fremdsprache), onChange, sprache, beispiel: `(${wortzahlText(245, code)})` }
+}
+
 export default function BlattoptionenFelder({
   designs,
   designId,
@@ -41,6 +59,7 @@ export default function BlattoptionenFelder({
   korrekturrand,
   notizrand,
   blocksatz,
+  wortzahlFremd,
   anmerkungen,
   fach,
   vorlagenfarbe,
@@ -58,6 +77,11 @@ export default function BlattoptionenFelder({
   korrekturrand?: Schalter
   notizrand?: Schalter
   blocksatz?: Schalter
+  /**
+   * Wortanzahl unter Materialtexten in der Fremdsprache („(245 words)") statt auf Deutsch (10.12.2026, Wunsch der
+   * Lehrkraft). Nur bei Fächern mit Fremdsprache; `sprache` = deren Name für die Beschriftung.
+   */
+  wortzahlFremd?: Schalter & { sprache: string; beispiel: string }
   /**
    * Fußnoten oder Endnoten (01.10.2026) – nur übergeben, wenn ein Material Anmerkungen hat
    * (didactics/anmerkungen.ts, `hatAnmerkungen`); sonst erscheint die Wahl nicht.
@@ -109,6 +133,16 @@ export default function BlattoptionenFelder({
           description="Neben den Materialtexten 42 mm zum Mitschreiben freihalten; eine senkrechte Linie trennt den Streifen ab. Der Seitenumbruch verschiebt sich entsprechend."
           checked={notizrand.checked}
           onChange={(e) => notizrand.onChange(e.currentTarget.checked)}
+        />
+      )}
+      {wortzahlFremd && (
+        <Checkbox
+          size="sm"
+          label={`Wortanzahl auf ${wortzahlFremd.sprache}`}
+          description={`Unter den Materialtexten „${wortzahlFremd.beispiel}" statt „(245 Wörter)".`}
+          checked={wortzahlFremd.checked}
+          onChange={(e) => wortzahlFremd.onChange(e.currentTarget.checked)}
+          data-wortzahl-fremd
         />
       )}
       {blocksatz && (

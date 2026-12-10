@@ -190,6 +190,11 @@ export const ERLAUBTE_KANAELE: readonly string[] = [
   // Explorer Etappe 4 (09.12.2026): Verknüpfungen; Papierkorb ansehen und wiederherstellen (endgültig löschen nur am PC/Server)
   'themen:verknuepfen',
   'papierkorb:list',
+  // Hörtext-App (10.12.2026)
+  'hoertexte:liste',
+  'hoertexte:setzen',
+  'hoertexte:aufnahme-in-korb',
+  'hoertexte:aufnahme-aus-korb',
   'papierkorb:wiederherstellen',
   'themen:uebernehmen',
   'themen:reihenfolge',

@@ -10,6 +10,7 @@
  * 5. Zu viel Text oder Schrift unter der Empfehlung? Einmal kürzen lassen und neu setzen
  */
 import type { StructuredRequest } from '@shared/types'
+import { ohneWiederholteHausaufgabe } from './hausaufgabe'
 import { registriereFortsetzung, starteAuftrag, type AuftragsKontext } from '../../shared/auftraege'
 import { stoffBilder } from '../../shared/files/stoffQuelle'
 import type { WunschArt } from '../../shared/kiWunsch'
@@ -154,6 +155,8 @@ async function erzeuge(t: Tafelbild, k: Melder, anfrage: (texte: MaterialText[],
     }
   }
   let inhalt = inhaltAus(roh, t.meta)
+  // Hausaufgabe nur, wenn sie die Stunde übt/vertieft/erweitert – eine wiederholte Aufgabe der Stunde fällt weg (10.12.2026)
+  if (t.meta.modus !== 'foto') inhalt = ohneWiederholteHausaufgabe(inhalt, texte.map((x) => x.text)).inhalt
   zeige(inhalt, 'Entwurf steht')
   const vorKorrektur = inhalt
   inhalt = await korrigieren(inhalt, t.meta, k)

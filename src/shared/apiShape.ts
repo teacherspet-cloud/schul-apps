@@ -391,6 +391,16 @@ export function buildApi(call: Call, extras: ApiExtras) {
     bewertungstabellen: dokumentAblage('bewertungstabellen'),
     nachteilsausgleiche: dokumentAblage('nachteilsausgleiche'),
     /** Papierkorb (09.12.2026, Explorer Etappe 4): gelöschtes Material 30 Tage wiederherstellbar (main/services/storage/papierkorb.ts) */
+    /** Hörtext-App (10.12.2026, shared/hoertextBestand.ts): alle Hörtexte; Aufnahme in den Papierkorb und zurück */
+    hoertexte: {
+      liste: () => call<import('./hoertextBestand').HoertextEintrag[]>('hoertexte:liste'),
+      /** Bearbeiteten Hörtext in ein (nicht offenes) Material schreiben */
+      setzen: (art: string, docId: string, block: unknown) => call<number>('hoertexte:setzen', art, docId, block),
+      /** `offen`: „art:docId" der offenen Materialien – die ändert die Oberfläche selbst */
+      aufnahmeInKorb: (datei: string, offen: string[]) =>
+        call<{ datei: string; bis: string; materialien: string[] }>('hoertexte:aufnahme-in-korb', datei, offen),
+      aufnahmeAusKorb: (datei: string, offen: string[]) => call<{ ok: boolean; materialien: string[] }>('hoertexte:aufnahme-aus-korb', datei, offen)
+    },
     papierkorb: {
       list: () => call<PapierkorbEintrag[]>('papierkorb:list'),
       wiederherstellen: (id: string) => call<{ art: string; id: string; name: string }>('papierkorb:wiederherstellen', id),

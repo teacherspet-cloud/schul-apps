@@ -93,6 +93,8 @@ export const PROGRAMM_FAECHER: Record<string, ProgrammFaecher> = {
   rueckmeldung: 'alle',
   // Tafelbilder (30.09.2026): Unterrichtsmaterial für jedes Fach – vor den organisatorischen Programmen
   tafelbild: 'alle',
+  // Hörtexte (10.12.2026): Hörverstehen gibt es in den Sprachen und in Deutsch (Zuhören)
+  hoertexte: [...SPRACH_FAECHER, 'deutsch'],
   elternbrief: 'alle',
   // Die Listen als Werkzeug der Vokabeltests ganz am Ende (Wunsch der Lehrkraft, 29.09.2026)
   vokabelliste: SPRACH_FAECHER

@@ -19,6 +19,8 @@ describe('Reihenfolge der Programme', () => {
       'klassenarbeit',
       'rueckmeldung',
       'tafelbild',
+      // Hörtexte (10.12.2026) hinter den Tafelbildern
+      'hoertexte',
       'elternbrief',
       'vokabelliste'
     ])

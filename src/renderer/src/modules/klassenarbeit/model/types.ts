@@ -275,6 +275,8 @@ export interface ExamMeta {
   /** Korrektur- und Notizrand wie beim Arbeitsblatt (27.09.2026) – Schalter in den Blattoptionen */
   correctionMargin?: boolean
   notesMargin?: boolean
+  /** Wortanzahl unter Materialtexten in der Fremdsprache (10.12.2026, shared/kopfSprache.ts `wortzahlSprache`) */
+  wortzahlFremd?: boolean
   /**
    * Fußnoten oder Endnoten (01.10.2026, Blattoptionen – nur angeboten, wenn ein Material
    * Anmerkungen hat): `fussnoten` = unten auf der Seite des markierten Worts, sonst gesammelt

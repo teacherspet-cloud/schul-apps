@@ -111,7 +111,8 @@ import type { Worksheet } from '../../arbeitsblatt/model/types'
 import { aiCall, useKlassenarbeit } from '../store'
 import { EXAM_FILTER, serializeExam } from '../project'
 import EditorLeiste from '../../../shared/components/EditorLeiste'
-import BlattoptionenFelder from '../../../shared/components/BlattoptionenFelder'
+import { fachDerArbeit } from '../model/faecher'
+import BlattoptionenFelder, { wortzahlSchalter } from '../../../shared/components/BlattoptionenFelder'
 import { anmerkungsArt, hatAnmerkungen } from '../../arbeitsblatt/didactics/anmerkungen'
 import CanaryDialog from '../../../shared/components/CanaryDialog'
 import { canaryWordFor } from '../../../shared/aiCanary'
@@ -784,6 +785,7 @@ function TasksInhalt({ exam }: { exam: Exam }): React.JSX.Element {
             schulangaben={{ checked: meta.showSchool !== false, onChange: (an) => updateExam((d) => (d.meta.showSchool = an)) }}
             korrekturrand={{ checked: Boolean(meta.correctionMargin), onChange: (an) => updateExam((d) => (d.meta.correctionMargin = an)) }}
             notizrand={voll ? { checked: Boolean(meta.notesMargin), onChange: (an) => updateExam((d) => (d.meta.notesMargin = an)) } : undefined}
+            wortzahlFremd={wortzahlSchalter(worksheet.meta, fachDerArbeit(meta.subjectId).sprache, (an) => updateExam((d) => (d.meta.wortzahlFremd = an)))}
             anmerkungen={
               voll
                 ? hatAnmerkungen(exam.parts.flatMap((p) => alleFassungen(p).flat()))

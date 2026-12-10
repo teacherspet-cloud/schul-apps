@@ -982,7 +982,7 @@ function MaterialText({ block, placed }: { block: TextBlock; placed?: PlacedItem
       {/* Nur unter dem LETZTEN Stück – samt Worterklärungen (19.11.2026: stand sonst auf beiden Seiten) */}
       {to >= einheiten && !endetImAbsatz && materialWoerter > 0 && (
         <div className="ws-wortzahl" data-foot>
-          ({wortzahlText(materialWoerter, ctx.labelLanguage)})
+          ({wortzahlText(materialWoerter, ctx.wortzahlSprache ?? ctx.labelLanguage)})
         </div>
       )}
       {block.source && to >= einheiten && !endetImAbsatz && (

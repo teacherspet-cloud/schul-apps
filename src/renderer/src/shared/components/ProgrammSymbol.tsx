@@ -51,6 +51,7 @@ export type ProgrammSymbolForm =
   | 'vokabeltraining'
   | 'grammatiktraining'
   | 'sprachenlernen'
+  | 'hoertexte'
 
 const BLEISTIFT = 'M11 21L12 17L18.5 10.5A2.12 2.12 0 0 1 21.5 13.5L15 20Z'
 const GLOBUS = 'M6 13A4.5 4.5 0 1 0 6 22A4.5 4.5 0 1 0 6 13Z'
@@ -61,7 +62,20 @@ const FUELLER = 'M14.5 20L15.1 15.9L19.33 6.76A1.6 1.6 0 0 1 22.19 8.2L17.5 17.1
 const heft = (x: number, y: number, breite: number, hoehe: number): string =>
   `M${x + 1} ${y}H${x + breite - 1}A1 1 0 0 1 ${x + breite} ${y + 1}V${y + hoehe - 1}A1 1 0 0 1 ${x + breite - 1} ${y + hoehe}H${x + 1}A1 1 0 0 1 ${x} ${y + hoehe - 1}V${y + 1}A1 1 0 0 1 ${x + 1} ${y}Z`
 
+const KOPFHOERER = 'M8 21V15A6 6 0 0 1 20 15V21'
 const FORMEN: Record<ProgrammSymbolForm, Form> = {
+  // Hörtexte (10.12.2026): Blatt mit Zeilen, davor ein Kopfhörer
+  hoertexte: {
+    aussparen: 'M7 14H21V22H7Z',
+    hinten: [
+      { d: 'M4 2H12A2 2 0 0 1 14 4V11H4A2 2 0 0 1 2 9V4A2 2 0 0 1 4 2Z', art: 'strich' },
+      { d: 'M5 5H11M5 8H9', art: 'strich' }
+    ],
+    vorn: [
+      { d: KOPFHOERER, art: 'strich', breite: 1.75 },
+      { d: 'M7 17H10V22H7ZM18 17H21V22H18Z', art: 'akzent' }
+    ]
+  },
   // Kleiner Globus vor einem Blatt mit Ankreuzfeldern, das oberste angekreuzt – sprachneutral
   // (Paket 10a: angeglichen an die gewählte Illustration, vorher Sprechblasen)
   vokabeltest: {

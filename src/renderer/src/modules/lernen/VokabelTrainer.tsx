@@ -259,7 +259,10 @@ export const CSS = `
   display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; color: var(--vt-tinte);
   background: linear-gradient(160deg, var(--vt-flaeche), var(--vt-a-hell)); border: 1px solid var(--vt-a-rand); box-shadow: 0 14px 30px var(--vt-schatten); }
 .vt-seite.hinten { transform: rotateY(180deg) translateZ(1px); background: linear-gradient(160deg, var(--vt-flaeche), var(--vt-gut-bg)); border-color: var(--vt-gut-rand); }
-.vt-seite::before { content: ''; position: absolute; left: 0; right: 0; top: 46px; border-top: 2px solid var(--vt-a-rand); }
+.vt-seite::before { content: ''; position: absolute; left: 0; right: 0; top: 46px; border-top: 2px solid var(--vt-a-rand); z-index: 0; }
+/* Karteikarten-Linie HINTER Bild und Text (10.12.2026, Befund der Lehrkraft: die Linie lief durch die Bilder) */
+.vt-seite > * { position: relative; z-index: 1; }
+.vt-seite > img { background: var(--vt-flaeche); border-radius: 8px; }
 .vt-kachel { min-width: 42px; height: 46px; font-size: 1.2rem; font-weight: 700; border-radius: 12px !important; background: var(--vt-a-hell) !important; color: var(--vt-a-dunkel) !important;
   border: 2px solid var(--vt-a-rand) !important; box-shadow: 0 3px 0 var(--vt-a-zart); }
 .vt-kachel:disabled { opacity: .35; box-shadow: none; }

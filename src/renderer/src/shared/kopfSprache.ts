@@ -193,3 +193,22 @@ export function zaehleWoerter(text: string, code: string | undefined): number {
   if (code === 'zh' || code === 'ja') return (text.match(/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/gu) ?? []).length
   return (text.match(/[\p{L}\p{N}]+/gu) ?? []).length
 }
+
+/**
+ * Sprache der Wortanzahl unter Materialtexten (10.12.2026, Wunsch der Lehrkraft: Umschalter „(245 words)" statt
+ * „(245 Wörter)"). `wortzahlFremd` fehlt = wie die Beschriftung des Blatts (Klassenarbeit Englisch: englisch, Arbeitsblatt:
+ * deutsch). An = Sprache des Fachs; aus = Deutsch.
+ */
+export function wortzahlSprache(m: { labelLanguage?: string; wortzahlFremd?: boolean }, fremdsprache: string | undefined): KopfSprache {
+  const fremd = kopfSpracheVon(fremdsprache)
+  if (m.wortzahlFremd === true) return fremd !== 'de' ? fremd : kopfSpracheVon(m.labelLanguage)
+  if (m.wortzahlFremd === false) return 'de'
+  return kopfSpracheVon(m.labelLanguage)
+}
+
+/** Steht die Wortanzahl gerade in der Fremdsprache? (Zustand des Umschalters) */
+export const wortzahlIstFremd = (m: { labelLanguage?: string; wortzahlFremd?: boolean }, fremdsprache: string | undefined): boolean =>
+  wortzahlSprache(m, fremdsprache) !== 'de'
+
+/** Hat das Fach eine Fremdsprache mit eigener Wortanzahl-Beschriftung? */
+export const wortzahlUmschaltbar = (fremdsprache: string | undefined): boolean => kopfSpracheVon(fremdsprache) !== 'de'
