@@ -60,7 +60,10 @@ const IDS = [
   // 12.10.2026: Kopf der Startseite
   'startseite',
   'grammatikformen',
-  'sprechpruefungen'
+  'sprechpruefungen',
+  // 10.12.2026: Hörtexte und Lernvideos (über die Bild-KI des VPS-Kontos)
+  'hoertexte',
+  'lernvideos'
 ]
 const ZIEL = resolve('src/renderer/src/assets/programme')
 const KANTE = 320

@@ -55,6 +55,13 @@ const MOTIVE = {
   grammatikformen:
     'Tile colour: grape purple (#cc5de8 to #9c36b5). Motif: a closed white textbook standing upright with three coloured bookmark tabs sticking out of the top, ' +
     'next to it a small white card with two short grey lines and a green check mark, and a tiny white puzzle piece in front.',
+  // 10.12.2026: Hörtexte (Kachelfarbe pink) und Lernvideos (rot) – entstanden über die Bild-KI des VPS-Kontos, Entwurf 1
+  hoertexte:
+    'Tile colour: pink (#f06595 to #c2255c). Motif: a pair of white over-ear headphones resting around a white sheet of paper with three short grey text lines, ' +
+    'next to it a small round white play button and a gentle sound wave in light pink rising from the headphones.',
+  lernvideos:
+    'Tile colour: red (#ff6b6b to #e03131). Motif: a white video screen (rounded rectangle on a small stand) showing a simple presentation slide with two short grey lines and a small bar chart, ' +
+    'a large round white play button overlapping its lower right corner, and in front a small white film clapperboard.',
   // 19.10.2026: App „Sprechprüfungen" (Organisation; Kachelfarbe grape)
   sprechpruefungen:
     'Tile colour: grape purple (#cc5de8 to #9c36b5). Motif: a classic white studio microphone on a small stand in the centre, ' +
