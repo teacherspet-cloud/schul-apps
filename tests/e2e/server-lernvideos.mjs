@@ -5,6 +5,8 @@
 // Kostenschätzung auf dem Knopf, Statusabfrage bis fertig, Abspielseite mit Avatar in der Ecke und Clip in der Folie.
 // Eigener Upload-Weg (10.12.2026): 60-MB-Datei (über der alten 45-MB-Grenze) über die Oberfläche, Vorschau direkt vom
 // Server, Bereichsanfragen, Ablehnungen (ohne App-Kopfzeile, falsches Format, fremde Kennung).
+// NotebookLM-Rückweg (10.12.2026): „In NotebookLM erstellen“ kopiert + öffnet, der verbundene Download-Ordner (hier
+// nachgebildet) liefert das fertige Video, die App lädt es selbst hoch; Ziehen einer Datei auf die Karte „Videodatei“.
 // Server lokal mit KI-/TTS-Attrappe: {"tts":{...},"antworten":{"lernvideo_drehbuch":{...}}} in SCHULAPPS_KI_ATTRAPPE.
 // Aufruf: node tests/e2e/server-lernvideos.mjs <Ausgabeordner> [adresse] [admin] [passwort]
 import { chromium } from 'playwright-core'
@@ -225,6 +227,56 @@ try {
   pruefe(fremdAbruf.status() === 401, `Vorschau-Datei nur angemeldet (${fremdAbruf.status()})`)
   await api('lernvideos:korb', did, true)
   rmSync(gross, { force: true })
+
+  // NotebookLM: Download-Ordner nachbilden (File System Access API), neuer Tab wird nur gezählt
+  await p.evaluate(() => {
+    const w = window
+    w.__geoeffnet = []
+    w.open = (u) => (w.__geoeffnet.push(String(u)), null)
+    w.__ordnerDateien = []
+    w.showDirectoryPicker = async () => ({
+      name: 'Downloads',
+      queryPermission: async () => 'granted',
+      requestPermission: async () => 'granted',
+      values: async function* () {
+        for (const f of w.__ordnerDateien) yield { kind: 'file', name: f.name, getFile: async () => f }
+      }
+    })
+  })
+  await p.locator('[data-lernvideo-zurueck]').click()
+  await p.locator('[data-lernvideo-neu]').click()
+  await p.locator('[data-lernvideo-neu-art="notebooklm"]').click()
+  await p.locator('[data-lernvideo-editor]').waitFor({ timeout: 10000 })
+  const nid = await p.locator('[data-lernvideo-editor]').getAttribute('data-lernvideo-editor')
+  await p.locator('[data-lernvideo-nlm-ordner]').click()
+  await p.getByText('Ordner „Downloads" verbunden').first().waitFor({ timeout: 5000 })
+  await p.locator('[data-lernvideo-nlm-erstellen]').click()
+  await p.locator('[data-lernvideo-nlm-wartet]').waitFor({ timeout: 5000 })
+  pruefe((await p.evaluate(() => window.__geoeffnet)).some((u) => u.includes('notebooklm.google.com')), 'NotebookLM in neuem Tab geöffnet')
+  await p.screenshot({ path: join(out, '5-notebooklm-wartet.png') })
+  await p.evaluate(() => {
+    window.__ordnerDateien.push(new File([new Uint8Array(3000)], 'alt.mp4', { type: 'video/mp4', lastModified: Date.now() - 3_600_000 }))
+    window.__ordnerDateien.push(new File([new Uint8Array(2 * 1024 * 1024)], 'Lernvideo NotebookLM.mp4', { type: 'video/mp4' }))
+  })
+  await p.getByText('Video übernommen: Lernvideo NotebookLM.mp4').waitFor({ timeout: 30000 })
+  await p.waitForTimeout(1200)
+  pruefe(!(await p.locator('[data-lernvideo-nlm-wartet]').isVisible()), 'Warten beendet nach Übernahme')
+  const nv = await api('lernvideos:holen', nid)
+  pruefe(nv?.datei?.bytes === 2 * 1024 * 1024 && nv.herkunft === 'notebooklm', `Video aus dem Download-Ordner hochgeladen (${nv?.datei?.bytes})`)
+  // Ziehen auf die Karte „Videodatei“
+  await p.evaluate(() => {
+    const dt = new DataTransfer()
+    dt.items.add(new File([new Uint8Array(1024 * 1024)], 'gezogen.webm', { type: 'video/webm' }))
+    const ziel = document.querySelector('[data-lernvideo-ablage]')
+    ziel.dispatchEvent(new DragEvent('dragover', { dataTransfer: dt, bubbles: true, cancelable: true }))
+    ziel.dispatchEvent(new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true }))
+  })
+  await p.getByText('Video übernommen: gezogen.webm').waitFor({ timeout: 30000 })
+  await p.waitForTimeout(1200)
+  const gv = await api('lernvideos:holen', nid)
+  pruefe(gv?.datei?.bytes === 1024 * 1024 && gv.datei.fileName === `${nid}.webm`, `gezogene Datei übernommen (${gv?.datei?.fileName})`)
+  await p.screenshot({ path: join(out, '6-notebooklm-fertig.png') })
+  await api('lernvideos:korb', nid, true)
   pruefe(fehler.length === 0, `keine Fehler auf der Seite ${fehler.join(' | ')}`)
   await fremd.close()
 } catch (e) {

@@ -28,7 +28,7 @@ import {
   Title,
   Tooltip
 } from '@mantine/core'
-import { IconArrowDown, IconArrowLeft, IconArrowUp, IconCopy, IconExternalLink, IconMicrophone, IconPlus, IconSparkles, IconTrash, IconUpload } from '@tabler/icons-react'
+import { IconArrowDown, IconArrowLeft, IconArrowUp, IconCopy, IconMicrophone, IconPlus, IconSparkles, IconTrash, IconUpload } from '@tabler/icons-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   dauerText,
@@ -57,6 +57,7 @@ import { drehbuchErstellen, LERNVIDEO_GEAENDERT } from './auftrag'
 import { Folie, Vorschau } from './Vorschau'
 import { ClipKnopf, dienstFelder, SprecherKarte } from './VideoKi'
 import { videoHochladen } from './hochladen'
+import { NotebookLmHelfer } from './NotebookLmHelfer'
 
 const LEERE_TABELLE: CefrTable = { version: 1, states: [] }
 const NIVEAUS = ['A1', 'A2', 'B1', 'B2', 'C1']
@@ -210,8 +211,14 @@ export function LernvideoEditor({ start, onZurueck }: { start: Lernvideo; onZuru
     }
   }
 
-  const dateiWaehlen = async (f: File | null): Promise<void> => {
-    if (!f) return
+  const [ziehen, setZiehen] = useState(false)
+  /** Video übernehmen (Dateiauswahl, Ziehen, Download-Ordner) – true, wenn es geklappt hat */
+  const dateiWaehlen = async (f: File | null): Promise<boolean> => {
+    if (!f) return false
+    if (!/\.(mp4|webm|mov)$/i.test(f.name) && !f.type.startsWith('video/')) {
+      notifyError(new Error('Bitte ein Video (MP4, WebM oder MOV) wählen.'), 'Video nicht übernommen')
+      return false
+    }
     setLaedtHoch(true)
     try {
       setAnteil(0)
@@ -226,9 +233,11 @@ export function LernvideoEditor({ start, onZurueck }: { start: Lernvideo; onZuru
         el.src = URL.createObjectURL(f)
       })
       setze({ datei: { ...d, ...(sekunden ? { sekunden } : {}) } })
-      notifySuccess('Video übernommen')
+      notifySuccess(`Video übernommen: ${f.name}`)
+      return true
     } catch (e) {
       notifyError(e, 'Video nicht übernommen')
+      return false
     } finally {
       setLaedtHoch(false)
       setAnteil(null)
@@ -542,9 +551,13 @@ export function LernvideoEditor({ start, onZurueck }: { start: Lernvideo; onZuru
           <List type="ordered" size="sm" spacing={6}>
             <List.Item>In NotebookLM ein Notizbuch anlegen und die Quellen hochladen (z. B. Arbeitsblatt, Lehrbuchseite als PDF).</List.Item>
             <List.Item>
-              Im Studio „Video-Übersicht" › „Anpassen" wählen und den Steuerungstext unten einfügen – er enthält Zielgruppe, Länge, Sprache und Niveau.
+              „In NotebookLM erstellen" kopiert den Steuerungstext und öffnet NotebookLM. Dort im Studio „Video-Übersicht" › „Anpassen" wählen und mit Strg+V
+              einfügen – er enthält Zielgruppe, Länge, Sprache und Niveau.
             </List.Item>
-            <List.Item>Das fertige Video herunterladen und hier hochladen. Vorher ansehen und fachlich prüfen.</List.Item>
+            <List.Item>
+              Das fertige Video in NotebookLM herunterladen – die App übernimmt es (Edge/Chrome mit verbundenem Download-Ordner) oder du ziehst es auf die Karte
+              „Videodatei". Vorher ansehen und fachlich prüfen.
+            </List.Item>
           </List>
           <Textarea mt="sm" readOnly autosize minRows={4} maxRows={12} value={notebookLmText(v)} data-lernvideo-steuertext />
           <Group mt="xs">
@@ -555,15 +568,29 @@ export function LernvideoEditor({ start, onZurueck }: { start: Lernvideo; onZuru
                 </Button>
               )}
             </CopyButton>
-            <Button variant="light" component="a" href="https://notebooklm.google.com" target="_blank" rel="noopener noreferrer" leftSection={<IconExternalLink size={16} />}>
-              NotebookLM öffnen
-            </Button>
           </Group>
+          <NotebookLmHelfer steuertext={notebookLmText(v)} uebernehmen={dateiWaehlen} />
         </Card>
       )}
 
       {v.art === 'datei' && (
-        <Card withBorder>
+        <Card
+          withBorder
+          data-lernvideo-ablage
+          style={ziehen ? { outline: '2px dashed var(--mantine-color-blue-5)', outlineOffset: 2 } : undefined}
+          onDragOver={(e) => {
+            if (!e.dataTransfer.types.includes('Files')) return
+            e.preventDefault()
+            setZiehen(true)
+          }}
+          onDragLeave={() => setZiehen(false)}
+          onDrop={(e) => {
+            e.preventDefault()
+            setZiehen(false)
+            const f = e.dataTransfer.files?.[0]
+            if (f && !laedtHoch) void dateiWaehlen(f)
+          }}
+        >
           <Title order={4} mb="xs">
             Videodatei
           </Title>
@@ -575,6 +602,11 @@ export function LernvideoEditor({ start, onZurueck }: { start: Lernvideo; onZuru
                 </Button>
               )}
             </FileButton>
+            {!v.datei && (
+              <Text size="xs" c="dimmed">
+                oder die Datei hierher ziehen
+              </Text>
+            )}
             {v.datei && (
               <Text size="sm">
                 {Math.round(v.datei.bytes / 1024 / 102.4) / 10} MB{v.datei.sekunden ? ` · ${dauerText(v.datei.sekunden)}` : ''}
