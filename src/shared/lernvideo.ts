@@ -110,6 +110,8 @@ export interface Lernvideo {
   art: VideoArt
   thema: string
   lernziel: string
+  /** Lernziel für die Lernenden („Ich kann …“, 10.12.2026 aus den Themenvorschlägen) – steht auf der Abspielseite */
+  ichKann?: string
   ziel: Zielgruppe
   stufe: VideoStufe
   /** Basis/Plus: von welchem Video abgeleitet */
@@ -322,6 +324,8 @@ export interface LernvideoOeffentlich {
   transkript?: string[]
   kiHinweis: string
   sprache: string
+  /** „Nach dem Video kannst du …“ */
+  ichKann?: string
 }
 
 export function oeffentlicheFassung(v: Lernvideo, sprachCode: string): LernvideoOeffentlich {
@@ -329,6 +333,7 @@ export function oeffentlicheFassung(v: Lernvideo, sprachCode: string): Lernvideo
   return {
     titel: v.titel,
     art: v.art,
+    ...(v.ichKann?.trim() ? { ichKann: v.ichKann.trim() } : {}),
     ...(film
       ? {
           drehbuch: v.drehbuch!.map((s) => ({

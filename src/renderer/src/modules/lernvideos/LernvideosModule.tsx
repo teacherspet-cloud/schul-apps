@@ -6,7 +6,7 @@
 import { ActionIcon, Alert, Badge, Button, Center, Container, Group, Loader, Menu, Modal, SegmentedControl, Stack, Table, Text, TextInput, Tooltip } from '@mantine/core'
 import { IconDots, IconFileUpload, IconLink, IconMovie, IconPencil, IconPlus, IconRestore, IconSearch, IconSparkles, IconTrash } from '@tabler/icons-react'
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { sprecherBereit, dauerText, korbBis, LERNVIDEO_KORB_TAGE, vorschlaegeFuer, type Lernvideo, type VideoArt, type VideoStufe } from '@shared/lernvideo'
+import { sprecherBereit, dauerText, korbBis, LERNVIDEO_KORB_TAGE, vorschlaegeFuer, type Lernvideo, type VideoArt, type VideoStufe, type Zielgruppe } from '@shared/lernvideo'
 import { AppKopf } from '../../shared/components/AppKopf'
 import { aufServer } from '../../shared/plattform'
 import { useAppSettings } from '../../shared/settingsStore'
@@ -15,7 +15,9 @@ import { subjectById } from '../arbeitsblatt/model/subjects'
 import { holen } from '../onlinetest/serverApi'
 import { drehbuchErstellen } from './auftrag'
 import { geschaetzteSekunden, zielsprache } from './drehbuch'
-import { LernvideoEditor } from './LernvideoEditor'
+import { LernvideoEditor, zielAusLerngruppe } from './LernvideoEditor'
+import { useLernvideoStart } from './start'
+import { ladeVorwissen } from '../../shared/lerngruppeVorwissen'
 
 type Neu = 'erklaerfilm' | 'notebooklm' | 'datei' | 'link'
 type Filter = 'alle' | VideoArt | 'korb'
@@ -72,6 +74,25 @@ function fassung(v: Lernvideo, stufe: Exclude<VideoStufe, 'standard'>): Lernvide
   }
 }
 
+/**
+ * Kopie für eine andere Lerngruppe (10.12.2026, Themenvorschläge „gibt es schon"): Thema, Lernziel, Drehbuch und Fragen
+ * bleiben, die Zielgruppe ist die neue; Ton, Avatar, Clips, Datei und Adresse gehören zum Original (neu vertonen).
+ */
+export function kopieFuer(v: Lernvideo, ziel: Zielgruppe): Lernvideo {
+  const jetzt = new Date().toISOString()
+  const { url: _u, ton: _t, datei: _d, geloescht: _g, drehbuchFrei: _f, sprecher: _s, grundVideo: _gv, ...rest } = v
+  return {
+    ...rest,
+    id: neueId(),
+    titel: ziel.lerngruppe ? `${v.titel} (${ziel.lerngruppe.name})` : `${v.titel} (Kopie)`,
+    ziel: { ...v.ziel, ...ziel },
+    stufe: 'standard',
+    drehbuch: v.drehbuch?.map(({ clip: _c, ...s }) => s),
+    erstellt: jetzt,
+    geaendert: jetzt
+  }
+}
+
 const standText = (v: Lernvideo): { text: string; farbe: string } => {
   if (v.geloescht) return { text: 'Papierkorb', farbe: 'red' }
   if (v.art === 'erklaerfilm') {
@@ -96,6 +117,7 @@ export default function LernvideosModule(): React.JSX.Element {
   const [suche, setSuche] = useState('')
   const [abrufe, setAbrufe] = useState<Record<string, number>>({})
   const [loeschen, setLoeschen] = useState<Lernvideo | null>(null)
+  const [vorschlagStart, setVorschlagStart] = useState(false)
 
   const laden = useCallback(async () => {
     try {
@@ -163,10 +185,81 @@ export default function LernvideosModule(): React.JSX.Element {
     })
   }, [liste, filter, suche])
 
+  // Einstieg aus anderen Apps (start.ts): neues Video mit Vorgaben, Themenvorschläge gleich offen, wenn kein Thema feststeht
+  const vorgabe = useLernvideoStart((x) => x.vorgabe)
+  useEffect(() => {
+    if (!vorgabe) return
+    const vg = useLernvideoStart.getState().nimm()
+    if (!vg) return
+    void (async () => {
+      const v = neuesVideo('erklaerfilm')
+      let ziel: Zielgruppe = { ...v.ziel }
+      if (vg.fachId) ziel = { ...ziel, fachId: vg.fachId, fach: subjectById(vg.fachId).label }
+      if (vg.jahrgang) ziel.jahrgang = vg.jahrgang
+      if (vg.lehrwerk) ziel.lehrwerk = vg.lehrwerk
+      if (vg.lerngruppe) {
+        const a = await ladeVorwissen(vg.lerngruppe.id).catch(() => null)
+        ziel = a ? { ...ziel, ...zielAusLerngruppe(vg.lerngruppe, a) } : { ...ziel, lerngruppe: vg.lerngruppe }
+        // Fach/Jahrgang der aufrufenden App gehen vor (die Lerngruppe kennt nur ihr eigenes Fach)
+        if (vg.fachId) ziel = { ...ziel, fachId: vg.fachId, fach: subjectById(vg.fachId).label }
+        if (vg.jahrgang) ziel.jahrgang = vg.jahrgang
+      }
+      const neu: Lernvideo = {
+        ...v,
+        ziel,
+        ...vorschlaegeFuer(ziel, Boolean(zielsprache(ziel.fachId))),
+        ...(vg.thema ? { thema: vg.thema, titel: vg.thema } : {}),
+        ...(vg.lernziel ? { lernziel: vg.lernziel } : {}),
+        ...(vg.ichKann ? { ichKann: vg.ichKann } : {})
+      }
+      await window.api.lernvideos.speichern(neu)
+      setVorschlagStart(!vg.thema)
+      setOffen(neu)
+    })().catch((e: unknown) => notifyError(e, 'Lernvideo nicht angelegt'))
+  }, [vorgabe])
+
+  /** Anderes Lernvideo öffnen („gibt es schon") */
+  const oeffnen = async (id: string): Promise<void> => {
+    const x = await window.api.lernvideos.holen(id).catch(() => null)
+    if (!x) return notifyError(new Error('Das Lernvideo gibt es nicht mehr.'), 'Nicht geöffnet')
+    await leerenEntwurfWeg()
+    setVorschlagStart(false)
+    setOffen(x)
+  }
+  /** Ein gerade angelegtes, noch leeres Video nicht in der Liste stehen lassen */
+  const leerenEntwurfWeg = async (): Promise<void> => {
+    if (!offen) return
+    const jetzt = await window.api.lernvideos.holen(offen.id).catch(() => null)
+    if (jetzt && !jetzt.thema.trim() && !jetzt.drehbuch?.length && !jetzt.datei && !jetzt.link?.url && jetzt.titel === 'Neues Lernvideo')
+      await window.api.lernvideos.korb(jetzt.id, true).catch(() => undefined)
+  }
+  /** Vorhandenes Lernvideo für die Lerngruppe des offenen kopieren: Drehbuch und Fragen bleiben, neu vertonen */
+  const kopieren = async (id: string, ziel: Zielgruppe): Promise<void> => {
+    const x = await window.api.lernvideos.holen(id).catch(() => null)
+    if (!x) return notifyError(new Error('Das Lernvideo gibt es nicht mehr.'), 'Nicht kopiert')
+    const k = kopieFuer(x, ziel)
+    try {
+      await window.api.lernvideos.speichern(k)
+      await leerenEntwurfWeg()
+      notifySuccess(`Kopie angelegt${ziel.lerngruppe ? ` für ${ziel.lerngruppe.name}` : ''} – bitte prüfen und neu vertonen.`)
+      setVorschlagStart(false)
+      setOffen(k)
+    } catch (e) {
+      notifyError(e, 'Nicht kopiert')
+    }
+  }
+
   if (offen)
     return (
       <Container size="xl" py="md">
-        <LernvideoEditor key={offen.id} start={offen} onZurueck={() => setOffen(null)} />
+        <LernvideoEditor
+          key={offen.id}
+          start={offen}
+          onZurueck={() => setOffen(null)}
+          vorschlaegeOffen={vorschlagStart}
+          oeffnen={(id) => void oeffnen(id)}
+          kopieren={(id, ziel) => void kopieren(id, ziel)}
+        />
       </Container>
     )
 

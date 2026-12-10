@@ -45,7 +45,8 @@ import {
   standFuerLernende,
   vorschlagGeschafft,
   wirksamerErfolg,
-  type AbschlussVorschlag
+  type AbschlussVorschlag,
+  type Lernziel
 } from '../shared/reihe'
 import {
   abschlussVorschlagAnfrage,
@@ -66,6 +67,8 @@ import { vorschauAufsetzen, vorschauKonto, vorschauSchluessel, ZUSTAENDE, type V
 import { geplantAb, nachFreigabe, nochGeplant, planVon, planVorbei } from './freigabePlan'
 import { reiheMitPlanen, zugangPlan } from './planen'
 import { haltepunktTermine } from '../shared/startseiteKurse'
+import { unterrichtsTage } from '../shared/schulkalender'
+import type { ReiheKontext } from '../shared/lernvideoThemen'
 import { HILFETEXT, kriseMelden, kriseVerdacht } from './krise'
 import { LERNENDEN_FEHLER, verraetErwartung } from '../shared/kiSchutz'
 import { kiGrenzeMeldung } from '../shared/kiGrenzen'
@@ -235,6 +238,34 @@ const reiheVon = (id: string, roh = false): (Reihe & { lehrkraftId: string }) | 
   if (!z) return null
   const r = { ...json_(roh ? z.daten : (z.veroeffentlicht ?? z.daten), {} as Reihe), id, lehrkraftId: z.lehrkraft_id }
   return roh ? r : { ...r, schritte: (r.schritte ?? []).filter((s) => !s.platzhalter) }
+}
+
+/**
+ * Laufende Reihen einer Lerngruppe für die Themenvorschläge der Lernvideos und Hörtexte (10.12.2026,
+ * shared/lernvideoThemen.ts): Titel, Oberthema, Lernziele und die Schritte der nächsten Stunden. Mit Stundenterminen:
+ * Schritte ab heute (höchstens drei Stunden); ohne Termine: die ersten drei Pflichtschritte. Ohne Namen von Lernenden.
+ */
+export function reihenKontextDerGruppe(lehrkraftId: string, gruppeId: string, heute = new Date().toISOString().slice(0, 10)): ReiheKontext[] {
+  const zeilen = db()
+    .prepare("SELECT reihe_id FROM reihen_zuweisungen WHERE lehrkraft_id = ? AND lerngruppe_id = ? AND status = 'offen' AND COALESCE(vorschau, 0) = 0 ORDER BY erstellt DESC")
+    .all(lehrkraftId, gruppeId) as { reihe_id: string }[]
+  const aus: ReiheKontext[] = []
+  for (const { reihe_id } of zeilen.slice(0, 2)) {
+    const r = reiheVon(reihe_id)
+    if (!r) continue
+    const lz = (l: Lernziel[] | undefined): { text: string; ichKann?: string }[] =>
+      (l ?? []).filter((x) => x.text?.trim()).map((x) => ({ text: x.text, ...(x.ichKann ? { ichKann: x.ichKann } : {}) }))
+    const t = r.stundenTermine
+    const tage = t && r.stunden?.length ? unterrichtsTage(t.beginn, t.tage, r.stunden.length) : []
+    const pflicht = r.schritte.filter((s) => s.rolle !== 'foerder' && s.rolle !== 'forder')
+    let naechste = pflicht.slice(0, 3)
+    if (tage.length) {
+      const ab = tage.findIndex((d) => d >= heute)
+      naechste = ab < 0 ? [] : pflicht.filter((s) => s.stunde !== undefined && s.stunde >= ab && s.stunde < ab + 3).slice(0, 3)
+    }
+    aus.push({ titel: r.titel, ...(r.oberthema ? { oberthema: r.oberthema } : {}), lernziele: lz(r.lernziele).slice(0, 4), naechste: naechste.map((s) => ({ titel: s.titel, lernziele: lz(s.lernziele).slice(0, 2) })) })
+  }
+  return aus
 }
 
 /** Zuweisungen einer Reihe (ohne Musterschüler-Vorschau) */

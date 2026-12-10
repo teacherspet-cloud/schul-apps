@@ -58,6 +58,7 @@ import { Folie, Vorschau } from './Vorschau'
 import { ClipKnopf, dienstFelder, SprecherKarte } from './VideoKi'
 import { videoHochladen } from './hochladen'
 import { NotebookLmHelfer } from './NotebookLmHelfer'
+import { ThemenVorschlaege } from './ThemenVorschlaege'
 
 const LEERE_TABELLE: CefrTable = { version: 1, states: [] }
 const NIVEAUS = ['A1', 'A2', 'B1', 'B2', 'C1']
@@ -69,7 +70,34 @@ interface Stand {
   fragen: Record<string, { antworten: number; richtig: number; konten: number }>
 }
 
-export function LernvideoEditor({ start, onZurueck }: { start: Lernvideo; onZurueck: () => void }): React.JSX.Element {
+/** Zielgruppe aus der Lerngruppe und ihrem Vorwissen (auch für den Einstieg aus anderen Apps, start.ts) */
+export function zielAusLerngruppe(g: { id: string; name: string }, a: VorwissenAntwort): Partial<Zielgruppe> {
+  const fach = SUBJECTS.find((s) => s.label === a.gruppe.fach || fachVon(s.id)?.label === a.gruppe.fach)
+  return {
+    lerngruppe: { id: g.id, name: g.name },
+    ...(a.jahrgang ? { jahrgang: a.jahrgang } : {}),
+    ...(fach ? { fachId: fach.id, fach: fach.label } : {}),
+    vorwissen: a.text || undefined,
+    lehrwerk: a.lehrwerk ? `${a.lehrwerk.buch}${a.lehrwerk.unit ? `, ${a.lehrwerk.unit}` : ''}` : undefined,
+    bekannteWoerter: a.woerter.length ? a.woerter : undefined
+  }
+}
+
+export function LernvideoEditor({
+  start,
+  onZurueck,
+  vorschlaegeOffen = false,
+  oeffnen,
+  kopieren
+}: {
+  start: Lernvideo
+  onZurueck: () => void
+  /** Themenvorschläge gleich öffnen (Einstieg aus Meine Klassen, Reihe …) */
+  vorschlaegeOffen?: boolean
+  /** Anderes Lernvideo öffnen bzw. für diese Lerngruppe kopieren („gibt es schon") */
+  oeffnen?: (id: string) => void
+  kopieren?: (id: string, ziel: Zielgruppe) => void
+}): React.JSX.Element {
   const [v, setV] = useState<Lernvideo>(start)
   const [wunsch, setWunsch] = useState('')
   const [stimmen, setStimmen] = useState<TtsVoice[]>([])
@@ -149,15 +177,7 @@ export function LernvideoEditor({ start, onZurueck }: { start: Lernvideo; onZuru
 
   const lerngruppeWaehlen = (g: { id: string; name: string } | null, a: VorwissenAntwort | null): void => {
     if (!g || !a) return zielAendern({ lerngruppe: undefined, vorwissen: undefined, lehrwerk: undefined, bekannteWoerter: undefined })
-    const fach = SUBJECTS.find((s) => s.label === a.gruppe.fach || fachVon(s.id)?.label === a.gruppe.fach)
-    zielAendern({
-      lerngruppe: { id: g.id, name: g.name },
-      ...(a.jahrgang ? { jahrgang: a.jahrgang } : {}),
-      ...(fach ? { fachId: fach.id, fach: fach.label } : {}),
-      vorwissen: a.text || undefined,
-      lehrwerk: a.lehrwerk ? `${a.lehrwerk.buch}${a.lehrwerk.unit ? `, ${a.lehrwerk.unit}` : ''}` : undefined,
-      bekannteWoerter: a.woerter.length ? a.woerter : undefined
-    })
+    zielAendern(zielAusLerngruppe(g, a))
   }
 
   const wpm = wpmFuer(v)
@@ -332,8 +352,49 @@ export function LernvideoEditor({ start, onZurueck }: { start: Lernvideo; onZuru
               Anpassung
             </Title>
             <Stack gap="sm">
-              <TextInput label="Thema" value={v.thema} onChange={(e) => setze({ thema: e.currentTarget.value })} placeholder="z. B. simple past – regelmäßige Verben" data-lernvideo-thema />
-              <Textarea label="Lernziel" autosize minRows={1} value={v.lernziel} onChange={(e) => setze({ lernziel: e.currentTarget.value })} placeholder="Die Lernenden können …" />
+              <Group align="flex-end" gap="xs" wrap="nowrap">
+                <TextInput
+                  style={{ flex: 1 }}
+                  label="Thema"
+                  value={v.thema}
+                  onChange={(e) => setze({ thema: e.currentTarget.value })}
+                  placeholder="z. B. simple past – regelmäßige Verben"
+                  data-lernvideo-thema
+                />
+                <ThemenVorschlaege
+                  zweck="video"
+                  ziel={z}
+                  eigeneId={v.id}
+                  startOffen={vorschlaegeOffen}
+                  oeffnen={oeffnen ? (id) => void jetztSpeichern().finally(() => oeffnen(id)) : undefined}
+                  kopieren={kopieren ? (id) => void jetztSpeichern().finally(() => kopieren(id, v.ziel)) : undefined}
+                  onWahl={(t) =>
+                    setze({
+                      thema: t.thema,
+                      lernziel: t.lernziel,
+                      ichKann: t.ichKann ?? '',
+                      ...(v.titel === 'Neues Lernvideo' || !v.titel.trim() ? { titel: t.thema } : {})
+                    })
+                  }
+                />
+              </Group>
+              <Textarea
+                label="Lernziel"
+                autosize
+                minRows={1}
+                value={v.lernziel}
+                onChange={(e) => setze({ lernziel: e.currentTarget.value })}
+                placeholder="Die Lernenden können …"
+                data-lernvideo-lernziel
+              />
+              <TextInput
+                label="Ziel für die Lernenden"
+                description="Steht auf der Abspielseite."
+                value={v.ichKann ?? ''}
+                onChange={(e) => setze({ ichKann: e.currentTarget.value })}
+                placeholder="Ich kann …"
+                data-lernvideo-ichkann
+              />
               {code && (
                 <div>
                   <Text size="sm" fw={500}>

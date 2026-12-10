@@ -1,4 +1,5 @@
 import { ActionIcon, Box, Button, Checkbox, Menu, ScrollArea, Stack, Text, Tooltip } from '@mantine/core'
+import { erstesLernziel, LernvideoDazuKnopf } from '../../../lernvideos/LernvideoDazuKnopf'
 import { NurExperte, OptionenBereich, useAlleOptionen } from '../../../../shared/components/NurExperte'
 import { querBausteine } from '../../model/seitenformat'
 import { blattBreitePx, seitenFormatWerkzeug } from '../../render/SeitenFormatKnopf'
@@ -831,6 +832,17 @@ function EditorInhalt(): React.JSX.Element {
             {/* Schüleransicht (26.10.2026): das Blatt wie bei den Lernenden, ohne Server */}
             <SchuelerVorschauKnopf ws={ws} layouts={layouts} logo={logo} schoolName={schoolName} sheetId={sheet.id} />
             <BlattFreigabeKnopf ws={ws} layouts={layouts} logo={logo} schoolName={schoolName} />
+            {/* Lernvideo dazu (10.12.2026): Thema, Lernziel, Fach, Jahrgang und Lerngruppe des Blatts */}
+            <LernvideoDazuKnopf
+              vorgabe={() => ({
+                fachId: ws.meta.subjectId,
+                ...(ws.meta.grade ? { jahrgang: ws.meta.grade } : {}),
+                ...(ws.meta.lerngruppe ? { lerngruppe: { id: ws.meta.lerngruppe.id, name: ws.meta.lerngruppe.name } } : {}),
+                ...(ws.meta.topic?.trim() ? { thema: ws.meta.topic.trim() } : {}),
+                ...(erstesLernziel(ws.meta.learningGoals) ? { lernziel: erstesLernziel(ws.meta.learningGoals) } : {}),
+                von: { modul: 'arbeitsblatt', name: 'Arbeitsblatt' }
+              })}
+            />
             {/* Auf weniger Seiten (23.10.2026): App rechnet Schrift/Abstände/Bilder; ein Rückgängig-Schritt */}
             <WenigerSeitenKnopf
               ws={ws}

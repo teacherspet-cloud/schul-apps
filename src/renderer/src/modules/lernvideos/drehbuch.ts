@@ -106,6 +106,7 @@ export function drehbuchAnfrage(v: Lernvideo, wunsch = ''): StructuredRequest {
   const user = [
     `Thema: ${v.thema.trim()}`,
     `Lernziel: ${v.lernziel.trim() || '(aus dem Thema ableiten)'}`,
+    ...(v.ichKann?.trim() ? [`Ziel für die Lernenden (die Kontrollfragen prüfen genau das): ${v.ichKann.trim()}`] : []),
     '',
     'Zielgruppe und Vorgaben:',
     ...vorgabenText(v).map((z) => `- ${z}`),

@@ -55,6 +55,7 @@ import { qrDataUrl } from '../arbeitsblatt/render/qr'
 import { holen } from '../onlinetest/serverApi'
 import { aufnahmeLoeschen, aufnahmeWiederherstellen } from './ablage'
 import { HoertextBearbeiten } from './HoertextBearbeiten'
+import { NeuerHoertextKnopf } from './NeuerHoertext'
 
 const ART_FARBE: Record<HoertextArt, string> = { arbeitsblatt: 'indigo', klassenarbeit: 'grape', lernzielkontrolle: 'blue' }
 
@@ -216,6 +217,7 @@ export default function HoertexteModule({ active }: { active: boolean }): React.
         }
         rechts={
           <>
+            <NeuerHoertextKnopf />
             <Select
               placeholder="Alle Fächer"
               data={faecher}

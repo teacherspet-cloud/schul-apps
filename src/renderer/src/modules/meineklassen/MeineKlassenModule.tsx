@@ -62,7 +62,9 @@ import {
   IconRepeat,
   IconRoute,
   IconSparkles,
-  IconUsers, IconSearch } from '@tabler/icons-react'
+  IconUsers, IconSearch, IconMovie } from '@tabler/icons-react'
+import { appFreigegeben } from '../../shared/plattform'
+import { lernvideoStarten } from '../lernvideos/start'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { DauerhaftMerken, useAufZu } from '../../shared/sitzung'
 import { create } from 'zustand'
@@ -327,6 +329,15 @@ function reiheFuerKlasse(d: Pick<KlasseDetail, 'id' | 'name' | 'fach'>): void {
   useNavigation.getState().setRueckweg({ fuer: 'unterrichtsreihe', nach: 'meineklassen', name: 'Meine Klassen' })
   useReihenZiel.getState().setzeNeu(true, { fachId: fachAusName(d.fach)?.id, grade: jahrgangAusKlasse(d.name), lerngruppe: { id: d.id, name: d.name } })
   openModule('unterrichtsreihe')
+}
+
+function lernvideoFuerKlasse(d: Pick<KlasseDetail, 'id' | 'name' | 'fach'>): void {
+  lernvideoStarten({
+    fachId: fachAusName(d.fach)?.id,
+    jahrgang: jahrgangAusKlasse(d.name),
+    lerngruppe: { id: d.id, name: d.name },
+    von: { modul: 'meineklassen', name: 'Meine Klassen' }
+  })
 }
 
 async function blattNeuFuerKlasse(d: Pick<KlasseDetail, 'id' | 'name' | 'fach'>): Promise<void> {
@@ -1041,6 +1052,12 @@ function FachAnsicht({ id, bedarfGeaendert }: { id: string; bedarfGeaendert?: ()
             <Button size="xs" variant="light" leftSection={<IconFileText size={14} />} onClick={() => void blattNeuFuerKlasse(d)} data-arbeitsblatt-erstellen>
               Arbeitsblatt erstellen
             </Button>
+            {/* Lernvideo (10.12.2026): mit Lerngruppe, Themenvorschläge aus Reihe, Vorwissen und Lehrwerk gleich offen */}
+            {appFreigegeben('lernvideos') && (
+              <Button size="xs" variant="light" leftSection={<IconMovie size={14} />} onClick={() => lernvideoFuerKlasse(d)} data-lernvideo-erstellen>
+                Lernvideo erstellen
+              </Button>
+            )}
             {/* Vorhandenes hinzufügen (26.11.2026): aus der eigenen Bibliothek wählen, dann freigeben bzw. zuweisen – Klasse vorgewählt */}
             <VorhandenesBlattKnopf gewaehlt={(ws, docId) => setFreigabe({ ws, docId, titel: ws.meta.title || ws.meta.topic || 'Arbeitsblatt', erledigt: () => undefined })} />
             <VorhandeneReiheKnopf gruppeId={d.id} fachId={fachAusName(d.fach)?.id} fertig={laden} />

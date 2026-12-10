@@ -41,6 +41,8 @@ export interface ThemaVorgabe {
   learningGoals?: string
   priorKnowledge?: string
   grade?: number
+  /** Schwerpunkt (Sprachen), z. B. 'listening' für „Neuer Hörtext“ (10.12.2026) */
+  skillFocus?: string
 }
 
 const themen = new Map<string, ThemaVorgabe>()

@@ -115,6 +115,7 @@ var k=document.body.getAttribute('data-kennung'),$=function(i){return document.g
 function el(t,c,x){var e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e}
 fetch('/v/'+k+'/daten.json').then(function(r){if(!r.ok)throw 0;return r.json()}).then(start,function(){$('folie').textContent='Dieses Video ist nicht mehr verfügbar.'});
 function start(d){
+ if(d.ichKann){var z=$('ziel');z.textContent='Ziel: '+d.ichKann;z.hidden=false}
  document.documentElement.lang=d.sprache||'de';
  if(d.kiHinweis){$('ki').textContent=d.kiHinweis}
  var fragen=d.fragen||[],beantwortet={};
@@ -195,6 +196,7 @@ h1 { font-size: 1.25rem; margin: 4px 0 14px; }
 #sprecher { position: absolute; right: 2%; bottom: 3%; width: 22%; aspect-ratio: 1; object-fit: cover; border-radius: 14px; background: #fdfcf7; box-shadow: 0 4px 16px rgba(0,0,0,.35); }
 #sprecher[hidden] { display: none; }
 video { width: 100%; border-radius: 14px; background: #000; }
+#ziel { margin: -4px 0 12px; opacity: .8; }
 #untertitel { min-height: 1.5em; margin: 10px 0 0; text-align: center; font-size: 1.05rem; }
 #steuer { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; margin-top: 12px; }
 #steuer audio { flex: 1 1 320px; }
@@ -220,6 +222,7 @@ footer { font-size: .8rem; opacity: .65; margin-top: 16px; }
 <body data-kennung="${esc(kennung)}">
 <main>
 <h1>${esc(titel || 'Lernvideo')}</h1>
+<p id="ziel" hidden></p>
 <div id="buehne"><div id="folie" aria-live="polite">Lädt …</div><video id="sprecher" playsinline muted preload="auto" aria-hidden="true" hidden></video></div>
 <video id="video" controls playsinline preload="metadata" hidden></video>
 <p id="untertitel" aria-live="polite"></p>

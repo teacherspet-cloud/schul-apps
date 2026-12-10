@@ -209,7 +209,8 @@ export default function TopicStep(): React.JSX.Element {
                     topic: thema.topic,
                     ...(thema.learningGoals ? { learningGoals: thema.learningGoals } : {}),
                     ...(thema.priorKnowledge ? { priorKnowledge: thema.priorKnowledge } : {}),
-                    ...(thema.grade ? { grade: thema.grade } : {})
+                    ...(thema.grade ? { grade: thema.grade } : {}),
+                    ...(thema.skillFocus ? { skillFocus: thema.skillFocus as WorksheetMeta['skillFocus'] } : {})
                   }
                 : {}),
               ...(last.courseLevel ? { courseLevel: last.courseLevel as WorksheetMeta['courseLevel'] } : {}),

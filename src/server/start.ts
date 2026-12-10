@@ -29,6 +29,7 @@ import { rekordbuchRoute } from './rekordbuch'
 import { achievementsRoute, alleBerichtigen } from './achievements'
 import { klassenRoute } from './klassen'
 import { vorwissenRoute } from './vorwissen'
+import { themenKontextRoute } from './themenkontext'
 import { alleFachVorgaben, fachvorgabenRoute } from './fachvorgaben'
 import { setzeSchulOperatoren } from '../shared/operatoren/zugriff'
 import { foerdernRoute } from './foerdern'
@@ -273,6 +274,7 @@ async function main(): Promise<void> {
       foerdernRoute(),
       // Vorwissen der Lerngruppe für Reihe, Arbeitsblatt und Förder-/Fordermaterial (13.10.2026, vorwissen.ts)
       vorwissenRoute(),
+      themenKontextRoute(),
       // Vorgaben der Fächer: Curriculum und Standards, gepflegt von den Fachobleuten (13.10.2026, fachvorgaben.ts)
       fachvorgabenRoute(),
       hoertextRoute,

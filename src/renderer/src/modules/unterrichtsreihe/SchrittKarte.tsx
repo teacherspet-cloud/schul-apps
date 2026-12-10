@@ -26,8 +26,11 @@ import {
   IconPencil,
   IconTrash,
   IconTrophy,
-  IconUsers
+  IconUsers,
+  IconMovie
 } from '@tabler/icons-react'
+import { appFreigegeben } from '../../shared/plattform'
+import { lernvideoStarten } from '../lernvideos/start'
 import { useState } from 'react'
 import { SCHRITT_ARTEN, type Reihe, type Schritt, type SchrittArt } from '@shared/reihe'
 import { DruckMenue, PlatzhalterKnopf } from './ReiheKi'
@@ -202,6 +205,28 @@ export function SchrittKarte(p: {
               <Menu.Item leftSection={<IconCopy size={14} />} onClick={p.verdoppeln} data-schritt-verdoppeln>
                 Verdoppeln
               </Menu.Item>
+              {/* Lernvideo zu diesem Schritt (10.12.2026): Titel und erstes Lernziel des Schritts, Lerngruppe der Reihe */}
+              {appFreigegeben('lernvideos') && !s.platzhalter && (
+                <Menu.Item
+                  leftSection={<IconMovie size={14} />}
+                  onClick={() =>
+                    void p.speichernVorher().finally(() =>
+                      lernvideoStarten({
+                        fachId: r.fachId,
+                        ...(r.grade ? { jahrgang: r.grade } : {}),
+                        ...(r.lerngruppe ? { lerngruppe: { id: r.lerngruppe.id, name: r.lerngruppe.name } } : {}),
+                        thema: s.titel,
+                        ...(s.lernziele[0]?.text ? { lernziel: s.lernziele[0].text } : {}),
+                        ...(s.lernziele[0]?.ichKann ? { ichKann: s.lernziele[0].ichKann } : {}),
+                        von: { modul: 'unterrichtsreihe', name: 'Unterrichtsreihe' }
+                      })
+                    )
+                  }
+                  data-schritt-lernvideo
+                >
+                  Lernvideo dazu
+                </Menu.Item>
+              )}
               {stunden.length > 0 && (
                 <Menu.Sub position="left-start">
                   <Menu.Sub.Target>

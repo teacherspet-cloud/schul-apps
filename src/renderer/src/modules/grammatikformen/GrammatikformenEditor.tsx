@@ -37,8 +37,11 @@ import {
   IconRepeat,
   IconSparkles,
   IconTrash,
-  IconListCheck
+  IconListCheck,
+  IconMovie
 } from '@tabler/icons-react'
+import { appFreigegeben } from '../../shared/plattform'
+import { lernvideoStarten } from '../lernvideos/start'
 import { useEffect, useMemo, useState } from 'react'
 import type { TextbookMeta } from '@shared/types'
 import { fachDerSprache } from '@shared/fachobleute'
@@ -1305,6 +1308,28 @@ export function PunktFenster({
             <span />
           )}
           <Group gap="xs">
+            {/* Lernvideo zu dieser Form (10.12.2026): Thema, Lernziel, Fach, Jahrgang und Lehrwerk-Stand vorausgefüllt */}
+            {appFreigegeben('lernvideos') && (
+              <Button
+                variant="light"
+                leftSection={<IconMovie size={14} />}
+                onClick={() => {
+                  schliessen()
+                  lernvideoStarten({
+                    fachId: fach,
+                    ...(buch.grade ? { jahrgang: buch.grade } : {}),
+                    thema: punkt.text,
+                    lernziel: `Die Lernenden können ${punkt.text} erklären und in eigenen Beispielen richtig anwenden.`,
+                    ichKann: `Ich kann ${punkt.text} erklären und richtig anwenden.`,
+                    lehrwerk: `${buch.name}, ${ort.unit}`,
+                    von: { modul: 'grammatikformen', name: 'Grammatikformen' }
+                  })
+                }}
+                data-grammatikformen-lernvideo
+              >
+                Lernvideo dazu
+              </Button>
+            )}
             {!experte && (
               <Button variant="subtle" color="gray" onClick={() => setAlle(!alle)} data-grammatikformen-alle-optionen>
                 {alle ? 'Weniger Optionen' : 'Alle Optionen'}
