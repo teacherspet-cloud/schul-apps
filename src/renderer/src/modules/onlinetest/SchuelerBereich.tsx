@@ -675,7 +675,7 @@ function Startseite(): React.JSX.Element {
     const gleich = (x?: string): boolean => Boolean(x && fach && (fachAusName(x)?.label ?? x) === fach)
     if (t.art === 'Vokabeltest') {
       const runde = (sprachen ?? []).find((x) => !x.nurKurse && gleich(x.fach))
-      if (runde) return { href: `/s/ordner/${encodeURIComponent(runde.fach)}?r=vok&uebung=runde`, knopf: 'Jetzt üben' }
+      if (runde) return { href: `/s/ordner/${encodeURIComponent(runde.fach)}?r=vok&uebung=${useDarstellung.getState().d.nurSchreiben ? 'schreiben' : 'runde'}`, knopf: 'Jetzt üben' }
       const kurs = faelligeVok.find((v) => gleich(v.fach)) ?? vok?.find((v) => !v.alt && gleich(v.fach))
       if (kurs) return { href: `/s/v/${kurs.id}`, knopf: 'Jetzt üben' }
     }
@@ -732,7 +732,7 @@ function Startseite(): React.JSX.Element {
         fach: sprachRunde.fach,
         titel: sprachRunde.aktuell ? `${sprachRunde.fach} · ${sprachRunde.aktuell.name}` : sprachRunde.fach,
         text: `${sprachRunde.heute.anzahl} ${sprachRunde.heute.anzahl === 1 ? 'Wort' : 'Wörter'} für heute – ein paar Minuten genügen.`,
-        href: `/s/ordner/${encodeURIComponent(sprachRunde.fach)}?r=vok&uebung=runde`,
+        href: `/s/ordner/${encodeURIComponent(sprachRunde.fach)}?r=vok&uebung=${useDarstellung.getState().d.nurSchreiben ? 'schreiben' : 'runde'}`,
         knopf: 'Vokabeln üben',
         farbe: 'grape'
       }

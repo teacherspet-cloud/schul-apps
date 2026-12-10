@@ -78,6 +78,7 @@ import { abkuerzungAus } from '@shared/abkuerzung'
 import { fuerGeraetestimme, sprechTextFuerWort } from '@shared/sprechtext'
 import {
   abrufUebungFuer,
+  schreibUebungFuer,
   auswahlFsOptionen,
   auswahlOptionen,
   buchstaben,
@@ -415,6 +416,8 @@ export default function VokabelTrainer({
   const [freiwillig, setFreiwillig] = useState(false)
   // „Abfrage ohne Hinschauen" (Link aus einem Tipp der Startseite, 09.10.2026)
   const [abfragen, setAbfragen] = useState(false)
+  // „Nur schreiben" (10.12.2026): jede Abfrage selbst eintippen
+  const [schreiben, setSchreiben] = useState(false)
   const [vorher, setVorher] = useState<Record<string, WortStand> | null>(null)
   // Angetippter Abschnitt des Vokabelwegs (08.10.2026)
   const [station, setStation] = useState<Stufe | null>(null)
@@ -448,6 +451,7 @@ export default function VokabelTrainer({
     setVorher(null)
     setFreiwillig(r.freiwillig)
     setAbfragen(r.abfragen)
+    setSchreiben(Boolean(r.schreiben))
     // Im Fachordner als eigene Seite (12.10.2026, Befund der Lehrkraft: „Heute üben" setzte die Runde direkt – nach
     // „Vollbild aus" stand sie unter Bandkarte, „Demnächst" und Registertitel). Wie „Jetzt üben" im Kasten: nächste Seite,
     // Zurück lädt den Stand neu.
@@ -477,6 +481,7 @@ export default function VokabelTrainer({
           woerter={sitzung}
           freiwillig={freiwillig}
           abfragen={abfragen}
+          schreiben={schreiben}
           // Im Fachordner (09.10.2026, regal/blaettern.tsx): zurückblättern statt nur ausblenden
           fertig={(st) => (setVorher(d.staende), setD({ ...d, staende: st }), nachRunde?.(), blatt ? blatt.zurueck(() => setSitzung(null)) : setSitzung(null))}
         />
@@ -488,6 +493,7 @@ export default function VokabelTrainer({
             setVorher(null)
             setFreiwillig(Boolean(frei))
             setAbfragen(false)
+            setSchreiben(false)
             // Im Fachordner: die Runde als nächste Seite; Zurück mitten in der Runde lädt den Stand neu
             if (blatt) blatt.oeffne('uebung', () => setSitzung(w), () => (setSitzung(null), laden()))
             else setSitzung(w)
@@ -840,6 +846,7 @@ function Sitzung({
   fertig,
   freiwillig = false,
   abfragen = false,
+  schreiben = false,
   fertigText = 'Zurück zum Kasten'
 }: {
   d: Liste
@@ -848,6 +855,8 @@ function Sitzung({
   freiwillig?: boolean
   /** „Abfrage ohne Hinschauen" (Tipp der Startseite, 09.10.2026): nur selbst abrufen, keine Auswahl */
   abfragen?: boolean
+  /** „Nur schreiben": nur Schreibformen; nach der Lernkarte kommt das Wort in der Runde gleich zum Schreiben */
+  schreiben?: boolean
   /** Knopf nach der Runde (Abschnitts-Fenster: „Zurück zum Vokabelweg", 08.10.2026) */
   fertigText?: string
 }): React.JSX.Element {
@@ -874,7 +883,7 @@ function Sitzung({
   // Lernrichtung (27.10.2026, Wunsch der Lehrkraft): Deutsch → Fremdsprache, Fremdsprache → Deutsch oder beide – gilt ab dem nächsten Wort
   const richtung = useDarstellung((s) => s.d.richtung ?? 'beide')
   const uebung = useMemo<Uebung>(
-    () => (v && st ? (abfragen ? abrufUebungFuer : uebungFuer)(st, v, Math.random(), Math.random(), richtung) : 'karte'),
+    () => (v && st ? (schreiben ? schreibUebungFuer : abfragen ? abrufUebungFuer : uebungFuer)(st, v, Math.random(), Math.random(), richtung) : 'karte'),
     [v?.id, frage, richtung] // eslint-disable-line react-hooks/exhaustive-deps
   )
   const verbKarte = v ? d.verben?.karten.find((k) => k.schluessel.toLowerCase() === verbSchluesselVonWort(v.term)) : undefined
@@ -937,6 +946,8 @@ function Sitzung({
     // Falsch/fast: in dieser Sitzung noch einmal (höchstens zweimal), nach ein paar anderen Wörtern
     const nochmal = e.urteil !== 'richtig' && n < 2
     const rest = warteschlange.slice(1)
+    // „Nur schreiben": nach der Lernkarte dasselbe Wort nach ein paar anderen gleich schreibend abfragen
+    if (schreiben && uebung === 'karte' && !nochmal) rest.splice(Math.min(2, rest.length), 0, v)
     if (nochmal) {
       zaehler.wiederholt.set(v.id, n + 1)
       rest.splice(Math.min(3, rest.length), 0, v)
@@ -1000,7 +1011,7 @@ function Sitzung({
   return (
     // Vollbild beim Lernen (09.10.2026): die laufende Runde füllt den Bildschirm; „Geschafft!" zeigt wieder die normale Ansicht
     <FokusRahmen name="vokabelrunde" onEnde={() => fertig(staende)}>
-    <Stack className="vt" data-sitzung>
+    <Stack className="vt" data-sitzung data-uebung={uebung} data-nur-schreiben-runde={schreiben || undefined}>
       <style>{CSS}</style>
       <Group justify="space-between">
         <Button variant="subtle" color={farbe.a} leftSection={<IconX size={16} />} onClick={() => fertig(staende)} px={4} data-eigenes-beenden>

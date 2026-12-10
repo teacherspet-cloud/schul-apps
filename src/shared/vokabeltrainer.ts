@@ -224,6 +224,23 @@ export function abrufUebungFuer(st: WortStand, v: Vokabel, zufall = Math.random(
 }
 
 /**
+ * „Nur schreiben" (10.12.2026, Elternwunsch, abgestimmt mit der Lehrkraft): Jede Abfrage verlangt, das Wort selbst
+ * einzutippen – keine Auswahl, kein Erkennen, keine Buchstaben zum Legen. Ganz neue Wörter beginnen mit der Lernkarte
+ * (die Runde fragt sie danach gleich schreibend ab). Wechsel aus freiem Schreiben, Lückensatz (mit Beispielsatz) und
+ * Diktat; Lernrichtung Fremdsprache → Deutsch: die Bedeutung schreiben. Bewertung wie sonst.
+ */
+export const NUR_SCHREIBEN: readonly Uebung[] = ['karte', 'frei', 'luecke', 'diktat', 'freiDe', 'abkLang', 'abkKurz']
+export function schreibUebungFuer(st: WortStand, v: Vokabel, zufall = Math.random(), zufall2 = Math.random(), richtung: Lernrichtung = 'beide'): Uebung {
+  if (st.fach === 0 && st.versuche === 0) return 'karte'
+  const abk = abkUebungFuer(st, v, zufall2)
+  if (abk) return abk
+  if (richtung === 'fsde') return 'freiDe'
+  if (v.example && enthaeltWort(v.example, v.term) && zufall < 0.25) return 'luecke'
+  if (zufall > 0.85) return 'diktat'
+  return 'frei'
+}
+
+/**
  * „Lege das Wort" in der schwersten Stufe (09.10.2026, Wunsch der Lehrkraft): Ab diesem Fach setzen die Lernenden die
  * Leerzeichen selbst. Damit nichts verrät, ob das Wort getrennt geschrieben wird, gilt die Stufe für JEDES Wort –
  * die Leertaste steht also auch bei „house" bereit, und es gibt keine Lücke oder Feldaufteilung.
@@ -860,8 +877,8 @@ export const loesungsBuchstaben = (term: string): string =>
 export const istWackelig = (s: WortStand, jetzt = Date.now()): boolean => s.fach >= 1 && s.fach <= 2 && s.falsch > 0 && jetzt - (s.zuletzt || 0) < 14 * TAG
 
 /** Übungen, die ein Link direkt startet (`/s/v/<ID>?uebung=…`, Tipps der Startseite, 09.10.2026) */
-export type LinkUebung = 'runde' | 'abfragen' | 'wackelig' | 'neu' | 'test'
-export const LINK_UEBUNGEN: readonly LinkUebung[] = ['runde', 'abfragen', 'wackelig', 'neu', 'test']
+export type LinkUebung = 'runde' | 'abfragen' | 'wackelig' | 'neu' | 'test' | 'schreiben'
+export const LINK_UEBUNGEN: readonly LinkUebung[] = ['runde', 'abfragen', 'wackelig', 'neu', 'test', 'schreiben']
 
 /**
  * Welche Runde ein Link startet (09.10.2026, Befund der Lehrkraft: „Abfrage ohne Hinschauen starten" öffnete nur die
@@ -875,8 +892,13 @@ export function linkRunde(
   staende: Record<string, WortStand>,
   jetzt = Date.now(),
   tagesziel = NEU_JE_TAG
-): { woerter: Vokabel[]; abfragen: boolean; freiwillig: boolean } | null {
+): { woerter: Vokabel[]; abfragen: boolean; freiwillig: boolean; schreiben?: boolean } | null {
   if (!art || !(LINK_UEBUNGEN as readonly string[]).includes(art)) return null
+  // „Nur schreiben" (10.12.2026): dieselben Wörter wie „Heute üben" – nur jede Abfrage schreibend
+  if (art === 'schreiben') {
+    const r = linkRunde('runde', liste, staende, jetzt, tagesziel)
+    return r ? { ...r, schreiben: true } : null
+  }
   const heute = tagesRunde(liste, staende, jetzt, tagesziel).woerter
   const frei = (): Vokabel[] => freiwilligeWoerter(liste, staende, jetzt)
   // Freiwillig Neues aus einem früheren Band (10.10.2026, „Noch nicht gelernte Wörter lernen"): die nächsten zehn neuen

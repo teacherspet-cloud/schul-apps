@@ -43,7 +43,7 @@ import {
 import { imNutzer } from './kontext'
 import { alsNutzer, json, setzeSitzungsCookie, type Anfrage, type Aufruf } from './http'
 import { GAST_BREMSE_MELDUNG, gastBremse } from './bremse'
-import { gastInLerngruppe, gastName, gehoertZu, lerngruppe, mitgliederVon } from './onlinetest'
+import { alleLernenden, gastInLerngruppe, gastName, gehoertZu, lerngruppe, mitgliederVon } from './onlinetest'
 import { gastEntfernen } from './gaeste'
 import { auswerten, mitarbeitAnfrage, mitarbeitAus, type AuswertungsKontext, type MitarbeitVorschlag, type PersonRoh } from './blattAuswertung'
 import { spurEintragen, spurVon, type SpurQuelle } from './bewertungSpur'
@@ -1152,7 +1152,10 @@ export function blaetterRoute(aufruf: Aufruf, adresse = ''): (k: Anfrage) => Pro
       const gruppeId = String(k0.lerngruppeId ?? '')
       const g = gruppeId ? lerngruppe(gruppeId) : null
       if (gruppeId && (!g || g.lehrkraft_id !== ich.id)) return (json(res, 400, { fehler: 'Bitte eine eigene Lerngruppe wählen.' }), true)
-      if (!g && !mitGaesten) return (json(res, 400, { fehler: 'Bitte eine Lerngruppe wählen oder Gäste mit QR-Code zulassen.' }), true)
+      // Einzelne Lernende OHNE Lerngruppe (10.12.2026, Wunsch der Lehrkraft): Suche über alle Schülerkonten der Schule
+      const nurEinzelne = !g && Array.isArray(k0.schueler) && (k0.schueler as unknown[]).length > 0
+      if (!g && !mitGaesten && !nurEinzelne)
+        return (json(res, 400, { fehler: 'Bitte eine Lerngruppe oder einzelne Lernende wählen oder Gäste mit QR-Code zulassen.' }), true)
       const html = String(k0.html ?? '')
       if (!html.includes('ws-page') || html.length > 30 * 1024 * 1024) return (json(res, 400, { fehler: 'Das Blatt fehlt oder ist zu groß.' }), true)
       const aufgaben = (Array.isArray(k0.aufgaben) ? k0.aufgaben : []).slice(0, 80).map((x) => {
@@ -1169,8 +1172,9 @@ export function blaetterRoute(aufruf: Aufruf, adresse = ''): (k: Anfrage) => Pro
       })
       const vorlage = k0.rueckmeldung as Rueckmeldung | undefined
       if (!vorlage?.grundlage) return (json(res, 400, { fehler: 'Die Erwartung fehlt.' }), true)
-      const erlaubt = new Set(g ? mitgliederVon(g).map((n) => n.benutzer) : [])
+      const erlaubt = new Set(g ? mitgliederVon(g).map((n) => n.benutzer) : nurEinzelne ? alleLernenden().map((n) => n.benutzer) : [])
       const einzelne = Array.isArray(k0.schueler) ? [...new Set((k0.schueler as unknown[]).map(String).filter((b) => erlaubt.has(b)))] : []
+      if (nurEinzelne && !einzelne.length && !mitGaesten) return (json(res, 400, { fehler: 'Die gewählten Lernenden gibt es nicht (mehr).' }), true)
       const e0 = (k0.einstellungen ?? {}) as Record<string, unknown>
       const einstellungen: BlattEinstellungen = {
         feedback: e0.feedback !== false,

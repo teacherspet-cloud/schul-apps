@@ -6,6 +6,7 @@ import { MultiSelect, SegmentedControl, Select, Stack } from '@mantine/core'
 import { useEffect, useState } from 'react'
 import { holen } from '../onlinetest/serverApi'
 import { gruppenAuswahl } from '../../shared/lerngruppenWahl'
+import { klasseAusEingabe, sucheLernende, type LernendeEintrag } from '@shared/lernendeSuche'
 
 export interface LernendeAuswahl {
   lerngruppeId: string
@@ -82,5 +83,73 @@ export function LernendeWahl({ wahl }: { wahl: (a: LernendeAuswahl | null) => vo
         />
       )}
     </Stack>
+  )
+}
+
+/**
+ * Einzelne Lernende über alle Schülerkonten suchen und mehrere wählen (10.12.2026, Wunsch der Lehrkraft: Arbeitsblatt
+ * für einzelne Lernende statt eine ganze Lerngruppe). Suche: Vor-/Nachname in beliebiger Reihenfolge, Umlaute und
+ * Akzente egal, Klasse als Suchwort („7b lea"); nennt die Eingabe genau eine Klasse, steht oben „Alle aus 7b hinzufügen".
+ * Eigene Lerngruppen zuerst (shared/lernendeSuche.ts).
+ */
+export function EinzelneLernendeSuche({
+  value,
+  onChange,
+  label = 'oder einzelne Lernende',
+  style
+}: {
+  value: string[]
+  onChange: (benutzer: string[]) => void
+  label?: string
+  style?: React.CSSProperties
+}): React.JSX.Element {
+  const [liste, setListe] = useState<LernendeEintrag[] | null>(null)
+  const [suche, setSuche] = useState('')
+  useEffect(() => {
+    void holen<{ lernende: LernendeEintrag[] }>('/server/feedback/alle-lernenden').then(
+      (d) => setListe(d.lernende),
+      () => setListe([])
+    )
+  }, [])
+  const alle = liste ?? []
+  const nachBenutzer = new Map(alle.map((l) => [l.benutzer, l]))
+  const beschriftung = (l: LernendeEintrag): string => (l.klasse ? `${l.name} (${l.klasse})` : l.name)
+  const klasse = suche.trim() ? klasseAusEingabe(alle, suche) : null
+  const treffer = sucheLernende(alle, suche)
+  // Gewählte bleiben in den Daten (sonst verschwindet ihr Kärtchen), Treffer dahinter
+  const daten = [
+    ...(klasse ? [{ value: `klasse:${klasse.klasse}`, label: `Alle aus ${klasse.klasse} hinzufügen (${klasse.lernende.length})` }] : []),
+    ...value.flatMap((b) => (nachBenutzer.get(b) ? [{ value: b, label: beschriftung(nachBenutzer.get(b)!) }] : [])),
+    ...treffer.filter((l) => !value.includes(l.benutzer)).map((l) => ({ value: l.benutzer, label: beschriftung(l) }))
+  ]
+  return (
+    <MultiSelect
+      style={style}
+      label={value.length ? `${label} (${value.length})` : label}
+      data={daten}
+      value={value}
+      onChange={(neu) => {
+        const k = neu.find((v) => v.startsWith('klasse:'))
+        if (k) {
+          const kl = k.slice(7)
+          onChange([...new Set([...neu.filter((v) => !v.startsWith('klasse:')), ...alle.filter((l) => l.klasse === kl).map((l) => l.benutzer)])])
+          setSuche('')
+          return
+        }
+        onChange(neu)
+      }}
+      searchable
+      searchValue={suche}
+      onSearchChange={setSuche}
+      // Die Auswahl ist schon gefiltert (sucheLernende) – Mantine soll nicht noch einmal filtern
+      filter={({ options }) => options}
+      clearable
+      hidePickedOptions
+      maxDropdownHeight={280}
+      placeholder={value.length ? '' : liste === null ? 'lädt …' : 'Name oder Klasse suchen …'}
+      nothingFoundMessage={liste === null ? 'lädt …' : 'Niemand gefunden'}
+      data-einzelne-suche
+      wrapperProps={{ 'data-einzelne-suche-feld': true }}
+    />
   )
 }

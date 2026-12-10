@@ -12,7 +12,8 @@
  * Die Startseite zeigt keine Sprachkarte mehr (10.10.2026) – die Runde steht dort unter „Als Nächstes“.
  */
 import { Button, Group, Loader, SegmentedControl, Stack, Text } from '@mantine/core'
-import { IconCheck, IconPlayerPlay } from '@tabler/icons-react'
+import { IconCheck, IconPencil, IconPlayerPlay } from '@tabler/icons-react'
+import { useDarstellung } from '../../onlinetest/schuelerDarstellung'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { kursReiterNamen } from '@shared/ohneKlasse'
 import { WEITERE_KEY, type AktuellerBand, type BandMedaille, type FruehererBand, type SprachStand, type StandZahlen } from '@shared/sprachstand'
@@ -255,6 +256,7 @@ export function useSprachstand(fach?: string, aktiv = true): { sprachen: SprachS
 export function AktuellerBandKarte({
   s,
   start,
+  startSchreiben,
   href,
   kompakt = false,
   ohneKnopf = false,
@@ -262,6 +264,8 @@ export function AktuellerBandKarte({
 }: {
   s: SprachStand
   start?: () => void
+  /** „Nur schreiben" (10.12.2026, Elternwunsch): dieselbe Runde, jede Abfrage selbst eintippen */
+  startSchreiben?: () => void
   href?: string
   kompakt?: boolean
   /** Ring eines Abschnitts angetippt (27.10.2026): Übung nur dazu */
@@ -273,22 +277,61 @@ export function AktuellerBandKarte({
   const b: AktuellerBand | null = s.aktuell
   const aktUnit = b?.units.find((u) => u.unit === b.aktuelleUnit) ?? b?.units[b.units.length - 1]
   const n = s.heute.anzahl
+  // Wer „Nur schreiben" nutzt, bekommt es als Hauptknopf (gemerkt in den Einstellungen, dort zurückstellbar)
+  const nurSchreiben = useDarstellung((z) => z.d.nurSchreiben === true)
+  const schreibHref = href ? href.replace('uebung=runde', 'uebung=schreiben') : undefined
+  const knopfSchreiben = (haupt: boolean): React.JSX.Element => (
+    <Button
+      radius="xl"
+      size={kompakt ? 'sm' : 'md'}
+      variant={haupt ? 'filled' : 'default'}
+      leftSection={<IconPencil size={16} />}
+      {...(schreibHref ? { component: 'a' as const, href: schreibHref } : { onClick: startSchreiben })}
+      style={haupt ? { background: 'var(--sk-akzent, #1971c2)' } : undefined}
+      title="Jedes Wort selbst eintippen – keine Auswahl, keine Buchstaben zum Legen"
+      data-nur-schreiben={n}
+    >
+      Nur schreiben{haupt ? ` · ${n} ${n === 1 ? 'Wort' : 'Wörter'}` : ''}
+    </Button>
+  )
+  const zweiterKnopf = (startSchreiben || schreibHref) && n > 0 && !ohneKnopf
   const knopf =
     n > 0 && ohneKnopf ? (
       <Text size="sm" fw={600} data-heute-ueben={n} data-heute-ohne-knopf>
         Heute dran: {n} {n === 1 ? 'Wort' : 'Wörter'}
       </Text>
     ) : n > 0 ? (
-      <Button
-        radius="xl"
-        size={kompakt ? 'sm' : 'md'}
-        leftSection={<IconPlayerPlay size={16} />}
-        {...(href ? { component: 'a' as const, href } : { onClick: start })}
-        style={{ background: 'var(--sk-akzent, #1971c2)' }}
-        data-heute-ueben={n}
-      >
-        Heute üben · {n} {n === 1 ? 'Wort' : 'Wörter'}
-      </Button>
+      <Group gap="xs" wrap="wrap">
+        {zweiterKnopf && nurSchreiben ? (
+          knopfSchreiben(true)
+        ) : (
+          <Button
+            radius="xl"
+            size={kompakt ? 'sm' : 'md'}
+            leftSection={<IconPlayerPlay size={16} />}
+            {...(href ? { component: 'a' as const, href } : { onClick: start })}
+            style={{ background: 'var(--sk-akzent, #1971c2)' }}
+            data-heute-ueben={n}
+          >
+            Heute üben · {n} {n === 1 ? 'Wort' : 'Wörter'}
+          </Button>
+        )}
+        {zweiterKnopf &&
+          (nurSchreiben ? (
+            <Button
+              radius="xl"
+              size={kompakt ? 'sm' : 'md'}
+              variant="default"
+              leftSection={<IconPlayerPlay size={16} />}
+              {...(href ? { component: 'a' as const, href } : { onClick: start })}
+              data-heute-ueben={n}
+            >
+              Heute üben
+            </Button>
+          ) : (
+            knopfSchreiben(false)
+          ))}
+      </Group>
     ) : (
       <Text size="sm" fw={700} c="teal" data-heute-ueben={0}>
         ✓ Für heute geschafft
@@ -450,13 +493,16 @@ export function SprachRegister({ o, oben, startUebung }: { o: FachOrdner; oben: 
   const s = sprachen[0]
   // Ohne Lehrwerk mit Wörtern: wie bisher die Kurse (kein Weg, kein „Alles gelernt 0/0")
   if (!s || s.nurKurse) return <KursRegister o={o} oben={oben} startUebung={startUebung} />
-  const starten = (): void => {
+  const starten = (uebung: 'runde' | 'schreiben' = 'runde'): void => {
     window.scrollTo({ top: 0 })
-    setLauf((l) => ({ n: l.n + 1, uebung: 'runde' }))
+    // „Nur schreiben" (10.12.2026): die zuletzt gewählte Art wird zum Hauptknopf
+    const dz = useDarstellung.getState()
+    if ((dz.d.nurSchreiben === true) !== (uebung === 'schreiben')) dz.setze({ ...dz.d, nurSchreiben: uebung === 'schreiben' })
+    setLauf((l) => ({ n: l.n + 1, uebung }))
   }
   return (
     <Stack gap="md" data-sprach-register={s.sprache}>
-      {oben && s.aktuell && <AktuellerBandKarte s={s} start={starten} oeffneAbschnitt={setStation} />}
+      {oben && s.aktuell && <AktuellerBandKarte s={s} start={() => starten('runde')} startSchreiben={() => starten('schreiben')} oeffneAbschnitt={setStation} />}
       {station && (
         <StationFenster
           id={`sp:${s.sprache}`}

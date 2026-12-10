@@ -52,6 +52,8 @@ export interface Darstellung {
   toene: boolean
   /** Lernrichtung im Vokabeltraining (27.10.2026): Deutsch → Fremdsprache, Fremdsprache → Deutsch, beide; fehlt sie: beide */
   richtung?: 'defs' | 'fsde' | 'beide'
+  /** „Nur schreiben" als Hauptknopf (10.12.2026, Elternwunsch): gesetzt, sobald die Person „Nur schreiben" nutzt */
+  nurSchreiben?: boolean
   /** Spielauswahl: Bereich → aufgeklappt (08.10.2026); fehlt ein Bereich, gilt die Vorgabe */
   spielGruppen?: Record<string, boolean>
   /** „Lege das Wort": mit Buchstaben legen, tippen oder mit Finger/Stift schreiben (08.10.2026) */

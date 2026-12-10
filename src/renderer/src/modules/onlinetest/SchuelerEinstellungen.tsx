@@ -685,6 +685,14 @@ export function SchuelerEinstellungen(): React.JSX.Element {
             data-lernrichtung
           />
         </Zeile>
+        {/* „Nur schreiben" (10.12.2026, Elternwunsch): gemerkt, sobald man es nutzt – hier zurückstellbar */}
+        <Switch
+          checked={d.nurSchreiben === true}
+          onChange={(e) => aendern({ nurSchreiben: e.currentTarget.checked })}
+          label="Vokabeln immer selbst schreiben"
+          description="„Nur schreiben“ wird der Hauptknopf: Jedes Wort tippst du selbst ein – keine Auswahl, keine Buchstaben zum Legen. Neue Wörter siehst du zuerst auf einer Lernkarte."
+          data-nur-schreiben-einstellung
+        />
         <Switch
           checked={d.tipps}
           onChange={(e) => aendern({ tipps: e.currentTarget.checked })}

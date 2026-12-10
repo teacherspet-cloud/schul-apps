@@ -317,7 +317,7 @@ export default function FreigegebeneBlaetterModule({ active }: { active: boolean
                     variant="light"
                     wrapperProps={{ 'data-freigabe-lerngruppe': g || 'gaeste' }}
                   >
-                    {g || 'Gäste per QR-Code'} ({sichtbar.filter((f) => f.lerngruppe === g).length})
+                    {g || 'Ohne Lerngruppe'} ({sichtbar.filter((f) => f.lerngruppe === g).length})
                   </Chip>
                 ))}
               </Group>
@@ -334,7 +334,7 @@ export default function FreigegebeneBlaetterModule({ active }: { active: boolean
               style={{ textTransform: 'none' }}
               data-freigabe-gruppe={e.f.lerngruppe || 'gaeste'}
             >
-              {e.f.lerngruppe || 'Gäste per QR-Code'}
+              {e.f.lerngruppe || (e.f.schueler ? `${e.f.schueler} einzelne Lernende` : 'Gäste per QR-Code')}
             </Badge>
             {e.f.status !== 'offen' && (
               <Badge size="xs" color="gray">

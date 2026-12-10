@@ -7,6 +7,7 @@
  * Server – nur für die KI, nie an die Lernenden. Dazu die verknüpfte Rückmeldung (Aufgaben +
  * Lösungsblatt als Erwartungshorizont), in der alle Abgaben landen.
  */
+import { EinzelneLernendeSuche } from '../lernen/LernendeWahl'
 import { WoerterbuchWahl } from '../freigaben/WoerterbuchWahl'
 import type { WoerterbuchId } from '@shared/woerterbuecher'
 import { NurExperte } from '../../shared/components/NurExperte'
@@ -364,6 +365,8 @@ export function BlattFreigabeDialog({
             placeholder="wählen …"
             w={220}
           />
+          {/* Ohne Lerngruppe (10.12.2026): einzelne Lernende über alle Schülerkonten suchen und mehrere wählen */}
+          {!gruppe && <EinzelneLernendeSuche style={{ flex: 1 }} value={einzelne} onChange={setEinzelne} />}
           {gruppe && (
             <MultiSelect
               style={{ flex: 1 }}
@@ -497,7 +500,7 @@ export function BlattFreigabeDialog({
         <FreigabePlanen wert={plan} aendern={setPlan} />
         {/* Am Telefon bleibt der Knopf unten am Blatt stehen (touch.css `dialog-fuss`, 09.10.2026) */}
         <Group justify="flex-end" className="dialog-fuss">
-          <Button loading={laeuft} disabled={(!gruppe && !gaeste) || !aufgabenZahl || !titel.trim()} onClick={() => void freigeben()} data-blatt-freigeben>
+          <Button loading={laeuft} disabled={(!gruppe && !gaeste && !einzelne.length) || !aufgabenZahl || !titel.trim()} onClick={() => void freigeben()} data-blatt-freigeben>
             {planKnopf(plan, 'Freigeben')}
           </Button>
         </Group>
@@ -519,7 +522,7 @@ export function BlattFreigabeDialog({
                   </Text>
                   <Text size="xs" c="dimmed">
                     {[
-                      f.lerngruppe && (f.schueler ? `${f.lerngruppe} (${f.schueler} ausgewählt)` : f.lerngruppe),
+                      f.lerngruppe ? (f.schueler ? `${f.lerngruppe} (${f.schueler} ausgewählt)` : f.lerngruppe) : f.schueler ? `${f.schueler} einzelne Lernende` : '',
                       (f.code && (f.iserv ? (f.spitznamen ? 'QR: IServ oder Spitzname' : 'QR: nur mit IServ') : 'Gäste per QR')),
                       `${f.begonnen} begonnen`,
                       `${f.abgaben} eingereicht`

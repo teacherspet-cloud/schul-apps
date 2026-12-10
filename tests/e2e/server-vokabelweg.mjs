@@ -208,6 +208,37 @@ try {
   pruefe((kastenTom.woerter ?? []).findIndex((w) => w.herkunft) > 0, 'Sie stehen hinter den neuen Wörtern des aktuellen Bands')
   await p.screenshot({ path: join(out, 'tom-runde-herkunft.png') })
   await beenden(p)
+  // „Nur schreiben" (10.12.2026, Elternwunsch): zweiter Knopf, nur Schreibformen, danach Hauptknopf
+  await p.goto(`${A}/s/ordner/Englisch?r=vok`)
+  const schreibKnopf = p.locator('[data-nur-schreiben]').first()
+  pruefe(await da(schreibKnopf), 'Neben „Heute üben": Knopf „Nur schreiben"')
+  await schreibKnopf.click()
+  const runde = p.locator('[data-sitzung][data-nur-schreiben-runde]')
+  pruefe(await da(runde), '„Nur schreiben" startet die Runde als Schreibrunde')
+  const arten = new Set()
+  for (let i = 0; i < 6; i++) {
+    const u = await runde.getAttribute('data-uebung').catch(() => null)
+    if (!u) break
+    arten.add(u)
+    if (u === 'karte') {
+      const wusste = p.getByRole('button', { name: /Wusste ich|Noch nicht gewusst/ }).first()
+      await p.locator('.vt-seite').first().click().catch(() => undefined)
+      if (await wusste.isVisible().catch(() => false)) await wusste.click()
+      else break
+    } else break
+    await p.waitForTimeout(400)
+  }
+  pruefe([...arten].every((u) => ['karte', 'frei', 'luecke', 'diktat', 'freiDe', 'abkLang', 'abkKurz'].includes(u)), `Nur Lernkarte und Schreibformen (${[...arten].join(', ')})`)
+  await beenden(p)
+  await p.goto(`${A}/s/ordner/Englisch?r=vok`)
+  await p.locator('[data-aktueller-band]').waitFor()
+  const hauptText = await p.locator('[data-aktueller-band] button').filter({ hasText: /Nur schreiben|Heute üben/ }).first().innerText()
+  pruefe(/Nur schreiben/.test(hauptText), `Danach ist „Nur schreiben" der Hauptknopf („${hauptText.replace(/\s+/g, ' ')}")`)
+  await p.screenshot({ path: join(out, 'tom-nur-schreiben.png') })
+  // Zurückstellen über „Heute üben"
+  await p.locator('[data-heute-ueben]').first().click()
+  await da(p.locator('[data-sitzung]'))
+  await beenden(p)
   // Ruhiges Angebot im früheren Band (seit 12.10.2026 unter „Meine Bücher")
   await p.goto(`${A}/s/ordner/Englisch?r=wort`)
   await p.locator('[data-buch="green-line-5"]').click()
