@@ -18,15 +18,17 @@
  *   GET  /v/<kennung>/clip/<n>        Anschauungsclip der Folie n (Etappe 3, Gemini Omni; stumm, in Schleife)
  *   POST /v/<kennung>/antwort         {frage, wahl} → {richtig, loesung, erklaerung}
  *   GET  /server/lernvideo/stand      eigene Videos: {videoId: {kennung, abrufe, fragen: {frageId: {antworten, richtig}}}}
+ *   POST /server/lernvideo/upload?id=<video>&mime=<typ>   Videodatei als Rohdaten (bis 500 MB), beim Empfang auf die Platte
+ *   GET  /server/lernvideo/medien/<datei>                  eigene Datei für die Vorschau in der App (Bereichsanfragen)
  */
-import { createReadStream, existsSync, readFileSync, statSync } from 'node:fs'
+import { createReadStream, createWriteStream, existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync } from 'node:fs'
 import { createHash, randomBytes } from 'node:crypto'
 import { join } from 'node:path'
 import { datenbank, type NutzerInfo } from './datenbank'
 import { nutzerOrdner } from './pfade'
 import { json, type Anfrage } from './http'
 import { klarZumStreamen } from './shims/fs'
-import { antwortPruefen, korbAbgelaufen, oeffentlicheFassung, sprecherBereit, type Lernvideo } from '@shared/lernvideo'
+import { antwortPruefen, korbAbgelaufen, LERNVIDEO_MAX_BYTES, LERNVIDEO_MIME_ENDUNG, oeffentlicheFassung, sprecherBereit, type Lernvideo } from '@shared/lernvideo'
 import { fachVon } from '@shared/faecher'
 
 const SCHEMA = `
@@ -309,6 +311,71 @@ export function standFuer(nutzerId: string): Record<string, VideoStand> {
 
 const istSchuelerKonto = (n: NutzerInfo | undefined): boolean => n?.rolle === 'schueler'
 
+// ---------------------------------------------------------------- Upload und Vorschau der Lehrkraft
+
+const MIME_VON_ENDUNG: Record<string, string> = Object.fromEntries(Object.entries(LERNVIDEO_MIME_ENDUNG).map(([m, e]) => [e, m]))
+
+/**
+ * Videodatei hochladen (10.12.2026): Rohdaten im Körper, gestreamt in eine Zwischendatei, erst vollständig unter dem
+ * endgültigen Namen. Grenze schon beim Empfang (Content-Length und mitgezählt). Videos enthalten keine Namen und werden
+ * – wie alle Medien – unverschlüsselt abgelegt, damit sie gestreamt werden können (shims/fs.ts).
+ */
+async function hochladen(k: Anfrage, nutzerId: string): Promise<void> {
+  const { req, res, url } = k
+  const id = String(url.searchParams.get('id') ?? '')
+  const mime = String(url.searchParams.get('mime') ?? '')
+  const endung = LERNVIDEO_MIME_ENDUNG[mime]
+  if (!gueltigeId(id)) return json(res, 400, { fehler: 'Ungültige Kennung (Lernvideo).' })
+  if (!endung) return json(res, 415, { fehler: 'Nur Videos im Format MP4, WebM oder MOV.' })
+  const zuGross = { fehler: `Das Video ist zu groß (höchstens ${Math.round(LERNVIDEO_MAX_BYTES / 1024 / 1024)} MB). Bitte kürzer oder kleiner exportieren.` }
+  const angesagt = Number(req.headers['content-length'])
+  if (Number.isFinite(angesagt) && angesagt > LERNVIDEO_MAX_BYTES) {
+    json(res, 413, zuGross)
+    req.resume()
+    return
+  }
+  const ordner = join(nutzerOrdner(nutzerId), 'lernvideo-medien')
+  mkdirSync(ordner, { recursive: true })
+  const fileName = `${id}.${endung}`
+  const ziel = join(ordner, fileName)
+  const zwischen = `${ziel}.${randomBytes(6).toString('hex')}.hochladen`
+  const ergebnis = await new Promise<{ bytes: number } | { fehler: string; code: number }>((fertig) => {
+    let bytes = 0
+    let aus = false
+    const ende = (e: { bytes: number } | { fehler: string; code: number }): void => {
+      if (aus) return
+      aus = true
+      fertig(e)
+    }
+    const datei = createWriteStream(zwischen)
+    req.on('data', (teil: Buffer) => {
+      bytes += teil.length
+      if (bytes > LERNVIDEO_MAX_BYTES) {
+        req.unpipe(datei)
+        datei.destroy()
+        ende({ fehler: zuGross.fehler, code: 413 })
+      }
+    })
+    req.on('aborted', () => (datei.destroy(), ende({ fehler: 'Das Hochladen wurde abgebrochen.', code: 400 })))
+    req.on('error', () => (datei.destroy(), ende({ fehler: 'Das Hochladen ist fehlgeschlagen.', code: 400 })))
+    datei.on('error', () => ende({ fehler: 'Die Datei ließ sich nicht speichern.', code: 500 }))
+    datei.on('finish', () => ende({ bytes }))
+    req.pipe(datei)
+  })
+  if ('fehler' in ergebnis) {
+    rmSync(zwischen, { force: true })
+    return json(res, ergebnis.code, { fehler: ergebnis.fehler })
+  }
+  if (!ergebnis.bytes) {
+    rmSync(zwischen, { force: true })
+    return json(res, 400, { fehler: 'Die Videodatei ist leer.' })
+  }
+  // Andere Endung derselben Kennung entfernen, dann übernehmen
+  for (const e of Object.values(LERNVIDEO_MIME_ENDUNG)) if (e !== endung) rmSync(join(ordner, `${id}.${e}`), { force: true })
+  renameSync(zwischen, ziel)
+  json(res, 200, { fileName, bytes: ergebnis.bytes, mime })
+}
+
 // ---------------------------------------------------------------- Route
 
 export async function lernvideoRoute(k: Anfrage): Promise<boolean> {
@@ -317,6 +384,23 @@ export async function lernvideoRoute(k: Anfrage): Promise<boolean> {
     if (!sitzung) return (json(res, 401, { fehler: 'Nicht angemeldet.' }), true)
     if (sitzung.nutzer.rolle === 'schueler') return (json(res, 403, { fehler: 'Nur für Lehrkräfte.' }), true)
     return (json(res, 200, standFuer(sitzung.nutzer.id)), true)
+  }
+  if (url.pathname === '/server/lernvideo/upload' && req.method === 'POST') {
+    if (!sitzung) return (json(res, 401, { fehler: 'Nicht angemeldet.' }), true)
+    if (sitzung.nutzer.rolle === 'schueler') return (json(res, 403, { fehler: 'Nur für Lehrkräfte.' }), true)
+    // Nur aus der App (die Kopfzeile erzwingt bei fremden Seiten eine CORS-Vorabfrage)
+    if (typeof req.headers['x-schulapps-token'] !== 'string') return (json(res, 403, { fehler: 'Nur aus der App.' }), true)
+    await hochladen(k, sitzung.nutzer.id)
+    return true
+  }
+  const medien = /^\/server\/lernvideo\/medien\/([A-Za-z0-9_-]{4,64}\.(mp4|webm|mov))$/.exec(url.pathname)
+  if (medien && req.method === 'GET') {
+    if (!sitzung) return (json(res, 401, { fehler: 'Nicht angemeldet.' }), true)
+    if (sitzung.nutzer.rolle === 'schueler') return (json(res, 403, { fehler: 'Nur für Lehrkräfte.' }), true)
+    const p = videoDatei(sitzung.nutzer.id, medien[1])
+    if (!p) return (json(res, 404, { fehler: 'Datei nicht gefunden.' }), true)
+    streamen(k, p, MIME_VON_ENDUNG[medien[2]] ?? 'video/mp4', () => undefined)
+    return true
   }
   const m = /^\/v\/([A-Za-z0-9_-]+)(?:\/(daten\.json|ton\.mp3|video|sprecher|antwort|clip\/\d{1,3}))?$/.exec(url.pathname)
   if (!m) return false

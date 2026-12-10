@@ -133,7 +133,9 @@ export const ROUTEN_APPS: Record<string, readonly string[]> = {
   '/server/blaetter': ['freigaben', 'meineklassen', 'onlinetest', 'unterrichtsreihe', 'laufendereihen'],
   '/server/tafeln': ['meineklassen', 'freigaben'],
   '/server/feedback': ['rueckmeldung', 'freigaben', 'sprachenlernen', 'unterrichtsreihe', 'laufendereihen', 'meineklassen'],
-  '/server/vokabeln': ['sprachenlernen', 'meineklassen', 'sprechpruefungen']
+  '/server/vokabeln': ['sprachenlernen', 'meineklassen', 'sprechpruefungen'],
+  // Lernvideos (10.12.2026): Upload großer Videodateien
+  '/server/lernvideo': ['lernvideos']
 }
 
 export function routeErlaubt(pfad: string, methode: string, apps: readonly string[] | null): boolean {

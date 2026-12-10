@@ -22,6 +22,13 @@ export type ErklaerSprache = 'de' | 'ziel'
 export type SprachNiveau = 'einfach' | 'standard' | 'fach'
 
 export const LERNVIDEO_KORB_TAGE = 30
+
+/**
+ * Höchstgröße einer hochgeladenen Videodatei (10.12.2026): 500 MB. Am Server über einen eigenen Weg, der die Datei
+ * beim Empfang auf die Platte schreibt (POST /server/lernvideo/upload) – der allgemeine Kanal trüge nur ~45 MB.
+ */
+export const LERNVIDEO_MAX_BYTES = 500 * 1024 * 1024
+export const LERNVIDEO_MIME_ENDUNG: Record<string, string> = { 'video/mp4': 'mp4', 'video/webm': 'webm', 'video/quicktime': 'mov' }
 const TAG_MS = 86_400_000
 
 /** Eine Folie des Erklärfilms */

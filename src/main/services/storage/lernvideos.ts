@@ -13,15 +13,15 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, statSync } from 'fs'
 import { join, resolve, sep } from 'path'
 import { loescheDatei, writeAtomic } from './atomar'
 import { erzeugeAblage } from './dokumente'
-import { korbAbgelaufen, videoIdVonDatei, type Lernvideo } from '@shared/lernvideo'
+import { korbAbgelaufen, LERNVIDEO_MAX_BYTES, LERNVIDEO_MIME_ENDUNG, videoIdVonDatei, type Lernvideo } from '@shared/lernvideo'
 import { audioPath } from '../audio/elevenlabs'
 
 export const LERNVIDEO_ABLAGE = erzeugeAblage('lernvideos', 'Lernvideo')
 
-/** Höchstgröße einer Videodatei (der Weg zum Server trägt 64 MB Base64) */
-export const VIDEO_MAX_BYTES = 45 * 1024 * 1024
+/** Höchstgröße einer Videodatei (am Server lädt die Oberfläche über den eigenen Weg hoch, server/lernvideos.ts) */
+export const VIDEO_MAX_BYTES = LERNVIDEO_MAX_BYTES
 
-const MIME_ENDUNG: Record<string, string> = { 'video/mp4': 'mp4', 'video/webm': 'webm', 'video/quicktime': 'mov' }
+const MIME_ENDUNG = LERNVIDEO_MIME_ENDUNG
 
 export function medienOrdner(): string {
   const d = join(app.getPath('userData'), 'lernvideo-medien')

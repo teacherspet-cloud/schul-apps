@@ -5,6 +5,7 @@
 import { Badge, Box, Group, Loader, Stack, Text } from '@mantine/core'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { sprecherBereit, szeneZurZeit, type Lernvideo, type Szene } from '@shared/lernvideo'
+import { medienAdresse } from './hochladen'
 
 /** Text mit hervorgehobenen Stellen */
 function markiert(text: string, hervorheben: string[]): React.ReactNode[] {
@@ -122,6 +123,9 @@ export function Vorschau({ v }: { v: Lernvideo }): React.JSX.Element {
     let weg = false
     const urls: string[] = []
     const laden = async (fileName: string): Promise<string | null> => {
+      // Am Server direkt abspielen (Bereichsanfragen, hochladen.ts)
+      const direkt = medienAdresse(fileName)
+      if (direkt) return `${direkt}?v=${encodeURIComponent(String(v.sprecher?.bytes ?? ''))}${encodeURIComponent((v.drehbuch ?? []).find((s) => s.clip?.fileName === fileName)?.clip?.erstellt ?? '')}`
       const d = await window.api.lernvideos.dateiLesen(fileName).catch(() => null)
       if (!d || weg) return null
       const u = URL.createObjectURL(new Blob([d as BlobPart], { type: 'video/mp4' }))
@@ -156,6 +160,9 @@ export function Vorschau({ v }: { v: Lernvideo }): React.JSX.Element {
         .read(v.ton.fileName)
         .then((d) => !weg && setTon(d))
         .finally(() => !weg && setLaedt(false))
+    } else if (v.art === 'datei' && v.datei && medienAdresse(v.datei.fileName)) {
+      // Am Server direkt abspielen – auch große Dateien (bis 500 MB) ohne sie ganz zu laden
+      setVideo(`${medienAdresse(v.datei.fileName)}?v=${v.datei.bytes}`)
     } else if (v.art === 'datei' && v.datei) {
       setLaedt(true)
       void window.api.lernvideos

@@ -3,10 +3,13 @@
 // Basis-Fassung, Papierkorb (Adresse spielt weiter) und Wiederherstellen.
 // Etappe 3: Sprecher-Avatar (HeyGen) und Anschauungsclip (Gemini Omni) über die Attrappe {"video":{"laeufe":1}}:
 // Kostenschätzung auf dem Knopf, Statusabfrage bis fertig, Abspielseite mit Avatar in der Ecke und Clip in der Folie.
+// Eigener Upload-Weg (10.12.2026): 60-MB-Datei (über der alten 45-MB-Grenze) über die Oberfläche, Vorschau direkt vom
+// Server, Bereichsanfragen, Ablehnungen (ohne App-Kopfzeile, falsches Format, fremde Kennung).
 // Server lokal mit KI-/TTS-Attrappe: {"tts":{...},"antworten":{"lernvideo_drehbuch":{...}}} in SCHULAPPS_KI_ATTRAPPE.
 // Aufruf: node tests/e2e/server-lernvideos.mjs <Ausgabeordner> [adresse] [admin] [passwort]
 import { chromium } from 'playwright-core'
-import { mkdirSync } from 'fs'
+import { mkdirSync, writeFileSync, rmSync } from 'fs'
+import { randomBytes } from 'crypto'
 import { join, resolve } from 'path'
 import { expertenmodus } from './warten.mjs'
 
@@ -192,6 +195,36 @@ try {
   await p.screenshot({ path: join(out, '4-liste.png') })
   const v = await api('lernvideos:holen', id)
   pruefe(!v.geloescht && v.ton && v.url === url, 'Video samt Ton und Adresse zurück')
+
+  // Eigener Upload-Weg: eigene Datei mit 60 MB (über der alten Grenze von 45 MB)
+  const gross = join(out, 'gross.mp4')
+  writeFileSync(gross, randomBytes(60 * 1024 * 1024))
+  await p.locator('[data-lernvideo-neu]').click()
+  await p.locator('[data-lernvideo-neu-art="datei"]').click()
+  await p.locator('[data-lernvideo-editor]').waitFor({ timeout: 10000 })
+  const did = await p.locator('[data-lernvideo-editor]').getAttribute('data-lernvideo-editor')
+  pruefe((await p.locator('[data-lernvideo-hochladen]').innerText()).includes('500 MB'), 'Knopf nennt 500 MB')
+  const wahl = p.waitForEvent('filechooser')
+  await p.locator('[data-lernvideo-hochladen]').click()
+  await (await wahl).setFiles(gross)
+  await p.getByText('Video übernommen').waitFor({ timeout: 120000 })
+  await p.waitForTimeout(1200)
+  const dv = await api('lernvideos:holen', did)
+  pruefe(dv?.datei?.bytes === 60 * 1024 * 1024 && dv.datei.fileName === `${did}.mp4`, `60 MB hochgeladen und gespeichert (${dv?.datei?.bytes})`)
+  const vsrc = await p.locator('[data-lernvideo-video]').getAttribute('src')
+  pruefe(String(vsrc).startsWith('/server/lernvideo/medien/'), `Vorschau spielt direkt vom Server (${vsrc})`)
+  const teil = await ctx.request.get(`${A}/server/lernvideo/medien/${did}.mp4`, { headers: { range: 'bytes=0-99' } })
+  pruefe(teil.status() === 206 && (await teil.body()).length === 100, `Vorschau mit Bereichsanfrage (${teil.status()})`)
+  const ohneKopf = await ctx.request.post(`${A}/server/lernvideo/upload?id=${did}&mime=video/mp4`, { data: Buffer.from('x') })
+  pruefe(ohneKopf.status() === 403, `Upload ohne App-Kopfzeile abgelehnt (${ohneKopf.status()})`)
+  const falsch = await ctx.request.post(`${A}/server/lernvideo/upload?id=${did}&mime=image/png`, { headers: KOPF, data: Buffer.from('x') })
+  pruefe(falsch.status() === 415, `falsches Format abgelehnt (${falsch.status()})`)
+  const boese = await ctx.request.post(`${A}/server/lernvideo/upload?id=..%2F..%2Fx&mime=video/mp4`, { headers: KOPF, data: Buffer.from('x') })
+  pruefe(boese.status() === 400, `ungültige Kennung abgelehnt (${boese.status()})`)
+  const fremdAbruf = await fremd.request.get(`${A}/server/lernvideo/medien/${did}.mp4`)
+  pruefe(fremdAbruf.status() === 401, `Vorschau-Datei nur angemeldet (${fremdAbruf.status()})`)
+  await api('lernvideos:korb', did, true)
+  rmSync(gross, { force: true })
   pruefe(fehler.length === 0, `keine Fehler auf der Seite ${fehler.join(' | ')}`)
   await fremd.close()
 } catch (e) {

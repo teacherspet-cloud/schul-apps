@@ -56,6 +56,7 @@ import { geschaetzteSekunden, notebookLmText, sprachName, wpmFuer, zielsprache }
 import { drehbuchErstellen, LERNVIDEO_GEAENDERT } from './auftrag'
 import { Folie, Vorschau } from './Vorschau'
 import { ClipKnopf, dienstFelder, SprecherKarte } from './VideoKi'
+import { videoHochladen } from './hochladen'
 
 const LEERE_TABELLE: CefrTable = { version: 1, states: [] }
 const NIVEAUS = ['A1', 'A2', 'B1', 'B2', 'C1']
@@ -74,6 +75,7 @@ export function LernvideoEditor({ start, onZurueck }: { start: Lernvideo; onZuru
   const [stimme, setStimme] = useState<string | null>(null)
   const [vertont, setVertont] = useState(false)
   const [laedtHoch, setLaedtHoch] = useState(false)
+  const [anteil, setAnteil] = useState<number | null>(null)
   const [stand, setStand] = useState<Stand | null>(null)
   const settings = useAppSettings((s) => s.settings)
   const letzter = useRef(JSON.stringify(start))
@@ -212,8 +214,10 @@ export function LernvideoEditor({ start, onZurueck }: { start: Lernvideo; onZuru
     if (!f) return
     setLaedtHoch(true)
     try {
-      const mime = f.type || (f.name.toLowerCase().endsWith('.webm') ? 'video/webm' : 'video/mp4')
-      const d = await window.api.lernvideos.datei(v.id, new Uint8Array(await f.arrayBuffer()), mime)
+      setAnteil(0)
+      // Eigener Upload-Weg (bis 500 MB, hochladen.ts) – das Dokument vorher speichern, damit die Datei nicht als verwaist gilt
+      await jetztSpeichern()
+      const d = await videoHochladen(v.id, f, setAnteil)
       const sekunden = await new Promise<number | undefined>((ok) => {
         const el = document.createElement('video')
         el.preload = 'metadata'
@@ -227,6 +231,7 @@ export function LernvideoEditor({ start, onZurueck }: { start: Lernvideo; onZuru
       notifyError(e, 'Video nicht übernommen')
     } finally {
       setLaedtHoch(false)
+      setAnteil(null)
     }
   }
 
@@ -565,8 +570,8 @@ export function LernvideoEditor({ start, onZurueck }: { start: Lernvideo; onZuru
           <Group>
             <FileButton onChange={(f) => void dateiWaehlen(f)} accept="video/mp4,video/webm,video/quicktime">
               {(p) => (
-                <Button {...p} loading={laedtHoch} leftSection={<IconUpload size={16} />} data-lernvideo-hochladen>
-                  {v.datei ? 'Andere Datei wählen' : 'Video hochladen (MP4/WebM, bis 45 MB)'}
+                <Button {...p} loading={laedtHoch && anteil === null} disabled={laedtHoch} leftSection={<IconUpload size={16} />} data-lernvideo-hochladen>
+                  {laedtHoch && anteil !== null ? `Lädt hoch … ${Math.round(anteil * 100)} %` : v.datei ? 'Andere Datei wählen' : 'Video hochladen (MP4/WebM/MOV, bis 500 MB)'}
                 </Button>
               )}
             </FileButton>
