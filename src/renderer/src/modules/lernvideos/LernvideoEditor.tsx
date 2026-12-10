@@ -59,9 +59,11 @@ import { ClipKnopf, dienstFelder, SprecherKarte } from './VideoKi'
 import { videoHochladen } from './hochladen'
 import { NotebookLmHelfer } from './NotebookLmHelfer'
 import { ThemenVorschlaege } from './ThemenVorschlaege'
+import { gerNiveauFuer } from './gerNiveau'
 
 const LEERE_TABELLE: CefrTable = { version: 1, states: [] }
-const NIVEAUS = ['A1', 'A2', 'B1', 'B2', 'C1']
+// Volle GER-Skala wie im Arbeitsblatt (die Tabelle der Länder nutzt Zwischenstufen wie „B1+“)
+const NIVEAUS = ['A1', 'A1+', 'A2', 'A2+', 'B1', 'B1+', 'B2', 'B2+', 'C1']
 const ART_NAME: Record<Szene['art'], string> = { titel: 'Titel', regel: 'Regel', beispiel: 'Beispiel', merksatz: 'Merksatz', zusammenfassung: 'Zusammenfassung' }
 const neueId = (): string => Math.random().toString(36).slice(2, 10)
 
@@ -168,10 +170,36 @@ export function LernvideoEditor({
     letzter.current = JSON.stringify(v)
     await window.api.lernvideos.speichern(v)
   }
-  /** Zielgruppe ändern; Vorschläge (Sprache, Niveau, Länge) ziehen nach */
+  // GER-Tabelle (wie im Arbeitsblatt); ein Video ohne Niveau bekommt beim Öffnen das passende
+  const [cefr, setCefr] = useState<CefrTable | null>(null)
+  useEffect(() => {
+    void window.api.cefr.get().then(setCefr, () => setCefr(null))
+  }, [])
+  useEffect(() => {
+    if (!cefr) return
+    setV((alt) => {
+      if (alt.ziel.niveau || !zielsprache(alt.ziel.fachId)) return alt
+      const niveau = gerNiveauFuer(cefr, alt.ziel, settings.defaults)
+      if (!niveau) return alt
+      const ziel = { ...alt.ziel, niveau }
+      // Noch unberührt (ohne Drehbuch und Ton): Sprache und Länge folgen dem Niveau; sonst nur das Niveau eintragen
+      return alt.drehbuch?.length || alt.ton ? { ...alt, ziel } : { ...alt, ziel, ...vorschlaegeFuer(ziel, true) }
+    })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cefr])
+  /**
+   * Zielgruppe ändern; Vorschläge (Sprache, Niveau, Länge) ziehen nach. Ändern sich Jahrgang, Fach, Land, Schulform oder
+   * Lerngruppe, folgt auch das GER-Niveau (10.12.2026) – von Hand gewählt bleibt es, bis sich eines davon ändert.
+   */
   const zielAendern = (p: Partial<Zielgruppe>): void =>
     setV((alt) => {
       const ziel = { ...alt.ziel, ...p }
+      const bezug = ['jahrgang', 'fachId', 'bundeslandId', 'schulformId', 'lerngruppe'].some((k) => k in p)
+      if (bezug && !('niveau' in p) && zielsprache(ziel.fachId)) {
+        const n = gerNiveauFuer(cefr, ziel, settings.defaults)
+        if (n) ziel.niveau = n
+      }
+      if (!zielsprache(ziel.fachId)) delete ziel.niveau
       return { ...alt, ziel, ...vorschlaegeFuer(ziel, Boolean(zielsprache(ziel.fachId))) }
     })
 
@@ -330,7 +358,15 @@ export function LernvideoEditor({
                   data-lernvideo-jahrgang
                 />
                 {code && (
-                  <Select label="GER-Niveau" placeholder="–" clearable data={NIVEAUS} value={z.niveau ?? null} onChange={(n) => zielAendern({ niveau: n ?? undefined })} />
+                  <Select
+                    label="GER-Niveau"
+                    placeholder="–"
+                    clearable
+                    data={NIVEAUS}
+                    value={z.niveau ?? null}
+                    onChange={(n) => zielAendern({ niveau: n ?? undefined })}
+                    data-lernvideo-niveau
+                  />
                 )}
               </Group>
               {z.lehrwerk && <Text size="sm">Lehrwerk-Stand: {z.lehrwerk}</Text>}

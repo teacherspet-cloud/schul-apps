@@ -223,9 +223,11 @@ export default function TopicStep(): React.JSX.Element {
             sources: [],
             createdAt: new Date().toISOString()
           }
-          // Ohne gemerktes Niveau: das zu Jahrgang und Fremdsprachenfolge passende statt fest „A2"
+          // Ohne gemerktes Niveau: das zu Jahrgang und Fremdsprachenfolge passende statt fest „A2". Gibt eine andere App den
+          // Jahrgang vor (Meine Klassen, „Neuer Hörtext", Rückmeldung), gilt das dazu passende statt des zuletzt gewählten (10.12.2026)
+          const jahrgangVorgegeben = Boolean(jahrgang || thema?.grade || lg)
           const niveau =
-            !last.cefrLevel && subjectById(ws.meta.subjectId).foreignLanguage
+            (!last.cefrLevel || jahrgangVorgegeben) && subjectById(ws.meta.subjectId).foreignLanguage
               ? suggestLevel(cefr, ws.meta.stateId, ws.meta.schoolTypeId, ws.meta.languageOrder, ws.meta.grade)
               : null
           if (niveau) ws.meta.cefrLevel = niveau.level
