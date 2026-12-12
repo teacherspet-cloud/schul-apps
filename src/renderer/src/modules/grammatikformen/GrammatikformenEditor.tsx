@@ -42,6 +42,7 @@ import {
 } from '@tabler/icons-react'
 import { appFreigegeben } from '../../shared/plattform'
 import { lernvideoStarten } from '../lernvideos/start'
+import { LernvideosZurForm } from '../lernvideos/LernvideosZurForm'
 import { useEffect, useMemo, useState } from 'react'
 import type { TextbookMeta } from '@shared/types'
 import { fachDerSprache } from '@shared/fachobleute'
@@ -1299,6 +1300,8 @@ export function PunktFenster({
           </Group>
         </Alert>
       ) : (
+        <>
+        {appFreigegeben('lernvideos') && <LernvideosZurForm punkt={punkt} vorher={schliessen} />}
         <Group justify="space-between" className="dialog-fuss">
           {darf ? (
             <Button variant="subtle" color="red" leftSection={<IconTrash size={14} />} onClick={() => setEntfernenFrage(true)} data-grammatikformen-entfernen>
@@ -1322,6 +1325,8 @@ export function PunktFenster({
                     lernziel: `Die Lernenden können ${punkt.text} erklären und in eigenen Beispielen richtig anwenden.`,
                     ichKann: `Ich kann ${punkt.text} erklären und richtig anwenden.`,
                     lehrwerk: `${buch.name}, ${ort.unit}`,
+                    // Zuordnung gleich mit (12.12.2026): die Form über ihre Katalogkennungen
+                    zuordnungen: [{ art: 'form', text: punkt.text, kennungen: punkt.t, buch: buch.name, unit: ort.unit, ...(ort.abschnitt ? { abschnitt: ort.abschnitt } : {}) }],
                     von: { modul: 'grammatikformen', name: 'Grammatikformen' }
                   })
                 }}
@@ -1340,6 +1345,7 @@ export function PunktFenster({
             </Button>
           </Group>
         </Group>
+        </>
       )}
     </Stack>
   )

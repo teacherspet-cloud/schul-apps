@@ -73,15 +73,153 @@ export interface SprecherAuftrag {
 
 export interface Kontrollfrage {
   id: string
-  /** Nach welcher Szene (Index) das Video anhält */
+  /** Nach welcher Szene (Index) das Video anhält (Erklärfilm) */
   nachSzene: number
   frage: string
+  /** Auswahl (art 'mc'); bei offenen Aufgaben leer */
   optionen: string[]
-  /** Index der richtigen Option */
+  /** Index der richtigen Option (offene Aufgabe: -1) */
   richtig: number
-  /** Kurze Rückmeldung, warum */
+  /** Kurze Rückmeldung, warum – bei offenen Aufgaben der Erwartungshorizont, den die Lernenden danach sehen */
   erklaerung?: string
+  /**
+   * Fragenkatalog (12.12.2026, Wunsch der Lehrkraft: while-/after-viewing auch für vorhandene Videos):
+   *  - `zeit`: Zeitmarke in Sekunden (Datei, YouTube) – dort hält das Video an (while-viewing); bei mehreren Dateien
+   *    innerhalb von Teil `teil`.
+   *  - `phase: 'nach'`: nach dem Video (after-viewing). Ohne Angabe: Erklärfilm nach Szene `nachSzene`, sonst nach dem
+   *    Video (so blieben ältere Fragen von Datei/Link unverändert).
+   *  - `art: 'offen'`: offene Aufgabe (Antwort frei schreiben, danach Erwartung zum Vergleich; nichts wird gespeichert).
+   */
+  zeit?: number
+  teil?: number
+  phase?: 'nach'
+  art?: 'mc' | 'offen'
 }
+
+/** Wann eine Frage kommt: während des Ansehens oder danach */
+export function fragePhase(v: Pick<Lernvideo, 'art'>, f: Pick<Kontrollfrage, 'zeit' | 'phase'>): 'waehrend' | 'nach' {
+  if (f.phase === 'nach') return 'nach'
+  if (v.art === 'erklaerfilm') return 'waehrend'
+  return typeof f.zeit === 'number' && f.zeit >= 0 ? 'waehrend' : 'nach'
+}
+
+/**
+ * Zuordnung eines Lernvideos (12.12.2026, abgestimmt): mehrere je Video. Thema = Lehrplan-Überthema (wie bei den
+ * Materialien), Lehrwerk mit optionaler Unit und optionalem Abschnitt, Grammatikform über die Katalogkennungen (so passt
+ * sie in jedem Band, der die Form enthält; Band/Unit nur zur Anzeige und zum Ordnen).
+ */
+export type LernvideoZuordnung =
+  | { art: 'thema'; name: string; fachId: string; jahrgang?: number }
+  | { art: 'lehrwerk'; buch: string; unit?: string; abschnitt?: string }
+  | { art: 'form'; text: string; kennungen: string[]; buch?: string; unit?: string; abschnitt?: string }
+
+export const ZUORDNUNGEN_MAX = 20
+
+export function zuordnungText(z: LernvideoZuordnung): string {
+  if (z.art === 'thema') return z.name
+  if (z.art === 'lehrwerk') return [z.buch, z.unit, z.abschnitt].filter(Boolean).join(' › ')
+  return z.text
+}
+
+/** Schlüssel zum Vergleichen und Filtern */
+export function zuordnungSchluessel(z: LernvideoZuordnung): string {
+  if (z.art === 'thema') return `thema:${z.fachId}:${z.name.trim().toLowerCase()}`
+  if (z.art === 'lehrwerk') return `lehrwerk:${[z.buch, z.unit ?? '', z.abschnitt ?? ''].join('|')}`
+  return `form:${z.kennungen.length ? [...z.kennungen].sort().join(',') : z.text.trim().toLowerCase()}`
+}
+
+/** Gehört eine Katalogkennung zu einer anderen (gleich, oder Thema ↔ Teilform „thema/teilform“)? */
+const kennungPasst = (a: string, b: string): boolean => a === b || a.startsWith(`${b}/`) || b.startsWith(`${a}/`)
+
+/** Passt das Video zu einer Grammatikform (Katalogkennungen, z. B. aus einem Grammatikpunkt oder einer Freigabe)? */
+export function passtZurForm(v: Pick<Lernvideo, 'zuordnungen'>, kennungen: readonly string[], text?: string): boolean {
+  return (v.zuordnungen ?? []).some(
+    (z) =>
+      z.art === 'form' &&
+      (z.kennungen.length && kennungen.length ? z.kennungen.some((a) => kennungen.some((b) => kennungPasst(a, b))) : Boolean(text && z.text.trim().toLowerCase() === text.trim().toLowerCase()))
+  )
+}
+
+/** Liegt das Video im Lehrwerk (und ggf. in der Unit)? Formen mit Band zählen mit. */
+export function liegtImLehrwerk(v: Pick<Lernvideo, 'zuordnungen'>, buch: string, unit?: string): boolean {
+  return (v.zuordnungen ?? []).some((z) => z.art !== 'thema' && z.buch === buch && (!unit || z.unit === unit))
+}
+
+/** Bereinigt (Server und Speichern): nur gültige Einträge, keine Dopplungen, höchstens ZUORDNUNGEN_MAX */
+export function zuordnungenBereinigt(roh: unknown): LernvideoZuordnung[] {
+  if (!Array.isArray(roh)) return []
+  const aus: LernvideoZuordnung[] = []
+  const schon = new Set<string>()
+  const s = (x: unknown, max = 160): string => (typeof x === 'string' ? x.trim().slice(0, max) : '')
+  for (const r of roh as Record<string, unknown>[]) {
+    if (!r || typeof r !== 'object') continue
+    let z: LernvideoZuordnung | null = null
+    if (r.art === 'thema' && s(r.name) && s(r.fachId, 40))
+      z = { art: 'thema', name: s(r.name), fachId: s(r.fachId, 40), ...(Number.isInteger(r.jahrgang) ? { jahrgang: Number(r.jahrgang) } : {}) }
+    else if (r.art === 'lehrwerk' && s(r.buch)) z = { art: 'lehrwerk', buch: s(r.buch), ...(s(r.unit) ? { unit: s(r.unit) } : {}), ...(s(r.abschnitt) ? { abschnitt: s(r.abschnitt) } : {}) }
+    else if (r.art === 'form' && s(r.text))
+      z = {
+        art: 'form',
+        text: s(r.text),
+        kennungen: Array.isArray(r.kennungen) ? (r.kennungen as unknown[]).map((k) => s(k, 120)).filter(Boolean).slice(0, 12) : [],
+        ...(s(r.buch) ? { buch: s(r.buch) } : {}),
+        ...(s(r.unit) ? { unit: s(r.unit) } : {}),
+        ...(s(r.abschnitt) ? { abschnitt: s(r.abschnitt) } : {})
+      }
+    if (!z) continue
+    const k = zuordnungSchluessel(z)
+    if (schon.has(k)) continue
+    schon.add(k)
+    aus.push(z)
+    if (aus.length >= ZUORDNUNGEN_MAX) break
+  }
+  return aus
+}
+
+// ---------------------------------------------------------------- Externe Videos (YouTube, 12.12.2026)
+
+/** YouTube-Kennung aus einer Adresse (watch?v=, youtu.be/, embed/, shorts/, live/) – wie in GyWem Aviation */
+export function youtubeKennung(url: string | undefined): string | null {
+  const s = String(url ?? '').trim()
+  if (/^[A-Za-z0-9_-]{11}$/.test(s)) return s
+  const m = /(?:youtube(?:-nocookie)?\.com\/(?:watch\?(?:[^#]*&)?v=|embed\/|shorts\/|live\/)|youtu\.be\/)([A-Za-z0-9_-]{11})/.exec(s)
+  return m ? m[1] : null
+}
+
+/** „1:10“, „01:02:03“, „75“ → Sekunden; leer/ungültig → undefined */
+export function zeitSekunden(t: string | number | undefined): number | undefined {
+  if (typeof t === 'number') return Number.isFinite(t) && t >= 0 ? Math.round(t) : undefined
+  const s = String(t ?? '').trim()
+  if (!s) return undefined
+  if (!/^\d{1,2}(:\d{1,2}){0,2}$/.test(s)) return undefined
+  return s.split(':').reduce((a, x) => a * 60 + Number(x), 0)
+}
+
+/** Sekunden → „m:ss“ bzw. „h:mm:ss“ */
+export function zeitText(sek: number): string {
+  const s = Math.max(0, Math.round(sek))
+  const h = Math.floor(s / 3600)
+  const m = Math.floor((s % 3600) / 60)
+  const r = String(s % 60).padStart(2, '0')
+  return h ? `${h}:${String(m).padStart(2, '0')}:${r}` : `${m}:${r}`
+}
+
+/** Ein Lernvideo, wie es Lernende in der Lern-App bzw. im Grammatik-Kurs sehen (ohne Lösungen, ohne Dateinamen; 12.12.2026) */
+export interface VideoFuerLernende {
+  titel: string
+  /** /v/<kennung> */
+  adresse: string
+  art: VideoArt
+  sekunden?: number
+  ichKann?: string
+  /** Lehrplan-Themen der Zuordnung (zum Einsortieren) */
+  themen: string[]
+  /** Der Lerngruppe ausdrücklich zugewiesen (sonst über die Zuordnung) */
+  zugewiesen: boolean
+}
+
+/** Für Lernende freigegeben? Ältere Videos ohne Angabe gelten als frei (sie hatten schon eine Adresse) */
+export const fuerLernendeFrei = (v: Pick<Lernvideo, 'freigabe'>): boolean => v.freigabe !== 'vorschau'
 
 export interface Zielgruppe {
   fachId: string
@@ -135,10 +273,18 @@ export interface Lernvideo {
   datei?: { fileName: string; bytes: number; mime: string; sekunden?: number }
   /** Alle Videodateien in ihrer Reihenfolge (12.12.2026); fehlt = nur `datei` (siehe `teileVon`) */
   teile?: VideoTeil[]
-  /** Netzvideo */
-  link?: { url: string; start?: string; ende?: string; plattform?: string }
+  /** Netzvideo; YouTube läuft im Zwei-Klick-Player der Abspielseite (12.12.2026), Quelle per oEmbed vorbelegt */
+  link?: { url: string; start?: string; ende?: string; plattform?: string; quelle?: string; sekunden?: number }
   fragen: Kontrollfrage[]
   fragenAn: boolean
+  /** Transkript für den KI-Fragenkatalog (Datei/YouTube; eingefügt von der Lehrkraft, mit Zeitangaben) */
+  transkript?: string
+  /** Zuordnung zu Thema, Lehrwerk(-abschnitt) und Grammatikform (12.12.2026) */
+  zuordnungen?: LernvideoZuordnung[]
+  /** Lerngruppen, denen das Video gezielt zugewiesen ist (Kennung und Name) */
+  gruppen?: { id: string; name: string }[]
+  /** 'vorschau' = nur die Lehrkraft sieht es (auch über die Adresse); fehlt bzw. 'frei' = für Lernende freigegeben */
+  freigabe?: 'vorschau' | 'frei'
   /** Herkunft für die Kennzeichnung: 'ki' = Drehbuch/Stimme von KI, 'notebooklm', 'eigen' */
   herkunft: 'ki' | 'notebooklm' | 'eigen'
   /** Adresse für Lernende (/v/<kennung>) – vom Server vergeben */
@@ -323,7 +469,8 @@ export interface LernvideoOeffentlich {
   hatTon: boolean
   hatDatei: boolean
   mime?: string
-  link?: { url: string }
+  /** YouTube: Kennung, Start/Ende in Sekunden und Quelle (Zwei-Klick-Player) */
+  link?: { url: string; youtube?: string; start?: number; ende?: number; quelle?: string }
   fragen: Omit<Kontrollfrage, 'richtig' | 'erklaerung'>[]
   /** Untertitel/Transkript: der Sprechtext je Szene */
   transkript?: string[]
@@ -394,8 +541,8 @@ export function oeffentlicheFassung(v: Lernvideo, sprachCode: string): Lernvideo
     hatDatei: Boolean(v.datei),
     ...(teileVon(v).length > 1 ? { teile: teileVon(v).map((t, i) => ({ titel: t.titel.trim() || `Teil ${i + 1}`, ...(t.sekunden ? { sekunden: t.sekunden } : {}) })) } : {}),
     ...(v.datei ? { mime: v.datei.mime } : {}),
-    ...(v.link ? { link: { url: v.link.url } } : {}),
-    fragen: v.fragenAn ? v.fragen.map(({ richtig: _r, erklaerung: _e, ...f }) => f) : [],
+    ...(v.link ? { link: oeffentlicherLink(v.link) } : {}),
+    fragen: v.fragenAn ? v.fragen.map(({ richtig: _r, erklaerung: _e, ...f }) => (f.art === 'offen' ? { ...f, optionen: [] } : f)) : [],
     kiHinweis:
       v.herkunft === 'notebooklm'
         ? 'Mit KI erstellt (NotebookLM) und von der Lehrkraft geprüft.'
@@ -409,9 +556,24 @@ export function oeffentlicheFassung(v: Lernvideo, sprachCode: string): Lernvideo
 }
 
 /** Auswertung einer Antwort (Server): richtig? und die Erklärung */
+function oeffentlicherLink(l: NonNullable<Lernvideo['link']>): NonNullable<LernvideoOeffentlich['link']> {
+  const yt = youtubeKennung(l.url)
+  const start = zeitSekunden(l.start)
+  const ende = zeitSekunden(l.ende)
+  return {
+    url: l.url,
+    ...(yt ? { youtube: yt } : {}),
+    ...(yt && start ? { start } : {}),
+    ...(yt && ende && (!start || ende > start) ? { ende } : {}),
+    ...(l.quelle?.trim() ? { quelle: l.quelle.trim().slice(0, 200) } : {})
+  }
+}
+
 export function antwortPruefen(v: Pick<Lernvideo, 'fragen'>, frageId: string, wahl: number): { richtig: boolean; loesung: number; erklaerung?: string } | null {
   const f = v.fragen.find((x) => x.id === frageId)
   if (!f) return null
+  // Offene Aufgabe: nichts zu prüfen – die Erwartung kommt zum Vergleich (gezählt als „bearbeitet“)
+  if (f.art === 'offen') return { richtig: true, loesung: -1, ...(f.erklaerung ? { erklaerung: f.erklaerung } : {}) }
   return { richtig: wahl === f.richtig, loesung: f.richtig, ...(f.erklaerung ? { erklaerung: f.erklaerung } : {}) }
 }
 

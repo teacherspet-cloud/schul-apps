@@ -3,10 +3,10 @@
  * Prüfung, Vertonung), Videos aus NotebookLM, eigene Dateien und Links – mit Kontrollfragen und QR-Code.
  * Ein Video je Lerngruppe; Basis- bzw. Plus-Fassung auf Knopfdruck. Löschen: Warnung, 30 Tage Papierkorb.
  */
-import { ActionIcon, Alert, Badge, Button, Center, Container, Group, Loader, Menu, Modal, SegmentedControl, Stack, Table, Text, TextInput, Tooltip } from '@mantine/core'
+import { ActionIcon, Alert, Badge, Box, Button, Center, Container, Group, Loader, Menu, Modal, SegmentedControl, Select, Stack, Table, Text, TextInput, Tooltip } from '@mantine/core'
 import { IconDots, IconFileUpload, IconLink, IconMovie, IconPencil, IconPlus, IconRestore, IconSearch, IconSparkles, IconTrash } from '@tabler/icons-react'
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { sprecherBereit, dauerText, korbBis, LERNVIDEO_KORB_TAGE, vorschlaegeFuer, type Lernvideo, type VideoArt, type VideoStufe, type Zielgruppe } from '@shared/lernvideo'
+import { sprecherBereit, dauerText, fuerLernendeFrei, korbBis, LERNVIDEO_KORB_TAGE, liegtImLehrwerk, vorschlaegeFuer, zuordnungenBereinigt, zuordnungSchluessel, type Lernvideo, type VideoArt, type VideoStufe, type Zielgruppe } from '@shared/lernvideo'
 import { AppKopf } from '../../shared/components/AppKopf'
 import { aufServer } from '../../shared/plattform'
 import { useAppSettings } from '../../shared/settingsStore'
@@ -17,6 +17,7 @@ import { drehbuchErstellen } from './auftrag'
 import { geschaetzteSekunden, zielsprache } from './drehbuch'
 import { LernvideoEditor, zielAusLerngruppe } from './LernvideoEditor'
 import { useLernvideoStart } from './start'
+import { ZuordnungPlaketten } from './ZuordnungWahl'
 import { ladeVorwissen } from '../../shared/lerngruppeVorwissen'
 
 type Neu = 'erklaerfilm' | 'notebooklm' | 'datei' | 'link'
@@ -27,6 +28,46 @@ const ART_NAME: Record<VideoArt, string> = { erklaerfilm: 'Erklärfilm', datei: 
 const neueId = (): string => `lv${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`
 
 /** Neues Video mit Fach, Land und Schulform aus den Einstellungen; Vorschläge aus dem Jahrgang */
+/** Filterwerte aus den Zuordnungen aller Videos, gruppiert (Lehrwerk mit Units, Grammatikformen, Themen) */
+function zuordnungsOptionen(liste: Lernvideo[]): { group: string; items: { value: string; label: string }[] }[] {
+  const lw = new Map<string, string>()
+  const formen = new Map<string, string>()
+  const themen = new Map<string, string>()
+  let ohne = false
+  for (const v of liste) {
+    if (!v.zuordnungen?.length) ohne = true
+    for (const z of v.zuordnungen ?? []) {
+      if (z.art === 'thema') themen.set(`s:${zuordnungSchluessel(z)}`, z.name)
+      else {
+        if (z.buch) {
+          lw.set(`b:${z.buch}`, z.buch)
+          if (z.unit) lw.set(`u:${z.buch}|${z.unit}`, `${z.buch} › ${z.unit}`)
+        }
+        if (z.art === 'form') formen.set(`s:${zuordnungSchluessel(z)}`, z.text)
+      }
+    }
+  }
+  const sortiert = (m: Map<string, string>): { value: string; label: string }[] =>
+    [...m].map(([value, label]) => ({ value, label })).sort((a, b) => a.label.localeCompare(b.label, 'de', { numeric: true }))
+  return [
+    { group: 'Lehrwerk', items: sortiert(lw) },
+    { group: 'Grammatikform', items: sortiert(formen) },
+    { group: 'Thema', items: sortiert(themen) },
+    { group: 'Sonstiges', items: ohne && liste.some((v) => v.zuordnungen?.length) ? [{ value: 'ohne', label: 'Ohne Zuordnung' }] : [] }
+  ].filter((g) => g.items.length)
+}
+
+function passtZuFilter(v: Lernvideo, f: string): boolean {
+  if (f === 'ohne') return !v.zuordnungen?.length
+  if (f.startsWith('b:')) return liegtImLehrwerk(v, f.slice(2))
+  if (f.startsWith('u:')) {
+    const [buch, unit] = f.slice(2).split('|')
+    return liegtImLehrwerk(v, buch, unit)
+  }
+  const schluessel = f.slice(2)
+  return (v.zuordnungen ?? []).some((z) => zuordnungSchluessel(z) === schluessel)
+}
+
 function neuesVideo(art: Neu): Lernvideo {
   const s = useAppSettings.getState().settings
   const fachId = s.eigeneFaecher?.[0] ?? 'englisch'
@@ -50,6 +91,8 @@ function neuesVideo(art: Neu): Lernvideo {
     ...vorschlaegeFuer(ziel, Boolean(zielsprache(fachId))),
     fragen: [],
     fragenAn: art === 'erklaerfilm',
+    // Neue Videos sieht erst nur die Lehrkraft (12.12.2026); „Für Lernende freigeben“ schaltet sie frei
+    freigabe: 'vorschau',
     herkunft: art === 'erklaerfilm' ? 'ki' : art === 'notebooklm' ? 'notebooklm' : 'eigen',
     erstellt: jetzt,
     geaendert: jetzt
@@ -59,9 +102,10 @@ function neuesVideo(art: Neu): Lernvideo {
 /** Basis- bzw. Plus-Fassung: eigenes Video mit derselben Zielgruppe, das Drehbuch schreibt die KI neu */
 function fassung(v: Lernvideo, stufe: Exclude<VideoStufe, 'standard'>): Lernvideo {
   const jetzt = new Date().toISOString()
-  const { url: _u, ton: _t, datei: _d, teile: _tl, geloescht: _g, drehbuchFrei: _f, ...rest } = v
+  const { url: _u, ton: _t, datei: _d, teile: _tl, geloescht: _g, drehbuchFrei: _f, gruppen: _gr, ...rest } = v
   return {
     ...rest,
+    freigabe: 'vorschau',
     id: neueId(),
     titel: `${v.titel.replace(/ \((Basis|Plus)\)$/, '')} (${stufe === 'basis' ? 'Basis' : 'Plus'})`,
     stufe,
@@ -80,9 +124,10 @@ function fassung(v: Lernvideo, stufe: Exclude<VideoStufe, 'standard'>): Lernvide
  */
 export function kopieFuer(v: Lernvideo, ziel: Zielgruppe): Lernvideo {
   const jetzt = new Date().toISOString()
-  const { url: _u, ton: _t, datei: _d, teile: _tl, geloescht: _g, drehbuchFrei: _f, sprecher: _s, grundVideo: _gv, ...rest } = v
+  const { url: _u, ton: _t, datei: _d, teile: _tl, geloescht: _g, drehbuchFrei: _f, sprecher: _s, grundVideo: _gv, gruppen: _gr, ...rest } = v
   return {
     ...rest,
+    freigabe: 'vorschau',
     id: neueId(),
     titel: ziel.lerngruppe ? `${v.titel} (${ziel.lerngruppe.name})` : `${v.titel} (Kopie)`,
     ziel: { ...v.ziel, ...ziel },
@@ -115,6 +160,8 @@ export default function LernvideosModule(): React.JSX.Element {
   const [offen, setOffen] = useState<Lernvideo | null>(null)
   const [filter, setFilter] = useState<Filter>('alle')
   const [suche, setSuche] = useState('')
+  // Zuordnung als Filter (12.12.2026): Lehrwerk, Unit, Grammatikform, Thema oder „ohne Zuordnung“
+  const [zuFilter, setZuFilter] = useState<string | null>(null)
   const [abrufe, setAbrufe] = useState<Record<string, number>>({})
   const [loeschen, setLoeschen] = useState<Lernvideo | null>(null)
   const [vorschlagStart, setVorschlagStart] = useState(false)
@@ -180,10 +227,12 @@ export default function LernvideosModule(): React.JSX.Element {
     return (liste ?? []).filter((v) => {
       if (filter === 'korb' ? !v.geloescht : v.geloescht) return false
       if (filter !== 'alle' && filter !== 'korb' && v.art !== filter) return false
+      if (zuFilter && !passtZuFilter(v, zuFilter)) return false
       if (!q) return true
       return [v.titel, v.thema, v.ziel.fach, v.ziel.lerngruppe?.name ?? '', ...(v.drehbuch ?? []).map((s) => s.sprechtext)].some((t) => t.toLowerCase().includes(q))
     })
-  }, [liste, filter, suche])
+  }, [liste, filter, suche, zuFilter])
+  const zuOptionen = useMemo(() => zuordnungsOptionen((liste ?? []).filter((v) => !v.geloescht)), [liste])
 
   // Einstieg aus anderen Apps (start.ts): neues Video mit Vorgaben, Themenvorschläge gleich offen, wenn kein Thema feststeht
   const vorgabe = useLernvideoStart((x) => x.vorgabe)
@@ -191,6 +240,7 @@ export default function LernvideosModule(): React.JSX.Element {
     if (!vorgabe) return
     const vg = useLernvideoStart.getState().nimm()
     if (!vg) return
+    if (vg.oeffnen) return void oeffnen(vg.oeffnen)
     void (async () => {
       const v = neuesVideo('erklaerfilm')
       let ziel: Zielgruppe = { ...v.ziel }
@@ -210,7 +260,8 @@ export default function LernvideosModule(): React.JSX.Element {
         ...vorschlaegeFuer(ziel, Boolean(zielsprache(ziel.fachId))),
         ...(vg.thema ? { thema: vg.thema, titel: vg.thema } : {}),
         ...(vg.lernziel ? { lernziel: vg.lernziel } : {}),
-        ...(vg.ichKann ? { ichKann: vg.ichKann } : {})
+        ...(vg.ichKann ? { ichKann: vg.ichKann } : {}),
+        ...(vg.zuordnungen?.length ? { zuordnungen: zuordnungenBereinigt(vg.zuordnungen) } : {})
       }
       await window.api.lernvideos.speichern(neu)
       setVorschlagStart(!vg.thema)
@@ -284,6 +335,20 @@ export default function LernvideosModule(): React.JSX.Element {
           />
         }
         rechts={
+          <Group gap="xs" wrap="nowrap">
+          {zuOptionen.length > 0 && (
+            <Select
+              placeholder="Zuordnung"
+              clearable
+              searchable
+              data={zuOptionen}
+              value={zuFilter}
+              onChange={setZuFilter}
+              w={230}
+              comboboxProps={{ width: 320, position: 'bottom-end' }}
+              data-lernvideo-zuordnung-filter
+            />
+          )}
           <TextInput
             leftSection={<IconSearch size={14} />}
             placeholder="Suchen"
@@ -291,6 +356,7 @@ export default function LernvideosModule(): React.JSX.Element {
             onChange={(e) => setSuche(e.currentTarget.value)}
             data-lernvideo-suche
           />
+          </Group>
         }
         hauptknopf={
           <Menu position="bottom-end" withinPortal>
@@ -365,6 +431,11 @@ export default function LernvideosModule(): React.JSX.Element {
                         </Badge>
                       )}
                     </Group>
+                    {Boolean(v.zuordnungen?.length) && (
+                      <Box mt={4}>
+                        <ZuordnungPlaketten liste={v.zuordnungen!} />
+                      </Box>
+                    )}
                   </Table.Td>
                   <Table.Td>
                     <Text size="sm">{v.ziel.fach}</Text>
@@ -379,6 +450,11 @@ export default function LernvideosModule(): React.JSX.Element {
                     <Badge color={st.farbe} variant="light">
                       {st.text}
                     </Badge>
+                    {!v.geloescht && !fuerLernendeFrei(v) && (
+                      <Text size="xs" c="dimmed" data-lernvideo-nur-vorschau>
+                        nur Vorschau
+                      </Text>
+                    )}
                     {v.geloescht && (
                       <Text size="xs" c="dimmed">
                         bis {new Date(korbBis(v.geloescht)).toLocaleDateString('de-DE')}

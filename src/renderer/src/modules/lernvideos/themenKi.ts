@@ -59,6 +59,11 @@ export function lehrwerkTeil(buch: string, unit: string): Pick<ThemenKontext, 'g
 
 /** Themen des Lehrplans für Fach, Land, Schulform und Jahrgang (obere zwei Ebenen) */
 async function lehrplanThemen(z: ThemenZiel): Promise<string[]> {
+  return (await lehrplanThemenFuer(z)).slice(0, 8)
+}
+
+/** Alle Lehrplan-Themen (obere zwei Ebenen) für Fach, Land, Schulform und Jahrgang – auch für die Zuordnung (12.12.2026) */
+export async function lehrplanThemenFuer(z: Pick<ThemenZiel, 'fachId' | 'jahrgang' | 'bundeslandId' | 'schulformId'>): Promise<string[]> {
   if (!z.bundeslandId) return []
   try {
     const lp = await ladeLehrplan(z.bundeslandId)
@@ -68,7 +73,7 @@ async function lehrplanThemen(z: ThemenZiel): Promise<string[]> {
           .filter((t) => t.quelle === 'lehrplan' && (!t.jahrgaenge || t.jahrgaenge.includes(z.jahrgang)) && (t.pfad?.length ?? 0) <= 1)
           .map((t) => t.name)
       )
-    ].slice(0, 8)
+    ]
   } catch {
     return []
   }

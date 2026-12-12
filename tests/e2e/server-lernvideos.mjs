@@ -130,6 +130,14 @@ try {
 
   // Abspielseite ohne Anmeldung (eigener Kontext)
   const fremd = await browser.newContext({ viewport: { width: 1100, height: 800 } })
+  // Freigabe je Video (12.12.2026): vorher nur die Lehrkraft selbst
+  pruefe((await fremd.request.get(url)).status() === 403, 'vor der Freigabe: Lernende sehen „noch nicht freigegeben“ (403)')
+  pruefe((await fremd.request.get(`${url}/daten.json`)).status() === 403, 'vor der Freigabe: daten.json gesperrt')
+  pruefe((await ctx.request.get(url)).status() === 200, 'vor der Freigabe: die Lehrkraft (angemeldet) sieht die Abspielseite')
+  pruefe((await p.locator('[data-lernvideo-freigabe-stand]').getAttribute('data-lernvideo-freigabe-stand')) === 'vorschau', 'Editor: „Nur Vorschau“')
+  await p.locator('[data-lernvideo-freigeben]').click()
+  await p.waitForTimeout(1500)
+  pruefe((await api('lernvideos:holen', id)).freigabe === 'frei', 'freigegeben und gespeichert')
   const s = await fremd.newPage()
   const sFehler = []
   s.on('pageerror', (e) => sFehler.push(e.message))
@@ -307,7 +315,8 @@ try {
   await p.locator('[data-lernvideo-adresse]').click()
   await p.locator('[data-lernvideo-url]').waitFor({ timeout: 10000 })
   const nurl = (await p.locator('[data-lernvideo-url]').innerText()).trim()
-  await p.waitForTimeout(1200)
+  await p.locator('[data-lernvideo-freigeben]').click()
+  await p.waitForTimeout(1500)
   const nd = await (await fremd.request.get(`${nurl}/daten.json`)).json()
   pruefe(nd.teile?.length === 3 && nd.teile[2].titel === 'uebung' && !JSON.stringify(nd).includes('.mp4'), `daten.json nennt die Teile ohne Dateinamen (${nd.teile?.length})`)
   const t3 = await fremd.request.get(`${nurl}/video/2`, { headers: { range: 'bytes=0-9' } })

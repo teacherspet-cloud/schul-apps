@@ -13,7 +13,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, statSync } from 'fs'
 import { join, resolve, sep } from 'path'
 import { loescheDatei, writeAtomic } from './atomar'
 import { erzeugeAblage } from './dokumente'
-import { gueltigeTeilKennung, korbAbgelaufen, LERNVIDEO_MAX_BYTES, LERNVIDEO_MIME_ENDUNG, teileVon, videoIdVonDatei, type Lernvideo } from '@shared/lernvideo'
+import { gueltigeTeilKennung, korbAbgelaufen, LERNVIDEO_MAX_BYTES, LERNVIDEO_MIME_ENDUNG, teileVon, videoIdVonDatei, zuordnungenBereinigt, type Lernvideo } from '@shared/lernvideo'
 import { audioPath } from '../audio/elevenlabs'
 
 export const LERNVIDEO_ABLAGE = erzeugeAblage('lernvideos', 'Lernvideo')
@@ -178,6 +178,8 @@ export function lernvideoSpeichern(v: Lernvideo, vomDienst = false): Lernvideo {
       for (const t of teileVon(alt)) if (!jetzt.has(t.fileName)) medienEntfernen(t.fileName)
     }
   }
+  // Zuordnungen bereinigt (12.12.2026): nur gültige Einträge, ohne Dopplungen
+  if (v.zuordnungen) v = { ...v, zuordnungen: zuordnungenBereinigt(v.zuordnungen) }
   const neu: Lernvideo = { ...v, geaendert: new Date().toISOString() }
   LERNVIDEO_ABLAGE.save({ id: v.id, name: v.titel, stats: {}, payload: neu })
   return neu

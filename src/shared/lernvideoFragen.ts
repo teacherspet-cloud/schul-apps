@@ -1,0 +1,183 @@
+/**
+ * KI-Fragenkatalog zu einem Lernvideo (12.12.2026, Wunsch der Lehrkraft): while-viewing (an Zeitmarken bzw. nach einer
+ * Folie – das Video hält an) und after-viewing (nach dem Video), als Auswahlfragen oder offene Aufgaben – auch für
+ * schon vorhandene Videos.
+ *
+ * Quelle: beim Erklärfilm das Drehbuch mit den Zeitmarken der Vertonung; bei Datei und YouTube ein von der Lehrkraft
+ * eingefügtes Transkript (YouTube: „Transkript anzeigen“, mit Zeitangaben). Ohne Zeitangaben gibt es nur Aufgaben nach
+ * dem Video – die KI rät keine Zeitmarken.
+ *
+ * Faustregeln (keine Studienbelege, didaktische Praxis): während des Ansehens kurze Verständnisfragen zu Stellen, die
+ * gerade zu sehen/hören waren (höchstens etwa eine pro Minute, damit das Video nicht zerfällt); danach Anwendung,
+ * Transfer und Reflexion, gern offen. Antwortoptionen gleich lang und plausibel, keine „alle/keine der genannten“.
+ */
+import { teileVon, zeitSekunden, zeitText, type Kontrollfrage, type Lernvideo } from './lernvideo'
+
+export type KatalogPhase = 'waehrend' | 'nach' | 'beides'
+export type KatalogTyp = 'mc' | 'offen' | 'gemischt'
+
+export interface KatalogWunsch {
+  phase: KatalogPhase
+  typ: KatalogTyp
+  /** Zahl während bzw. danach (wird begrenzt) */
+  waehrend: number
+  nach: number
+  /** Sprache der Fragen: Deutsch oder die Zielsprache des Fachs */
+  sprache: 'de' | 'ziel'
+  /** Freitext der Lehrkraft */
+  hinweis?: string
+}
+
+export const KATALOG_MAX = 20
+
+/** Gibt es im Text Zeitangaben (m:ss)? */
+export const hatZeitangaben = (text: string | undefined): boolean => /(^|[\s[(])\d{1,2}:\d{2}(:\d{2})?(?=[\s\])]|$)/m.test(text ?? '')
+
+/** Quelltext für die KI und ob Zeitmarken möglich sind */
+export function katalogQuelle(v: Pick<Lernvideo, 'art' | 'drehbuch' | 'ton' | 'transkript' | 'teile' | 'datei'>): { text: string; mitZeit: boolean; folien: boolean } {
+  if (v.art === 'erklaerfilm' && v.drehbuch?.length) {
+    const z = v.ton?.zeitmarken ?? []
+    const text = v.drehbuch
+      .map((s, i) => `Folie ${i + 1}${z[i] !== undefined ? ` [${zeitText(z[i])}]` : ''}: ${s.ueberschrift}\n${s.sprechtext}`)
+      .join('\n\n')
+      .slice(0, 24000)
+    return { text, mitZeit: false, folien: true }
+  }
+  const t = (v.transkript ?? '').trim().slice(0, 40000)
+  return { text: t, mitZeit: hatZeitangaben(t), folien: false }
+}
+
+const SYSTEM = [
+  'Du erstellst für eine Lehrkraft einen Fragenkatalog zu einem Lernvideo (while-viewing und after-viewing).',
+  'Halte dich streng an den Inhalt der Quelle (Drehbuch bzw. Transkript); erfinde nichts, was dort nicht steht.',
+  'while-viewing (phase "waehrend"): kurze Verständnisfragen zu einer Stelle, die gerade zu sehen/hören war. Beim Erklärfilm gib die Folie an,',
+  'nach der gefragt wird (folie, ab 1). Bei Transkripten gib die Zeitmarke kurz NACH der Stelle an (zeit, "m:ss", aus den Zeitangaben des',
+  'Transkripts; nie raten). Höchstens etwa eine Frage pro Minute, über das Video verteilt, nicht alle am Anfang.',
+  'after-viewing (phase "nach"): Anwendung, Transfer, Vergleich, Stellungnahme oder Zusammenfassung – gern als offene Aufgabe.',
+  'Auswahlfragen (art "mc"): 3 oder 4 Optionen, genau eine richtig (richtig = Index ab 0), Ablenker plausibel und ähnlich lang, keine',
+  '„alle/keine der genannten“. erklaerung: ein Satz, warum die Lösung stimmt. Offene Aufgaben (art "offen"): optionen leer, richtig -1,',
+  'erklaerung = knapper Erwartungshorizont (was eine gute Antwort enthält). Sprache und Niveau wie angegeben; die Lernenden werden geduzt.'
+].join('\n')
+
+const SCHEMA = {
+  type: 'object',
+  properties: {
+    fragen: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: {
+          phase: { type: 'string', enum: ['waehrend', 'nach'] },
+          art: { type: 'string', enum: ['mc', 'offen'] },
+          frage: { type: 'string' },
+          optionen: { type: 'array', items: { type: 'string' } },
+          richtig: { type: 'integer' },
+          erklaerung: { type: 'string' },
+          folie: { type: 'integer', description: 'Nur Erklärfilm, while-viewing: nach welcher Folie (ab 1), sonst 0' },
+          zeit: { type: 'string', description: 'Nur Transkript, while-viewing: Zeitmarke m:ss, sonst leer' },
+          teil: { type: 'integer', description: 'Nur bei mehreren Videoteilen: Teil ab 1, sonst 0' }
+        },
+        required: ['phase', 'art', 'frage', 'optionen', 'richtig', 'erklaerung', 'folie', 'zeit', 'teil'],
+        additionalProperties: false
+      }
+    }
+  },
+  required: ['fragen'],
+  additionalProperties: false
+} as const
+
+export interface KatalogRoh {
+  fragen?: { phase?: unknown; art?: unknown; frage?: unknown; optionen?: unknown; richtig?: unknown; erklaerung?: unknown; folie?: unknown; zeit?: unknown; teil?: unknown }[]
+}
+
+const SPRACHE: Record<string, string> = { en: 'Englisch', fr: 'Französisch', es: 'Spanisch', la: 'Latein', it: 'Italienisch', ru: 'Russisch', nl: 'Niederländisch' }
+
+/** Anfrage an die KI (Schema wie window.api.ai.structured es erwartet) */
+export function katalogAnfrage(
+  v: Pick<Lernvideo, 'art' | 'titel' | 'thema' | 'lernziel' | 'ziel' | 'drehbuch' | 'ton' | 'transkript' | 'teile' | 'datei' | 'fragen'>,
+  w: KatalogWunsch,
+  zielsprache: string | null
+): { system: string; user: string; schemaName: string; schema: Record<string, unknown> } {
+  const q = katalogQuelle(v)
+  const phase: KatalogPhase = !q.mitZeit && !q.folien ? 'nach' : w.phase
+  const anz = (n: number): number => Math.max(1, Math.min(10, Math.round(n)))
+  const teile = teileVon(v)
+  const sprache = w.sprache === 'ziel' && zielsprache ? (SPRACHE[zielsprache] ?? zielsprache) : 'Deutsch'
+  const user = [
+    `Video: ${v.titel}${v.thema && v.thema !== v.titel ? ` – Thema: ${v.thema}` : ''}`,
+    v.lernziel ? `Lernziel: ${v.lernziel}` : '',
+    `Zielgruppe: ${v.ziel.fach}, Klasse ${v.ziel.jahrgang}${v.ziel.niveau ? `, GER ${v.ziel.niveau}` : ''}`,
+    `Sprache der Fragen: ${sprache}`,
+    phase !== 'nach' ? `while-viewing: ${anz(w.waehrend)} Fragen` : 'while-viewing: keine (keine Zeitangaben in der Quelle)',
+    phase !== 'waehrend' ? `after-viewing: ${anz(w.nach)} Aufgaben` : 'after-viewing: keine',
+    `Art: ${w.typ === 'mc' ? 'nur Auswahlfragen' : w.typ === 'offen' ? 'nur offene Aufgaben' : 'while-viewing überwiegend Auswahlfragen, after-viewing überwiegend offene Aufgaben'}`,
+    teile.length > 1 ? `Das Video hat ${teile.length} Teile (${teile.map((t, i) => `${i + 1}: ${t.titel || `Teil ${i + 1}`}`).join('; ')}); Zeitmarken gelten je Teil, gib teil an.` : '',
+    v.fragen.length ? `Schon vorhanden (nicht wiederholen):\n${v.fragen.map((f) => `- ${f.frage}`).join('\n')}` : '',
+    w.hinweis?.trim() ? `Wunsch der Lehrkraft: ${w.hinweis.trim()}` : '',
+    '',
+    q.folien ? 'Drehbuch (Folien mit Sprechtext):' : 'Transkript:',
+    q.text || '(keine Quelle – nur aus Thema und Lernziel; dann nur after-viewing)'
+  ]
+    .filter((x) => x !== '')
+    .join('\n')
+  return { system: SYSTEM, user, schemaName: 'lernvideo_fragenkatalog', schema: SCHEMA as unknown as Record<string, unknown> }
+}
+
+const neueId = (): string => Math.random().toString(36).slice(2, 10)
+
+/**
+ * Antwort der KI prüfen und in Kontrollfragen umwandeln. Verworfen wird, was nicht passt: leere Fragen, Auswahl ohne
+ * 2–6 Optionen oder ohne gültige Lösung, Zeitmarken außerhalb des Videos, while-viewing ohne Stelle.
+ */
+export function katalogAus(
+  roh: KatalogRoh | null | undefined,
+  v: Pick<Lernvideo, 'art' | 'drehbuch' | 'ton' | 'transkript' | 'teile' | 'datei' | 'link'>,
+  w: Pick<KatalogWunsch, 'typ'>
+): Kontrollfrage[] {
+  const q = katalogQuelle(v)
+  const n = v.drehbuch?.length ?? 0
+  const teile = teileVon(v)
+  const linkEnde = zeitSekunden(v.link?.ende)
+  const aus: Kontrollfrage[] = []
+  const s = (x: unknown, max = 400): string => (typeof x === 'string' ? x.trim().slice(0, max) : '')
+  for (const f of roh?.fragen ?? []) {
+    const frage = s(f.frage, 500)
+    if (!frage) continue
+    let art: 'mc' | 'offen' = f.art === 'offen' ? 'offen' : 'mc'
+    if (w.typ === 'mc' && art === 'offen') continue
+    if (w.typ === 'offen') art = 'offen'
+    const optionen = art === 'mc' && Array.isArray(f.optionen) ? (f.optionen as unknown[]).map((o) => s(o, 200)).filter(Boolean).slice(0, 6) : []
+    const richtig = Number(f.richtig)
+    if (art === 'mc' && (optionen.length < 2 || !Number.isInteger(richtig) || richtig < 0 || richtig >= optionen.length)) continue
+    const erklaerung = s(f.erklaerung, 600)
+    const basis: Kontrollfrage = {
+      id: neueId(),
+      nachSzene: Math.max(0, n - 1),
+      frage,
+      optionen,
+      richtig: art === 'mc' ? richtig : -1,
+      ...(erklaerung ? { erklaerung } : {}),
+      ...(art === 'offen' ? { art: 'offen' as const } : {})
+    }
+    if (f.phase !== 'waehrend') {
+      aus.push({ ...basis, phase: 'nach' })
+      continue
+    }
+    if (q.folien) {
+      const folie = Number(f.folie)
+      if (!Number.isInteger(folie) || folie < 1 || folie > n) continue
+      aus.push({ ...basis, nachSzene: folie - 1 })
+      continue
+    }
+    if (!q.mitZeit) continue
+    const zeit = zeitSekunden(s(f.zeit, 12))
+    if (zeit === undefined) continue
+    const teil = teile.length > 1 ? Math.max(0, Math.min(teile.length - 1, (Number(f.teil) || 1) - 1)) : 0
+    const dauer = teile.length > 1 ? teile[teil]?.sekunden : v.art === 'link' ? linkEnde : v.datei?.sekunden
+    if (dauer && zeit > dauer) continue
+    aus.push({ ...basis, zeit, ...(teil ? { teil } : {}) })
+  }
+  // Während-Fragen in Videoreihenfolge, danach die After-viewing-Aufgaben
+  const rang = (f: Kontrollfrage): number => (f.phase === 'nach' ? 1e9 : (f.teil ?? 0) * 1e6 + (f.zeit ?? f.nachSzene))
+  return aus.sort((a, b) => rang(a) - rang(b)).slice(0, KATALOG_MAX)
+}

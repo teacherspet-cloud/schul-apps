@@ -218,6 +218,8 @@ export function SchrittKarte(p: {
                         thema: s.titel,
                         ...(s.lernziele[0]?.text ? { lernziel: s.lernziele[0].text } : {}),
                         ...(s.lernziele[0]?.ichKann ? { ichKann: s.lernziele[0].ichKann } : {}),
+                        // Überthema der Reihe als Zuordnung (12.12.2026)
+                        ...(r.oberthema?.trim() ? { zuordnungen: [{ art: 'thema' as const, name: r.oberthema.trim(), fachId: r.fachId, ...(r.grade ? { jahrgang: r.grade } : {}) }] } : {}),
                         von: { modul: 'unterrichtsreihe', name: 'Unterrichtsreihe' }
                       })
                     )

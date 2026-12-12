@@ -5,6 +5,7 @@
  * noch kein Thema feststeht. Wie die Fach-Vorgaben genau einmal abgeholt.
  */
 import { create } from 'zustand'
+import type { LernvideoZuordnung } from '@shared/lernvideo'
 import { openModule, useNavigation } from '../../shared/navigation'
 
 export interface LernvideoVorgabe {
@@ -16,6 +17,10 @@ export interface LernvideoVorgabe {
   ichKann?: string
   /** „Green Line 3, Unit 2“ – wenn keine Lerngruppe den Stand liefert */
   lehrwerk?: string
+  /** Zuordnung gleich mitgeben (Grammatikform, Lehrwerk, Thema; 12.12.2026) */
+  zuordnungen?: LernvideoZuordnung[]
+  /** Statt neu anzulegen ein vorhandenes Video öffnen (Kennung; z. B. aus dem Grammatikform-Fenster) */
+  oeffnen?: string
   /** Rückweg: App und Name für „Zurück zu …" */
   von?: { modul: string; name: string }
 }

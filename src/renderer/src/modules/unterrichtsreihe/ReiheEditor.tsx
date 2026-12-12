@@ -103,6 +103,8 @@ import FreigabePlanen, { planGeaendert, planKnopf, planKoerper, planMeldung, pla
 import { gruppenAuswahl } from '../../shared/lerngruppenWahl'
 import ZahlFeld from '../../shared/components/ZahlFeld'
 import { SpitznamenHaken } from '../../shared/components/SpitznamenHaken'
+import { appFreigegeben } from '../../shared/plattform'
+import { LernvideosZumThema } from '../lernvideos/LernvideosZurForm'
 
 /**
  * Lohnt sich das automatische Speichern? (08.10.2026) Gespeicherte Reihen immer; neue erst, wenn mehr als die Art gewählt
@@ -686,6 +688,8 @@ export function ReiheEditor({
               clearable
               data-reihe-oberthema
             />
+            {/* Lernvideos zum Oberthema (12.12.2026, Zuordnung in der App „Lernvideos“) */}
+            {appFreigegeben('lernvideos') && <LernvideosZumThema fachId={r.fachId} thema={r.oberthema} />}
             {/* Vorwissen der Lerngruppe (13.10.2026): geht in Planung und alle Schritte – Lernende sehen es nicht */}
             <LerngruppeWahl wert={r.lerngruppe} fachId={r.fachId} onWahl={lerngruppeWaehlen} />
             <Textarea

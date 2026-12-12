@@ -4,7 +4,7 @@
  */
 import { Badge, Box, Button, Group, Loader, Stack, Text } from '@mantine/core'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { sprecherBereit, szeneZurZeit, teileVon, type Lernvideo, type Szene } from '@shared/lernvideo'
+import { sprecherBereit, szeneZurZeit, teileVon, youtubeKennung, type Lernvideo, type Szene } from '@shared/lernvideo'
 import { medienAdresse } from './hochladen'
 
 /** Text mit hervorgehobenen Stellen */
@@ -223,7 +223,17 @@ export function Vorschau({ v }: { v: Lernvideo }): React.JSX.Element {
         )}
       </Stack>
     )
-  if (v.art === 'link') return <Text size="sm">Verweis: {v.link?.url || '–'}</Text>
+  if (v.art === 'link')
+    return (
+      <Stack gap={4}>
+        <Text size="sm" style={{ wordBreak: 'break-all' }}>
+          {youtubeKennung(v.link?.url) ? 'YouTube' : 'Verweis'}: {v.link?.url || '–'}
+        </Text>
+        <Text size="xs" c="dimmed">
+          So sehen es die Lernenden: rechts „Adresse und QR-Code erzeugen“, dann „Öffnen“ – vor der Freigabe nur für dich.
+        </Text>
+      </Stack>
+    )
   return (
     <Stack gap="xs" data-lernvideo-vorschau>
       <Box pos="relative">

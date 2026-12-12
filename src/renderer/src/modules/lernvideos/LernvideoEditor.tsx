@@ -17,7 +17,6 @@ import {
   Image,
   List,
   NumberInput,
-  Radio,
   SegmentedControl,
   Select,
   Stack,
@@ -32,6 +31,9 @@ import { IconArrowDown, IconArrowLeft, IconArrowUp, IconCopy, IconMicrophone, Ic
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   dauerText,
+  fuerLernendeFrei,
+  youtubeKennung,
+  zeitSekunden,
   laengeRichtwert,
   mitTeilen,
   pruefeDrehbuch,
@@ -39,7 +41,6 @@ import {
   teilKennung,
   VIDEO_TEILE_MAX,
   vorschlaegeFuer,
-  type Kontrollfrage,
   type Lernvideo,
   type Szene,
   type VideoTeil,
@@ -66,6 +67,9 @@ import { NotebookLmHelfer } from './NotebookLmHelfer'
 import { ThemenVorschlaege } from './ThemenVorschlaege'
 import { gerNiveauFuer } from './gerNiveau'
 import { titelAusDatei, videoDauer } from './teile'
+import { ZuordnungKarte } from './ZuordnungWahl'
+import { FragenKatalog } from './FragenKatalog'
+import { GruppenWahl } from './GruppenWahl'
 
 const LEERE_TABELLE: CefrTable = { version: 1, states: [] }
 // Volle GER-Skala wie im Arbeitsblatt (die Tabelle der Länder nutzt Zwischenstufen wie „B1+“)
@@ -239,7 +243,6 @@ export function LernvideoEditor({
   const szeneNeu = (): void =>
     setV((alt) => ({ ...alt, drehbuchFrei: false, drehbuch: [...(alt.drehbuch ?? []), { id: neueId(), art: 'beispiel', ueberschrift: '', punkte: [], hervorheben: [], sprechtext: '' }] }))
 
-  const frageAendern = (i: number, p: Partial<Kontrollfrage>): void => setV((alt) => ({ ...alt, fragen: alt.fragen.map((f, k) => (k === i ? { ...f, ...p } : f)) }))
 
   const vertonen = async (): Promise<void> => {
     if (!v.drehbuch?.length || !stimme) return
@@ -322,6 +325,27 @@ export function LernvideoEditor({
   const dateiWaehlen = (f: File | null): Promise<boolean> => (f ? dateienHochladen([f]) : Promise.resolve(false))
   const teile = teileVon(v)
   const teileAendern = (f: (liste: VideoTeil[]) => VideoTeil[]): void => setV((alt) => ({ ...alt, ...mitTeilen(f([...teileVon(alt)])) }))
+
+  // YouTube: Titel und Kanal über den Server (oEmbed, nur die Video-Kennung geht an YouTube)
+  const yt = youtubeKennung(v.link?.url)
+  const [ytLaedt, setYtLaedt] = useState(false)
+  const youtubeHolen = async (): Promise<void> => {
+    if (!v.link?.url) return
+    setYtLaedt(true)
+    try {
+      const a = await holen<{ titel: string; kanal: string; quelle: string }>(`/server/lernvideo/youtube?url=${encodeURIComponent(v.link.url)}`)
+      setV((alt) => ({
+        ...alt,
+        ...(a.titel && (!alt.titel.trim() || alt.titel === 'Neues Lernvideo') ? { titel: a.titel } : {}),
+        link: { url: alt.link?.url ?? '', ...alt.link, quelle: a.quelle, plattform: 'YouTube' }
+      }))
+      notifySuccess(a.kanal ? `Quelle: ${a.kanal}` : 'Angaben übernommen')
+    } catch (e) {
+      notifyError(e, 'Keine Angaben von YouTube')
+    } finally {
+      setYtLaedt(false)
+    }
+  }
 
   const adresseHolen = async (): Promise<void> => {
     try {
@@ -516,6 +540,8 @@ export function LernvideoEditor({
           </Card>
         </Grid.Col>
       </Grid>
+
+      <ZuordnungKarte ziel={v.ziel} liste={v.zuordnungen ?? []} aendern={(zuordnungen) => setze({ zuordnungen })} />
 
       {v.art === 'erklaerfilm' && (
         <Card withBorder data-lernvideo-drehbuch>
@@ -827,86 +853,69 @@ export function LernvideoEditor({
       {v.art === 'link' && (
         <Card withBorder>
           <Title order={4} mb="xs">
-            Link
+            {yt ? 'YouTube-Video' : 'Link'}
           </Title>
-          <Group grow>
-            <TextInput label="Adresse" value={v.link?.url ?? ''} onChange={(e) => setze({ link: { ...v.link, url: e.currentTarget.value.trim() } })} placeholder="https://…" data-lernvideo-link />
-            <TextInput label="Plattform" value={v.link?.plattform ?? ''} onChange={(e) => setze({ link: { url: v.link?.url ?? '', ...v.link, plattform: e.currentTarget.value } })} placeholder="z. B. Mediathek" />
-          </Group>
-        </Card>
-      )}
-
-      {v.fragenAn && (
-        <Card withBorder data-lernvideo-fragen>
-          <Group justify="space-between" mb="sm">
-            <Title order={4}>Kontrollfragen</Title>
-            <Button
-              variant="light"
-              size="xs"
-              leftSection={<IconPlus size={14} />}
-              disabled={v.fragen.length >= 3}
-              onClick={() =>
-                setze({ fragen: [...v.fragen, { id: neueId(), nachSzene: Math.max(0, (v.drehbuch?.length ?? 1) - 1), frage: '', optionen: ['', '', ''], richtig: 0 }] })
-              }
-            >
-              Frage hinzufügen
-            </Button>
-          </Group>
-          {!v.fragen.length && (
-            <Text size="sm" c="dimmed">
-              {v.art === 'erklaerfilm' ? 'Die KI schlägt beim Drehbuch 2–3 Fragen vor.' : 'Die Fragen erscheinen nach dem Video.'}
-            </Text>
-          )}
-          <Stack gap="sm">
-            {v.fragen.map((f, i) => (
-              <Card key={f.id} withBorder padding="sm" data-lernvideo-frage={i}>
-                <Stack gap={6}>
-                  <Group align="flex-end" wrap="nowrap">
-                    <TextInput style={{ flex: 1 }} size="xs" label={`Frage ${i + 1}`} value={f.frage} onChange={(e) => frageAendern(i, { frage: e.currentTarget.value })} />
-                    {v.art === 'erklaerfilm' && (
-                      <Select
-                        size="xs"
-                        w={150}
-                        label="Nach Folie"
-                        data={(v.drehbuch ?? []).map((_, k) => ({ value: String(k), label: `Folie ${k + 1}` }))}
-                        value={String(f.nachSzene)}
-                        onChange={(x) => x && frageAendern(i, { nachSzene: Number(x) })}
-                        allowDeselect={false}
-                      />
-                    )}
-                    <ActionIcon variant="subtle" color="red" onClick={() => setze({ fragen: v.fragen.filter((_, k) => k !== i) })} aria-label="Frage entfernen">
-                      <IconTrash size={16} />
-                    </ActionIcon>
-                  </Group>
-                  <Radio.Group value={String(f.richtig)} onChange={(x) => frageAendern(i, { richtig: Number(x) })}>
-                    <Stack gap={4}>
-                      {f.optionen.map((o, k) => (
-                        <Group key={k} gap="xs" wrap="nowrap">
-                          <Radio value={String(k)} aria-label="richtige Antwort" />
-                          <TextInput
-                            size="xs"
-                            style={{ flex: 1 }}
-                            value={o}
-                            onChange={(e) => frageAendern(i, { optionen: f.optionen.map((x, j) => (j === k ? e.currentTarget.value : x)) })}
-                            placeholder={`Antwort ${k + 1}`}
-                          />
-                        </Group>
-                      ))}
-                    </Stack>
-                  </Radio.Group>
-                  <TextInput size="xs" label="Erklärung nach der Antwort" value={f.erklaerung ?? ''} onChange={(e) => frageAendern(i, { erklaerung: e.currentTarget.value })} />
-                  {stand?.fragen[f.id] && (
-                    <Text size="xs" c="dimmed">
-                      {stand.fragen[f.id].antworten} Antworten, davon {stand.fragen[f.id].richtig} richtig
-                      {stand.fragen[f.id].konten ? ` · ${stand.fragen[f.id].konten} Lernende mit Konto` : ''}
-                    </Text>
-                  )}
-                </Stack>
-              </Card>
-            ))}
+          <Stack gap="xs">
+            <Group grow align="flex-end">
+              <TextInput
+                label="Adresse"
+                value={v.link?.url ?? ''}
+                onChange={(e) => setze({ link: { ...v.link, url: e.currentTarget.value.trim() } })}
+                placeholder="https://www.youtube.com/watch?v=… oder andere Adresse"
+                data-lernvideo-link
+              />
+              {!yt && (
+                <TextInput label="Plattform" value={v.link?.plattform ?? ''} onChange={(e) => setze({ link: { url: v.link?.url ?? '', ...v.link, plattform: e.currentTarget.value } })} placeholder="z. B. Mediathek" />
+              )}
+            </Group>
+            {yt ? (
+              <>
+                {/* YouTube (12.12.2026, abgestimmt): Zwei-Klick-Player auf der Abspielseite, Start/Ende, Quelle per oEmbed */}
+                <Group grow align="flex-end">
+                  <TextInput
+                    label="Start (m:ss)"
+                    placeholder="0:00"
+                    value={v.link?.start ?? ''}
+                    error={v.link?.start && zeitSekunden(v.link.start) === undefined ? 'z. B. 1:30' : undefined}
+                    onChange={(e) => setze({ link: { url: v.link?.url ?? '', ...v.link, start: e.currentTarget.value.trim() } })}
+                    data-lernvideo-link-start
+                  />
+                  <TextInput
+                    label="Ende (m:ss)"
+                    placeholder="bis zum Schluss"
+                    value={v.link?.ende ?? ''}
+                    error={v.link?.ende && zeitSekunden(v.link.ende) === undefined ? 'z. B. 4:10' : undefined}
+                    onChange={(e) => setze({ link: { url: v.link?.url ?? '', ...v.link, ende: e.currentTarget.value.trim() } })}
+                    data-lernvideo-link-ende
+                  />
+                  <Button variant="light" onClick={() => void youtubeHolen()} loading={ytLaedt} disabled={!aufServer()} data-lernvideo-yt-holen>
+                    Titel und Quelle holen
+                  </Button>
+                </Group>
+                <TextInput
+                  label="Quelle (steht unter dem Video)"
+                  placeholder="Kanal „…“ · youtube.com/watch?v=…"
+                  value={v.link?.quelle ?? ''}
+                  onChange={(e) => setze({ link: { url: v.link?.url ?? '', ...v.link, quelle: e.currentTarget.value } })}
+                  data-lernvideo-link-quelle
+                />
+                <Text size="xs" c="dimmed">
+                  Die Lernenden sehen das Video in den Schul-Apps (youtube-nocookie). YouTube lädt erst nach ihrem Klick mit Datenschutzhinweis; Fragen an
+                  Zeitmarken halten das Video an.
+                </Text>
+              </>
+            ) : (
+              v.link?.url && (
+                <Text size="xs" c="dimmed">
+                  Kein YouTube-Video: Die Abspielseite öffnet die Adresse in einem neuen Tab; Fragen kommen danach.
+                </Text>
+              )
+            )}
           </Stack>
         </Card>
       )}
+
+      <FragenKatalog v={v} setV={setV} stand={stand} />
 
       <Grid gap="md">
         <Grid.Col span={{ base: 12, md: 7 }}>
@@ -919,11 +928,47 @@ export function LernvideoEditor({
         </Grid.Col>
         <Grid.Col span={{ base: 12, md: 5 }}>
           <Card withBorder data-lernvideo-freigabe>
-            <Title order={4} mb="sm">
-              Für Lernende
-            </Title>
+            <Group justify="space-between" mb="sm">
+              <Title order={4}>Für Lernende</Title>
+              <Badge color={fuerLernendeFrei(v) ? 'green' : 'gray'} variant="light" data-lernvideo-freigabe-stand={fuerLernendeFrei(v) ? 'frei' : 'vorschau'}>
+                {fuerLernendeFrei(v) ? 'Freigegeben' : 'Nur Vorschau'}
+              </Badge>
+            </Group>
+            {/* Freigabe je Video (12.12.2026, abgestimmt): erst selbst ansehen, dann freigeben */}
+            {fuerLernendeFrei(v) ? (
+              <Button
+                size="xs"
+                variant="subtle"
+                color="gray"
+                mb="xs"
+                onClick={() => setze({ freigabe: 'vorschau' })}
+                data-lernvideo-freigabe-zurueck
+              >
+                Freigabe zurücknehmen
+              </Button>
+            ) : (
+              <Alert color="gray" mb="xs" p="xs">
+                <Text size="xs" mb={6}>
+                  Bis zur Freigabe siehst nur du das Video – auch über die Adresse („Öffnen“, angemeldet). Lernende sehen „noch nicht freigegeben“.
+                </Text>
+                <Button
+                  size="xs"
+                  onClick={() => setze({ freigabe: 'frei' })}
+                  disabled={(v.art === 'datei' && !v.datei) || (v.art === 'link' && !v.link?.url) || (v.art === 'erklaerfilm' && !v.ton)}
+                  data-lernvideo-freigeben
+                >
+                  Für Lernende freigeben
+                </Button>
+              </Alert>
+            )}
+            <GruppenWahl
+              fachId={v.ziel.fachId}
+              wert={v.gruppen ?? []}
+              aendern={(gruppen) => setze({ gruppen: gruppen.length ? gruppen : undefined })}
+              frei={fuerLernendeFrei(v)}
+            />
             {v.url ? (
-              <Stack gap="xs" align="flex-start">
+              <Stack gap="xs" align="flex-start" mt="xs">
                 <Image src={qrDataUrl(v.url, 40)} w={140} h={140} alt="QR-Code" />
                 <Text size="sm" style={{ wordBreak: 'break-all' }} data-lernvideo-url>
                   {v.url}
@@ -942,7 +987,7 @@ export function LernvideoEditor({
                 </Group>
                 {stand && <Text size="xs" c="dimmed">{stand.abrufe} Abrufe</Text>}
                 <Text size="xs" c="dimmed">
-                  Ohne Anmeldung abspielbar; in Arbeitsblätter über den Baustein „Video" (Adresse einfügen) mit QR-Code.
+                  {fuerLernendeFrei(v) ? 'Ohne Anmeldung abspielbar; ' : 'Nach der Freigabe ohne Anmeldung abspielbar; '}in Arbeitsblätter über den Baustein „Video" (Adresse einfügen) mit QR-Code.
                 </Text>
               </Stack>
             ) : (

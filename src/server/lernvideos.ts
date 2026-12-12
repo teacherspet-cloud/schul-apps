@@ -21,15 +21,17 @@
  *   POST /server/lernvideo/upload?id=<video>&mime=<typ>[&teil=<t>]   Videodatei als Rohdaten (bis 500 MB), beim Empfang auf die Platte
  *   GET  /server/lernvideo/medien/<datei>                  eigene Datei für die Vorschau in der App (Bereichsanfragen)
  */
-import { createReadStream, createWriteStream, existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync } from 'node:fs'
+import { createReadStream, createWriteStream, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync } from 'node:fs'
 import { createHash, randomBytes } from 'node:crypto'
 import { join } from 'node:path'
 import { datenbank, type NutzerInfo } from './datenbank'
 import { nutzerOrdner } from './pfade'
 import { json, type Anfrage } from './http'
 import { klarZumStreamen } from './shims/fs'
-import { antwortPruefen, gueltigeTeilKennung, korbAbgelaufen, LERNVIDEO_MAX_BYTES, LERNVIDEO_MIME_ENDUNG, oeffentlicheFassung, sprecherBereit, teileVon, type Lernvideo } from '@shared/lernvideo'
-import { fachVon } from '@shared/faecher'
+import { antwortPruefen, fuerLernendeFrei, passtZurForm, zuordnungText, zeitSekunden, youtubeKennung, gueltigeTeilKennung, korbAbgelaufen, LERNVIDEO_MAX_BYTES, LERNVIDEO_MIME_ENDUNG, oeffentlicheFassung, sprecherBereit, teileVon, type Lernvideo, type VideoFuerLernende } from '@shared/lernvideo'
+import { fachAusName, fachVon } from '@shared/faecher'
+import { jahrgangAus } from '@shared/lernstand'
+import { alleLerngruppen, gehoertZu } from './onlinetest'
 
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS lernvideo_freigaben (
@@ -110,7 +112,7 @@ const esc = (s: string): string => s.replace(/&/g, '&amp;').replace(/</g, '&lt;'
  * Ablauf im Browser: daten.json laden; beim Erklärfilm steuert der Ton die Folie (Zeitmarken), am Ende einer Folie mit
  * Frage hält er an. Bei Datei/Link kommen die Fragen nach dem Video. Kein Fremdcode, keine Cookies nötig.
  */
-const SEITEN_JS = `(function(){
+export const SEITEN_JS = `(function(){
 var k=document.body.getAttribute('data-kennung'),$=function(i){return document.getElementById(i)};
 function el(t,c,x){var e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e}
 fetch('/v/'+k+'/daten.json').then(function(r){if(!r.ok)throw 0;return r.json()}).then(start,function(){$('folie').textContent='Dieses Video ist nicht mehr verfügbar.'});
@@ -119,9 +121,14 @@ function start(d){
  document.documentElement.lang=d.sprache||'de';
  if(d.kiHinweis){$('ki').textContent=d.kiHinweis}
  var fragen=d.fragen||[],beantwortet={};
+ var nachFr=fragen.filter(function(f){return f.phase==='nach'||(d.art!=='erklaerfilm'&&typeof f.zeit!=='number')}),zeitFr=fragen.filter(function(f){return nachFr.indexOf(f)<0&&typeof f.zeit==='number'});
+ function zeitPruefen(t0,t1,teilNr,anhalten){for(var i=0;i<zeitFr.length;i++){var f=zeitFr[i];if(beantwortet[f.id]||(f.teil||0)!==teilNr)continue;if(t0<f.zeit&&t1>=f.zeit&&t1-f.zeit<2){anhalten(f);return true}}return false}
+ function nachButton(ziel){if(!nachFr.length)return;var q=el('button','knopf','Aufgaben nach dem Video');q.type='button';q.addEventListener('click',function(){fragenNacheinander(nachFr)});ziel.appendChild(q)}
  function frageZeigen(f,weiter){
   var box=$('frage');box.innerHTML='';box.hidden=false;
-  box.appendChild(el('h2',null,'Kurze Frage'));box.appendChild(el('p','frage-text',f.frage));
+  box.appendChild(el('h2',null,f.art==='offen'?(f.phase==='nach'||nachFr.indexOf(f)>=0?'Aufgabe nach dem Video':'Aufgabe'):(nachFr.indexOf(f)>=0?'Frage zum Video':'Kurze Frage')));box.appendChild(el('p','frage-text',f.frage));
+  if(f.art==='offen'){var ta=el('textarea','offen');ta.rows=4;ta.setAttribute('aria-label','Deine Antwort');box.appendChild(ta);var ok=el('button','knopf weiter','Fertig – Erwartung zeigen');ok.type='button';box.appendChild(ok);ta.focus();
+   ok.addEventListener('click',function(){ok.disabled=true;ta.readOnly=true;fetch('/v/'+k+'/antwort',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({frage:f.id,wahl:-1})}).then(function(r){return r.json()}).then(function(a){beantwortet[f.id]=true;if(a.erklaerung){box.appendChild(el('p','rueck','Erwartung: '+a.erklaerung))}var w=el('button','knopf weiter','Weiter');w.type='button';w.addEventListener('click',function(){box.hidden=true;weiter()});box.appendChild(w);w.focus()},function(){box.hidden=true;weiter()})});return}
   var liste=el('div','optionen'),fertig=false;
   f.optionen.forEach(function(o,i){var b=el('button','knopf',o);b.type='button';b.addEventListener('click',function(){if(fertig)return;fertig=true;
    fetch('/v/'+k+'/antwort',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({frage:f.id,wahl:i})}).then(function(r){return r.json()}).then(function(a){
@@ -133,10 +140,31 @@ function start(d){
   box.appendChild(liste);liste.querySelector('button').focus()}
  function fragenNacheinander(rest){if(!rest.length)return;var f=rest[0];if(beantwortet[f.id])return fragenNacheinander(rest.slice(1));frageZeigen(f,function(){fragenNacheinander(rest.slice(1))})}
  if(d.drehbuch&&d.hatTon){film(d)}
- else if(d.hatDatei){var v=$('video'),tl=d.teile||[],tn=0;v.hidden=false;v.src='/v/'+k+'/video';$('folie').hidden=true;$('steuer').hidden=true;if(tl.length>1){var nav=$('teile');nav.hidden=false;var zeig=function(i,los){tn=i;v.src='/v/'+k+'/video/'+i;[].forEach.call(nav.children,function(b,j){b.setAttribute('aria-current',j===i?'true':'false')});if(los)v.play().catch(function(){})};tl.forEach(function(t,i){var b=document.createElement('button');b.type='button';b.textContent=(i+1)+'. '+t.titel;b.addEventListener('click',function(){zeig(i,true)});nav.appendChild(b)});zeig(0,false)}v.addEventListener('ended',function(){if(tn<tl.length-1)zeig(tn+1,true);else fragenNacheinander(fragen)})}
+ else if(d.hatDatei){var v=$('video'),tl=d.teile||[],tn=0;v.hidden=false;v.src='/v/'+k+'/video';$('folie').hidden=true;$('steuer').hidden=true;if(tl.length>1){var nav=$('teile');nav.hidden=false;var zeig=function(i,los){tn=i;v.src='/v/'+k+'/video/'+i;[].forEach.call(nav.children,function(b,j){b.setAttribute('aria-current',j===i?'true':'false')});if(los)v.play().catch(function(){})};tl.forEach(function(t,i){var b=document.createElement('button');b.type='button';b.textContent=(i+1)+'. '+t.titel;b.addEventListener('click',function(){zeig(i,true)});nav.appendChild(b)});zeig(0,false)}var vt=0;v.addEventListener('timeupdate',function(){var t=v.currentTime;if(!v.seeking&&zeitPruefen(vt,t,tn,function(f){v.pause();frageZeigen(f,function(){v.play().catch(function(){})})})){vt=t;return}vt=t});v.addEventListener('seeked',function(){vt=v.currentTime});
+ v.addEventListener('ended',function(){if(tn<tl.length-1)zeig(tn+1,true);else fragenNacheinander(nachFr)})}
+ else if(d.link&&d.link.youtube){youtube(d)}
  else if(d.link){$('folie').innerHTML='';var a=el('a','knopf','Video öffnen');a.href=d.link.url;a.target='_blank';a.rel='noopener noreferrer';$('folie').appendChild(a);$('steuer').hidden=true;
   if(fragen.length){var q=el('button','knopf','Fragen zum Video');q.type='button';q.addEventListener('click',function(){fragenNacheinander(fragen)});$('folie').appendChild(q)}}
  else if(d.drehbuch){folieZeigen(d.drehbuch[0],0);$('steuer').hidden=true}
+ function youtube(d){
+  var L=d.link,f=$('folie'),MERK='schulapps-yt-ok';$('steuer').hidden=true;f.innerHTML='';f.className='yt-zustimmung';
+  if(L.quelle){var q=$('quelle');q.textContent='Quelle: '+L.quelle;q.hidden=false}
+  var laden=function(){f.innerHTML='';f.className='yt';var u='https://www.youtube-nocookie.com/embed/'+L.youtube+'?enablejsapi=1&rel=0&playsinline=1&modestbranding=1&origin='+encodeURIComponent(location.origin)+(L.start?'&start='+L.start:'')+(L.ende?'&end='+L.ende:'');
+   var fr=document.createElement('iframe');fr.src=u;fr.title='Video';fr.setAttribute('allow','autoplay; encrypted-media; picture-in-picture; fullscreen');fr.setAttribute('allowfullscreen','');fr.setAttribute('referrerpolicy','strict-origin-when-cross-origin');f.appendChild(fr);
+   var sende=function(o){try{fr.contentWindow.postMessage(JSON.stringify(o),'https://www.youtube-nocookie.com')}catch(e){}};
+   var t0=L.start||0,lief=false,ende=false;
+   fr.addEventListener('load',function(){sende({event:'listening',id:1,channel:'widget'});setTimeout(function(){sende({event:'listening',id:1,channel:'widget'})},800)});
+   window.addEventListener('message',function(e){if(e.origin!=='https://www.youtube-nocookie.com')return;var m;try{m=JSON.parse(e.data)}catch(x){return}if(!m||!m.info)return;
+    if(typeof m.info.currentTime==='number'){var t=m.info.currentTime;if(lief&&zeitPruefen(t0,t,0,function(fr2){sende({event:'command',func:'pauseVideo',args:[]});frageZeigen(fr2,function(){sende({event:'command',func:'playVideo',args:[]})})})){t0=t;return}t0=t}
+    if(m.info.playerState===1)lief=true;
+    if(m.info.playerState===0&&!ende){ende=true;fragenNacheinander(nachFr)}});
+   nachButton($('nachher'))};
+  try{if(localStorage.getItem(MERK)==='1')return laden()}catch(e){}
+  var box=el('div','zustimmung');box.appendChild(el('h2',null,'Video von YouTube'));
+  box.appendChild(el('p',null,'Beim Abspielen wird das Video von YouTube (Google) geladen. Dabei werden Daten wie deine IP-Adresse an YouTube übertragen. Erst nach deinem Klick wird eine Verbindung aufgebaut.'));
+  var lab=el('label');var cb=document.createElement('input');cb.type='checkbox';lab.appendChild(cb);lab.appendChild(document.createTextNode(' Auf diesem Gerät merken'));box.appendChild(lab);
+  var b=el('button','knopf','Video laden');b.type='button';b.id='yt-laden';b.addEventListener('click',function(){try{if(cb.checked)localStorage.setItem(MERK,'1')}catch(e){}laden()});box.appendChild(b);
+  var a2=el('a',null,'Stattdessen auf YouTube öffnen');a2.href=L.url;a2.target='_blank';a2.rel='noopener noreferrer';box.appendChild(a2);f.appendChild(box)}
  function folieZeigen(s,nr){var f=$('folie');f.innerHTML='';if(!s)return;f.setAttribute('data-art',s.art);f.className=s.clip?'mit-clip':'';
   var tx=el('div','text');f.appendChild(tx);tx.appendChild(el('h2',null,s.ueberschrift));var ul=el('ul');
   (s.punkte||[]).forEach(function(p){var li=el('li');var teile=[p];(s.hervorheben||[]).forEach(function(h){if(!h)return;var neu=[];teile.forEach(function(t){if(typeof t!=='string'){neu.push(t);return}var i,r=t;while((i=r.toLowerCase().indexOf(h.toLowerCase()))>=0){neu.push(r.slice(0,i));neu.push({h:r.slice(i,i+h.length)});r=r.slice(i+h.length)}neu.push(r)});teile=neu});
@@ -152,20 +180,21 @@ function start(d){
    a.addEventListener('pause',function(){sp.pause()});a.addEventListener('seeked',gleich);a.addEventListener('timeupdate',function(){if(!a.paused)gleich()});
    a.addEventListener('ratechange',function(){sp.playbackRate=a.playbackRate});
    $('sp').addEventListener('change',function(){sp.hidden=!$('sp').checked;$('buehne').classList.toggle('ohne-sprecher',!$('sp').checked)})}
-  fragen.forEach(function(f){halt[f.nachSzene]=f});
+  fragen.forEach(function(f){if(nachFr.indexOf(f)<0)halt[f.nachSzene]=f});
   var kap=$('kapitel'),hatKap=false;d.drehbuch.forEach(function(s,i){if(s.kapitel&&(i===0||s.kapitel!==d.drehbuch[i-1].kapitel)){hatKap=true;var b=el('button','chip','Kapitel '+s.kapitel+': '+s.ueberschrift);b.type='button';b.addEventListener('click',function(){a.currentTime=z[i]||0;a.play()});kap.appendChild(b)}});kap.hidden=!hatKap;
   function szene(t){var i=0;for(var j=0;j<z.length;j++)if(t>=z[j])i=j;return Math.min(i,n-1)}
   a.addEventListener('timeupdate',function(){var i=szene(a.currentTime);
    if(jetzt>=0&&i>jetzt&&halt[jetzt]&&!beantwortet[halt[jetzt].id]){var f=halt[jetzt];a.pause();a.currentTime=Math.max(0,(z[i]||0)-0.05);frageZeigen(f,function(){a.play()});return}
    if(i!==jetzt){jetzt=i;folieZeigen(d.drehbuch[i],i);if(d.sprecher&&$('sp').checked)$('folie').classList.add('mit-sprecher');$('untertitel').textContent=$('ut').checked?(d.transkript||[])[i]||'':'';$('stand').textContent='Folie '+(i+1)+' von '+n}});
-  a.addEventListener('ended',function(){var f=halt[n-1];if(f&&!beantwortet[f.id])frageZeigen(f,function(){})});
+  a.addEventListener('ended',function(){var f=halt[n-1];if(f&&!beantwortet[f.id])frageZeigen(f,function(){fragenNacheinander(nachFr)});else fragenNacheinander(nachFr)});
   $('ut').addEventListener('change',function(){$('untertitel').textContent=$('ut').checked&&jetzt>=0?(d.transkript||[])[jetzt]||'':''});
   $('tempo').addEventListener('change',function(){a.playbackRate=Number($('tempo').value)||1});
   folieZeigen(d.drehbuch[0],0);if(d.sprecher)$('folie').classList.add('mit-sprecher');$('stand').textContent='Folie 1 von '+n}
 }})()`
 const SEITEN_HASH = `'sha256-${createHash('sha256').update(SEITEN_JS).digest('base64')}'`
 
-export const videoCsp = `default-src 'none'; style-src 'unsafe-inline'; media-src 'self'; connect-src 'self'; script-src ${SEITEN_HASH}; base-uri 'none'; form-action 'none'`
+// YouTube (12.12.2026): nur der Rahmen von youtube-nocookie.com – kein fremdes Skript in der Seite (Steuerung per postMessage)
+export const videoCsp = `default-src 'none'; style-src 'unsafe-inline'; media-src 'self'; connect-src 'self'; frame-src https://www.youtube-nocookie.com; script-src ${SEITEN_HASH}; base-uri 'none'; form-action 'none'`
 
 export function videoSeite(kennung: string, titel: string): string {
   return `<!doctype html>
@@ -198,6 +227,12 @@ h1 { font-size: 1.25rem; margin: 4px 0 14px; }
 #sprecher[hidden] { display: none; }
 video { width: 100%; border-radius: 14px; background: #000; }
 #ziel { margin: -4px 0 12px; opacity: .8; }
+#folie.yt { padding: 0; background: #000; } #folie.yt iframe { width: 100%; height: 100%; border: 0; display: block; }
+#folie.yt-zustimmung { background: #1b252c; color: #e6edf1; text-align: center; align-items: center; }
+.zustimmung { max-width: 520px; display: grid; gap: 10px; justify-items: center; } .zustimmung h2 { margin: 0; color: #e6edf1 !important; font-size: 1.2rem !important; }
+.zustimmung p { margin: 0; font-size: .95rem; } .zustimmung a { color: #8cc8ff; font-size: .85rem; }
+#quelle { font-size: .8rem; opacity: .7; margin: 6px 0 0; } #nachher { margin-top: 10px; }
+textarea.offen { width: 100%; box-sizing: border-box; font: inherit; background: #1b252c; color: #e6edf1; border: 1px solid #5a7484; border-radius: 10px; padding: 8px; }
 #teile { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 10px; }
 #teile button { font: inherit; padding: 6px 12px; border-radius: 999px; border: 1px solid rgba(127,127,127,.5); background: transparent; color: inherit; cursor: pointer; }
 #teile button[aria-current="true"] { background: #4c6ef5; border-color: #4c6ef5; color: #fff; }
@@ -228,6 +263,8 @@ footer { font-size: .8rem; opacity: .65; margin-top: 16px; }
 <h1>${esc(titel || 'Lernvideo')}</h1>
 <p id="ziel" hidden></p>
 <div id="buehne"><div id="folie" aria-live="polite">Lädt …</div><video id="sprecher" playsinline muted preload="auto" aria-hidden="true" hidden></video></div>
+<p id="quelle" hidden></p>
+<div id="nachher"></div>
 <nav id="teile" aria-label="Teile des Videos" hidden></nav>
 <video id="video" controls playsinline preload="metadata" hidden></video>
 <p id="untertitel" aria-live="polite"></p>
@@ -387,6 +424,95 @@ async function hochladen(k: Anfrage, nutzerId: string): Promise<void> {
   json(res, 200, { fileName, bytes: ergebnis.bytes, mime })
 }
 
+/**
+ * Angaben zu einem YouTube-Video über oEmbed (12.12.2026, wie in GyWem Aviation): Titel und Kanal für die Quellenangabe.
+ * Es geht nur die Video-Kennung an YouTube, keine Daten der Lehrkraft. Testbetrieb (KI-Attrappe): feste Angaben.
+ */
+async function youtubeAngaben(id: string): Promise<{ titel: string; kanal: string; quelle: string; einbettbar: true } | null> {
+  const quelle = (kanal: string): string => `${kanal ? `Kanal „${kanal}“ · ` : ''}youtube.com/watch?v=${id}`
+  if (process.env.SCHULAPPS_KI_ATTRAPPE) return { titel: 'Testvideo', kanal: 'Testkanal', quelle: quelle('Testkanal'), einbettbar: true }
+  try {
+    const r = await fetch(`https://www.youtube.com/oembed?format=json&url=${encodeURIComponent(`https://www.youtube.com/watch?v=${id}`)}`, {
+      signal: AbortSignal.timeout(8000),
+      headers: { 'user-agent': 'Schul-Apps' }
+    })
+    if (!r.ok) return null
+    const d = (await r.json()) as { title?: unknown; author_name?: unknown }
+    const titel = typeof d.title === 'string' ? d.title.slice(0, 200) : ''
+    const kanal = typeof d.author_name === 'string' ? d.author_name.slice(0, 120) : ''
+    return { titel, kanal, quelle: quelle(kanal), einbettbar: true }
+  } catch {
+    return null
+  }
+}
+
+// ---------------------------------------------------------------- Für Lernende (12.12.2026)
+
+
+/** Alle für Lernende freigegebenen Videos einer Lehrkraft (nicht im Papierkorb, mit Inhalt) */
+export function freieVideosDer(lehrkraftId: string): Lernvideo[] {
+  const ordner = join(nutzerOrdner(lehrkraftId), 'lernvideos')
+  if (!existsSync(ordner)) return []
+  const aus: Lernvideo[] = []
+  for (const f of readdirSync(ordner)) {
+    if (!f.endsWith('.json')) continue
+    const v = videoLesen({ nutzer_id: lehrkraftId, video_id: f.slice(0, -5) })
+    if (!v || v.geloescht || !fuerLernendeFrei(v)) continue
+    const hatInhalt = v.art === 'erklaerfilm' ? Boolean(v.ton || v.drehbuch?.length) : v.art === 'datei' ? Boolean(v.datei) : Boolean(v.link?.url)
+    if (hatInhalt) aus.push(v)
+  }
+  return aus
+}
+
+function fuerLernende(lehrkraftId: string, v: Lernvideo, zugewiesen: boolean): VideoFuerLernende {
+  const sek = v.ton?.sekunden ?? v.datei?.sekunden ?? (v.link ? (zeitSekunden(v.link.ende) ?? 0) - (zeitSekunden(v.link.start) ?? 0) : 0)
+  return {
+    titel: v.titel,
+    adresse: `/v/${videoFreigabe(lehrkraftId, v.id)}`,
+    art: v.art,
+    ...(sek > 0 ? { sekunden: sek } : {}),
+    ...(v.ichKann?.trim() ? { ichKann: v.ichKann.trim() } : {}),
+    themen: (v.zuordnungen ?? []).filter((z) => z.art === 'thema').map(zuordnungText),
+    zugewiesen
+  }
+}
+
+/**
+ * Videos zu einer Grammatik-Freigabe (Grammatik-Kurs der Lernenden): die freigegebenen Videos der Lehrkraft, die einer
+ * der Formen (Katalogkennungen der Freigabe) zugeordnet sind.
+ */
+export function videosZurGrammatik(lehrkraftId: string, kennungen: readonly string[]): VideoFuerLernende[] {
+  if (!kennungen.length) return []
+  return freieVideosDer(lehrkraftId)
+    .filter((v) => passtZurForm(v, kennungen))
+    .map((v) => fuerLernende(lehrkraftId, v, false))
+}
+
+/**
+ * Videos im Fach-Ordner der Lern-App: je Lerngruppe des Kindes in diesem Fach die freigegebenen Videos ihrer Lehrkraft,
+ * die der Lerngruppe zugewiesen sind ODER einem Lehrplan-Thema des Fachs (für den Jahrgang der Lerngruppe) zugeordnet.
+ */
+export function videosImFach(ich: Pick<NutzerInfo, 'benutzer' | 'gruppen'>, fach: string): VideoFuerLernende[] {
+  const fachId = fachAusName(fach)?.id
+  const aus = new Map<string, VideoFuerLernende>()
+  const proLehrkraft = new Map<string, Lernvideo[]>()
+  for (const g of alleLerngruppen()) {
+    if (g.fach !== fach && fachAusName(g.fach)?.id !== fachId) continue
+    if (!gehoertZu(g, ich)) continue
+    const jg = jahrgangAus(g.name)
+    if (!proLehrkraft.has(g.lehrkraft_id)) proLehrkraft.set(g.lehrkraft_id, freieVideosDer(g.lehrkraft_id))
+    for (const v of proLehrkraft.get(g.lehrkraft_id)!) {
+      const zugewiesen = Boolean(v.gruppen?.some((x) => x.id === g.id))
+      const perThema = (v.zuordnungen ?? []).some((z) => z.art === 'thema' && z.fachId === fachId && (!z.jahrgang || !jg || z.jahrgang === jg))
+      if (!zugewiesen && !perThema) continue
+      const schluessel = `${g.lehrkraft_id}/${v.id}`
+      const alt = aus.get(schluessel)
+      if (!alt || (zugewiesen && !alt.zugewiesen)) aus.set(schluessel, fuerLernende(g.lehrkraft_id, v, zugewiesen))
+    }
+  }
+  return [...aus.values()].sort((a, b) => Number(b.zugewiesen) - Number(a.zugewiesen) || a.titel.localeCompare(b.titel, 'de', { numeric: true }))
+}
+
 // ---------------------------------------------------------------- Route
 
 export async function lernvideoRoute(k: Anfrage): Promise<boolean> {
@@ -395,6 +521,19 @@ export async function lernvideoRoute(k: Anfrage): Promise<boolean> {
     if (!sitzung) return (json(res, 401, { fehler: 'Nicht angemeldet.' }), true)
     if (sitzung.nutzer.rolle === 'schueler') return (json(res, 403, { fehler: 'Nur für Lehrkräfte.' }), true)
     return (json(res, 200, standFuer(sitzung.nutzer.id)), true)
+  }
+  if (url.pathname === '/s/api/lernvideos' && req.method === 'GET') {
+    if (!sitzung) return (json(res, 401, { fehler: 'Nicht angemeldet.' }), true)
+    const fach = String(url.searchParams.get('fach') ?? '').slice(0, 80)
+    return (json(res, 200, { videos: fach ? videosImFach(sitzung.nutzer, fach) : [] }), true)
+  }
+  if (url.pathname === '/server/lernvideo/youtube' && req.method === 'GET') {
+    if (!sitzung) return (json(res, 401, { fehler: 'Nicht angemeldet.' }), true)
+    if (sitzung.nutzer.rolle === 'schueler') return (json(res, 403, { fehler: 'Nur für Lehrkräfte.' }), true)
+    const id = youtubeKennung(String(url.searchParams.get('url') ?? ''))
+    if (!id) return (json(res, 400, { fehler: 'Das ist keine YouTube-Adresse.' }), true)
+    const a = await youtubeAngaben(id)
+    return (a ? json(res, 200, a) : json(res, 502, { fehler: 'YouTube hat keine Angaben geliefert (Video privat, gelöscht oder nicht einbettbar?).' }), true)
   }
   if (url.pathname === '/server/lernvideo/upload' && req.method === 'POST') {
     if (!sitzung) return (json(res, 401, { fehler: 'Nicht angemeldet.' }), true)
@@ -422,8 +561,17 @@ export async function lernvideoRoute(k: Anfrage): Promise<boolean> {
   if (!f) return nicht()
   const v = videoLesen(f)
   if (!v) return nicht(410)
+  // Freigabe je Video (12.12.2026, abgestimmt): vor „Für Lernende freigeben“ nur die Lehrkraft selbst (angemeldet)
+  if (!fuerLernendeFrei(v) && sitzung?.nutzer.id !== f.nutzer_id) {
+    res.writeHead(403, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'" })
+    res.end(
+      `<!doctype html><html lang="de"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>Noch nicht freigegeben</title><body style="font:17px system-ui,sans-serif;background:#11181d;color:#e6edf1;display:grid;place-items:center;min-height:100vh;margin:0;padding:16px;text-align:center"><div><h1 style="font-size:1.3rem">Dieses Lernvideo ist noch nicht freigegeben.</h1><p>Deine Lehrkraft schaltet es frei, sobald es fertig ist.</p></div></body></html>`
+    )
+    return true
+  }
   if (!teil) {
-    res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'content-security-policy': videoCsp })
+    // Referrer für den YouTube-Rahmen (ohne ihn meldet YouTube „Fehler 153“ – Befund aus GyWem Aviation): nur die Herkunft
+    res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'content-security-policy': videoCsp, 'referrer-policy': 'strict-origin-when-cross-origin' })
     res.end(videoSeite(m[1], v.titel))
     return true
   }

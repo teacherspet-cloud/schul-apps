@@ -50,6 +50,8 @@ import { fuerDichAufteilen } from '@shared/fuerDich'
 import { schuljahrText } from '@shared/schulkalender'
 import { holen } from '../../onlinetest/serverApi'
 import { themenGruppieren, type ThemenStand } from './materialThemen'
+import type { VideoFuerLernende } from '@shared/lernvideo'
+import { LernvideoKacheln } from '../LernvideoKacheln'
 
 const CSS = `
 .og-ordner { display: grid; grid-template-columns: 46px 1fr auto; min-height: 70vh; border-radius: 10px; overflow: visible; position: relative;
@@ -585,6 +587,25 @@ function useThemen(fach: string): ThemenStand | null {
  * Mappen und Merkzettel. `alle` = Register „Alle Jahrgänge": alles aus allen Schuljahren des Kurses, Jahrgänge
  * absteigend (aufklappbar, der neueste offen), mit Suche.
  */
+/** Lernvideos im Fach-Ordner (12.12.2026): der Lerngruppe zugewiesen oder einem Lehrplan-Thema zugeordnet (Server lernvideos.ts) */
+function OrdnerVideos({ fach }: { fach: string }): React.JSX.Element | null {
+  const [videos, setVideos] = useState<VideoFuerLernende[]>([])
+  useEffect(() => {
+    let weg = false
+    void holen<{ videos: VideoFuerLernende[] }>(`/s/api/lernvideos?fach=${encodeURIComponent(fach)}`).then(
+      (d) => !weg && setVideos(d.videos ?? []),
+      () => undefined
+    )
+    return () => void (weg = true)
+  }, [fach])
+  if (!videos.length) return null
+  return (
+    <div style={{ marginBottom: 16 }} data-ordner-videos>
+      <LernvideoKacheln videos={videos} titel="Lernvideos" />
+    </div>
+  )
+}
+
 function Materialien({
   o,
   setSeite,
@@ -802,6 +823,7 @@ function Materialien({
 
   return (
     <div>
+      {!alle && <OrdnerVideos fach={o.fach} />}
       {(fuerDich.length > 0 || buendel.length > 0) && (
         <div data-ordner-fuer-dich>
           <Abschnitt titel="Für dich">

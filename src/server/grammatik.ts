@@ -58,6 +58,7 @@ import { gramNachziehen, mitnahmeVon, ruht } from './mitnahme'
 import { rekordEintragen } from './rekordbuch'
 import { themenTeilung } from './grammatikTeilen'
 import { buchFuer } from './vokabelweg'
+import { videosZurGrammatik } from './lernvideos'
 import { jahrgangDerFreigabe, unitStelle } from '../shared/grammatikJahrgang'
 import { quelleUnits, type Quelle } from '../shared/vokabelLaufbahn'
 import { jahrgangAus } from '../shared/lernstand'
@@ -1564,7 +1565,9 @@ export function grammatikRoute(adresse = ''): (k: Anfrage) => Promise<boolean> {
             ...((u) => ({ neuJeTag: u.neuJeTag, test: u.test }))(grammatikUebung(z, p, st.aufgaben, ich)),
             // „Spiele heute schon freischalten“ des verbundenen Kurses gilt auch für die Grammatikspiele (27.10.2026, Befund der Lehrkraft)
             // – nur für den Tag (Europe/Berlin) und nur im selben Fach wie der Kurs
-            spieleFrei: ((v) => Boolean(v && (!z.fach || !v.fach || v.fach === z.fach) && spieleHeuteFrei(v)))(vokVon(z))
+            spieleFrei: ((v) => Boolean(v && (!z.fach || !v.fach || v.fach === z.fach) && spieleHeuteFrei(v)))(vokVon(z)),
+            // Lernvideos der Lehrkraft zu diesen Formen (12.12.2026, Zuordnung in der App „Lernvideos“; nur freigegebene)
+            videos: ((i) => videosZurGrammatik(z.lehrkraft_id, [...i.themen, ...i.teilformen]))(infoVon(z))
           }),
           true
         )

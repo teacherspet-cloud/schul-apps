@@ -50,6 +50,8 @@ import {
   type GrammatikAufgabe,
   type GrammatikPaket,
   type GrammatikSpielId, satzanfang } from '@shared/grammatiktrainer'
+import type { VideoFuerLernende } from '@shared/lernvideo'
+import { LernvideoKacheln } from './LernvideoKacheln'
 import { alsKarten, grammatikSpielPasst, pruefeGrammatik, regelnVorab } from '@shared/grammatiktrainer'
 import { einzelBeschreibung, spielName } from '@shared/spielSprache'
 import { bekannteZeitformen, type Zeitform } from '@shared/signalwoerter'
@@ -106,6 +108,8 @@ const NEUE_SPIELE: readonly GrammatikSpielId[] = ['richtigfalsch', 'formenmemory
 
 interface Daten {
   id: string
+  /** Lernvideos der Lehrkraft zu diesen Formen (12.12.2026) */
+  videos?: VideoFuerLernende[]
   titel: string
   fach: string
   sprache: string
@@ -621,6 +625,8 @@ function Kasten({
           {wahl.spiele && spiele.length ? ' Jetzt noch ein Spiel?' : ''}
         </Alert>
       )}
+      {/* Erklärvideos zu den Formen (12.12.2026): Zuordnung in der App „Lernvideos“, nur freigegebene */}
+      {Boolean(d.videos?.length) && <LernvideoKacheln videos={d.videos!} />}
       <Title order={4} mt="xs">
         Regeln
       </Title>
