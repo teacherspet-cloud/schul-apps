@@ -4,10 +4,10 @@
  * Knopfdruck einen Katalog – auch für schon vorhandene Videos (shared/lernvideoFragen.ts); die Lehrkraft wählt aus und
  * bearbeitet.
  */
-import { ActionIcon, Alert, Badge, Button, Card, Checkbox, Group, Modal, NumberInput, Radio, SegmentedControl, Select, Stack, Switch, Text, Textarea, TextInput, Title } from '@mantine/core'
-import { IconPlus, IconSparkles, IconTrash } from '@tabler/icons-react'
-import { useState } from 'react'
-import { fragePhase, teileVon, zeitSekunden, zeitText, type Kontrollfrage, type Lernvideo } from '@shared/lernvideo'
+import { ActionIcon, Alert, Badge, Button, Card, Checkbox, Group, Loader, Modal, NumberInput, Radio, SegmentedControl, Select, Stack, Switch, Text, Textarea, TextInput, Title } from '@mantine/core'
+import { IconPlus, IconRefresh, IconSparkles, IconTrash } from '@tabler/icons-react'
+import { useEffect, useState } from 'react'
+import { fragePhase, teileVon, transkriptFuer, zeitSekunden, zeitText, type Kontrollfrage, type Lernvideo, type TranskriptAuftrag } from '@shared/lernvideo'
 import { hatZeitangaben, katalogAnfrage, katalogAus, katalogQuelle, KATALOG_MAX, type KatalogRoh, type KatalogWunsch } from '@shared/lernvideoFragen'
 import { notifyError, notifySuccess } from '../../shared/util'
 import { sprachName, zielsprache } from './drehbuch'
@@ -28,6 +28,7 @@ export function FragenKatalog({
   stand: FragenStand | null
 }): React.JSX.Element {
   const [kiOffen, setKiOffen] = useState(false)
+  const [auto, neuHolen] = useAutoTranskript(v)
   const setze = (p: Partial<Lernvideo>): void => setV((alt) => ({ ...alt, ...p }))
   const aendern = (i: number, p: Partial<Kontrollfrage>): void => setV((alt) => ({ ...alt, fragen: alt.fragen.map((f, k) => (k === i ? { ...f, ...p } : f)) }))
   const teile = teileVon(v)
@@ -63,6 +64,7 @@ export function FragenKatalog({
           </Button>
         </Group>
       </Group>
+      <TranskriptZeile a={auto} art={v.art} neuHolen={neuHolen} />
       {!v.fragen.length && (
         <Text size="sm" c="dimmed">
           Noch keine Fragen. „Fragenkatalog mit KI“ schlägt Fragen während des Videos (das Video hält an) und Aufgaben danach vor – aus dem Drehbuch
@@ -169,7 +171,7 @@ export function FragenKatalog({
           )
         })}
       </Stack>
-      {kiOffen && <KatalogFenster v={v} setV={setV} schliessen={() => setKiOffen(false)} />}
+      {kiOffen && <KatalogFenster v={v} auto={auto} setV={setV} schliessen={() => setKiOffen(false)} />}
     </Card>
   )
 }
@@ -197,7 +199,93 @@ function ZeitFeld({ wert, setzen }: { wert: number | undefined; setzen: (s: numb
   )
 }
 
-function KatalogFenster({ v, setV, schliessen }: { v: Lernvideo; setV: (f: (alt: Lernvideo) => Lernvideo) => void; schliessen: () => void }): React.JSX.Element {
+/**
+ * Stand des automatischen Transkripts (12.12.2026): Der Editor speichert ohne die Antwort zu übernehmen – deshalb fragt die
+ * Karte selbst nach, solange es läuft bzw. bis der neue Inhalt angekommen ist.
+ */
+function useAutoTranskript(v: Lernvideo): [TranskriptAuftrag | undefined, () => void] {
+  const fuer = v.art === 'erklaerfilm' ? '' : transkriptFuer(v)
+  const [a, setA] = useState<TranskriptAuftrag | undefined>(v.transkriptAuto)
+  const [runde, setRunde] = useState(0)
+  useEffect(() => {
+    if (!fuer) return
+    let weg = false
+    let t: ReturnType<typeof setTimeout> | undefined
+    let versuche = 0
+    const abfragen = (): void => {
+      void window.api.lernvideos.holen(v.id).then(
+        (x) => {
+          if (weg) return
+          const n = x?.transkriptAuto
+          setA(n)
+          versuche++
+          // Läuft noch – oder der Auftrag zum neuen Inhalt ist noch nicht eingetragen (Speichern verzögert)
+          if (n?.status === 'laeuft' ? versuche < 400 : n?.fuer !== fuer && versuche < 5) t = setTimeout(abfragen, 4000)
+        },
+        () => undefined
+      )
+    }
+    // Nach dem verzögerten Speichern (700 ms) nachsehen
+    t = setTimeout(abfragen, 1500)
+    return () => {
+      weg = true
+      clearTimeout(t)
+    }
+  }, [fuer, runde, v.id])
+  const neuHolen = (): void => {
+    void window.api.lernvideos.transkript(v.id).then(
+      (x) => {
+        setA(x.transkriptAuto)
+        setRunde((r) => r + 1)
+      },
+      (e) => notifyError(e, 'Transkript nicht geholt')
+    )
+  }
+  return [a && a.fuer === fuer ? a : undefined, neuHolen]
+}
+
+const QUELLE: Record<NonNullable<TranskriptAuftrag['quelle']>, string> = {
+  untertitel: 'aus den Untertiteln',
+  'auto-untertitel': 'aus automatisch erzeugten Untertiteln – können Fehler enthalten',
+  ki: 'Inhaltsprotokoll von Gemini (nah am Wortlaut, mit Bildinhalt)'
+}
+
+function TranskriptZeile({ a, art, neuHolen }: { a?: TranskriptAuftrag; art: Lernvideo['art']; neuHolen: () => void }): React.JSX.Element | null {
+  if (!a) return null
+  return (
+    <Group gap="xs" mb="xs" wrap="nowrap" data-lernvideo-transkript-stand={a.status}>
+      {a.status === 'laeuft' && <Loader size={14} />}
+      <Text size="xs" c={a.status === 'fehler' ? 'red' : 'dimmed'} style={{ flex: 1 }}>
+        {a.status === 'laeuft'
+          ? art === 'link'
+            ? 'Transkript wird geholt (Untertitel, sonst sieht Gemini das Video an) …'
+            : 'Gemini sieht das Video an und schreibt das Transkript – das kann einige Minuten dauern …'
+          : a.status === 'fertig'
+            ? `Transkript bereit: ${QUELLE[a.quelle ?? 'untertitel']}. Der Fragenkatalog nutzt es von selbst.`
+            : `Kein Transkript: ${a.fehler ?? 'unbekannter Fehler'} – im Fragenkatalog lässt es sich auch von Hand einfügen.`}
+      </Text>
+      {a.status !== 'laeuft' && (
+        <Button size="compact-xs" variant="subtle" leftSection={<IconRefresh size={12} />} onClick={neuHolen} data-lernvideo-transkript-neu>
+          {a.status === 'fehler' ? 'Erneut versuchen' : 'Neu holen'}
+        </Button>
+      )}
+    </Group>
+  )
+}
+
+function KatalogFenster({
+  v,
+  auto,
+  setV,
+  schliessen
+}: {
+  v: Lernvideo
+  auto?: TranskriptAuftrag
+  setV: (f: (alt: Lernvideo) => Lernvideo) => void
+  schliessen: () => void
+}): React.JSX.Element {
+  // Automatisch geholtes Transkript (12.12.2026): vorbelegt, wenn die Lehrkraft keins eingefügt hat
+  const autoText = auto?.status === 'fertig' ? (auto.text ?? '') : ''
   const sprache = zielsprache(v.ziel.fachId)
   const [w, setW] = useState<KatalogWunsch>({
     phase: 'beides',
@@ -207,7 +295,7 @@ function KatalogFenster({ v, setV, schliessen }: { v: Lernvideo; setV: (f: (alt:
     sprache: v.sprache === 'ziel' && sprache ? 'ziel' : 'de',
     hinweis: ''
   })
-  const [transkript, setTranskript] = useState(v.transkript ?? '')
+  const [transkript, setTranskript] = useState(v.transkript?.trim() ? v.transkript : autoText)
   const [laeuft, setLaeuft] = useState(false)
   const [vorschlaege, setVorschlaege] = useState<Kontrollfrage[] | null>(null)
   const [wahl, setWahl] = useState<Set<string>>(new Set())
@@ -235,7 +323,9 @@ function KatalogFenster({ v, setV, schliessen }: { v: Lernvideo; setV: (f: (alt:
     const neu = (vorschlaege ?? []).filter((f) => wahl.has(f.id))
     setV((alt) => {
       const liste = [...(ersetzen ? [] : alt.fragen), ...neu].slice(0, KATALOG_MAX)
-      return { ...alt, fragen: liste, fragenAn: true, ...(mitTranskript ? { transkript: transkript.trim() || undefined } : {}) }
+      // Nur ein eigenes (bearbeitetes) Transkript speichern – das automatische bleibt beim Dienst und folgt dem Inhalt
+      const eigenes = transkript.trim() && transkript.trim() !== autoText.trim() ? transkript.trim() : undefined
+      return { ...alt, fragen: liste, fragenAn: true, ...(mitTranskript ? { transkript: eigenes } : {}) }
     })
     notifySuccess(`${neu.length} ${neu.length === 1 ? 'Frage' : 'Fragen'} übernommen`)
     schliessen()
@@ -249,7 +339,11 @@ function KatalogFenster({ v, setV, schliessen }: { v: Lernvideo; setV: (f: (alt:
             <Textarea
               label="Transkript des Videos (mit Zeitangaben)"
               description={
-                v.art === 'link'
+                autoText && transkript === autoText
+                  ? `Automatisch geholt: ${QUELLE[auto?.quelle ?? 'untertitel']}. Du kannst es bearbeiten.`
+                  : auto?.status === 'laeuft'
+                    ? 'Das Transkript wird gerade geholt – kurz warten oder selbst einfügen.'
+                    : v.art === 'link'
                   ? 'YouTube: unter dem Video „…mehr“ › „Transkript anzeigen“, alles markieren, kopieren und hier einfügen. Mit Zeitangaben gibt es auch Fragen während des Videos.'
                   : 'Text des Videos mit Zeitangaben (z. B. „1:05 …“). Ohne Zeitangaben schlägt die KI nur Aufgaben nach dem Video vor.'
               }

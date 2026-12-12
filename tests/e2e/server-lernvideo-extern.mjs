@@ -180,9 +180,15 @@ try {
   await p.locator('[data-zuordnung-uebernehmen]').click()
   await p.locator('[data-zuordnung="thema"]').waitFor({ timeout: 5000 })
   pruefe(true, 'Zuordnung „Thema“ übernommen')
-  // Fragenkatalog mit Transkript
+  // Transkript von selbst (12.12.2026): nach dem Einfügen des YouTube-Links (Attrappe: Untertitel)
+  const stand = p.locator('[data-lernvideo-transkript-stand="fertig"]')
+  const transkriptDa = await stand.waitFor({ timeout: 20000 }).then(() => true, () => false)
+  pruefe(transkriptDa && (await stand.innerText()).includes('Untertiteln'), 'Transkript von selbst geholt (aus den Untertiteln)')
+  // Fragenkatalog: Transkript vorbelegt
   await p.locator('[data-lernvideo-katalog]').click()
-  await p.locator('[data-katalog-transkript]').fill('0:01 Heute: simple past.\n0:02 Regelmäßige Verben bekommen -ed.\n0:10 Ende.')
+  await p.locator('[data-katalog-transkript]').waitFor({ timeout: 5000 })
+  const vor = await p.locator('[data-katalog-transkript]').inputValue()
+  pruefe(vor.includes('[0:40] Regelmäßige Verben'), 'Katalog: automatisches Transkript vorbelegt')
   await p.locator('[data-katalog-erstellen]').click()
   await p.locator('[data-katalog-vorschlag]').first().waitFor({ timeout: 30000 })
   pruefe((await p.locator('[data-katalog-vorschlag]').count()) === 2, 'Katalog: zwei Vorschläge (während + danach)')
@@ -191,9 +197,12 @@ try {
   await p.waitForTimeout(1500)
   const ev = await adApi('lernvideos:holen', eid)
   pruefe(
-    ev?.fragen?.length === 2 && ev.fragen[0].zeit === 2 && ev.fragen[1].art === 'offen' && ev.fragen[1].phase === 'nach' && ev.transkript?.includes('simple past') && ev.fragenAn,
-    `Katalog übernommen: Zeitmarke 0:02, offene Aufgabe danach, Transkript gespeichert (${ev?.fragen?.map((f) => f.zeit ?? f.phase).join(', ')})`
+    ev?.fragen?.length === 2 && ev.fragen[0].zeit === 2 && ev.fragen[1].art === 'offen' && ev.fragen[1].phase === 'nach' && !ev.transkript && ev.transkriptAuto?.quelle === 'untertitel' && ev.fragenAn,
+    `Katalog übernommen: Zeitmarke, offene Aufgabe danach; automatisches Transkript bleibt beim Dienst (${ev?.fragen?.map((f) => f.zeit ?? f.phase).join(', ')})`
   )
+  // Speichern aus dem Editor überschreibt das automatische Transkript nicht
+  await adApi('lernvideos:speichern', { ...ev, transkriptAuto: undefined, titel: ev.titel + ' ' })
+  pruefe((await adApi('lernvideos:holen', eid))?.transkriptAuto?.status === 'fertig', 'Speichern lässt das automatische Transkript stehen')
   pruefe(ev?.zuordnungen?.[0]?.name === 'Mein Testthema' && ev.freigabe === 'vorschau', 'Zuordnung gespeichert, neues Video „nur Vorschau“')
   await p.screenshot({ path: join(out, '4-editor.png'), fullPage: true })
   // Liste: Filter nach Zuordnung

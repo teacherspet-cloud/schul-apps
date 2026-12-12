@@ -10,7 +10,7 @@
  * sinngemäß und das Gezeigte knapp wieder. So wird es auch weitergegeben, damit die Aufgaben nicht
  * nach Wortlaut fragen, den es so vielleicht nicht gibt.
  */
-import { GoogleGenAI } from '@google/genai'
+import { createPartFromUri, GoogleGenAI } from '@google/genai'
 import { getSecret, getSettings } from '../storage/settings'
 import { merkeVerbrauch } from '../ai/verbrauch'
 import { attrappeAktiv } from '../ai/attrappe'
@@ -40,4 +40,38 @@ export async function videoInhaltUeberGemini(url: string): Promise<{ protokoll: 
   merkeVerbrauch('google', model, { eingabe: antwort.usageMetadata?.promptTokenCount ?? 0, ausgabe: antwort.usageMetadata?.candidatesTokenCount ?? 0 })
   const protokoll = (antwort.text ?? '').trim()
   return protokoll ? { protokoll } : { fehler: 'Gemini hat zum Video nichts geliefert.' }
+}
+
+/**
+ * Eigene Videodatei (Upload, NotebookLM) über die Datei-Schnittstelle von Gemini (12.12.2026, Entscheidung der Lehrkraft
+ * für das Transkript des Fragenkatalogs): hochladen, warten bis verarbeitet, Inhaltsprotokoll mit Zeitmarken, danach die
+ * Datei bei Google gleich wieder löschen (sonst bliebe sie dort 48 Stunden).
+ */
+export async function dateiInhaltUeberGemini(daten: Uint8Array, mime: string, name: string): Promise<{ protokoll: string } | { fehler: string }> {
+  if (attrappeAktiv()) return { fehler: 'In der Testumgebung abgeschaltet.' }
+  const schluessel = getSecret('google')
+  if (!schluessel) return { fehler: 'Kein Google-Schlüssel hinterlegt (Einstellungen → KI).' }
+  const eingestellt = getSettings().ai.textModels.google
+  const model = eingestellt && /gemini/i.test(eingestellt) ? eingestellt : 'gemini-3.8-flash'
+  const client = new GoogleGenAI({ apiKey: schluessel })
+  const datei = await client.files.upload({ file: new Blob([new Uint8Array(daten)], { type: mime }), config: { mimeType: mime, displayName: name.slice(0, 100) } })
+  try {
+    let f = datei
+    const bis = Date.now() + 10 * 60_000
+    while (f.state === 'PROCESSING' && Date.now() < bis) {
+      await new Promise((ok) => setTimeout(ok, 4000))
+      f = await client.files.get({ name: f.name! })
+    }
+    if (f.state !== 'ACTIVE' || !f.uri) return { fehler: f.state === 'PROCESSING' ? 'Google hat das Video nicht rechtzeitig verarbeitet.' : 'Google konnte das Video nicht verarbeiten.' }
+    const antwort = await client.models.generateContent({
+      model,
+      contents: [{ role: 'user', parts: [createPartFromUri(f.uri, f.mimeType ?? mime), { text: AUFTRAG }] }],
+      config: { abortSignal: AbortSignal.timeout(300_000) }
+    })
+    merkeVerbrauch('google', model, { eingabe: antwort.usageMetadata?.promptTokenCount ?? 0, ausgabe: antwort.usageMetadata?.candidatesTokenCount ?? 0 })
+    const protokoll = (antwort.text ?? '').trim()
+    return protokoll ? { protokoll } : { fehler: 'Gemini hat zum Video nichts geliefert.' }
+  } finally {
+    if (datei.name) await client.files.delete({ name: datei.name }).catch(() => undefined)
+  }
 }

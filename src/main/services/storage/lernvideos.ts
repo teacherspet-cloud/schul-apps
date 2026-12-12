@@ -157,10 +157,13 @@ export function lernvideoSpeichern(v: Lernvideo, vomDienst = false): Lernvideo {
   if (!vomDienst) {
     const alt = payloadVon(v.id)
     const clips = new Map((alt?.drehbuch ?? []).filter((s) => s.clip).map((s) => [s.id, s.clip!]))
-    const { sprecher: _s, ...rest } = v
+    const { sprecher: _s, transkriptAuto: _t, ...rest } = v
     v = {
       ...rest,
       ...(alt?.sprecher ? { sprecher: alt.sprecher } : {}),
+      // Transkript von selbst (12.12.2026): gehört dem Dienst (video/transkript.ts)
+      // – eine neue Kopie behält ein fertiges, damit es nicht noch einmal Kontingent kostet
+      ...(alt?.transkriptAuto ? { transkriptAuto: alt.transkriptAuto } : !alt && v.transkriptAuto?.status === 'fertig' ? { transkriptAuto: v.transkriptAuto } : {}),
       ...(v.drehbuch
         ? {
             drehbuch: v.drehbuch.map(({ clip: _c, ...sz }) => {

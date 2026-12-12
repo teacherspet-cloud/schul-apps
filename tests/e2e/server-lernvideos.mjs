@@ -311,6 +311,10 @@ try {
   pruefe(mv.teile.length === 3 && mv.teile.map((t) => t.titel).join('|') === 'Einstieg|regel|uebung', `Teile nach dem Entfernen (${mv.teile.map((t) => t.titel).join('|')})`)
   const wegAbruf = await ctx.request.get(`${A}/server/lernvideo/medien/${weg}`)
   pruefe(wegAbruf.status() === 404, `Datei des entfernten Teils gelöscht (${wegAbruf.status()})`)
+  // Transkript von selbst (12.12.2026): eigene Dateien → Gemini (Attrappe), ein Abschnitt je Teil
+  await p.locator('[data-lernvideo-transkript-stand="fertig"]').waitFor({ timeout: 20000 }).catch(() => undefined)
+  const mt = (await api('lernvideos:holen', nid)).transkriptAuto
+  pruefe(mt?.status === 'fertig' && mt.quelle === 'ki' && (mt.text.match(/=== Teil/g) ?? []).length === 3, `Transkript der Dateien von selbst (${mt?.status}, ${mt?.quelle})`)
   // Abspielseite: Teile als Knöpfe, Teil 3 einzeln abrufbar
   await p.locator('[data-lernvideo-adresse]').click()
   await p.locator('[data-lernvideo-url]').waitFor({ timeout: 10000 })

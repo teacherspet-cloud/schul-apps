@@ -209,6 +209,7 @@ export const ERLAUBTE_KANAELE: readonly string[] = [
   'lernvideos:sprecher-entfernen',
   'lernvideos:clip',
   'lernvideos:clip-entfernen',
+  'lernvideos:transkript',
   'papierkorb:wiederherstellen',
   'themen:uebernehmen',
   'themen:reihenfolge',

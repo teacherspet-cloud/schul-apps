@@ -91,6 +91,7 @@ import { fetchAsDataUrl, getOpenMojiSvg, searchOnline, searchOpenMoji } from './
 import { checkMediaSource, checkQuote } from './services/images/sources'
 import { ladeOriginalquelle, sucheOriginalquellen } from './services/sources/materialSuche'
 import { ablehnungAufheben, leseAblehnungen, quelleAblehnen } from './services/storage/quellenAblehnungen'
+import { transkriptNeu, transkriptPruefen } from './services/video/transkript'
 import { ladeVideo } from './services/sources/video'
 import { deleteMaskottchen, deletePose, listMaskottchen, saveMaskottchen, savePose } from './services/storage/maskottchen'
 import { audioPath, bibliothekSuchen, bibliothekUebernehmen, elevenlabsKontingent, listVoices, previewVoice, readAudio, speak } from './services/audio/elevenlabs'
@@ -538,7 +539,9 @@ export function registriereKanaele(handle: Handle, u: Umgebung): void {
   // Lernvideo-App (Etappe 2, 10.12.2026; storage/lernvideos.ts)
   handle('lernvideos:liste', () => lernvideoListe())
   handle('lernvideos:holen', (id: string) => lernvideoHolen(String(id)))
-  handle('lernvideos:speichern', (v: Lernvideo) => lernvideoSpeichern(v))
+  // Transkript von selbst (12.12.2026): neuer Link bzw. neue Datei → im Hintergrund holen
+  handle('lernvideos:speichern', (v: Lernvideo) => transkriptPruefen(lernvideoSpeichern(v)))
+  handle('lernvideos:transkript', (id: string) => transkriptNeu(String(id)))
   handle('lernvideos:korb', (id: string, hinein: boolean) => lernvideoKorb(String(id), hinein !== false))
   handle('lernvideos:datei', (id: string, daten: Uint8Array, mime: string, teil?: string) => dateiSpeichern(String(id), daten, String(mime), teil ? String(teil) : undefined))
   handle('lernvideos:datei-lesen', (fileName: string) => dateiLesen(String(fileName)))

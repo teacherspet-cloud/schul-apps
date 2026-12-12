@@ -11,7 +11,7 @@
  * gerade zu sehen/hören waren (höchstens etwa eine pro Minute, damit das Video nicht zerfällt); danach Anwendung,
  * Transfer und Reflexion, gern offen. Antwortoptionen gleich lang und plausibel, keine „alle/keine der genannten“.
  */
-import { teileVon, zeitSekunden, zeitText, type Kontrollfrage, type Lernvideo } from './lernvideo'
+import { autoTranskript, teileVon, transkriptAusschnitt, zeitSekunden, zeitText, type Kontrollfrage, type Lernvideo } from './lernvideo'
 
 export type KatalogPhase = 'waehrend' | 'nach' | 'beides'
 export type KatalogTyp = 'mc' | 'offen' | 'gemischt'
@@ -34,7 +34,9 @@ export const KATALOG_MAX = 20
 export const hatZeitangaben = (text: string | undefined): boolean => /(^|[\s[(])\d{1,2}:\d{2}(:\d{2})?(?=[\s\])]|$)/m.test(text ?? '')
 
 /** Quelltext für die KI und ob Zeitmarken möglich sind */
-export function katalogQuelle(v: Pick<Lernvideo, 'art' | 'drehbuch' | 'ton' | 'transkript' | 'teile' | 'datei'>): { text: string; mitZeit: boolean; folien: boolean } {
+export function katalogQuelle(
+  v: Pick<Lernvideo, 'art' | 'drehbuch' | 'ton' | 'transkript' | 'teile' | 'datei'> & Partial<Pick<Lernvideo, 'link' | 'transkriptAuto'>>
+): { text: string; mitZeit: boolean; folien: boolean } {
   if (v.art === 'erklaerfilm' && v.drehbuch?.length) {
     const z = v.ton?.zeitmarken ?? []
     const text = v.drehbuch
@@ -43,7 +45,9 @@ export function katalogQuelle(v: Pick<Lernvideo, 'art' | 'drehbuch' | 'ton' | 't
       .slice(0, 24000)
     return { text, mitZeit: false, folien: true }
   }
-  const t = (v.transkript ?? '').trim().slice(0, 40000)
+  // Eingefügtes Transkript vor dem automatischen (12.12.2026); bei YouTube nur der Ausschnitt zwischen Start und Ende
+  const roh = (v.transkript ?? '').trim() || autoTranskript(v)
+  const t = (v.art === 'link' && v.link ? transkriptAusschnitt(roh, zeitSekunden(v.link.start), zeitSekunden(v.link.ende)) : roh).trim().slice(0, 40000)
   return { text: t, mitZeit: hatZeitangaben(t), folien: false }
 }
 

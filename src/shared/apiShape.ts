@@ -406,6 +406,8 @@ export function buildApi(call: Call, extras: ApiExtras) {
       liste: () => call<import('./lernvideo').Lernvideo[]>('lernvideos:liste'),
       holen: (id: string) => call<import('./lernvideo').Lernvideo | null>('lernvideos:holen', id),
       speichern: (v: import('./lernvideo').Lernvideo) => call<import('./lernvideo').Lernvideo>('lernvideos:speichern', v),
+      /** Transkript neu holen (12.12.2026) */
+      transkript: (id: string) => call<import('./lernvideo').Lernvideo>('lernvideos:transkript', id),
       /** In den Papierkorb (hinein = true) oder zurück */
       korb: (id: string, hinein: boolean) => call<import('./lernvideo').Lernvideo>('lernvideos:korb', id, hinein),
       datei: (id: string, daten: Uint8Array, mime: string, teil?: string) => call<{ fileName: string; bytes: number; mime: string }>('lernvideos:datei', id, daten, mime, teil),

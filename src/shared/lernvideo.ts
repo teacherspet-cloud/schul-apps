@@ -53,6 +53,22 @@ export interface Szene {
  * geprüften Vertonung (ElevenLabs). Die Abspielseite zeigt die Folien groß und den Avatar davor in der Ecke – im Takt
  * derselben Zeitmarken, Kontrollfragen und Kapitel bleiben. Wird neu vertont, ist der Avatar veraltet.
  */
+/**
+ * Transkript von selbst (12.12.2026, abgestimmt): beim Hinzufügen eines Links bzw. einer Videodatei holt der Dienst es im
+ * Hintergrund – YouTube/Mediatheken über die Untertitel, sonst sieht Gemini das Video an. Gehört dem Dienst: Speichern
+ * aus dem Editor lässt es unverändert (wie `sprecher`).
+ */
+export interface TranskriptAuftrag {
+  status: 'laeuft' | 'fertig' | 'fehler'
+  /** Wofür es gilt: Adresse bzw. Dateinamen der Teile – ändert sich das, wird neu geholt */
+  fuer: string
+  /** Woher: wörtliche Untertitel, automatisch erzeugte Untertitel oder Inhaltsprotokoll der KI */
+  quelle?: 'untertitel' | 'auto-untertitel' | 'ki'
+  text?: string
+  fehler?: string
+  zeit: string
+}
+
 export interface SprecherAuftrag {
   anbieter: 'heygen'
   avatarId: string
@@ -204,6 +220,40 @@ export function zeitText(sek: number): string {
   return h ? `${h}:${String(m).padStart(2, '0')}:${r}` : `${m}:${r}`
 }
 
+/** Wofür ein automatisches Transkript gilt (leer: es gibt keins zu holen) */
+export function transkriptFuer(v: Pick<Lernvideo, 'art' | 'link' | 'datei' | 'teile'>): string {
+  if (v.art === 'link') return v.link?.url?.trim() ?? ''
+  if (v.art === 'datei') return teileVon(v as Lernvideo).map((t) => t.fileName).join('|')
+  return ''
+}
+
+/** Text des automatischen Transkripts, nur wenn es zum jetzigen Inhalt passt */
+export function autoTranskript(v: Pick<Lernvideo, 'art' | 'link' | 'datei' | 'teile' | 'transkriptAuto'>): string {
+  const a = v.transkriptAuto
+  return a?.status === 'fertig' && a.text && a.fuer === transkriptFuer(v) ? a.text : ''
+}
+
+/**
+ * Nur der Ausschnitt zwischen Start und Ende (YouTube): Zeilen mit Zeitmarke außerhalb fallen weg, Zeilen ohne Marke
+ * gehören zur vorigen. Ohne Start/Ende oder ohne Zeitmarken bleibt der Text, wie er ist.
+ */
+export function transkriptAusschnitt(text: string, start?: number, ende?: number): string {
+  if (start === undefined && ende === undefined) return text
+  let drin = true
+  const aus: string[] = []
+  let marken = 0
+  for (const z of text.split('\n')) {
+    const m = /^\s*\[?(\d{1,2}(?::\d{2}){1,2})\]?/.exec(z)
+    const t = m ? zeitSekunden(m[1]) : undefined
+    if (t !== undefined) {
+      marken++
+      drin = (start === undefined || t >= start - 5) && (ende === undefined || t <= ende)
+    }
+    if (drin) aus.push(z)
+  }
+  return marken ? aus.join('\n').trim() : text
+}
+
 /** Ein Lernvideo, wie es Lernende in der Lern-App bzw. im Grammatik-Kurs sehen (ohne Lösungen, ohne Dateinamen; 12.12.2026) */
 export interface VideoFuerLernende {
   titel: string
@@ -266,6 +316,8 @@ export interface Lernvideo {
   ton?: { fileName: string; sekunden: number; zeitmarken: number[]; skript: string; stimme: string }
   /** Sprecher-Avatar zur Vertonung (Etappe 3) */
   sprecher?: SprecherAuftrag
+  /** Transkript von selbst (12.12.2026; nur der Dienst schreibt es) */
+  transkriptAuto?: TranskriptAuftrag
   /**
    * Eigene Datei oder NotebookLM-Video (MP4/WebM). Seit 12.12.2026 (mehrere Dateien je Thema): der ERSTE Teil, mit der
    * Gesamtdauer aller Teile – so bleiben Liste, Vorschau und ältere Stände unverändert lesbar.
