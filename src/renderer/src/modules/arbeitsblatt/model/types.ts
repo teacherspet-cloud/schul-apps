@@ -735,6 +735,9 @@ export interface AudioSpeaker {
  * Hörtext für Hörverstehensaufgaben. Das Skript steht nur auf der Lehrerseite,
  * das Schülerblatt nennt Textsorte, Sprecher, Anzahl der Durchgänge und optional einen QR-Code.
  */
+/** Was aus einem fertigen Hörtext in ein neues Arbeitsblatt übernommen wird (12.12.2026) */
+export type HoertextVorlage = Pick<AudioBlock, 'title' | 'textType' | 'transcript' | 'speakers' | 'plays' | 'beforeListening' | 'seconds' | 'audio' | 'url' | 'voiceSettings' | 'origin'>
+
 export interface AudioBlock extends BaseBlock {
   type: 'audio'
   title: string
@@ -1208,6 +1211,12 @@ export interface WorksheetMeta {
    * Reiter „Hörtexte". Nur sinnvoll, wenn eine Stimme (ElevenLabs) eingerichtet ist.
    */
   audioAi?: boolean
+  /**
+   * Fertiger Hörtext aus der Hörtext-App (12.12.2026, „In Arbeitsblatt verwenden“): Die KI schreibt keinen neuen Text,
+   * die Aufgaben entstehen zu diesem Skript; Stimmen, Aufnahme und QR-Adresse kommen als Kopie in den Baustein. Nach dem
+   * Erstellen entfernt.
+   */
+  hoertextVorlage?: HoertextVorlage
   /** Hörtextsorte aus LISTENING_FORMATS („auto" = die KI wählt eine passende) */
   audioFormat?: string
   /** Zahl der Hörtexte auf dem Blatt; die Aufgaben stehen nach Hörtext gruppiert */

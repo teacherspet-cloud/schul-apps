@@ -50,6 +50,7 @@ import type { Herkunft } from '../../../shared/voiceFilter'
 import { settingsFuerNiveau } from '@shared/voiceSettings'
 import { listeningRules } from '../didactics/listeningFormats'
 import { VoiceSettings } from './VoiceSettings'
+import { NurExperte } from '../../../shared/components/NurExperte'
 import { TranskriptFreigabe } from './TranskriptFreigabe'
 import EinstellungenLink from '../../../shared/components/EinstellungenLink'
 import KiWunschKnoepfe from '../../../shared/components/KiWunschKnoepfe'
@@ -84,7 +85,8 @@ export function AudioPanel({
   onWunsch,
   wunschKontext,
   wunschLaeuft,
-  onVertont
+  onVertont,
+  teil
 }: {
   ws: Worksheet
   onUpdate?: (fn: (ws: Worksheet) => void, gruppe?: string) => void
@@ -99,7 +101,15 @@ export function AudioPanel({
   wunschLaeuft?: (audioId: string) => boolean
   /** Nach dem Vertonen: gemessene Spieldauer (Klassenarbeit passt die Bearbeitungszeit des Hörteils an) */
   onVertont?: (audioId: string, sekunden: number) => void
+  /**
+   * Hörtext-App (12.12.2026): nur das Skript („text“) bzw. nur Stimmen und Aufnahme („aufnahme“) – je ein Schritt des
+   * Editors. Feinheiten (Woher/Akzent, Tempo/Modell, Sprachfilter) dann nur im Expertenmodus. Ohne Angabe: alles wie bisher.
+   */
+  teil?: 'text' | 'aufnahme'
 }): React.JSX.Element {
+  const mitText = teil !== 'aufnahme'
+  const mitAufnahme = teil !== 'text'
+  const fein = (x: React.ReactNode): React.ReactNode => (teil ? <NurExperte geaendert={false}>{x}</NurExperte> : x)
   const updateSheet = useArbeitsblatt((s) => s.update)
   const ziel = (): AblageZiel =>
     ablage ??
@@ -389,7 +399,9 @@ export function AudioPanel({
         )
       else
         notifySuccess(
-          `Hörtext vertont (${Math.round(res.bytes / 1024)} kB, ${res.mode === 'dialog' ? 'Dialog in einem Stück' : 'eine Stimme'}${dauer}).${res.grund ? ` Ganz neu vertont: ${res.grund}` : ''}`
+          `Hörtext vertont (${Math.round(res.bytes / 1024)} kB, ${res.mode === 'dialog' ? 'Dialog in einem Stück' : 'eine Stimme'}${dauer}).${
+            res.grund ? ` Ganz neu vertont: ${res.grund}` : ''
+          }`
         )
     } catch (e) {
       notifyError(e, 'Vertonen fehlgeschlagen')
@@ -451,46 +463,52 @@ export function AudioPanel({
   }
 
   return (
-    <Stack w="210mm" maw="100%" gap="md">
-      <Group justify="space-between">
-        <Text size="sm" c="dimmed">
-          {blocks.length === 1 ? 'Ein Hörtext' : `${blocks.length} Hörtexte`} – das Skript steht nur hier, nicht auf dem Schülerblatt.
-        </Text>
-        <Group gap={6}>
-          <Text size="xs" c="dimmed">
-            Transkript speichern:
+    <Stack w={teil ? undefined : '210mm'} maw="100%" gap="md">
+      {!teil && (
+        <Group justify="space-between">
+          <Text size="sm" c="dimmed">
+            {blocks.length === 1 ? 'Ein Hörtext' : `${blocks.length} Hörtexte`} – das Skript steht nur hier, nicht auf dem Schülerblatt.
           </Text>
-          <Button size="compact-sm" variant="light" leftSection={<IconFileTypeDocx size={14} />} onClick={() => void saveTranscript('docx')}>
-            Word
-          </Button>
-          <Button size="compact-sm" variant="light" leftSection={<IconFileTypePdf size={14} />} onClick={() => void saveTranscript('pdf')}>
-            PDF
-          </Button>
+          <Group gap={6}>
+            <Text size="xs" c="dimmed">
+              Transkript speichern:
+            </Text>
+            <Button size="compact-sm" variant="light" leftSection={<IconFileTypeDocx size={14} />} onClick={() => void saveTranscript('docx')}>
+              Word
+            </Button>
+            <Button size="compact-sm" variant="light" leftSection={<IconFileTypePdf size={14} />} onClick={() => void saveTranscript('pdf')}>
+              PDF
+            </Button>
+          </Group>
         </Group>
-      </Group>
-      {voicesError && (
+      )}
+      {mitAufnahme && voicesError && (
         <Alert color="orange" title="Keine Stimmen geladen">
           {voicesError} Der Schlüssel steht in den Einstellungen unter <EinstellungenLink tab="dienste">Bilder und Hörtexte</EinstellungenLink>.
         </Alert>
       )}
-      {!voicesError && voices.length > 0 && language && (
-        <Group gap="sm" align="center">
-          <Switch
-            size="xs"
-            checked={sprachfilter}
-            onChange={(e) => setSprachfilter(e.currentTarget.checked)}
-            label={`Nur Stimmen zur Sprache des Fachs (${sichtbar.length} von ${voices.length})`}
-          />
-          <Text size="xs" c="dimmed" style={{ flex: 1 }}>
-            {sprachfilter && !sprachfilterGriff
-              ? 'Zu wenige passende Stimmen – es werden alle gezeigt.'
-              : 'Jede Stimme kann den Text sprechen; die Angabe beschreibt nur den Akzent. Eigene Stimmen des ElevenLabs-Kontos bleiben immer sichtbar.'}
-          </Text>
-        </Group>
-      )}
+      {mitAufnahme &&
+        !voicesError &&
+        voices.length > 0 &&
+        language &&
+        fein(
+          <Group gap="sm" align="center">
+            <Switch
+              size="xs"
+              checked={sprachfilter}
+              onChange={(e) => setSprachfilter(e.currentTarget.checked)}
+              label={`Nur Stimmen zur Sprache des Fachs (${sichtbar.length} von ${voices.length})`}
+            />
+            <Text size="xs" c="dimmed" style={{ flex: 1 }}>
+              {sprachfilter && !sprachfilterGriff
+                ? 'Zu wenige passende Stimmen – es werden alle gezeigt.'
+                : 'Jede Stimme kann den Text sprechen; die Angabe beschreibt nur den Akzent. Eigene Stimmen des ElevenLabs-Kontos bleiben immer sichtbar.'}
+            </Text>
+          </Group>
+        )}
       {/* Stimmen, die der Tarif nicht hergibt, stehen gar nicht erst zur Wahl – sonst scheitert
           erst das Vertonen, nachdem der Hörtext schon geschrieben ist. */}
-      {gesperrt.length > 0 && (
+      {mitAufnahme && gesperrt.length > 0 && (
         <Text size="xs" c="dimmed">
           {gesperrt.length} Stimme{gesperrt.length === 1 ? '' : 'n'} ausgeblendet: {gesperrt[0].unusableReason}
         </Text>
@@ -535,37 +553,44 @@ export function AudioPanel({
                 </Group>
               </Group>
 
-              <Textarea
-                // Neu aufbauen, wenn ein eingelesenes Transkript das Feld von außen ändert
-                key={`${block.id}-${block.transcript.length}`}
-                label="Skript (Sprecherzeilen als „Name: Text“)"
-                autosize
-                minRows={6}
-                defaultValue={block.transcript}
-                onBlur={(e) =>
-                  setBlock(block.id, (b) => {
-                    b.transcript = e.currentTarget.value
-                    b.seconds = estimateSeconds(b.transcript)
-                  })
-                }
-              />
+              {mitText && (
+                <Textarea
+                  // Neu aufbauen, wenn ein eingelesenes Transkript das Feld von außen ändert
+                  key={`${block.id}-${block.transcript.length}`}
+                  label="Skript (Sprecherzeilen als „Name: Text“)"
+                  autosize
+                  minRows={6}
+                  defaultValue={block.transcript}
+                  onBlur={(e) =>
+                    setBlock(block.id, (b) => {
+                      b.transcript = e.currentTarget.value
+                      b.seconds = estimateSeconds(b.transcript)
+                    })
+                  }
+                  data-hoertext-skript
+                />
+              )}
 
               {/* Original-Hördatei und Transkript (29.09.2026): im Unterricht läuft das Original */}
               <Group gap="xs" wrap="wrap">
-                <FileButton onChange={(f) => void importMp3(block, f)} accept="audio/mpeg,.mp3">
-                  {(props) => (
-                    <Button {...props} size="compact-sm" variant="light" leftSection={<IconMusic size={14} />} loading={busy === block.id}>
-                      Eigene Hördatei (MP3)
-                    </Button>
-                  )}
-                </FileButton>
-                <FileButton onChange={(f) => void importTranskript(block, f)} accept=".txt,.docx,.pdf,text/plain">
-                  {(props) => (
-                    <Button {...props} size="compact-sm" variant="light" leftSection={<IconFileText size={14} />}>
-                      Transkript einlesen
-                    </Button>
-                  )}
-                </FileButton>
+                {mitAufnahme && (
+                  <FileButton onChange={(f) => void importMp3(block, f)} accept="audio/mpeg,.mp3">
+                    {(props) => (
+                      <Button {...props} size="compact-sm" variant="light" leftSection={<IconMusic size={14} />} loading={busy === block.id}>
+                        Eigene Hördatei (MP3)
+                      </Button>
+                    )}
+                  </FileButton>
+                )}
+                {mitText && (
+                  <FileButton onChange={(f) => void importTranskript(block, f)} accept=".txt,.docx,.pdf,text/plain">
+                    {(props) => (
+                      <Button {...props} size="compact-sm" variant="light" leftSection={<IconFileText size={14} />}>
+                        Transkript einlesen
+                      </Button>
+                    )}
+                  </FileButton>
+                )}
                 {onZusatzfragen && block.transcript.trim() && (
                   <Button size="compact-sm" variant="light" leftSection={<IconPlaylistAdd size={14} />} onClick={() => onZusatzfragen(block.id)}>
                     Weitere Fragen ergänzen
@@ -579,167 +604,177 @@ export function AudioPanel({
               </Group>
 
               {/* Die Filter stehen dort, wo gewählt wird – nicht oben am Reiter. */}
-              <Stack gap={6}>
-                {herkunftDa.length > 1 && (
-                  <Group gap="xs" align="center">
-                    <Text size="xs" c="dimmed" w={54}>
-                      Woher:
-                    </Text>
-                    <Chip.Group multiple value={herkunft} onChange={(x) => setHerkunft(x as Herkunft[])}>
-                      <Group gap={6}>
-                        {herkunftDa.map((k) => (
-                          <Tooltip key={k} label={HERKUNFT[k].hilfe}>
-                            <Chip value={k} size="xs">
-                              {HERKUNFT[k].label} ({nachSprache.filter((x) => herkunftVon(x) === k).length})
-                            </Chip>
-                          </Tooltip>
-                        ))}
-                      </Group>
-                    </Chip.Group>
-                    {herkunft.length > 0 && (
-                      <Button size="compact-xs" variant="subtle" onClick={() => setHerkunft([])}>
-                        alle
-                      </Button>
-                    )}
-                  </Group>
-                )}
-                {/* Akzent: nur die, zu denen es auch wirklich eine Stimme gibt */}
-                {akzenteDa.length > 1 && (
-                  <Group gap="xs" align="center">
-                    <Text size="xs" c="dimmed" w={54}>
-                      Akzent:
-                    </Text>
-                    <Chip.Group multiple value={akzente} onChange={setAkzente}>
-                      <Group gap={6}>
-                        {akzenteDa.map((a) => (
-                          <Chip key={a} value={a} size="xs">
-                            {akzentName(a)} ({nachHerkunft.filter((x) => akzentVon(x) === a).length})
-                          </Chip>
-                        ))}
-                      </Group>
-                    </Chip.Group>
-                    {akzente.length > 0 && (
-                      <Button size="compact-xs" variant="subtle" onClick={() => setAkzente([])}>
-                        alle
-                      </Button>
-                    )}
-                  </Group>
-                )}
-              </Stack>
-
-              {/* Tempo folgt dem Niveau; ein Dialog läuft über das ruhigere Modell. */}
-              <VoiceSettings
-                wpm={listeningRules(ws.meta.cefrLevel).wpm}
-                dialog={new Set((names.length ? names : ['Sprecher']).map((n) => voiceFor(block, n)).filter(Boolean)).size > 1}
-                eigene={block.voiceSettings}
-                // Ein Zug an den Stimmreglern ist ein Verlaufsschritt
-                onChange={(s) => setBlock(block.id, (b) => (s ? (b.voiceSettings = s) : delete b.voiceSettings), `stimme:${block.id}`)}
-              />
-
-              <Group align="flex-end" gap="sm" wrap="wrap">
-                {(names.length ? names : ['Sprecher']).map((name) => (
-                  <Group key={name} gap={4} align="flex-end" wrap="nowrap">
-                    <Select
-                      size="xs"
-                      w={230}
-                      label={`Stimme für ${name}`}
-                      data={voiceOptions}
-                      value={voiceFor(block, name) || null}
-                      searchable
-                      nothingFoundMessage="Keine Stimme gefunden"
-                      onChange={(v) =>
-                        v &&
-                        setBlock(block.id, (b) => {
-                          const voice = voices.find((x) => x.id === v)
-                          const existing = b.speakers.find((s) => s.name === name)
-                          if (existing) Object.assign(existing, { voiceId: v, voiceName: voice?.name ?? '' })
-                          else b.speakers.push({ id: `${block.id}-${b.speakers.length}`, name, voiceId: v, voiceName: voice?.name ?? '' })
-                        })
-                      }
-                    />
-                    {/* Hörprobe: die mitgelieferte Aufnahme der Stimme – kostet kein Kontingent,
-                      anders als eine eigene Probesynthese. */}
-                    <Tooltip
-                      label={
-                        voices.find((v) => v.id === voiceFor(block, name))?.previewUrl
-                          ? 'Stimme anhören (kostenlos)'
-                          : 'Zu dieser Stimme gibt es keine Hörprobe'
-                      }
-                    >
-                      <ActionIcon
-                        variant="light"
-                        size="input-xs"
-                        aria-label={`Stimme für ${name} anhören`}
-                        loading={preview === voiceFor(block, name)}
-                        disabled={!voices.find((v) => v.id === voiceFor(block, name))?.previewUrl}
-                        onClick={() => void playPreview(voiceFor(block, name))}
-                      >
-                        <IconPlayerPlay size={14} />
-                      </ActionIcon>
-                    </Tooltip>
-                  </Group>
-                ))}
-                <Button
-                  size="xs"
-                  leftSection={block.audio ? <IconRefresh size={14} /> : <IconVolume size={14} />}
-                  loading={busy === block.id}
-                  disabled={!voices.length}
-                  onClick={() => void generate(block)}
-                  title={block.origin === 'archiv' && block.audio ? 'Ersetzt die eingebundene Originalaufnahme durch eine Vertonung' : undefined}
-                >
-                  {!block.audio ? 'Vertonen' : zeit.veraltet && block.audio.segmente?.length ? 'Geänderte Stellen neu vertonen' : 'Neu vertonen'}
-                </Button>
-              </Group>
-
-              {block.audio?.dataUrl && (
-                <Group gap="sm" align="center">
-                  {/* eslint-disable-next-line jsx-a11y/media-has-caption */}
-                  <audio controls src={block.audio.dataUrl} style={{ height: 36 }} />
-                  <Button size="compact-xs" variant="subtle" leftSection={<IconDownload size={14} />} onClick={() => void saveMp3(block)}>
-                    MP3 speichern
-                  </Button>
-                  {/*
-                   * „Im Ordner zeigen" öffnet den Explorer DIESES Rechners. Auf einem Tablet
-                   * gibt es dort nichts zu sehen, und der Aufruf ist über das Netz gesperrt –
-                   * der Knopf führte also nur in eine Fehlermeldung. Also steht er dort nicht.
-                   * „MP3 speichern" bleibt: Das lädt die Datei auf das Gerät herunter.
-                   */}
-                  {!imNetz() && (
-                    <Button
-                      size="compact-xs"
-                      variant="subtle"
-                      leftSection={<IconExternalLink size={14} />}
-                      onClick={() => block.audio?.fileName && void window.api.audio.showInFolder(block.audio.fileName).catch(notifyError)}
-                    >
-                      {/* iPad: kein Explorer – die Datei geht ins Teilen-Menü */}
-                      {aufIos() ? 'Teilen' : 'Im Ordner zeigen'}
-                    </Button>
+              {mitAufnahme && (
+                <>
+                  {fein(
+                    <Stack gap={6}>
+                      {herkunftDa.length > 1 && (
+                        <Group gap="xs" align="center">
+                          <Text size="xs" c="dimmed" w={54}>
+                            Woher:
+                          </Text>
+                          <Chip.Group multiple value={herkunft} onChange={(x) => setHerkunft(x as Herkunft[])}>
+                            <Group gap={6}>
+                              {herkunftDa.map((k) => (
+                                <Tooltip key={k} label={HERKUNFT[k].hilfe}>
+                                  <Chip value={k} size="xs">
+                                    {HERKUNFT[k].label} ({nachSprache.filter((x) => herkunftVon(x) === k).length})
+                                  </Chip>
+                                </Tooltip>
+                              ))}
+                            </Group>
+                          </Chip.Group>
+                          {herkunft.length > 0 && (
+                            <Button size="compact-xs" variant="subtle" onClick={() => setHerkunft([])}>
+                              alle
+                            </Button>
+                          )}
+                        </Group>
+                      )}
+                      {/* Akzent: nur die, zu denen es auch wirklich eine Stimme gibt */}
+                      {akzenteDa.length > 1 && (
+                        <Group gap="xs" align="center">
+                          <Text size="xs" c="dimmed" w={54}>
+                            Akzent:
+                          </Text>
+                          <Chip.Group multiple value={akzente} onChange={setAkzente}>
+                            <Group gap={6}>
+                              {akzenteDa.map((a) => (
+                                <Chip key={a} value={a} size="xs">
+                                  {akzentName(a)} ({nachHerkunft.filter((x) => akzentVon(x) === a).length})
+                                </Chip>
+                              ))}
+                            </Group>
+                          </Chip.Group>
+                          {akzente.length > 0 && (
+                            <Button size="compact-xs" variant="subtle" onClick={() => setAkzente([])}>
+                              alle
+                            </Button>
+                          )}
+                        </Group>
+                      )}
+                    </Stack>
                   )}
-                </Group>
-              )}
+                  {/* Tempo folgt dem Niveau; ein Dialog läuft über das ruhigere Modell. */}
+                  {fein(
+                    <VoiceSettings
+                      wpm={listeningRules(ws.meta.cefrLevel).wpm}
+                      dialog={new Set((names.length ? names : ['Sprecher']).map((n) => voiceFor(block, n)).filter(Boolean)).size > 1}
+                      eigene={block.voiceSettings}
+                      // Ein Zug an den Stimmreglern ist ein Verlaufsschritt
+                      onChange={(s) => setBlock(block.id, (b) => (s ? (b.voiceSettings = s) : delete b.voiceSettings), `stimme:${block.id}`)}
+                    />
+                  )}
 
-              {/* Zeitmarken je Sprecherzeile (01.10.2026): gemessen aus der Aufnahme, sonst geschätzt */}
-              {zeilen.length > 1 && (
-                <Text size="xs" c="dimmed" data-zeitmarken={zeit.markenEcht ? 'gemessen' : 'geschaetzt'}>
-                  {zeit.markenEcht ? 'Zeitmarken (gemessen): ' : 'Zeitmarken (geschätzt): '}
-                  {zeilen.map((z, i) => `${minSek(zeit.marken[i] ?? 0)} ${z.name || '–'}`).join(' · ')}
-                </Text>
-              )}
+                  <Group align="flex-end" gap="sm" wrap="wrap">
+                    {(names.length ? names : ['Sprecher']).map((name) => (
+                      <Group key={name} gap={4} align="flex-end" wrap="nowrap">
+                        <Select
+                          size="xs"
+                          w={230}
+                          label={`Stimme für ${name}`}
+                          data={voiceOptions}
+                          value={voiceFor(block, name) || null}
+                          searchable
+                          nothingFoundMessage="Keine Stimme gefunden"
+                          onChange={(v) =>
+                            v &&
+                            setBlock(block.id, (b) => {
+                              const voice = voices.find((x) => x.id === v)
+                              const existing = b.speakers.find((s) => s.name === name)
+                              if (existing) Object.assign(existing, { voiceId: v, voiceName: voice?.name ?? '' })
+                              else b.speakers.push({ id: `${block.id}-${b.speakers.length}`, name, voiceId: v, voiceName: voice?.name ?? '' })
+                            })
+                          }
+                        />
+                        {/* Hörprobe: die mitgelieferte Aufnahme der Stimme – kostet kein Kontingent,
+                      anders als eine eigene Probesynthese. */}
+                        <Tooltip
+                          label={
+                            voices.find((v) => v.id === voiceFor(block, name))?.previewUrl
+                              ? 'Stimme anhören (kostenlos)'
+                              : 'Zu dieser Stimme gibt es keine Hörprobe'
+                          }
+                        >
+                          <ActionIcon
+                            variant="light"
+                            size="input-xs"
+                            aria-label={`Stimme für ${name} anhören`}
+                            loading={preview === voiceFor(block, name)}
+                            disabled={!voices.find((v) => v.id === voiceFor(block, name))?.previewUrl}
+                            onClick={() => void playPreview(voiceFor(block, name))}
+                          >
+                            <IconPlayerPlay size={14} />
+                          </ActionIcon>
+                        </Tooltip>
+                      </Group>
+                    ))}
+                    <Button
+                      size="xs"
+                      leftSection={block.audio ? <IconRefresh size={14} /> : <IconVolume size={14} />}
+                      loading={busy === block.id}
+                      disabled={!voices.length}
+                      onClick={() => void generate(block)}
+                      title={block.origin === 'archiv' && block.audio ? 'Ersetzt die eingebundene Originalaufnahme durch eine Vertonung' : undefined}
+                    >
+                      {!block.audio ? 'Vertonen' : zeit.veraltet && block.audio.segmente?.length ? 'Geänderte Stellen neu vertonen' : 'Neu vertonen'}
+                    </Button>
+                  </Group>
 
-              <TextInput
-                key={block.url ?? ''}
-                label="Adresse für den QR-Code auf dem Blatt (optional)"
-                description={
-                  aufServer()
-                    ? 'Wird beim Vertonen automatisch gesetzt: Die Lernenden öffnen den Hörtext über den QR-Code auf dem Schul-Apps-Server – ohne Anmeldung.'
-                    : 'Die MP3 z. B. in einen Cloud-Ordner legen und den Link hier eintragen; dann können die Lernenden den Text selbst noch einmal hören.'
-                }
-                placeholder="https://…"
-                defaultValue={block.url ?? ''}
-                onBlur={(e) => setBlock(block.id, (b) => (b.url = e.currentTarget.value.trim() || undefined))}
-              />
-              {/* Transkript für Lernende je Freigabe (23.10.2026, Barrierefreiheit) – nur an Server-Hörtexten */}
-              {aufServer() && block.url && istServerHoertext(block.url) && <TranskriptFreigabe url={block.url} skript={block.transcript} />}
+                  {block.audio?.dataUrl && (
+                    <Group gap="sm" align="center">
+                      {/* eslint-disable-next-line jsx-a11y/media-has-caption */}
+                      <audio controls src={block.audio.dataUrl} style={{ height: 36 }} />
+                      <Button size="compact-xs" variant="subtle" leftSection={<IconDownload size={14} />} onClick={() => void saveMp3(block)}>
+                        MP3 speichern
+                      </Button>
+                      {/*
+                       * „Im Ordner zeigen" öffnet den Explorer DIESES Rechners. Auf einem Tablet
+                       * gibt es dort nichts zu sehen, und der Aufruf ist über das Netz gesperrt –
+                       * der Knopf führte also nur in eine Fehlermeldung. Also steht er dort nicht.
+                       * „MP3 speichern" bleibt: Das lädt die Datei auf das Gerät herunter.
+                       */}
+                      {!imNetz() && (
+                        <Button
+                          size="compact-xs"
+                          variant="subtle"
+                          leftSection={<IconExternalLink size={14} />}
+                          onClick={() => block.audio?.fileName && void window.api.audio.showInFolder(block.audio.fileName).catch(notifyError)}
+                        >
+                          {/* iPad: kein Explorer – die Datei geht ins Teilen-Menü */}
+                          {aufIos() ? 'Teilen' : 'Im Ordner zeigen'}
+                        </Button>
+                      )}
+                    </Group>
+                  )}
+
+                  {/* Zeitmarken je Sprecherzeile (01.10.2026): gemessen aus der Aufnahme, sonst geschätzt */}
+                  {zeilen.length > 1 && (
+                    <Text size="xs" c="dimmed" data-zeitmarken={zeit.markenEcht ? 'gemessen' : 'geschaetzt'}>
+                      {zeit.markenEcht ? 'Zeitmarken (gemessen): ' : 'Zeitmarken (geschätzt): '}
+                      {zeilen.map((z, i) => `${minSek(zeit.marken[i] ?? 0)} ${z.name || '–'}`).join(' · ')}
+                    </Text>
+                  )}
+                </>
+              )}
+              {!teil && (
+                <>
+                  <TextInput
+                    key={block.url ?? ''}
+                    label="Adresse für den QR-Code auf dem Blatt (optional)"
+                    description={
+                      aufServer()
+                        ? 'Wird beim Vertonen automatisch gesetzt: Die Lernenden öffnen den Hörtext über den QR-Code auf dem Schul-Apps-Server – ohne Anmeldung.'
+                        : 'Die MP3 z. B. in einen Cloud-Ordner legen und den Link hier eintragen; dann können die Lernenden den Text selbst noch einmal hören.'
+                    }
+                    placeholder="https://…"
+                    defaultValue={block.url ?? ''}
+                    onBlur={(e) => setBlock(block.id, (b) => (b.url = e.currentTarget.value.trim() || undefined))}
+                  />
+                  {/* Transkript für Lernende je Freigabe (23.10.2026, Barrierefreiheit) – nur an Server-Hörtexten */}
+                  {aufServer() && block.url && istServerHoertext(block.url) && <TranskriptFreigabe url={block.url} skript={block.transcript} />}
+                </>
+              )}
             </Stack>
           </Card>
         )

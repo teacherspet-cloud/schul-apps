@@ -11,7 +11,8 @@ import { app } from 'electron'
 import { existsSync, readdirSync, readFileSync, rmSync, statSync } from 'fs'
 import { join } from 'path'
 
-const MATERIAL = ['arbeitsblaetter', 'klassenarbeiten', 'lernzielkontrollen', 'grammatiktests', 'vokabeltests']
+// Lernvideos (Ton des Erklärfilms) und eigene Hörtexte (12.12.2026) verweisen ebenso auf Aufnahmen in diesem Ordner
+const MATERIAL = ['arbeitsblaetter', 'klassenarbeiten', 'lernzielkontrollen', 'grammatiktests', 'vokabeltests', 'lernvideos', 'hoertext-app']
 const SIEBEN_TAGE = 7 * 24 * 60 * 60 * 1000
 
 export interface Verwaist {

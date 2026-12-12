@@ -21,14 +21,25 @@ export interface FragenStand {
 export function FragenKatalog({
   v,
   setV,
-  stand
+  stand,
+  medium = 'video',
+  quelleText
 }: {
   v: Lernvideo
   setV: (f: (alt: Lernvideo) => Lernvideo) => void
   stand: FragenStand | null
+  /** Hörtext-App (12.12.2026): dieselben Fragen zu einem Hörtext – Quelle ist das Skript mit Zeitmarken (`quelleText`) */
+  medium?: 'video' | 'hoertext'
+  quelleText?: string
 }): React.JSX.Element {
   const [kiOffen, setKiOffen] = useState(false)
-  const [auto, neuHolen] = useAutoTranskript(v)
+  const [autoVideo, neuHolen] = useAutoTranskript(v)
+  const hoer = medium === 'hoertext'
+  const auto: TranskriptAuftrag | undefined = hoer
+    ? quelleText?.trim()
+      ? { status: 'fertig', fuer: '', quelle: 'skript', text: quelleText, zeit: '' }
+      : undefined
+    : autoVideo
   const setze = (p: Partial<Lernvideo>): void => setV((alt) => ({ ...alt, ...p }))
   const aendern = (i: number, p: Partial<Kontrollfrage>): void => setV((alt) => ({ ...alt, fragen: alt.fragen.map((f, k) => (k === i ? { ...f, ...p } : f)) }))
   const teile = teileVon(v)
@@ -64,11 +75,12 @@ export function FragenKatalog({
           </Button>
         </Group>
       </Group>
-      <TranskriptZeile a={auto} art={v.art} neuHolen={neuHolen} />
+      {!hoer && <TranskriptZeile a={auto} art={v.art} neuHolen={neuHolen} />}
       {!v.fragen.length && (
         <Text size="sm" c="dimmed">
-          Noch keine Fragen. „Fragenkatalog mit KI“ schlägt Fragen während des Videos (das Video hält an) und Aufgaben danach vor – aus dem Drehbuch
-          bzw. einem eingefügten Transkript.
+          {hoer
+            ? 'Noch keine Fragen. „Fragenkatalog mit KI“ schlägt Fragen während des Hörens (die Aufnahme hält an) und Aufgaben danach vor – aus dem Skript mit seinen Zeitmarken.'
+            : 'Noch keine Fragen. „Fragenkatalog mit KI“ schlägt Fragen während des Videos (das Video hält an) und Aufgaben danach vor – aus dem Drehbuch bzw. einem eingefügten Transkript.'}
         </Text>
       )}
       <Stack gap="sm">
@@ -171,7 +183,7 @@ export function FragenKatalog({
           )
         })}
       </Stack>
-      {kiOffen && <KatalogFenster v={v} auto={auto} setV={setV} schliessen={() => setKiOffen(false)} />}
+      {kiOffen && <KatalogFenster v={v} auto={auto} medium={medium} setV={setV} schliessen={() => setKiOffen(false)} />}
     </Card>
   )
 }
@@ -245,6 +257,7 @@ function useAutoTranskript(v: Lernvideo): [TranskriptAuftrag | undefined, () => 
 }
 
 const QUELLE: Record<NonNullable<TranskriptAuftrag['quelle']>, string> = {
+  skript: 'das Skript des Hörtexts mit den Zeitmarken der Aufnahme',
   untertitel: 'aus den Untertiteln',
   'auto-untertitel': 'aus automatisch erzeugten Untertiteln – können Fehler enthalten',
   ki: 'Inhaltsprotokoll von Gemini (nah am Wortlaut, mit Bildinhalt)'
@@ -276,10 +289,12 @@ function TranskriptZeile({ a, art, neuHolen }: { a?: TranskriptAuftrag; art: Ler
 function KatalogFenster({
   v,
   auto,
+  medium,
   setV,
   schliessen
 }: {
   v: Lernvideo
+  medium: 'video' | 'hoertext'
   auto?: TranskriptAuftrag
   setV: (f: (alt: Lernvideo) => Lernvideo) => void
   schliessen: () => void
@@ -307,7 +322,7 @@ function KatalogFenster({
     setLaeuft(true)
     try {
       const x = { ...v, transkript }
-      const roh = await window.api.ai.structured<KatalogRoh>(katalogAnfrage(x, nurNach ? { ...w, phase: 'nach' } : w, sprache))
+      const roh = await window.api.ai.structured<KatalogRoh>(katalogAnfrage(x, nurNach ? { ...w, phase: 'nach' } : w, sprache, medium))
       const aus = katalogAus(roh, x, w)
       if (!aus.length) throw new Error('Die KI hat keine brauchbaren Fragen geliefert – bitte erneut versuchen (ggf. mit Transkript).')
       setVorschlaege(aus)
@@ -337,10 +352,10 @@ function KatalogFenster({
         <Stack gap="sm">
           {mitTranskript && (
             <Textarea
-              label="Transkript des Videos (mit Zeitangaben)"
+              label={medium === 'hoertext' ? 'Skript des Hörtexts (mit Zeitangaben)' : 'Transkript des Videos (mit Zeitangaben)'}
               description={
                 autoText && transkript === autoText
-                  ? `Automatisch geholt: ${QUELLE[auto?.quelle ?? 'untertitel']}. Du kannst es bearbeiten.`
+                  ? `Automatisch geholt: ${QUELLE[auto?.quelle ?? 'untertitel']}. Änderungen sind möglich.`
                   : auto?.status === 'laeuft'
                     ? 'Das Transkript wird gerade geholt – kurz warten oder selbst einfügen.'
                     : v.art === 'link'

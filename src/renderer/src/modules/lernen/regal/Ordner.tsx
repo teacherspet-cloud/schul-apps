@@ -168,7 +168,10 @@ export default function Ordner({ fach }: { fach: string }): React.JSX.Element {
   // Meine Bücher und Alphabetisch (09.10.2026): eigene Register hinter Vokabeln und Grammatik (10.10.2026) – nur im Ordner, der Rücken im Regal bleibt
   // „Alle Jahrgänge" (19.10.2026): nur, wenn es Material aus früheren Schuljahren gibt
   const fruehere = Boolean(themen && Object.values(themen.eintraege).some((x) => x.schuljahr < themen.schuljahr))
-  const register: Register[] = [...mitSprechen(mitWortliste(registerVon(o).filter((r) => r !== 'sprech')), registerVon(o).includes('sprech')), ...(fruehere ? (['jahre'] as Register[]) : [])]
+  const register: Register[] = [
+    ...mitSprechen(mitWortliste(registerVon(o).filter((r) => r !== 'sprech')), registerVon(o).includes('sprech')),
+    ...(fruehere ? (['jahre'] as Register[]) : [])
+  ]
   const aktiv: Register = wahl && register.includes(wahl) ? wahl : register[0] ?? 'mat'
   const zeigen = (r: Register): void => {
     setWahl(r)
@@ -379,8 +382,7 @@ function Wiederherstellen({ setSeite, register }: { setSeite: (s: Seite | null) 
 
 /** Zurück: Gäste auf die Startseite, Konten in ihren Lernraum (dort steht das Regal) */
 /** Units eines Bandes in Buchreihenfolge (Grammatik-Katalog) – für Units ohne Nummer im Namen */
-const unitFolge = (buch: string): string[] =>
-  Object.keys(LEHRWERK_GRAMMATIK[Object.keys(LEHRWERK_GRAMMATIK).find((k) => bandGleich(k, buch)) ?? ''] ?? {})
+const unitFolge = (buch: string): string[] => Object.keys(LEHRWERK_GRAMMATIK[Object.keys(LEHRWERK_GRAMMATIK).find((k) => bandGleich(k, buch)) ?? ''] ?? {})
 
 const zurueckZiel = (): string => herkunft(!window.__schulappsServer?.angemeldet || window.__schulappsServer.quelle === 'gast' ? '/s/' : '/s/lernen')
 
@@ -601,7 +603,10 @@ function OrdnerVideos({ fach }: { fach: string }): React.JSX.Element | null {
   if (!videos.length) return null
   return (
     <div style={{ marginBottom: 16 }} data-ordner-videos>
-      <LernvideoKacheln videos={videos} titel="Lernvideos" />
+      <LernvideoKacheln
+        videos={videos}
+        titel={videos.every((v) => v.art === 'hoertext') ? 'Hörtexte' : videos.some((v) => v.art === 'hoertext') ? 'Lernvideos und Hörtexte' : 'Lernvideos'}
+      />
     </div>
   )
 }
@@ -650,7 +655,7 @@ function Materialien({
     <a key={t.code} className="og-karte" href={`/s/t/${t.code}`} data-ordner-test>
       <Text fw={700}>{t.titel}</Text>
       <Text size="sm" c="dimmed">
-        {t.abgegeben ? 'abgegeben' : (testStatusText(t) ?? `${t.zeitMin} Minuten${t.wartend ? ' · startet gleich' : ''}`)}
+        {t.abgegeben ? 'abgegeben' : testStatusText(t) ?? `${t.zeitMin} Minuten${t.wartend ? ' · startet gleich' : ''}`}
       </Text>
     </a>
   )
@@ -664,7 +669,11 @@ function Materialien({
     const chips = r.materialien.slice(0, 4)
     return (
       <div key={r.zid} className="og-karte og-reihe" data-ordner-reihe={r.titel} data-ordner-reihe-kachel style={{ padding: 0, overflow: 'hidden' }}>
-        <a href={`/s/r/${r.zid}`} style={{ display: 'flex', gap: 12, color: 'inherit', textDecoration: 'none', alignItems: 'stretch' }} data-ordner-reihe-oeffnen>
+        <a
+          href={`/s/r/${r.zid}`}
+          style={{ display: 'flex', gap: 12, color: 'inherit', textDecoration: 'none', alignItems: 'stretch' }}
+          data-ordner-reihe-oeffnen
+        >
           <div
             style={{
               flex: '0 0 108px',
@@ -771,7 +780,8 @@ function Materialien({
     ...(alle ? o.tests : fertigeTests).map((t) => ({ key: `test:${t.code}`, titel: t.titel, knoten: testKarte(t) }))
   ]
   const q = suche.trim().toLowerCase()
-  const gefiltert = alle && q ? eintraege.filter((e) => e.titel.toLowerCase().includes(q) || (themen?.eintraege[e.key]?.thema ?? '').toLowerCase().includes(q)) : eintraege
+  const gefiltert =
+    alle && q ? eintraege.filter((e) => e.titel.toLowerCase().includes(q) || (themen?.eintraege[e.key]?.thema ?? '').toLowerCase().includes(q)) : eintraege
   const jahre = themenGruppieren(gefiltert, themen, alle ? undefined : themen?.schuljahr)
   const themaTitel = (t: { name: string; semester?: string }): string => (t.semester ? `${t.semester} · ${t.name}` : t.name)
   const themenListe = (js: (typeof jahre)[number]): React.JSX.Element[] =>
@@ -800,7 +810,7 @@ function Materialien({
           </Text>
         )}
         {jahre.map((j, i) => {
-          const offen = q ? true : (jahrAuf[j.schuljahr] ?? i === 0)
+          const offen = q ? true : jahrAuf[j.schuljahr] ?? i === 0
           return (
             <div key={j.schuljahr} data-ordner-jahrgang={j.jahrgang ?? ''} data-schuljahr={j.schuljahr} style={{ marginBottom: 8 }}>
               <button

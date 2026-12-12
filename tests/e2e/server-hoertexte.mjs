@@ -41,9 +41,21 @@ const blatt = (id, name, block) => ({
 })
 const ids = [`hoer-a-${N}`, `hoer-b-${N}`]
 try {
-  await ctx.request.post(`${A}/auth/lokal`, { form: { benutzer: admin.benutzer, passwort: admin.passwort, ziel: '/' }, headers: { origin: A }, maxRedirects: 0 })
+  await ctx.request.post(`${A}/auth/lokal`, {
+    form: { benutzer: admin.benutzer, passwort: admin.passwort, ziel: '/' },
+    headers: { origin: A },
+    maxRedirects: 0
+  })
   // Vertonen (Attrappe) – liefert Datei und Server-Adresse für den QR-Code
-  const ton = await api('audio:speak', { id: `hb${N}`, turns: [{ voiceId: 'a', text: 'Hello Tom' }, { voiceId: 'b', text: 'Next to the bakery.' }], languageCode: 'en', skript: SKRIPT })
+  const ton = await api('audio:speak', {
+    id: `hb${N}`,
+    turns: [
+      { voiceId: 'a', text: 'Hello Tom' },
+      { voiceId: 'b', text: 'Next to the bakery.' }
+    ],
+    languageCode: 'en',
+    skript: SKRIPT
+  })
   pruefe(Boolean(ton.fileName && ton.freigabe), `vertont: ${ton.fileName} ${ton.freigabe ?? ''}`)
   const block = {
     id: `hb${N}`,
@@ -71,6 +83,12 @@ try {
   if (await spaeter.isVisible().catch(() => false)) await spaeter.click()
   await expertenmodus(p)
   await p.locator('.app-leiste [aria-label="Hörtexte"]').first().click()
+  await p.locator('[data-hoertexte] [data-hoertext-zeile]').first().waitFor({ timeout: 20000 })
+  // Neue Oberfläche (12.12.2026): Kacheln als Vorgabe, Liste umschaltbar
+  await p
+    .locator('[data-ansicht-wahl] label')
+    .filter({ has: p.locator('[aria-label="Liste"]') })
+    .click()
   await p.locator('[data-hoertext-tabelle]').waitFor({ timeout: 20000 })
   const zeile = (id) => p.locator(`[data-hoertext-zeile="arbeitsblatt:${id}:hb${N}"]`)
   pruefe(await zeile(ids[0]).isVisible(), 'Hörtext des Blatts steht in der Liste')
@@ -82,17 +100,19 @@ try {
   pruefe((await p.locator('[data-hoertext-zeile]').count()) === 2, 'Suche findet über Skript und Titel genau die beiden')
   await p.screenshot({ path: join(out, '1-liste.png') })
 
-  // ---------- Bearbeiten: Skript ändern, nur dieses Material
-  await zeile(ids[0]).locator('[data-hoertext-bearbeiten-knopf]').click()
+  // ---------- Bearbeiten (Schritt-Editor seit 12.12.2026): Skript ändern, nur dieses Material
+  await zeile(ids[0]).click()
   const dlg = p.locator('[data-hoertext-bearbeiten]').last()
-  const feld = p.getByRole('dialog').getByLabel(/Skript/).first()
+  const feld = p.locator('[data-hoertext-skript] textarea, textarea[data-hoertext-skript]').first()
   await feld.waitFor({ timeout: 15000 })
+  pruefe((await p.locator('[data-schritt]').count()) === 3, 'Material-Hörtext: drei Schritte (Text, Aufnahme, Teilen)')
   await feld.fill(`${SKRIPT}\nAnna: Thank you!`)
   await feld.blur()
   await p.waitForTimeout(300)
   await p.screenshot({ path: join(out, '2-bearbeiten.png') })
   await p.locator('[data-hoertext-uebernehmen]').click()
   await p.waitForTimeout(1500)
+  await p.locator('[data-hoertext-zurueck]').click()
   const a = await api('sheets:get', ids[0])
   const b = await api('sheets:get', ids[1])
   const ta = a.payload.sheets[0].blocks[0].transcript
@@ -100,7 +120,8 @@ try {
   pruefe(ta.includes('Thank you'), 'Geändertes Skript im Blatt gespeichert')
   pruefe(!tb.includes('Thank you'), 'Kopie bleibt unverändert (Kopie je Material)')
   pruefe(a.payload.sheets[0].blocks[1].type === 'task', 'Aufgaben des Blatts unverändert')
-  pruefe(!(await dlg.isVisible().catch(() => false)), 'Dialog geschlossen')
+  pruefe(!(await dlg.isVisible().catch(() => false)), 'Editor geschlossen, zurück in der Übersicht')
+  await p.locator('[data-hoertext-tabelle]').waitFor({ timeout: 15000 })
   // Status „Skript geändert" (Aufnahme passt nicht mehr) – nur, wenn die Aufnahme einen Fingerabdruck hat
   await p.locator('input[data-hoertext-suche]').fill('')
 

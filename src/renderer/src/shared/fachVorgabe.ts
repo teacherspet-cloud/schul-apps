@@ -43,6 +43,10 @@ export interface ThemaVorgabe {
   grade?: number
   /** Schwerpunkt (Sprachen), z. B. 'listening' für „Neuer Hörtext“ (10.12.2026) */
   skillFocus?: string
+  /** Fertiger Hörtext aus der Hörtext-App (12.12.2026, „In Arbeitsblatt verwenden“) */
+  hoertextVorlage?: import('../modules/arbeitsblatt/model/types').HoertextVorlage
+  /** GER-Niveau (Hörtext-App) */
+  cefrLevel?: string
 }
 
 const themen = new Map<string, ThemaVorgabe>()

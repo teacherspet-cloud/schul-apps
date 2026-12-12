@@ -35,6 +35,7 @@ import { fassungsLabel, istMittel, profilFuerStufe, stufeFuer, stufenRegeln, stu
 import { lesbarkeitAngleichen } from './lesbarkeit'
 import type { LearnerProfile } from '../didactics/profile'
 import type {
+  AudioBlock,
   OriginalMaterialAblage,
   Outline,
   OutlineItem,
@@ -68,7 +69,7 @@ import { FLAT_BLOCK, OUTLINE_SCHEMA, REVIEW_SCHEMA, WORKSHEET_SCHEMA } from './s
 import { tabellenZumAusfuellen } from './antworttabellen'
 import { antwortRaumAnwenden, antwortRaumUebersicht, schreibRegelFuerMeta, schreibraumRichtwerte, type AntwortRaumVorschlag } from '../didactics/schreibraum'
 import { seitenPlanAus, seitenPlanRegeln } from '../didactics/seiten'
-import { linkListeningTasks, scriptForSheet, wantsListening, writeListeningScripts } from './listening'
+import { linkListeningTasks, scriptForSheet, skriptAusBaustein, wantsListening, writeListeningScripts } from './listening'
 // Useful vocabulary zu Hörtexten/Videos (02.10.2026)
 import { mitHoerVokabular } from './hoerVokabular'
 import type { ListeningScript } from './listening'
@@ -868,7 +869,9 @@ export async function generateWorksheet(ws: Worksheet, profile: LearnerProfile, 
   // Modell. Erst danach werden die Aufgaben dazu geschrieben. Bei mehreren Niveaustufen hören
   // alle denselben Text; unterschieden wird über die Aufgaben.
   let scripts: ListeningScript[] = []
-  if (mitHoertext) {
+  // Fertiger Hörtext aus der Hörtext-App (12.12.2026): wörtlich übernehmen statt neu schreiben
+  if (mitHoertext && meta.hoertextVorlage?.transcript.trim()) scripts = [skriptAusBaustein(meta.hoertextVorlage)]
+  else if (mitHoertext) {
     try {
       scripts = await writeListeningScripts(meta, profile, opts.ai, { provider: meta.audioProvider, model: meta.audioModel }, (i, n) =>
         opts.onProgress?.(n > 1 ? `Hörtext ${i + 1} von ${n} wird geschrieben …` : 'Der Hörtext wird geschrieben …', i, total)
@@ -982,10 +985,40 @@ export async function generateWorksheet(ws: Worksheet, profile: LearnerProfile, 
   )
 
   // Nachbesserungen erzeugen Bausteine neu – die Adresse des Videos geht dabei wieder verloren
-  return mitHoerVokabular(
-    await mitVerbAufgabe({ ...ws, meta: metaMitProtokoll(), sheets: expandObserverGroups(sheets.map((s) => setzeVideoAdresse(s, meta))) }, opts.ai),
-    opts.ai
+  return mitHoertextVorlage(
+    await mitHoerVokabular(
+      await mitVerbAufgabe({ ...ws, meta: metaMitProtokoll(), sheets: expandObserverGroups(sheets.map((s) => setzeVideoAdresse(s, meta))) }, opts.ai),
+      opts.ai
+    )
   )
+}
+
+/**
+ * Fertiger Hörtext aus der Hörtext-App (12.12.2026): Der erste Hörtext-Baustein jeder Fassung bekommt Skript, Stimmen,
+ * Aufnahme und QR-Adresse der Vorlage (Kopie; die Kennung des Bausteins bleibt, die Aufgaben verweisen darauf).
+ */
+export function mitHoertextVorlage(ws: Worksheet): Worksheet {
+  const v = ws.meta.hoertextVorlage
+  if (!v) return ws
+  const { hoertextVorlage: _v, ...meta } = ws.meta
+  const kopie = JSON.parse(JSON.stringify(v)) as typeof v
+  return {
+    ...ws,
+    meta,
+    sheets: ws.sheets.map((s) => {
+      const i = s.blocks.findIndex((b) => b.type === 'audio')
+      if (i < 0) return s
+      const b = s.blocks[i] as AudioBlock
+      const blocks = [...s.blocks]
+      blocks[i] = {
+        ...b,
+        ...kopie,
+        speakers: kopie.speakers.map((sp, k) => ({ ...sp, id: `${b.id}-${k}` })),
+        ...(kopie.beforeListening.trim() ? {} : { beforeListening: b.beforeListening })
+      }
+      return { ...s, blocks }
+    })
+  }
 }
 
 /**

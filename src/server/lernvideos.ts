@@ -28,11 +28,28 @@ import { datenbank, type NutzerInfo } from './datenbank'
 import { nutzerOrdner } from './pfade'
 import { json, type Anfrage } from './http'
 import { klarZumStreamen } from './shims/fs'
-import { antwortPruefen, fuerLernendeFrei, passtZurForm, zuordnungText, zeitSekunden, youtubeKennung, gueltigeTeilKennung, korbAbgelaufen, LERNVIDEO_MAX_BYTES, LERNVIDEO_MIME_ENDUNG, oeffentlicheFassung, sprecherBereit, teileVon, type Lernvideo, type VideoFuerLernende } from '@shared/lernvideo'
+import {
+  antwortPruefen,
+  fuerLernendeFrei,
+  passtZurForm,
+  zuordnungText,
+  zeitSekunden,
+  youtubeKennung,
+  gueltigeTeilKennung,
+  korbAbgelaufen,
+  LERNVIDEO_MAX_BYTES,
+  LERNVIDEO_MIME_ENDUNG,
+  oeffentlicheFassung,
+  sprecherBereit,
+  teileVon,
+  type Lernvideo,
+  type VideoFuerLernende
+} from '@shared/lernvideo'
 import { fachAusName, fachVon } from '@shared/faecher'
 import { jahrgangAus } from '@shared/lernstand'
 import { alleLerngruppen, gehoertZu, lerngruppe } from './onlinetest'
 import { grammatikKurseDer } from './grammatik'
+import { eigeneHoertexteDer, hoertexteImFach } from './hoertexte'
 
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS lernvideo_freigaben (
@@ -72,15 +89,20 @@ const gueltigeId = (id: string): boolean => /^[A-Za-z0-9_-]{4,64}$/.test(id)
 /** Freigabe für ein Video des Nutzers anlegen (oder die vorhandene liefern) */
 export function videoFreigabe(nutzerId: string, videoId: string): string {
   if (!gueltigeId(videoId)) throw new Error('Ungültige Kennung (Lernvideo).')
-  const da = db().prepare('SELECT kennung FROM lernvideo_freigaben WHERE nutzer_id = ? AND video_id = ?').get(nutzerId, videoId) as { kennung: string } | undefined
+  const da = db().prepare('SELECT kennung FROM lernvideo_freigaben WHERE nutzer_id = ? AND video_id = ?').get(nutzerId, videoId) as
+    | { kennung: string }
+    | undefined
   if (da) return da.kennung
   const kennung = randomBytes(16).toString('base64url')
-  db().prepare('INSERT INTO lernvideo_freigaben (kennung, nutzer_id, video_id, erstellt) VALUES (?, ?, ?, ?)').run(kennung, nutzerId, videoId, new Date().toISOString())
+  db()
+    .prepare('INSERT INTO lernvideo_freigaben (kennung, nutzer_id, video_id, erstellt) VALUES (?, ?, ?, ?)')
+    .run(kennung, nutzerId, videoId, new Date().toISOString())
   return kennung
 }
 
 /** Adresse für die Lernenden (Kanal lernvideos:adresse) */
-export const videoAdresse = (nutzerId: string, videoId: string, adresse: string): string => `${adresse.replace(/\/$/, '')}/v/${videoFreigabe(nutzerId, videoId)}`
+export const videoAdresse = (nutzerId: string, videoId: string, adresse: string): string =>
+  `${adresse.replace(/\/$/, '')}/v/${videoFreigabe(nutzerId, videoId)}`
 
 interface Fund {
   nutzer_id: string
@@ -245,7 +267,7 @@ select { font: inherit; font-size: .9rem; background: #24323b; color: #e6edf1; b
 #stand { font-size: .85rem; opacity: .7; }
 #kapitel { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
 .chip { font: inherit; font-size: .8rem; padding: 4px 10px; border-radius: 999px; border: 1px solid #5a7484; background: #1b252c; color: #e6edf1; cursor: pointer; }
-#frage { position: fixed; inset: 0; background: rgba(8,12,15,.82); display: grid; place-items: center; padding: 16px; }
+#frage { position: fixed; inset: 0; background: rgba(8,12,15,.82); display: grid; place-items: center; align-content: center; gap: 4px; overflow-y: auto; padding: 16px; }
 #frage[hidden] { display: none; }
 #frage > * { max-width: 560px; width: 100%; }
 #frage h2 { margin: 0 0 6px; font-size: 1.1rem; }
@@ -300,7 +322,13 @@ function streamen(k: Anfrage, datei: string, mime: string, zaehlen: () => void):
       return
     }
     if (start === 0) zaehlen()
-    k.res.writeHead(206, { 'content-type': mime, 'content-range': `bytes ${start}-${ende}/${groesse}`, 'accept-ranges': 'bytes', 'content-length': ende - start + 1, 'cache-control': 'no-cache' })
+    k.res.writeHead(206, {
+      'content-type': mime,
+      'content-range': `bytes ${start}-${ende}/${groesse}`,
+      'accept-ranges': 'bytes',
+      'content-length': ende - start + 1,
+      'cache-control': 'no-cache'
+    })
     createReadStream(datei, { start, end: ende }).pipe(k.res)
     return
   }
@@ -449,7 +477,6 @@ async function youtubeAngaben(id: string): Promise<{ titel: string; kanal: strin
 
 // ---------------------------------------------------------------- Für Lernende (12.12.2026)
 
-
 /** Alle für Lernende freigegebenen Videos einer Lehrkraft (nicht im Papierkorb, mit Inhalt) */
 export function freieVideosDer(lehrkraftId: string): Lernvideo[] {
   const ordner = join(nutzerOrdner(lehrkraftId), 'lernvideos')
@@ -519,7 +546,8 @@ export function orteVon(lehrkraftId: string, v: Lernvideo): string[] {
   const orte: string[] = []
   const kennungen = (v.zuordnungen ?? []).filter((z) => z.art === 'form')
   if (kennungen.length)
-    for (const k of grammatikKurseDer(lehrkraftId)) if (passtZurForm(v, k.kennungen)) orte.push(`Grammatik-Kurs „${k.titel}“${k.gruppe ? ` (${k.gruppe})` : ''}`)
+    for (const k of grammatikKurseDer(lehrkraftId))
+      if (passtZurForm(v, k.kennungen)) orte.push(`Grammatik-Kurs „${k.titel}“${k.gruppe ? ` (${k.gruppe})` : ''}`)
   const gesehen = new Set<string>()
   for (const g of v.gruppen ?? []) {
     const lg = lerngruppe(g.id)
@@ -546,44 +574,53 @@ export function orteVon(lehrkraftId: string, v: Lernvideo): string[] {
 export async function lernvideoRoute(k: Anfrage): Promise<boolean> {
   const { req, res, url, sitzung } = k
   if (url.pathname === '/server/lernvideo/stand' && req.method === 'GET') {
-    if (!sitzung) return (json(res, 401, { fehler: 'Nicht angemeldet.' }), true)
-    if (sitzung.nutzer.rolle === 'schueler') return (json(res, 403, { fehler: 'Nur für Lehrkräfte.' }), true)
-    return (json(res, 200, standFuer(sitzung.nutzer.id)), true)
+    if (!sitzung) return json(res, 401, { fehler: 'Nicht angemeldet.' }), true
+    if (sitzung.nutzer.rolle === 'schueler') return json(res, 403, { fehler: 'Nur für Lehrkräfte.' }), true
+    return json(res, 200, standFuer(sitzung.nutzer.id)), true
   }
   // Wo Lernende das Video finden (12.12.2026, Schritt „Teilen“ im Editor)
   if (url.pathname === '/server/lernvideo/orte' && req.method === 'GET') {
-    if (!sitzung) return (json(res, 401, { fehler: 'Nicht angemeldet.' }), true)
+    if (!sitzung) return json(res, 401, { fehler: 'Nicht angemeldet.' }), true
     const v = videoLesen({ nutzer_id: sitzung.nutzer.id, video_id: String(url.searchParams.get('id') ?? '').slice(0, 80) })
-    if (!v) return (json(res, 404, { fehler: 'Lernvideo nicht gefunden.' }), true)
-    return (json(res, 200, { orte: orteVon(sitzung.nutzer.id, v), frei: fuerLernendeFrei(v) }), true)
+    if (!v) return json(res, 404, { fehler: 'Lernvideo nicht gefunden.' }), true
+    return json(res, 200, { orte: orteVon(sitzung.nutzer.id, v), frei: fuerLernendeFrei(v) }), true
   }
   if (url.pathname === '/s/api/lernvideos' && req.method === 'GET') {
-    if (!sitzung) return (json(res, 401, { fehler: 'Nicht angemeldet.' }), true)
+    if (!sitzung) return json(res, 401, { fehler: 'Nicht angemeldet.' }), true
     const fach = String(url.searchParams.get('fach') ?? '').slice(0, 80)
-    return (json(res, 200, { videos: fach ? videosImFach(sitzung.nutzer, fach) : [] }), true)
+    // Eigene Hörtexte (12.12.2026) mit derselben Regel im selben Ordner
+    return json(res, 200, { videos: fach ? [...videosImFach(sitzung.nutzer, fach), ...hoertexteImFach(sitzung.nutzer, fach)] : [] }), true
+  }
+  if (url.pathname === '/server/hoertext/orte' && req.method === 'GET') {
+    if (!sitzung) return json(res, 401, { fehler: 'Nicht angemeldet.' }), true
+    if (sitzung.nutzer.rolle === 'schueler') return json(res, 403, { fehler: 'Nur für Lehrkräfte.' }), true
+    const id = String(url.searchParams.get('id') ?? '')
+    const h = eigeneHoertexteDer(sitzung.nutzer.id).find((x) => x.id === id)
+    if (!h) return json(res, 404, { fehler: 'Hörtext nicht gefunden.' }), true
+    return json(res, 200, { orte: orteVon(sitzung.nutzer.id, h as unknown as Lernvideo), frei: fuerLernendeFrei(h) }), true
   }
   if (url.pathname === '/server/lernvideo/youtube' && req.method === 'GET') {
-    if (!sitzung) return (json(res, 401, { fehler: 'Nicht angemeldet.' }), true)
-    if (sitzung.nutzer.rolle === 'schueler') return (json(res, 403, { fehler: 'Nur für Lehrkräfte.' }), true)
+    if (!sitzung) return json(res, 401, { fehler: 'Nicht angemeldet.' }), true
+    if (sitzung.nutzer.rolle === 'schueler') return json(res, 403, { fehler: 'Nur für Lehrkräfte.' }), true
     const id = youtubeKennung(String(url.searchParams.get('url') ?? ''))
-    if (!id) return (json(res, 400, { fehler: 'Das ist keine YouTube-Adresse.' }), true)
+    if (!id) return json(res, 400, { fehler: 'Das ist keine YouTube-Adresse.' }), true
     const a = await youtubeAngaben(id)
-    return (a ? json(res, 200, a) : json(res, 502, { fehler: 'YouTube hat keine Angaben geliefert (Video privat, gelöscht oder nicht einbettbar?).' }), true)
+    return a ? json(res, 200, a) : json(res, 502, { fehler: 'YouTube hat keine Angaben geliefert (Video privat, gelöscht oder nicht einbettbar?).' }), true
   }
   if (url.pathname === '/server/lernvideo/upload' && req.method === 'POST') {
-    if (!sitzung) return (json(res, 401, { fehler: 'Nicht angemeldet.' }), true)
-    if (sitzung.nutzer.rolle === 'schueler') return (json(res, 403, { fehler: 'Nur für Lehrkräfte.' }), true)
+    if (!sitzung) return json(res, 401, { fehler: 'Nicht angemeldet.' }), true
+    if (sitzung.nutzer.rolle === 'schueler') return json(res, 403, { fehler: 'Nur für Lehrkräfte.' }), true
     // Nur aus der App (die Kopfzeile erzwingt bei fremden Seiten eine CORS-Vorabfrage)
-    if (typeof req.headers['x-schulapps-token'] !== 'string') return (json(res, 403, { fehler: 'Nur aus der App.' }), true)
+    if (typeof req.headers['x-schulapps-token'] !== 'string') return json(res, 403, { fehler: 'Nur aus der App.' }), true
     await hochladen(k, sitzung.nutzer.id)
     return true
   }
   const medien = /^\/server\/lernvideo\/medien\/([A-Za-z0-9_-]{4,64}\.(mp4|webm|mov))$/.exec(url.pathname)
   if (medien && req.method === 'GET') {
-    if (!sitzung) return (json(res, 401, { fehler: 'Nicht angemeldet.' }), true)
-    if (sitzung.nutzer.rolle === 'schueler') return (json(res, 403, { fehler: 'Nur für Lehrkräfte.' }), true)
+    if (!sitzung) return json(res, 401, { fehler: 'Nicht angemeldet.' }), true
+    if (sitzung.nutzer.rolle === 'schueler') return json(res, 403, { fehler: 'Nur für Lehrkräfte.' }), true
     const p = videoDatei(sitzung.nutzer.id, medien[1])
-    if (!p) return (json(res, 404, { fehler: 'Datei nicht gefunden.' }), true)
+    if (!p) return json(res, 404, { fehler: 'Datei nicht gefunden.' }), true
     streamen(k, p, MIME_VON_ENDUNG[medien[2]] ?? 'video/mp4', () => undefined)
     return true
   }
@@ -591,14 +628,20 @@ export async function lernvideoRoute(k: Anfrage): Promise<boolean> {
   if (!m) return false
   const teil = m[2] ?? ''
   if (teil === 'antwort' ? req.method !== 'POST' : req.method !== 'GET') return false
-  const nicht = (code = 404): boolean => (res.writeHead(code, { 'content-type': 'text/plain; charset=utf-8' }).end('Dieses Lernvideo ist nicht (mehr) verfügbar.'), true)
+  const nicht = (code = 404): boolean => (
+    res.writeHead(code, { 'content-type': 'text/plain; charset=utf-8' }).end('Dieses Lernvideo ist nicht (mehr) verfügbar.'), true
+  )
   const f = finde(m[1])
   if (!f) return nicht()
   const v = videoLesen(f)
   if (!v) return nicht(410)
   // Freigabe je Video (12.12.2026, abgestimmt): vor „Für Lernende freigeben“ nur die Lehrkraft selbst (angemeldet)
   if (!fuerLernendeFrei(v) && sitzung?.nutzer.id !== f.nutzer_id) {
-    res.writeHead(403, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'" })
+    res.writeHead(403, {
+      'content-type': 'text/html; charset=utf-8',
+      'cache-control': 'no-store',
+      'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'"
+    })
     res.end(
       `<!doctype html><html lang="de"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>Noch nicht freigegeben</title><body style="font:17px system-ui,sans-serif;background:#11181d;color:#e6edf1;display:grid;place-items:center;min-height:100vh;margin:0;padding:16px;text-align:center"><div><h1 style="font-size:1.3rem">Dieses Lernvideo ist noch nicht freigegeben.</h1><p>Deine Lehrkraft schaltet es frei, sobald es fertig ist.</p></div></body></html>`
     )
@@ -606,7 +649,12 @@ export async function lernvideoRoute(k: Anfrage): Promise<boolean> {
   }
   if (!teil) {
     // Referrer für den YouTube-Rahmen (ohne ihn meldet YouTube „Fehler 153“ – Befund aus GyWem Aviation): nur die Herkunft
-    res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'content-security-policy': videoCsp, 'referrer-policy': 'strict-origin-when-cross-origin' })
+    res.writeHead(200, {
+      'content-type': 'text/html; charset=utf-8',
+      'cache-control': 'no-store',
+      'content-security-policy': videoCsp,
+      'referrer-policy': 'strict-origin-when-cross-origin'
+    })
     res.end(videoSeite(m[1], v.titel))
     return true
   }
@@ -615,7 +663,7 @@ export async function lernvideoRoute(k: Anfrage): Promise<boolean> {
     const sprache = fachVon(v.ziel.fachId)?.sprache ?? 'de'
     // Links ohne Datei/Ton zählen beim Laden der Daten
     if (v.art === 'link') zaehlen()
-    return (json(res, 200, oeffentlicheFassung(v, sprache)), true)
+    return json(res, 200, oeffentlicheFassung(v, sprache)), true
   }
   if (teil === 'ton.mp3') {
     const p = v.ton ? tonDatei(f.nutzer_id, v.ton.fileName) : null
@@ -650,10 +698,10 @@ export async function lernvideoRoute(k: Anfrage): Promise<boolean> {
   // Antwort auf eine Kontrollfrage
   const b = ((await k.koerper()) ?? {}) as { frage?: unknown; wahl?: unknown }
   const erg = v.fragenAn ? antwortPruefen(v, String(b.frage ?? ''), Number(b.wahl)) : null
-  if (!erg) return (json(res, 404, { fehler: 'Frage nicht gefunden.' }), true)
+  if (!erg) return json(res, 404, { fehler: 'Frage nicht gefunden.' }), true
   const konto = istSchuelerKonto(sitzung?.nutzer) ? sitzung!.nutzer.id : ''
   db()
     .prepare('INSERT INTO lernvideo_antworten (kennung, frage_id, konto, richtig, zeit) VALUES (?, ?, ?, ?, ?)')
     .run(m[1], String(b.frage), konto, erg.richtig ? 1 : 0, new Date().toISOString())
-  return (json(res, 200, erg), true)
+  return json(res, 200, erg), true
 }

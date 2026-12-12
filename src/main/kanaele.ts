@@ -133,6 +133,8 @@ import { bestand, pruefeSicherung, sicherung, werkszustand, wiederherstellen } f
 import { ruhendZustand } from './services/storage/ruhend'
 import { raeumeHoertexteAuf, verwaisteHoertexte } from './services/storage/hoertexteAufraeumen'
 import { aufnahmeAusKorb, aufnahmeInKorb, hoertextListe, hoertextSetzen } from './services/storage/hoertextBestand'
+import { eigeneHoertexte, eigenenHoertextKorb, eigenenHoertextSpeichern, eigenerHoertext } from './services/storage/eigeneHoertexte'
+import type { EigenerHoertext } from '@shared/hoertext'
 import { dateiLesen, dateiSpeichern, lernvideoHolen, lernvideoKorb, lernvideoListe, lernvideoSpeichern } from './services/storage/lernvideos'
 import type { Lernvideo } from '@shared/lernvideo'
 import { clipEntfernen, clipErzeugen, heygenAvatare, sprecherEntfernen, sprecherStand, sprecherStarten, type AvatarEintrag } from './services/video/videoKi'
@@ -535,6 +537,11 @@ export function registriereKanaele(handle: Handle, u: Umgebung): void {
   handle('papierkorb:list', () => korbListe())
   // Hörtext-App (10.12.2026): alle Hörtexte auflisten; Aufnahme in den Papierkorb (30 Tage) und zurück
   handle('hoertexte:liste', () => hoertextListe())
+  // Eigene Hörtexte (12.12.2026): ohne Material, mit Fragen und Freigabe
+  handle('hoertexte:eigene', () => eigeneHoertexte())
+  handle('hoertexte:eigener', (id: string) => eigenerHoertext(String(id)))
+  handle('hoertexte:eigenen-speichern', (h: EigenerHoertext) => eigenenHoertextSpeichern(h))
+  handle('hoertexte:eigenen-korb', (id: string, hinein: boolean) => eigenenHoertextKorb(String(id), hinein !== false))
   handle('hoertexte:setzen', (art: string, docId: string, block: Record<string, unknown>) => hoertextSetzen(String(art), String(docId), block))
   handle('hoertexte:aufnahme-in-korb', (datei: string, offen: string[]) => aufnahmeInKorb(String(datei), Array.isArray(offen) ? offen.map(String) : []))
   // Lernvideo-App (Etappe 2, 10.12.2026; storage/lernvideos.ts)

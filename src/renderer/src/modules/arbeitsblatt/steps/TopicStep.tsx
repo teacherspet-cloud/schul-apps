@@ -210,7 +210,10 @@ export default function TopicStep(): React.JSX.Element {
                     ...(thema.learningGoals ? { learningGoals: thema.learningGoals } : {}),
                     ...(thema.priorKnowledge ? { priorKnowledge: thema.priorKnowledge } : {}),
                     ...(thema.grade ? { grade: thema.grade } : {}),
-                    ...(thema.skillFocus ? { skillFocus: thema.skillFocus as WorksheetMeta['skillFocus'] } : {})
+                    ...(thema.skillFocus ? { skillFocus: thema.skillFocus as WorksheetMeta['skillFocus'] } : {}),
+                    ...(thema.cefrLevel ? { cefrLevel: thema.cefrLevel as WorksheetMeta['cefrLevel'] } : {}),
+                    // Fertiger Hörtext (12.12.2026): ein Hörtext, die KI schreibt die Aufgaben dazu
+                    ...(thema.hoertextVorlage ? { hoertextVorlage: thema.hoertextVorlage, audioAi: true, audioCount: 1 } : {})
                   }
                 : {}),
               ...(last.courseLevel ? { courseLevel: last.courseLevel as WorksheetMeta['courseLevel'] } : {}),

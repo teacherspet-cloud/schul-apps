@@ -100,7 +100,9 @@ const SPRACHE: Record<string, string> = { en: 'Englisch', fr: 'Französisch', es
 export function katalogAnfrage(
   v: Pick<Lernvideo, 'art' | 'titel' | 'thema' | 'lernziel' | 'ziel' | 'drehbuch' | 'ton' | 'transkript' | 'teile' | 'datei' | 'fragen'>,
   w: KatalogWunsch,
-  zielsprache: string | null
+  zielsprache: string | null,
+  /** Hörtext-App (12.12.2026): derselbe Katalog zu einem Hörtext (while-/after-listening) */
+  medium: 'video' | 'hoertext' = 'video'
 ): { system: string; user: string; schemaName: string; schema: Record<string, unknown> } {
   const q = katalogQuelle(v)
   const phase: KatalogPhase = !q.mitZeit && !q.folien ? 'nach' : w.phase
@@ -108,7 +110,7 @@ export function katalogAnfrage(
   const teile = teileVon(v)
   const sprache = w.sprache === 'ziel' && zielsprache ? (SPRACHE[zielsprache] ?? zielsprache) : 'Deutsch'
   const user = [
-    `Video: ${v.titel}${v.thema && v.thema !== v.titel ? ` – Thema: ${v.thema}` : ''}`,
+    `${medium === 'hoertext' ? 'Hörtext' : 'Video'}: ${v.titel}${v.thema && v.thema !== v.titel ? ` – Thema: ${v.thema}` : ''}`,
     v.lernziel ? `Lernziel: ${v.lernziel}` : '',
     `Zielgruppe: ${v.ziel.fach}, Klasse ${v.ziel.jahrgang}${v.ziel.niveau ? `, GER ${v.ziel.niveau}` : ''}`,
     `Sprache der Fragen: ${sprache}`,
@@ -124,7 +126,12 @@ export function katalogAnfrage(
   ]
     .filter((x) => x !== '')
     .join('\n')
-  return { system: SYSTEM, user, schemaName: 'lernvideo_fragenkatalog', schema: SCHEMA as unknown as Record<string, unknown> }
+  const system =
+    medium === 'hoertext'
+      ? `${SYSTEM}
+Hier ist die Quelle ein HÖRTEXT (Skript mit Zeitmarken der Aufnahme): while-viewing bedeutet während des Hörens (die Aufnahme hält an), after-viewing nach dem Hören. Frage nur nach Gehörtem, nicht nach Bildern.`
+      : SYSTEM
+  return { system, user, schemaName: 'lernvideo_fragenkatalog', schema: SCHEMA as unknown as Record<string, unknown> }
 }
 
 const neueId = (): string => Math.random().toString(36).slice(2, 10)

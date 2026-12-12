@@ -4,7 +4,7 @@
  * Fragen, Zwei-Klick-Hinweis bei YouTube usw.; „In neuem Tab“ für kleine Bildschirme.
  */
 import { Anchor, Badge, Card, Group, Modal, SimpleGrid, Stack, Text } from '@mantine/core'
-import { IconPlayerPlay } from '@tabler/icons-react'
+import { IconHeadphones, IconPlayerPlay } from '@tabler/icons-react'
 import { useState } from 'react'
 import { dauerText, type VideoFuerLernende } from '@shared/lernvideo'
 
@@ -28,7 +28,11 @@ export function LernvideoKacheln({ videos, titel = 'Erklärvideos' }: { videos: 
             data-lernende-video={v.adresse}
           >
             <Group gap="sm" wrap="nowrap" align="flex-start">
-              <IconPlayerPlay size={22} style={{ flex: 'none', marginTop: 2 }} />
+              {v.art === 'hoertext' ? (
+                <IconHeadphones size={22} style={{ flex: 'none', marginTop: 2 }} />
+              ) : (
+                <IconPlayerPlay size={22} style={{ flex: 'none', marginTop: 2 }} />
+              )}
               <Stack gap={2} style={{ minWidth: 0 }}>
                 <Text fw={600} lineClamp={2}>
                   {v.titel}
@@ -44,6 +48,11 @@ export function LernvideoKacheln({ videos, titel = 'Erklärvideos' }: { videos: 
                       {dauerText(v.sekunden)}
                     </Badge>
                   ) : null}
+                  {v.art === 'hoertext' && (
+                    <Badge size="xs" variant="outline" color="pink">
+                      Hörtext
+                    </Badge>
+                  )}
                   {v.art === 'link' && (
                     <Badge size="xs" variant="outline">
                       extern

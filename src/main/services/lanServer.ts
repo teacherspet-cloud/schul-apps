@@ -197,6 +197,10 @@ export const ERLAUBTE_KANAELE: readonly string[] = [
   'hoertexte:aufnahme-aus-korb',
   // Lernvideo-App (10.12.2026)
   'lernvideos:liste',
+  'hoertexte:eigene',
+  'hoertexte:eigener',
+  'hoertexte:eigenen-speichern',
+  'hoertexte:eigenen-korb',
   'lernvideos:holen',
   'lernvideos:speichern',
   'lernvideos:korb',

@@ -21,13 +21,18 @@
  *   GET  /server/hoertext/transkript?kennung=          Einstellung (nur die eigene Freigabe)
  *   POST /server/hoertext/transkript {kennung, wer, schueler, text?}
  */
-import { createReadStream, existsSync, statSync } from 'node:fs'
+import { createReadStream, existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { createHash, randomBytes } from 'node:crypto'
 import { join } from 'node:path'
 import { datenbank, fehlerKurz, protokolliereServer, type NutzerInfo } from './datenbank'
 import { nutzerOrdner } from './pfade'
 import { json, type Anfrage } from './http'
 import { klarZumStreamen } from './shims/fs'
+import { antwortPruefen, fuerLernendeFrei, korbAbgelaufen, zuordnungText, type Kontrollfrage, type VideoFuerLernende } from '@shared/lernvideo'
+import type { EigenerHoertext } from '@shared/hoertext'
+import { fachAusName } from '@shared/faecher'
+import { jahrgangAus } from '@shared/lernstand'
+import { alleLerngruppen, gehoertZu } from './onlinetest'
 
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS hoertext_freigaben (
@@ -141,11 +146,10 @@ export function transkriptWahlVon(roh: unknown): TranskriptWahl {
   const wer: TranskriptWer = o.wer === 'alle' || o.wer === 'einzelne' ? o.wer : 'aus'
   const schueler =
     wer === 'einzelne' && Array.isArray(o.schueler)
-      ? [
-          ...new Set(
-            o.schueler.filter((x): x is string => typeof x === 'string' && x.trim() !== '').map((x) => x.trim().toLowerCase().slice(0, 120))
-          )
-        ].slice(0, 500)
+      ? [...new Set(o.schueler.filter((x): x is string => typeof x === 'string' && x.trim() !== '').map((x) => x.trim().toLowerCase().slice(0, 120)))].slice(
+          0,
+          500
+        )
       : []
   // „Nur für ausgewählte" ohne Auswahl gibt niemandem etwas frei
   return { wer: wer === 'einzelne' && !schueler.length ? 'aus' : wer, schueler }
@@ -185,9 +189,119 @@ const TRANSKRIPT_JS = `(function(){var k=document.getElementById('transkript-kno
 k.addEventListener('click',function(){var auf=k.getAttribute('aria-expanded')!=='true';k.setAttribute('aria-expanded',auf?'true':'false');b.hidden=!auf;k.textContent=auf?'Transkript ausblenden':'Transkript anzeigen'})})()`
 const TRANSKRIPT_HASH = `'sha256-${createHash('sha256').update(TRANSKRIPT_JS).digest('base64')}'`
 
-/** CSP der Abspielseite – ein (gehashtes) Skript nur, wenn das Transkript auf der Seite steht */
-export const abspielCsp = (mitTranskript: boolean): string =>
-  `default-src 'none'; style-src 'unsafe-inline'; media-src 'self'; ${mitTranskript ? `script-src ${TRANSKRIPT_HASH}; ` : ''}base-uri 'none'`
+/** CSP der Abspielseite – (gehashte) Skripte nur, wenn Transkript bzw. Fragen auf der Seite stehen */
+export const abspielCsp = (mitTranskript: boolean, mitFragen = false): string => {
+  const skripte = [mitTranskript ? TRANSKRIPT_HASH : '', mitFragen ? HOER_HASH : ''].filter(Boolean)
+  return `default-src 'none'; style-src 'unsafe-inline'; media-src 'self'; ${mitFragen ? "connect-src 'self'; " : ''}${
+    skripte.length ? `script-src ${skripte.join(' ')}; ` : ''
+  }base-uri 'none'${mitFragen ? "; form-action 'none'" : ''}`
+}
+
+// ---------------------------------------------------------------- Fragen beim Hören (eigene Hörtexte, 12.12.2026)
+
+/*
+ * Ablauf im Browser: daten.json laden; der Ton hält an jeder Zeitmarke einer Frage „während des Hörens“ an, die Fragen
+ * „nach dem Hören“ kommen am Ende (und über den Knopf). Offene Aufgaben zeigen danach die Erwartung. Kein Fremdcode.
+ */
+export const HOER_JS = `(function(){
+var k=document.body.getAttribute('data-kennung'),$=function(i){return document.getElementById(i)},a=$('ton');
+function el(t,c,x){var e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e}
+fetch('/h/'+k+'/daten.json').then(function(r){if(!r.ok)throw 0;return r.json()}).then(start,function(){});
+function start(d){
+ if(d.ichKann){var z=$('ziel');z.textContent='Ziel: '+d.ichKann;z.hidden=false}
+ var fragen=d.fragen||[],ok={};
+ var nachFr=fragen.filter(function(f){return f.phase==='nach'||typeof f.zeit!=='number'}),zeitFr=fragen.filter(function(f){return nachFr.indexOf(f)<0});
+ var box=$('frage'),bereich=$('fragen');
+ function zeigen(f,weiter){
+  box.innerHTML='';box.hidden=false;var nach=nachFr.indexOf(f)>=0;
+  box.appendChild(el('h2',null,f.art==='offen'?(nach?'Aufgabe nach dem Hören':'Aufgabe'):(nach?'Frage zum Hörtext':'Kurze Frage')));box.appendChild(el('p','frage-text',f.frage));
+  var schicken=function(wahl,fertig){fetch('/h/'+k+'/antwort',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({frage:f.id,wahl:wahl})}).then(function(r){return r.json()}).then(fertig,function(){box.hidden=true;weiter()})};
+  var weiterKnopf=function(){var w=el('button','knopf weiter','Weiter');w.type='button';w.addEventListener('click',function(){box.hidden=true;weiter()});box.appendChild(w);w.focus()};
+  if(f.art==='offen'){var ta=el('textarea','offen');ta.rows=4;ta.setAttribute('aria-label','Deine Antwort');box.appendChild(ta);var b=el('button','knopf weiter','Fertig – Erwartung zeigen');b.type='button';box.appendChild(b);ta.focus();
+   b.addEventListener('click',function(){b.disabled=true;ta.readOnly=true;schicken(-1,function(r){ok[f.id]=true;if(r.erklaerung)box.appendChild(el('p','rueck','Erwartung: '+r.erklaerung));weiterKnopf()})});return}
+  var liste=el('div','optionen'),fertig=false;
+  (f.optionen||[]).forEach(function(o,i){var b=el('button','knopf',o);b.type='button';b.addEventListener('click',function(){if(fertig)return;fertig=true;
+   schicken(i,function(r){ok[f.id]=true;var kn=liste.querySelectorAll('button');for(var j=0;j<kn.length;j++){kn[j].disabled=true;if(j===r.loesung)kn[j].classList.add('richtig')}
+    if(!r.richtig)b.classList.add('falsch');box.appendChild(el('p','rueck',(r.richtig?'Richtig! ':'Nicht ganz. ')+(r.erklaerung||'')));weiterKnopf()})});liste.appendChild(b)});
+  box.appendChild(liste);var erst=liste.querySelector('button');if(erst)erst.focus()}
+ function nacheinander(rest){if(!rest.length)return;var f=rest[0];if(ok[f.id])return nacheinander(rest.slice(1));zeigen(f,function(){nacheinander(rest.slice(1))})}
+ if(zeitFr.length)bereich.appendChild(el('p','hinweis',zeitFr.length===1?'Beim Hören hält der Ton für eine kurze Frage an.':'Beim Hören hält der Ton für '+zeitFr.length+' kurze Fragen an.'));
+ if(nachFr.length){var q=el('button','knopf','Aufgaben nach dem Hören ('+nachFr.length+')');q.type='button';q.addEventListener('click',function(){a.pause();nacheinander(nachFr)});bereich.appendChild(q)}
+ var t0=0;
+ a.addEventListener('timeupdate',function(){var t=a.currentTime;if(!a.seeking){for(var i=0;i<zeitFr.length;i++){var f=zeitFr[i];if(ok[f.id])continue;if(t0<f.zeit&&t>=f.zeit&&t-f.zeit<2){a.pause();zeigen(f,function(){a.play().catch(function(){})});break}}}t0=t});
+ a.addEventListener('seeked',function(){t0=a.currentTime});
+ a.addEventListener('ended',function(){nacheinander(zeitFr.filter(function(f){return !ok[f.id]}).concat(nachFr))})
+}})()`
+const HOER_HASH = `'sha256-${createHash('sha256').update(HOER_JS).digest('base64')}'`
+
+/** Fragen ohne Lösung für die Seite (wie beim Lernvideo) */
+export const fragenOeffentlich = (h: Pick<EigenerHoertext, 'fragen' | 'fragenAn'>): Omit<Kontrollfrage, 'richtig' | 'erklaerung'>[] =>
+  h.fragenAn ? h.fragen.map(({ richtig: _r, erklaerung: _e, ...f }) => (f.art === 'offen' ? { ...f, optionen: [] } : f)) : []
+
+/** Eigene Hörtexte einer Lehrkraft (Ablage hoertext-app; am Server entschlüsselt shims/fs.ts) – ohne abgelaufene */
+export function eigeneHoertexteDer(lehrkraftId: string): EigenerHoertext[] {
+  const ordner = join(nutzerOrdner(lehrkraftId), 'hoertext-app')
+  if (!existsSync(ordner)) return []
+  const aus: EigenerHoertext[] = []
+  for (const f of readdirSync(ordner)) {
+    if (!/^ht[A-Za-z0-9_-]{4,60}\.json$/.test(f)) continue
+    try {
+      const h = (JSON.parse(readFileSync(join(ordner, f), 'utf8')) as { payload?: EigenerHoertext }).payload
+      if (h && h.block && !(h.geloescht && korbAbgelaufen(h.geloescht))) aus.push(h)
+    } catch {
+      /* beschädigt – überspringen */
+    }
+  }
+  return aus
+}
+
+/** Der eigene Hörtext zu einer Freigabe (über Adresse oder Aufnahme) – null bei Hörtexten aus Materialien */
+function eigenerZu(f: Pick<Fund, 'nutzer_id' | 'datei'>, kennung: string): EigenerHoertext | null {
+  const alle = eigeneHoertexteDer(f.nutzer_id).filter((h) => !h.geloescht)
+  return alle.find((h) => String(h.block.url ?? '').endsWith(`/h/${kennung}`)) ?? alle.find((h) => h.block.audio?.fileName === f.datei) ?? null
+}
+
+/** Kennung der Hörseite eines eigenen Hörtexts (aus der Adresse beim Vertonen) */
+const kennungVon = (h: EigenerHoertext): string | null => /\/h\/([A-Za-z0-9_-]{16,40})$/.exec(String(h.block.url ?? ''))?.[1] ?? null
+
+/**
+ * Hörtexte im Fach-Ordner der Lern-App (wie die Lernvideos): freigegebene eigene Hörtexte mit Aufnahme, der Lerngruppe
+ * zugewiesen ODER einem Lehrplan-Thema des Fachs (für den Jahrgang der Lerngruppe) zugeordnet.
+ */
+export function hoertexteImFach(ich: Pick<NutzerInfo, 'benutzer' | 'gruppen'>, fach: string): VideoFuerLernende[] {
+  const fachId = fachAusName(fach)?.id
+  const aus = new Map<string, VideoFuerLernende>()
+  const proLehrkraft = new Map<string, EigenerHoertext[]>()
+  for (const g of alleLerngruppen()) {
+    if (g.fach !== fach && fachAusName(g.fach)?.id !== fachId) continue
+    if (!gehoertZu(g, ich)) continue
+    const jg = jahrgangAus(g.name)
+    if (!proLehrkraft.has(g.lehrkraft_id))
+      proLehrkraft.set(
+        g.lehrkraft_id,
+        eigeneHoertexteDer(g.lehrkraft_id).filter((h) => !h.geloescht && fuerLernendeFrei(h) && h.block.audio?.fileName && kennungVon(h))
+      )
+    for (const h of proLehrkraft.get(g.lehrkraft_id)!) {
+      const zugewiesen = Boolean(h.gruppen?.some((x) => x.id === g.id))
+      const perThema = (h.zuordnungen ?? []).some((z) => z.art === 'thema' && z.fachId === fachId && (!z.jahrgang || !jg || z.jahrgang === jg))
+      if (!zugewiesen && !perThema) continue
+      const schluessel = `${g.lehrkraft_id}/${h.id}`
+      const alt = aus.get(schluessel)
+      if (alt && (alt.zugewiesen || !zugewiesen)) continue
+      const sek = h.block.audio?.sekunden ?? 0
+      aus.set(schluessel, {
+        titel: h.titel,
+        adresse: `/h/${kennungVon(h)}`,
+        art: 'hoertext',
+        ...(sek > 0 ? { sekunden: sek } : {}),
+        ...(h.ichKann?.trim() ? { ichKann: h.ichKann.trim() } : {}),
+        themen: (h.zuordnungen ?? []).filter((z) => z.art === 'thema').map(zuordnungText),
+        zugewiesen
+      })
+    }
+  }
+  return [...aus.values()]
+}
 
 function transkriptTeil(text: string): string {
   const absaetze = text
@@ -205,8 +319,8 @@ ${absaetze}
 `
 }
 
-/** Abspielseite; `transkript` nur übergeben, wenn er für diese Person freigegeben ist */
-export function abspielseite(kennung: string, titel: string, transkript = ''): string {
+/** Abspielseite; `transkript` nur übergeben, wenn er für diese Person freigegeben ist; `fragen`: Fragen-Teil (eigene Hörtexte) */
+export function abspielseite(kennung: string, titel: string, transkript = '', fragen = false): string {
   return `<!doctype html>
 <html lang="de">
 <head>
@@ -226,15 +340,29 @@ p { font-size: .85rem; opacity: .7; margin: 16px 0 0; }
 #transkript { text-align: left; margin-top: 16px; border-top: 1px solid #2c3a43; }
 #transkript h2 { font-size: 1.05rem; margin: 16px 0 8px; }
 #transkript p { font-size: 1rem; opacity: 1; margin: 0 0 10px; line-height: 1.55; }
+[hidden] { display: none !important; }
+#ziel { margin: -6px 0 14px; font-size: .95rem; opacity: .85; }
+#fragen { margin-top: 14px; display: grid; gap: 8px; justify-items: center; }
+#fragen .hinweis { margin: 0; }
+#frage { position: fixed; inset: 0; background: rgba(8,12,15,.86); display: grid; place-items: center; align-content: center; gap: 4px; overflow-y: auto; padding: 16px; text-align: left; }
+#frage > * { max-width: 520px; width: 100%; }
+#frage h2 { margin: 0 0 6px; font-size: 1.1rem; }
+#frage p { opacity: 1; font-size: 1rem; }
+.frage-text { font-size: 1.15rem !important; margin: 0 0 12px !important; }
+.optionen { display: grid; gap: 8px; }
+.optionen .knopf { margin-top: 0; text-align: left; }
+.knopf.richtig { border-color: #4caf7a; background: #1f3d2c; } .knopf.falsch { border-color: #d0605a; background: #43201f; }
+.weiter { text-align: center; }
+textarea.offen { width: 100%; box-sizing: border-box; font: inherit; background: #11181d; color: #e6edf1; border: 1px solid #5a7484; border-radius: 10px; padding: 8px; }
 </style>
 </head>
-<body>
+<body data-kennung="${esc(kennung)}">
 <main>
 <h1>${esc(titel || 'Hörtext')}</h1>
-<audio controls preload="metadata" src="/h/${kennung}/ton.mp3"></audio>
-${transkript.trim() ? transkriptTeil(transkript) : ''}<p>Schul-Apps · Hörtext zum Material</p>
+${fragen ? '<p id="ziel" hidden></p>\n' : ''}<audio id="ton" controls preload="metadata" src="/h/${kennung}/ton.mp3"></audio>
+${fragen ? '<div id="fragen"></div>\n' : ''}${transkript.trim() ? transkriptTeil(transkript) : ''}<p>Schul-Apps · Hörtext${fragen ? '' : ' zum Material'}</p>
 </main>
-</body>
+${fragen ? `<div id="frage" role="dialog" aria-modal="true" aria-label="Kurze Frage" hidden></div>\n<script>${HOER_JS}</script>\n` : ''}</body>
 </html>`
 }
 
@@ -242,18 +370,18 @@ ${transkript.trim() ? transkriptTeil(transkript) : ''}<p>Schul-Apps · Hörtext 
 async function transkriptRoute(k: Anfrage): Promise<boolean> {
   const { req, res, sitzung, url } = k
   if (url.pathname !== '/server/hoertext/transkript') return false
-  if (!sitzung) return (json(res, 401, { fehler: 'Nicht angemeldet.' }), true)
+  if (!sitzung) return json(res, 401, { fehler: 'Nicht angemeldet.' }), true
   const ich = sitzung.nutzer
-  if (ich.rolle === 'schueler') return (json(res, 403, { fehler: 'Nur für Lehrkräfte.' }), true)
+  if (ich.rolle === 'schueler') return json(res, 403, { fehler: 'Nur für Lehrkräfte.' }), true
   if (req.method === 'GET') {
     const e = transkriptEinstellung(url.searchParams.get('kennung') ?? '', ich.id)
-    return (e ? json(res, 200, e) : json(res, 404, { fehler: 'Hörtext-Freigabe nicht gefunden.' }), true)
+    return e ? json(res, 200, e) : json(res, 404, { fehler: 'Hörtext-Freigabe nicht gefunden.' }), true
   }
   if (req.method !== 'POST') return false
-  if (typeof req.headers['x-schulapps-token'] !== 'string') return (json(res, 403, { fehler: 'Nur aus der App.' }), true)
+  if (typeof req.headers['x-schulapps-token'] !== 'string') return json(res, 403, { fehler: 'Nur aus der App.' }), true
   const b = ((await k.koerper()) ?? {}) as { kennung?: unknown; wer?: unknown; schueler?: unknown; text?: unknown }
   const e = transkriptSetzen(String(b.kennung ?? ''), ich.id, b)
-  return (e ? json(res, 200, e) : json(res, 404, { fehler: 'Hörtext-Freigabe nicht gefunden.' }), true)
+  return e ? json(res, 200, e) : json(res, 404, { fehler: 'Hörtext-Freigabe nicht gefunden.' }), true
 }
 
 /** Pfad der Aufnahme – auch aus dem Papierkorb (hoertexte/korb, 30 Tage); null, wenn es sie nicht mehr gibt */
@@ -269,8 +397,8 @@ function aufnahmeDatei(f: Pick<Fund, 'nutzer_id' | 'datei'>): string | null {
 function abrufeRoute(k: Anfrage): boolean {
   const { req, res, sitzung, url } = k
   if (url.pathname !== '/server/hoertext/abrufe' || req.method !== 'GET') return false
-  if (!sitzung) return (json(res, 401, { fehler: 'Nicht angemeldet.' }), true)
-  if (sitzung.nutzer.rolle === 'schueler') return (json(res, 403, { fehler: 'Nur für Lehrkräfte.' }), true)
+  if (!sitzung) return json(res, 401, { fehler: 'Nicht angemeldet.' }), true
+  if (sitzung.nutzer.rolle === 'schueler') return json(res, 403, { fehler: 'Nur für Lehrkräfte.' }), true
   const zeilen = db().prepare('SELECT kennung, abrufe FROM hoertext_freigaben WHERE nutzer_id = ?').all(sitzung.nutzer.id) as unknown as {
     kennung: string
     abrufe: number
@@ -283,10 +411,36 @@ function abrufeRoute(k: Anfrage): boolean {
 export async function hoertextRoute(k: Anfrage): Promise<boolean> {
   if (await transkriptRoute(k)) return true
   if (abrufeRoute(k)) return true
-  const m = /^\/h\/([A-Za-z0-9_-]+)(\/ton\.mp3)?$/.exec(k.url.pathname)
-  if (!m || k.req.method !== 'GET') return false
+  const m = /^\/h\/([A-Za-z0-9_-]+)(\/ton\.mp3|\/daten\.json|\/antwort)?$/.exec(k.url.pathname)
+  if (!m || k.req.method !== (m[2] === '/antwort' ? 'POST' : 'GET')) return false
   const f = finde(m[1])
-  if (!f) return (k.res.writeHead(404, { 'content-type': 'text/plain; charset=utf-8' }).end('Dieser Hörtext ist nicht (mehr) freigegeben.'), true)
+  if (!f) return k.res.writeHead(404, { 'content-type': 'text/plain; charset=utf-8' }).end('Dieser Hörtext ist nicht (mehr) freigegeben.'), true
+  // Eigene Hörtexte (12.12.2026, abgestimmt): Freigabe je Hörtext – vorher nur die Lehrkraft selbst (angemeldet). Steht eine
+  // Kopie in einem Material (imMaterial), spielt der QR-Code des Blatts den Ton weiter, nur ohne Fragen.
+  const eigen = eigenerZu(f, m[1])
+  const lehrkraft = k.sitzung?.nutzer.id === f.nutzer_id
+  const frei = !eigen || fuerLernendeFrei(eigen) || lehrkraft
+  if (!frei && !eigen?.imMaterial) {
+    k.res.writeHead(403, {
+      'content-type': 'text/html; charset=utf-8',
+      'cache-control': 'no-store',
+      'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'"
+    })
+    k.res.end(
+      `<!doctype html><html lang="de"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>Noch nicht freigegeben</title><body style="font:17px system-ui,sans-serif;background:#11181d;color:#e6edf1;display:grid;place-items:center;min-height:100vh;margin:0;padding:16px;text-align:center"><div><h1 style="font-size:1.3rem">Dieser Hörtext ist noch nicht freigegeben.</h1><p>Deine Lehrkraft schaltet ihn frei, sobald er fertig ist.</p></div></body></html>`
+    )
+    return true
+  }
+  const mitFragen = Boolean(eigen && frei && eigen.fragenAn && eigen.fragen.length)
+  if (m[2] === '/daten.json') {
+    if (!eigen || !frei) return json(k.res, 404, { fehler: 'Keine Fragen.' }), true
+    return json(k.res, 200, { titel: eigen.titel, ...(eigen.ichKann?.trim() ? { ichKann: eigen.ichKann.trim() } : {}), fragen: fragenOeffentlich(eigen) }), true
+  }
+  if (m[2] === '/antwort') {
+    const b = ((await k.koerper()) ?? {}) as { frage?: unknown; wahl?: unknown }
+    const erg = eigen && mitFragen ? antwortPruefen(eigen, String(b.frage ?? ''), Number(b.wahl)) : null
+    return erg ? json(k.res, 200, erg) : json(k.res, 404, { fehler: 'Frage nicht gefunden.' }), true
+  }
   // Hörtext-App (10.12.2026): Eine gelöschte Aufnahme liegt 30 Tage im Papierkorb und spielt so lange weiter
   if (!m[2]) {
     // Transkript nur, wenn die Freigabe es dieser Person erlaubt – sonst kommt der Text gar nicht erst zum Gerät
@@ -294,13 +448,13 @@ export async function hoertextRoute(k: Anfrage): Promise<boolean> {
     k.res.writeHead(200, {
       'content-type': 'text/html; charset=utf-8',
       'cache-control': 'no-store',
-      'content-security-policy': abspielCsp(Boolean(text))
+      'content-security-policy': abspielCsp(Boolean(text), mitFragen)
     })
-    k.res.end(abspielseite(m[1], f.titel, text))
+    k.res.end(abspielseite(m[1], eigen?.titel || f.titel, text, mitFragen))
     return true
   }
   const datei = aufnahmeDatei(f)
-  if (!datei) return (k.res.writeHead(410, { 'content-type': 'text/plain; charset=utf-8' }).end('Dieser Hörtext ist nicht mehr verfügbar.'), true)
+  if (!datei) return k.res.writeHead(410, { 'content-type': 'text/plain; charset=utf-8' }).end('Dieser Hörtext ist nicht mehr verfügbar.'), true
   // Versehentlich verschlüsselt abgelegte Aufnahmen (bis 0.4.391, shims/fs.ts) einmal klar zurückschreiben
   klarZumStreamen(datei)
   const groesse = statSync(datei).size
@@ -309,7 +463,7 @@ export async function hoertextRoute(k: Anfrage): Promise<boolean> {
   if (bereich) {
     const start = bereich[1] ? Number(bereich[1]) : Math.max(0, groesse - Number(bereich[2]))
     const ende = bereich[1] && bereich[2] ? Math.min(groesse - 1, Number(bereich[2])) : groesse - 1
-    if (start >= groesse || start > ende) return (k.res.writeHead(416, { 'content-range': `bytes */${groesse}` }).end(), true)
+    if (start >= groesse || start > ende) return k.res.writeHead(416, { 'content-range': `bytes */${groesse}` }).end(), true
     k.res.writeHead(206, {
       'content-type': 'audio/mpeg',
       'content-range': `bytes ${start}-${ende}/${groesse}`,

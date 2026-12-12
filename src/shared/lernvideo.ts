@@ -63,7 +63,8 @@ export interface TranskriptAuftrag {
   /** Wofür es gilt: Adresse bzw. Dateinamen der Teile – ändert sich das, wird neu geholt */
   fuer: string
   /** Woher: wörtliche Untertitel, automatisch erzeugte Untertitel oder Inhaltsprotokoll der KI */
-  quelle?: 'untertitel' | 'auto-untertitel' | 'ki'
+  /** 'skript' (12.12.2026): Hörtext der Hörtext-App – sein eigenes Skript */
+  quelle?: 'untertitel' | 'auto-untertitel' | 'ki' | 'skript'
   text?: string
   fehler?: string
   zeit: string
@@ -257,9 +258,9 @@ export function transkriptAusschnitt(text: string, start?: number, ende?: number
 /** Ein Lernvideo, wie es Lernende in der Lern-App bzw. im Grammatik-Kurs sehen (ohne Lösungen, ohne Dateinamen; 12.12.2026) */
 export interface VideoFuerLernende {
   titel: string
-  /** /v/<kennung> */
+  /** /v/<kennung> bzw. /h/<kennung> (eigener Hörtext, 12.12.2026) */
   adresse: string
-  art: VideoArt
+  art: VideoArt | 'hoertext'
   sekunden?: number
   ichKann?: string
   /** Lehrplan-Themen der Zuordnung (zum Einsortieren) */

@@ -35,6 +35,7 @@ const zuLoeschen = []
 let gruppe = null
 let kurs = null
 let videoId = null
+let hoertextId = null
 const api = async (channel, ...args) => {
   const r = await ctx.request.post(`${A}/api`, { headers: KOPF, data: { channel, args } })
   const j = JSON.parse((await r.text()).trim())
@@ -43,7 +44,11 @@ const api = async (channel, ...args) => {
 }
 const post = async (pfad, data) => (await ctx.request.post(`${A}${pfad}`, { headers: KOPF, data })).json()
 try {
-  await ctx.request.post(`${A}/auth/lokal`, { form: { benutzer: admin.benutzer, passwort: admin.passwort, ziel: '/' }, headers: { origin: A }, maxRedirects: 0 })
+  await ctx.request.post(`${A}/auth/lokal`, {
+    form: { benutzer: admin.benutzer, passwort: admin.passwort, ziel: '/' },
+    headers: { origin: A },
+    maxRedirects: 0
+  })
   const lernende = (await post('/server/verwaltung/klassenliste', { klasse: KV, namen: 'Tia Thema\nTom Thema\nTara Thema' })).angelegt
   for (const n of (await (await ctx.request.get(`${A}/server/verwaltung/uebersicht`, { headers: KOPF })).json()).nutzer)
     if (lernende.some((a) => a.benutzer === n.benutzer)) zuLoeschen.push(n.id)
@@ -115,9 +120,12 @@ try {
   await p.locator('[data-lernvideo-zurueck]').click()
   await p.waitForTimeout(1000)
   const v = await api('lernvideos:holen', videoId)
-  pruefe(v?.ziel?.lerngruppe?.id === gruppe.id && /since/.test(v.lernziel) && v.titel === 'Present perfect: since oder for?', 'Lernvideo mit Lerngruppe, Lernziel und Titel gespeichert')
+  pruefe(
+    v?.ziel?.lerngruppe?.id === gruppe.id && /since/.test(v.lernziel) && v.titel === 'Present perfect: since oder for?',
+    'Lernvideo mit Lerngruppe, Lernziel und Titel gespeichert'
+  )
 
-  // 3. Hörtexte › Neuer Hörtext
+  // 3. Hörtexte › Neuer Hörtext › Themenvorschläge (eigener Hörtext, 12.12.2026)
   await p.locator('.app-leiste [aria-label="Hörtexte"]').click()
   await p.locator('[data-hoertext-neu]').click()
   await p.locator('[data-hoertext-neu-fenster] [data-themen-vorschlaege]').click()
@@ -126,25 +134,33 @@ try {
   await p.locator('[data-themen-ki-liste] [data-themen-uebernehmen]').first().click()
   await p.waitForTimeout(300)
   const ht = await p.locator('[data-hoertext-thema]').inputValue()
-  pruefe(ht === 'Lost at the station (Durchsage)', `Hörtext: Thema mit Textsorte übernommen (${ht})`)
+  pruefe(ht === 'Lost at the station', `Hörtext: Thema übernommen (${ht})`)
+  pruefe(/Durchsage/.test(await p.locator('[data-hoertext-format]').inputValue()), 'Hörtext: Textsorte „Durchsage“ gewählt')
   pruefe(/Durchsage/.test(await p.locator('[data-hoertext-lernziel]').inputValue()), 'Hörtext: Lernziel übernommen')
   await p.screenshot({ path: join(out, '3-hoertext.png') })
-  await p.locator('[data-hoertext-anlegen]').click()
-  const thema = p.locator('input').filter({ has: p.locator('xpath=self::*[@value="Lost at the station (Durchsage)"]') })
+  await p.locator('[data-schritt="text"]').click()
+  await p.locator('[data-hoertext-ki]').click()
+  await p.waitForFunction(() => /Oxford/.test(document.querySelector('textarea[data-hoertext-skript]')?.value ?? ''), null, { timeout: 20000 })
+  await p.locator('[data-schritt="teilen"]').click()
+  await p.locator('[data-hoertext-arbeitsblatt]').click()
   const ok = await p
-    .waitForFunction(() => [...document.querySelectorAll('input, textarea')].some((e) => e.value === 'Lost at the station (Durchsage)'), null, { timeout: 20000 })
+    .waitForFunction(() => [...document.querySelectorAll('input, textarea')].some((e) => e.value === 'Lost at the station'), null, { timeout: 20000 })
     .then(
       () => true,
       () => false
     )
-  pruefe(ok || (await thema.count()) > 0, 'Arbeitsblatt mit dem Thema des Hörtexts geöffnet')
+  pruefe(ok, 'Arbeitsblatt mit dem Thema des Hörtexts geöffnet')
   await p.screenshot({ path: join(out, '4-arbeitsblatt.png') })
+  const eigene = await api('hoertexte:eigene')
+  hoertextId = eigene.find((h) => h.thema === 'Lost at the station')?.id
+  pruefe(Boolean(hoertextId), 'eigener Hörtext gespeichert')
   pruefe(fehler.length === 0, `keine Fehler auf der Seite ${fehler.join(' | ')}`)
 } catch (e) {
   pruefe(false, `Ablauf abgebrochen – ${e.message.split('\n').slice(0, 6).join(' | ')}`)
   for (const [i, seite] of ctx.pages().entries()) await seite.screenshot({ path: join(out, `fehler-${i}.png`) }).catch(() => undefined)
 } finally {
   if (videoId) await api('lernvideos:korb', videoId, true).catch(() => undefined)
+  if (hoertextId) await api('hoertexte:eigenen-korb', hoertextId, true).catch(() => undefined)
   if (kurs) await ctx.request.post(`${A}/server/vokabeln/${kurs}/loeschen`, { headers: KOPF, data: { klassenkurs: true } }).catch(() => undefined)
   if (gruppe?.id) await post('/server/lerngruppen/loeschen', { id: gruppe.id }).catch(() => undefined)
   for (const id of zuLoeschen) await post('/server/verwaltung/nutzer-loeschen', { id }).catch(() => undefined)

@@ -78,50 +78,395 @@ const VERSCHLUESSELT = 'AES-256-GCM (PC: Datenschlüssel per DPAPI; iPad: Schlü
 
 /** Ablagen unter userData (PC und iPad, Online-Exe nur wo angegeben) */
 export const DATEI_ABLAGEN: LokalerSpeicher[] = [
-  { id: 'rueckmeldungen', art: 'ordner', geraete: ['pc', 'ipad'], personenbezug: 'schueler', inhalt: 'Rückmeldungen: Namen, Schülertexte, Einstufungen, Noten', schutz: VERSCHLUESSELT, quellen: [DOKUMENTE] },
-  { id: 'elternbriefe', art: 'ordner', geraete: ['pc', 'ipad'], personenbezug: 'schueler', inhalt: 'Elternbriefe: Namen der Kinder, Anlässe', schutz: VERSCHLUESSELT, quellen: [DOKUMENTE] },
-  { id: 'nachteilsausgleiche', art: 'ordner', geraete: ['pc', 'ipad'], personenbezug: 'schueler', inhalt: 'gemerkte Nachteilsausgleiche je Person (Name, Maßnahmen)', schutz: VERSCHLUESSELT, quellen: [DOKUMENTE] },
+  {
+    id: 'rueckmeldungen',
+    art: 'ordner',
+    geraete: ['pc', 'ipad'],
+    personenbezug: 'schueler',
+    inhalt: 'Rückmeldungen: Namen, Schülertexte, Einstufungen, Noten',
+    schutz: VERSCHLUESSELT,
+    quellen: [DOKUMENTE]
+  },
+  {
+    id: 'elternbriefe',
+    art: 'ordner',
+    geraete: ['pc', 'ipad'],
+    personenbezug: 'schueler',
+    inhalt: 'Elternbriefe: Namen der Kinder, Anlässe',
+    schutz: VERSCHLUESSELT,
+    quellen: [DOKUMENTE]
+  },
+  {
+    id: 'nachteilsausgleiche',
+    art: 'ordner',
+    geraete: ['pc', 'ipad'],
+    personenbezug: 'schueler',
+    inhalt: 'gemerkte Nachteilsausgleiche je Person (Name, Maßnahmen)',
+    schutz: VERSCHLUESSELT,
+    quellen: [DOKUMENTE]
+  },
   // Papierkorb (09.12.2026): gelöschtes Material 30 Tage – auch Elternbriefe, daher verschlüsselt; Rückmeldungen nie
-  { id: 'papierkorb', art: 'ordner', geraete: ['pc', 'ipad'], personenbezug: 'schueler', inhalt: 'gelöschtes Material für 30 Tage (Arbeitsblätter, Tests, Tafelbilder, Elternbriefe – keine Rückmeldungen)', schutz: VERSCHLUESSELT, quellen: ['src/main/services/storage/papierkorb.ts'] },
-  { id: 'sicherungen', art: 'ordner', geraete: ['pc'], personenbezug: 'schueler', inhalt: 'tägliche Sicherungen (Kopien aller Ablagen)', schutz: 'nur verschlüsselt (Umschlag mit dem Datenschlüssel)', quellen: ['src/main/services/storage/autoSicherung.ts'] },
-  { id: 'bewertungstabellen', art: 'ordner', geraete: ['pc', 'ipad'], personenbezug: 'keiner', inhalt: 'Vorlagen für Bewertungstabellen (Kriterien)', schutz: 'Klartext', quellen: [DOKUMENTE] },
+  {
+    id: 'papierkorb',
+    art: 'ordner',
+    geraete: ['pc', 'ipad'],
+    personenbezug: 'schueler',
+    inhalt: 'gelöschtes Material für 30 Tage (Arbeitsblätter, Tests, Tafelbilder, Elternbriefe – keine Rückmeldungen)',
+    schutz: VERSCHLUESSELT,
+    quellen: ['src/main/services/storage/papierkorb.ts']
+  },
+  {
+    id: 'sicherungen',
+    art: 'ordner',
+    geraete: ['pc'],
+    personenbezug: 'schueler',
+    inhalt: 'tägliche Sicherungen (Kopien aller Ablagen)',
+    schutz: 'nur verschlüsselt (Umschlag mit dem Datenschlüssel)',
+    quellen: ['src/main/services/storage/autoSicherung.ts']
+  },
+  {
+    id: 'bewertungstabellen',
+    art: 'ordner',
+    geraete: ['pc', 'ipad'],
+    personenbezug: 'keiner',
+    inhalt: 'Vorlagen für Bewertungstabellen (Kriterien)',
+    schutz: 'Klartext',
+    quellen: [DOKUMENTE]
+  },
   { id: 'tafelbilder', art: 'ordner', geraete: ['pc', 'ipad'], personenbezug: 'keiner', inhalt: 'Tafelbilder', schutz: 'Klartext', quellen: [DOKUMENTE] },
-  { id: 'arbeitsblaetter', art: 'ordner', geraete: ['pc', 'ipad'], personenbezug: 'keiner', inhalt: 'Arbeitsblätter', schutz: 'Klartext', quellen: ['src/main/services/storage/worksheets.ts'] },
-  { id: 'vokabeltests', art: 'ordner', geraete: ['pc', 'ipad'], personenbezug: 'keiner', inhalt: 'Vokabeltests', schutz: 'Klartext', quellen: ['src/main/services/storage/vocabTests.ts'] },
-  { id: 'klassenarbeiten', art: 'ordner', geraete: ['pc', 'ipad'], personenbezug: 'keiner', inhalt: 'Klassenarbeiten (Aufgaben, keine Ergebnisse)', schutz: 'Klartext', quellen: ['src/main/services/storage/exams.ts'] },
-  { id: 'grammatiktests', art: 'ordner', geraete: ['pc', 'ipad'], personenbezug: 'keiner', inhalt: 'Grammatiktests', schutz: 'Klartext', quellen: ['src/main/services/storage/grammarTests.ts'] },
-  { id: 'lernzielkontrollen', art: 'ordner', geraete: ['pc', 'ipad'], personenbezug: 'keiner', inhalt: 'Lernzielkontrollen', schutz: 'Klartext', quellen: ['src/main/services/storage/kurztests.ts'] },
-  { id: 'piktogramme', art: 'ordner', geraete: ['pc', 'ipad'], personenbezug: 'keiner', inhalt: 'eigene Piktogramme', schutz: 'Klartext', quellen: ['src/main/services/storage/pictograms.ts'] },
-  { id: 'lernvideos', art: 'ordner', geraete: ['pc', 'ipad'], personenbezug: 'keiner', inhalt: 'Lernvideos: Drehbuch, Kontrollfragen, Zielgruppe (Lerngruppe nur mit Name, Vorwissen ohne Namen)', schutz: 'Klartext', quellen: ['src/main/services/storage/lernvideos.ts'] },
-  { id: 'lernvideo-medien', art: 'ordner', geraete: ['pc', 'ipad'], personenbezug: 'keiner', inhalt: 'Videodateien der Lernvideos (eigene Aufnahmen, NotebookLM)', schutz: 'Klartext', quellen: ['src/main/services/storage/lernvideos.ts'] },
-  { id: 'hoertexte', art: 'ordner', geraete: ['pc', 'ipad'], personenbezug: 'keiner', inhalt: 'vertonte Hörtexte (MP3)', schutz: 'Klartext', quellen: ['src/main/services/audio/elevenlabs.ts', 'src/main/services/audio/importAudio.ts'] },
-  { id: 'medienbank', art: 'ordner', geraete: ['pc', 'ipad'], personenbezug: 'keiner', inhalt: 'Beispielbilder und Aussprache der Vokabeln', schutz: 'Klartext', quellen: ['src/main/services/storage/medienbank.ts'] },
-  { id: 'lehrwerke', art: 'ordner', geraete: ['pc', 'ipad'], personenbezug: 'keiner', inhalt: 'Lehrwerke und Vokabellisten', schutz: 'Klartext', quellen: ['src/main/services/storage/textbooks.ts', 'src/main/services/storage/verbListen.ts'] },
-  { id: 'lehrwerke-grammatik', art: 'ordner', geraete: ['pc', 'ipad'], personenbezug: 'keiner', inhalt: 'Grammatikformen der Lehrwerke', schutz: 'Klartext', quellen: ['src/main/services/storage/lehrwerkGrammatik.ts'] },
-  { id: 'maskottchen', art: 'ordner', geraete: ['pc', 'ipad'], personenbezug: 'keiner', inhalt: 'Maskottchen (Bilder)', schutz: 'Klartext', quellen: ['src/main/services/storage/maskottchen.ts'] },
-  { id: 'ki', art: 'ordner', geraete: [], personenbezug: 'lehrkraft', inhalt: 'nur Server: Anmeldung der KI-Programme je Nutzer', schutz: 'auf dem Server', quellen: ['src/main/services/ai/cli.ts'] },
-  { id: 'settings.json', art: 'datei', geraete: ['pc', 'ipad', 'online'], personenbezug: 'lehrkraft', inhalt: 'Einstellungen: Name der Lehrkraft, Schule, IServ-Benutzername – keine Schülerdaten', schutz: 'Klartext (eigene Angaben)', quellen: ['src/main/services/storage/settings.ts'] },
-  { id: 'secrets.json', art: 'datei', geraete: ['pc', 'ipad'], personenbezug: 'lehrkraft', inhalt: 'API-Schlüssel', schutz: 'PC: DPAPI je Eintrag; iPad: Schlüsselbund', quellen: ['src/main/services/storage/settings.ts'] },
-  { id: 'datenschluessel.bin', art: 'datei', geraete: ['pc'], personenbezug: 'keiner', inhalt: 'Datenschlüssel der Verschlüsselung', schutz: 'DPAPI (safeStorage); nie in einer Sicherung', quellen: ['src/main/services/storage/ruhend.ts'] },
-  { id: 'logo.png', art: 'datei', geraete: ['pc', 'ipad'], personenbezug: 'keiner', inhalt: 'Schullogo', schutz: 'Klartext', quellen: ['src/main/services/storage/branding.ts'] },
-  { id: 'unterschrift.png', art: 'datei', geraete: ['pc', 'ipad'], personenbezug: 'lehrkraft', inhalt: 'Unterschrift der Lehrkraft für Elternbriefe', schutz: 'Klartext (eigene Daten)', quellen: ['src/main/services/storage/branding.ts'] },
-  { id: 'worksheet-designs.json', art: 'datei', geraete: ['pc', 'ipad'], personenbezug: 'keiner', inhalt: 'Designvorlagen', schutz: 'Klartext', quellen: ['src/main/services/storage/designs.ts'] },
-  { id: 'worksheet-designs-version.json', art: 'datei', geraete: ['pc', 'ipad'], personenbezug: 'keiner', inhalt: 'Fassung der Designvorlagen', schutz: 'Klartext', quellen: ['src/main/services/storage/designs.ts'] },
-  { id: 'model-cache.json', art: 'datei', geraete: ['pc', 'ipad'], personenbezug: 'keiner', inhalt: 'Modelllisten der Anbieter', schutz: 'Klartext', quellen: ['src/main/services/ai/models.ts'] },
-  { id: 'themenbereiche.json', art: 'datei', geraete: ['pc', 'ipad'], personenbezug: 'keiner', inhalt: 'Themenbereiche und Zuordnung der Materialien', schutz: 'Klartext', quellen: ['src/main/services/storage/themen.ts'] },
-  { id: 'quellen-ablehnungen.json', art: 'datei', geraete: ['pc', 'ipad'], personenbezug: 'keiner', inhalt: 'abgelehnte Quellen', schutz: 'Klartext', quellen: ['src/main/services/storage/quellenAblehnungen.ts'] },
-  { id: 'vocab-library.json', art: 'datei', geraete: ['pc', 'ipad'], personenbezug: 'keiner', inhalt: 'eigene Vokabellisten', schutz: 'Klartext', quellen: ['src/main/services/storage/settings.ts'] },
-  { id: 'verbrauch.json', art: 'datei', geraete: ['pc', 'ipad'], personenbezug: 'keiner', inhalt: 'KI-Verbrauchszähler', schutz: 'Klartext', quellen: ['src/main/services/ai/verbrauch.ts'] },
-  { id: 'aussprache-woerterbuecher.json', art: 'datei', geraete: ['pc', 'ipad'], personenbezug: 'keiner', inhalt: 'Kennungen der Aussprache-Wörterbücher', schutz: 'Klartext', quellen: ['src/main/services/audio/elevenlabs.ts'] },
-  { id: 'protokoll.log', art: 'datei', geraete: ['pc', 'ipad'], personenbezug: 'keiner', inhalt: 'Fehlerprotokoll (Meldungen entschärft, keine Inhalte)', schutz: 'Klartext', quellen: ['src/main/services/protokoll.ts'] },
-  { id: 'fenster.json', art: 'datei', geraete: ['pc', 'online'], personenbezug: 'keiner', inhalt: 'Fensterlage', schutz: 'Klartext', quellen: ['src/main/index.ts', 'src/client/main.ts'] },
-  { id: 'server.txt', art: 'datei', geraete: ['online'], personenbezug: 'keiner', inhalt: 'Adresse des Schulservers (optional)', schutz: 'Klartext', quellen: ['src/client/main.ts'] },
-  { id: 'iserv-passwort.bin', art: 'datei', geraete: ['online'], personenbezug: 'lehrkraft', inhalt: 'IServ-Passwort der Lehrkraft', schutz: 'DPAPI (safeStorage)', quellen: ['src/client/main.ts'] },
-  { id: 'KI-Arbeitsordner (tmp)', art: 'tmp', geraete: ['pc'], personenbezug: 'schueler', inhalt: 'Eingaben an die KI-Programme (Abo-Zugang), flüchtig', schutz: 'nach dem Auftrag gelöscht, Reste beim Start (cleanupWorkDirs)', quellen: ['src/main/services/ai/cli.ts'] },
-  { id: 'PDF-Zwischendateien (tmp)', art: 'tmp', geraete: ['pc'], personenbezug: 'schueler', inhalt: 'HTML für den PDF-Druck, flüchtig', schutz: 'nach dem Druck gelöscht', quellen: ['src/main/services/export/pdf.ts', 'src/main/services/export/fillablePdf.ts'] },
-  { id: 'Dokumente/Sicherungen', art: 'dokumente', geraete: ['ipad'], personenbezug: 'schueler', inhalt: 'tägliche Sicherungen der iPad-App', schutz: 'nur verschlüsselt (Umschlag, Schlüssel im Schlüsselbund)', quellen: ['src/mobil/sicherung/autoSicherung.ts'] },
-  { id: 'Dokumente/Schulmaterial', art: 'dokumente', geraete: ['ipad'], personenbezug: 'schueler', inhalt: 'ausdrückliche Ausgaben (PDF, Word, MP3) – bei Rückmeldungen/Elternbriefen personenbezogen', schutz: 'bewusster Export der Lehrkraft, nicht verschlüsselt', quellen: ['src/mobil/umgebung.ts'] },
-  { id: 'Schlüsselbund (secrets, iserv, datenschluessel)', art: 'schluesselbund', geraete: ['ipad'], personenbezug: 'lehrkraft', inhalt: 'API-Schlüssel, IServ-Passwort, Datenschlüssel', schutz: 'iOS-Schlüsselbund, ThisDeviceOnly', quellen: ['src/mobil/plugins.ts', 'src/mobil/vfs/ruhendIos.ts'] }
+  {
+    id: 'arbeitsblaetter',
+    art: 'ordner',
+    geraete: ['pc', 'ipad'],
+    personenbezug: 'keiner',
+    inhalt: 'Arbeitsblätter',
+    schutz: 'Klartext',
+    quellen: ['src/main/services/storage/worksheets.ts']
+  },
+  {
+    id: 'vokabeltests',
+    art: 'ordner',
+    geraete: ['pc', 'ipad'],
+    personenbezug: 'keiner',
+    inhalt: 'Vokabeltests',
+    schutz: 'Klartext',
+    quellen: ['src/main/services/storage/vocabTests.ts']
+  },
+  {
+    id: 'klassenarbeiten',
+    art: 'ordner',
+    geraete: ['pc', 'ipad'],
+    personenbezug: 'keiner',
+    inhalt: 'Klassenarbeiten (Aufgaben, keine Ergebnisse)',
+    schutz: 'Klartext',
+    quellen: ['src/main/services/storage/exams.ts']
+  },
+  {
+    id: 'grammatiktests',
+    art: 'ordner',
+    geraete: ['pc', 'ipad'],
+    personenbezug: 'keiner',
+    inhalt: 'Grammatiktests',
+    schutz: 'Klartext',
+    quellen: ['src/main/services/storage/grammarTests.ts']
+  },
+  {
+    id: 'lernzielkontrollen',
+    art: 'ordner',
+    geraete: ['pc', 'ipad'],
+    personenbezug: 'keiner',
+    inhalt: 'Lernzielkontrollen',
+    schutz: 'Klartext',
+    quellen: ['src/main/services/storage/kurztests.ts']
+  },
+  {
+    id: 'piktogramme',
+    art: 'ordner',
+    geraete: ['pc', 'ipad'],
+    personenbezug: 'keiner',
+    inhalt: 'eigene Piktogramme',
+    schutz: 'Klartext',
+    quellen: ['src/main/services/storage/pictograms.ts']
+  },
+  {
+    id: 'lernvideos',
+    art: 'ordner',
+    geraete: ['pc', 'ipad'],
+    personenbezug: 'keiner',
+    inhalt: 'Lernvideos: Drehbuch, Kontrollfragen, Zielgruppe (Lerngruppe nur mit Name, Vorwissen ohne Namen)',
+    schutz: 'Klartext',
+    quellen: ['src/main/services/storage/lernvideos.ts']
+  },
+  {
+    id: 'hoertext-app',
+    art: 'ordner',
+    geraete: ['pc', 'ipad'],
+    personenbezug: 'keiner',
+    inhalt: 'Eigene Hörtexte: Skript, Stimmen, Kontrollfragen, Zielgruppe (Lerngruppe nur mit Name, Vorwissen ohne Namen); Aufnahme im Ordner hoertexte',
+    schutz: 'Klartext',
+    quellen: ['src/main/services/storage/eigeneHoertexte.ts']
+  },
+  {
+    id: 'lernvideo-medien',
+    art: 'ordner',
+    geraete: ['pc', 'ipad'],
+    personenbezug: 'keiner',
+    inhalt: 'Videodateien der Lernvideos (eigene Aufnahmen, NotebookLM)',
+    schutz: 'Klartext',
+    quellen: ['src/main/services/storage/lernvideos.ts']
+  },
+  {
+    id: 'hoertexte',
+    art: 'ordner',
+    geraete: ['pc', 'ipad'],
+    personenbezug: 'keiner',
+    inhalt: 'vertonte Hörtexte (MP3)',
+    schutz: 'Klartext',
+    quellen: ['src/main/services/audio/elevenlabs.ts', 'src/main/services/audio/importAudio.ts']
+  },
+  {
+    id: 'medienbank',
+    art: 'ordner',
+    geraete: ['pc', 'ipad'],
+    personenbezug: 'keiner',
+    inhalt: 'Beispielbilder und Aussprache der Vokabeln',
+    schutz: 'Klartext',
+    quellen: ['src/main/services/storage/medienbank.ts']
+  },
+  {
+    id: 'lehrwerke',
+    art: 'ordner',
+    geraete: ['pc', 'ipad'],
+    personenbezug: 'keiner',
+    inhalt: 'Lehrwerke und Vokabellisten',
+    schutz: 'Klartext',
+    quellen: ['src/main/services/storage/textbooks.ts', 'src/main/services/storage/verbListen.ts']
+  },
+  {
+    id: 'lehrwerke-grammatik',
+    art: 'ordner',
+    geraete: ['pc', 'ipad'],
+    personenbezug: 'keiner',
+    inhalt: 'Grammatikformen der Lehrwerke',
+    schutz: 'Klartext',
+    quellen: ['src/main/services/storage/lehrwerkGrammatik.ts']
+  },
+  {
+    id: 'maskottchen',
+    art: 'ordner',
+    geraete: ['pc', 'ipad'],
+    personenbezug: 'keiner',
+    inhalt: 'Maskottchen (Bilder)',
+    schutz: 'Klartext',
+    quellen: ['src/main/services/storage/maskottchen.ts']
+  },
+  {
+    id: 'ki',
+    art: 'ordner',
+    geraete: [],
+    personenbezug: 'lehrkraft',
+    inhalt: 'nur Server: Anmeldung der KI-Programme je Nutzer',
+    schutz: 'auf dem Server',
+    quellen: ['src/main/services/ai/cli.ts']
+  },
+  {
+    id: 'settings.json',
+    art: 'datei',
+    geraete: ['pc', 'ipad', 'online'],
+    personenbezug: 'lehrkraft',
+    inhalt: 'Einstellungen: Name der Lehrkraft, Schule, IServ-Benutzername – keine Schülerdaten',
+    schutz: 'Klartext (eigene Angaben)',
+    quellen: ['src/main/services/storage/settings.ts']
+  },
+  {
+    id: 'secrets.json',
+    art: 'datei',
+    geraete: ['pc', 'ipad'],
+    personenbezug: 'lehrkraft',
+    inhalt: 'API-Schlüssel',
+    schutz: 'PC: DPAPI je Eintrag; iPad: Schlüsselbund',
+    quellen: ['src/main/services/storage/settings.ts']
+  },
+  {
+    id: 'datenschluessel.bin',
+    art: 'datei',
+    geraete: ['pc'],
+    personenbezug: 'keiner',
+    inhalt: 'Datenschlüssel der Verschlüsselung',
+    schutz: 'DPAPI (safeStorage); nie in einer Sicherung',
+    quellen: ['src/main/services/storage/ruhend.ts']
+  },
+  {
+    id: 'logo.png',
+    art: 'datei',
+    geraete: ['pc', 'ipad'],
+    personenbezug: 'keiner',
+    inhalt: 'Schullogo',
+    schutz: 'Klartext',
+    quellen: ['src/main/services/storage/branding.ts']
+  },
+  {
+    id: 'unterschrift.png',
+    art: 'datei',
+    geraete: ['pc', 'ipad'],
+    personenbezug: 'lehrkraft',
+    inhalt: 'Unterschrift der Lehrkraft für Elternbriefe',
+    schutz: 'Klartext (eigene Daten)',
+    quellen: ['src/main/services/storage/branding.ts']
+  },
+  {
+    id: 'worksheet-designs.json',
+    art: 'datei',
+    geraete: ['pc', 'ipad'],
+    personenbezug: 'keiner',
+    inhalt: 'Designvorlagen',
+    schutz: 'Klartext',
+    quellen: ['src/main/services/storage/designs.ts']
+  },
+  {
+    id: 'worksheet-designs-version.json',
+    art: 'datei',
+    geraete: ['pc', 'ipad'],
+    personenbezug: 'keiner',
+    inhalt: 'Fassung der Designvorlagen',
+    schutz: 'Klartext',
+    quellen: ['src/main/services/storage/designs.ts']
+  },
+  {
+    id: 'model-cache.json',
+    art: 'datei',
+    geraete: ['pc', 'ipad'],
+    personenbezug: 'keiner',
+    inhalt: 'Modelllisten der Anbieter',
+    schutz: 'Klartext',
+    quellen: ['src/main/services/ai/models.ts']
+  },
+  {
+    id: 'themenbereiche.json',
+    art: 'datei',
+    geraete: ['pc', 'ipad'],
+    personenbezug: 'keiner',
+    inhalt: 'Themenbereiche und Zuordnung der Materialien',
+    schutz: 'Klartext',
+    quellen: ['src/main/services/storage/themen.ts']
+  },
+  {
+    id: 'quellen-ablehnungen.json',
+    art: 'datei',
+    geraete: ['pc', 'ipad'],
+    personenbezug: 'keiner',
+    inhalt: 'abgelehnte Quellen',
+    schutz: 'Klartext',
+    quellen: ['src/main/services/storage/quellenAblehnungen.ts']
+  },
+  {
+    id: 'vocab-library.json',
+    art: 'datei',
+    geraete: ['pc', 'ipad'],
+    personenbezug: 'keiner',
+    inhalt: 'eigene Vokabellisten',
+    schutz: 'Klartext',
+    quellen: ['src/main/services/storage/settings.ts']
+  },
+  {
+    id: 'verbrauch.json',
+    art: 'datei',
+    geraete: ['pc', 'ipad'],
+    personenbezug: 'keiner',
+    inhalt: 'KI-Verbrauchszähler',
+    schutz: 'Klartext',
+    quellen: ['src/main/services/ai/verbrauch.ts']
+  },
+  {
+    id: 'aussprache-woerterbuecher.json',
+    art: 'datei',
+    geraete: ['pc', 'ipad'],
+    personenbezug: 'keiner',
+    inhalt: 'Kennungen der Aussprache-Wörterbücher',
+    schutz: 'Klartext',
+    quellen: ['src/main/services/audio/elevenlabs.ts']
+  },
+  {
+    id: 'protokoll.log',
+    art: 'datei',
+    geraete: ['pc', 'ipad'],
+    personenbezug: 'keiner',
+    inhalt: 'Fehlerprotokoll (Meldungen entschärft, keine Inhalte)',
+    schutz: 'Klartext',
+    quellen: ['src/main/services/protokoll.ts']
+  },
+  {
+    id: 'fenster.json',
+    art: 'datei',
+    geraete: ['pc', 'online'],
+    personenbezug: 'keiner',
+    inhalt: 'Fensterlage',
+    schutz: 'Klartext',
+    quellen: ['src/main/index.ts', 'src/client/main.ts']
+  },
+  {
+    id: 'server.txt',
+    art: 'datei',
+    geraete: ['online'],
+    personenbezug: 'keiner',
+    inhalt: 'Adresse des Schulservers (optional)',
+    schutz: 'Klartext',
+    quellen: ['src/client/main.ts']
+  },
+  {
+    id: 'iserv-passwort.bin',
+    art: 'datei',
+    geraete: ['online'],
+    personenbezug: 'lehrkraft',
+    inhalt: 'IServ-Passwort der Lehrkraft',
+    schutz: 'DPAPI (safeStorage)',
+    quellen: ['src/client/main.ts']
+  },
+  {
+    id: 'KI-Arbeitsordner (tmp)',
+    art: 'tmp',
+    geraete: ['pc'],
+    personenbezug: 'schueler',
+    inhalt: 'Eingaben an die KI-Programme (Abo-Zugang), flüchtig',
+    schutz: 'nach dem Auftrag gelöscht, Reste beim Start (cleanupWorkDirs)',
+    quellen: ['src/main/services/ai/cli.ts']
+  },
+  {
+    id: 'PDF-Zwischendateien (tmp)',
+    art: 'tmp',
+    geraete: ['pc'],
+    personenbezug: 'schueler',
+    inhalt: 'HTML für den PDF-Druck, flüchtig',
+    schutz: 'nach dem Druck gelöscht',
+    quellen: ['src/main/services/export/pdf.ts', 'src/main/services/export/fillablePdf.ts']
+  },
+  {
+    id: 'Dokumente/Sicherungen',
+    art: 'dokumente',
+    geraete: ['ipad'],
+    personenbezug: 'schueler',
+    inhalt: 'tägliche Sicherungen der iPad-App',
+    schutz: 'nur verschlüsselt (Umschlag, Schlüssel im Schlüsselbund)',
+    quellen: ['src/mobil/sicherung/autoSicherung.ts']
+  },
+  {
+    id: 'Dokumente/Schulmaterial',
+    art: 'dokumente',
+    geraete: ['ipad'],
+    personenbezug: 'schueler',
+    inhalt: 'ausdrückliche Ausgaben (PDF, Word, MP3) – bei Rückmeldungen/Elternbriefen personenbezogen',
+    schutz: 'bewusster Export der Lehrkraft, nicht verschlüsselt',
+    quellen: ['src/mobil/umgebung.ts']
+  },
+  {
+    id: 'Schlüsselbund (secrets, iserv, datenschluessel)',
+    art: 'schluesselbund',
+    geraete: ['ipad'],
+    personenbezug: 'lehrkraft',
+    inhalt: 'API-Schlüssel, IServ-Passwort, Datenschlüssel',
+    schutz: 'iOS-Schlüsselbund, ThisDeviceOnly',
+    quellen: ['src/mobil/plugins.ts', 'src/mobil/vfs/ruhendIos.ts']
+  }
 ]
 
 /** Web-Speicher (localStorage, sessionStorage, IndexedDB, Cookies) */
@@ -135,17 +480,106 @@ export const BROWSER_SPEICHER: LokalerSpeicher[] = [
     schutz: 'Rückmeldung/Elternbrief ENTSCHÄRFT: ohne Eingaben und ohne Titel (shared/auftraege.ts); beim Abmelden gelöscht',
     quellen: ['src/renderer/src/shared/auftraege.ts']
   },
-  { id: 'klassenspiel-klang', art: 'localStorage', geraete: ['pc', 'ipad', 'browser', 'online'], personenbezug: 'keiner', inhalt: 'Klang am Beamer: an/aus, Lautstärke Musik und Geräusche (20.11.2026)', schutz: 'Klartext', quellen: ['src/renderer/src/modules/lernen/klassenspiel/klangbild.ts'] },
-  { id: 'onlinetest-*', art: 'localStorage', geraete: ['browser'], personenbezug: 'schueler', inhalt: 'eigene Antworten des Kindes bis zur Abgabe (Schutz vor Verbindungsabbruch)', schutz: 'nach Abgabe und beim Abmelden gelöscht', quellen: ['src/renderer/src/modules/onlinetest/SchuelerBereich.tsx'] },
-  { id: 'sa-regal-daten-*', art: 'sessionStorage', geraete: ['browser'], personenbezug: 'schueler', inhalt: 'Lernstand des Kindes (Regal), Zwischenspeicher der Sitzung', schutz: 'nur Sitzung, beim Abmelden gelöscht', quellen: ['src/renderer/src/modules/lernen/regal/regalDaten.ts'] },
-  { id: 'sa-termin-onlinetests', art: 'localStorage', geraete: ['browser', 'online'], personenbezug: 'keiner', inhalt: 'Test zum Termin: Kurs, Vokabeltest-Kennung, Lerngruppen-Kennung, Termin und Einstellungen eines noch anzulegenden Onlinetests (keine Namen, keine Inhalte)', schutz: 'gelöscht, sobald der Onlinetest angelegt ist', quellen: ['src/renderer/src/shell/TestErstellen.tsx'] },
-  { id: 'sa-zugang-gemeldet', art: 'sessionStorage', geraete: ['browser'], personenbezug: 'keiner', inhalt: 'Merker „Zugang (Home-Bildschirm/Browser) in dieser Sitzung schon gemeldet“ – nur „1“', schutz: 'nur Sitzung', quellen: ['src/renderer/src/modules/onlinetest/erinnerungenGeraet.ts'] },
-  { id: 'schulapps-netz-token', art: 'localStorage', geraete: ['browser'], personenbezug: 'keiner', inhalt: 'Anmeldung am Netzzugang des PCs (Zugang, kein Inhalt)', schutz: 'Klartext', quellen: ['src/renderer/src/shared/netzZugang.ts'] },
-  { id: 'Sitzungs-Cookie', art: 'cookie', geraete: ['browser', 'online'], personenbezug: 'keiner', inhalt: 'Sitzung am Schulserver', schutz: 'HttpOnly; Online-Exe: Partition persist:schulapps-online', quellen: ['src/client/main.ts'] },
-  { id: 'schulapps.secrets*', art: 'localStorage', geraete: ['ipad'], personenbezug: 'lehrkraft', inhalt: 'nur Browser-Prüfbuild: Ersatz des Schlüsselbunds', schutz: 'im Betrieb nie benutzt (Schlüsselbund)', quellen: ['src/mobil/plugins.ts'] },
-  { id: 'schulapps-lernvideo', art: 'indexedDB', geraete: ['browser', 'online'], personenbezug: 'keiner', inhalt: 'Lernvideos: Griff auf den verbundenen Download-Ordner (nur Lesen, Edge/Chrome; NotebookLM-Rückweg, 10.12.2026) – kein Dateiinhalt', schutz: 'Browserprofil; Leserecht fragt der Browser nach jedem Neustart erneut ab; „Ordner trennen" löscht den Eintrag', quellen: ['src/renderer/src/modules/lernvideos/downloadOrdner.ts'] },
-  { id: 'schulapps-ruhend', art: 'indexedDB', geraete: ['ipad'], personenbezug: 'keiner', inhalt: 'nur Browser-Prüfbuild: Datenschlüssel als nicht auslesbarer CryptoKey', schutz: 'schwächer als der Schlüsselbund (Browserprofil)', quellen: ['src/mobil/vfs/ruhendIos.ts'] },
-  { id: 'schulapps.pcKi.*', art: 'localStorage', geraete: ['ipad'], personenbezug: 'keiner', inhalt: 'KI-Stand des PCs, offene Aufträge (nur Fingerabdruck und Kanal), Gerätekennung', schutz: 'Klartext', quellen: ['src/mobil/start.ts'] },
+  {
+    id: 'klassenspiel-klang',
+    art: 'localStorage',
+    geraete: ['pc', 'ipad', 'browser', 'online'],
+    personenbezug: 'keiner',
+    inhalt: 'Klang am Beamer: an/aus, Lautstärke Musik und Geräusche (20.11.2026)',
+    schutz: 'Klartext',
+    quellen: ['src/renderer/src/modules/lernen/klassenspiel/klangbild.ts']
+  },
+  {
+    id: 'onlinetest-*',
+    art: 'localStorage',
+    geraete: ['browser'],
+    personenbezug: 'schueler',
+    inhalt: 'eigene Antworten des Kindes bis zur Abgabe (Schutz vor Verbindungsabbruch)',
+    schutz: 'nach Abgabe und beim Abmelden gelöscht',
+    quellen: ['src/renderer/src/modules/onlinetest/SchuelerBereich.tsx']
+  },
+  {
+    id: 'sa-regal-daten-*',
+    art: 'sessionStorage',
+    geraete: ['browser'],
+    personenbezug: 'schueler',
+    inhalt: 'Lernstand des Kindes (Regal), Zwischenspeicher der Sitzung',
+    schutz: 'nur Sitzung, beim Abmelden gelöscht',
+    quellen: ['src/renderer/src/modules/lernen/regal/regalDaten.ts']
+  },
+  {
+    id: 'sa-termin-onlinetests',
+    art: 'localStorage',
+    geraete: ['browser', 'online'],
+    personenbezug: 'keiner',
+    inhalt:
+      'Test zum Termin: Kurs, Vokabeltest-Kennung, Lerngruppen-Kennung, Termin und Einstellungen eines noch anzulegenden Onlinetests (keine Namen, keine Inhalte)',
+    schutz: 'gelöscht, sobald der Onlinetest angelegt ist',
+    quellen: ['src/renderer/src/shell/TestErstellen.tsx']
+  },
+  {
+    id: 'sa-zugang-gemeldet',
+    art: 'sessionStorage',
+    geraete: ['browser'],
+    personenbezug: 'keiner',
+    inhalt: 'Merker „Zugang (Home-Bildschirm/Browser) in dieser Sitzung schon gemeldet“ – nur „1“',
+    schutz: 'nur Sitzung',
+    quellen: ['src/renderer/src/modules/onlinetest/erinnerungenGeraet.ts']
+  },
+  {
+    id: 'schulapps-netz-token',
+    art: 'localStorage',
+    geraete: ['browser'],
+    personenbezug: 'keiner',
+    inhalt: 'Anmeldung am Netzzugang des PCs (Zugang, kein Inhalt)',
+    schutz: 'Klartext',
+    quellen: ['src/renderer/src/shared/netzZugang.ts']
+  },
+  {
+    id: 'Sitzungs-Cookie',
+    art: 'cookie',
+    geraete: ['browser', 'online'],
+    personenbezug: 'keiner',
+    inhalt: 'Sitzung am Schulserver',
+    schutz: 'HttpOnly; Online-Exe: Partition persist:schulapps-online',
+    quellen: ['src/client/main.ts']
+  },
+  {
+    id: 'schulapps.secrets*',
+    art: 'localStorage',
+    geraete: ['ipad'],
+    personenbezug: 'lehrkraft',
+    inhalt: 'nur Browser-Prüfbuild: Ersatz des Schlüsselbunds',
+    schutz: 'im Betrieb nie benutzt (Schlüsselbund)',
+    quellen: ['src/mobil/plugins.ts']
+  },
+  {
+    id: 'schulapps-lernvideo',
+    art: 'indexedDB',
+    geraete: ['browser', 'online'],
+    personenbezug: 'keiner',
+    inhalt: 'Lernvideos: Griff auf den verbundenen Download-Ordner (nur Lesen, Edge/Chrome; NotebookLM-Rückweg, 10.12.2026) – kein Dateiinhalt',
+    schutz: 'Browserprofil; Leserecht fragt der Browser nach jedem Neustart erneut ab; „Ordner trennen" löscht den Eintrag',
+    quellen: ['src/renderer/src/modules/lernvideos/downloadOrdner.ts']
+  },
+  {
+    id: 'schulapps-ruhend',
+    art: 'indexedDB',
+    geraete: ['ipad'],
+    personenbezug: 'keiner',
+    inhalt: 'nur Browser-Prüfbuild: Datenschlüssel als nicht auslesbarer CryptoKey',
+    schutz: 'schwächer als der Schlüsselbund (Browserprofil)',
+    quellen: ['src/mobil/vfs/ruhendIos.ts']
+  },
+  {
+    id: 'schulapps.pcKi.*',
+    art: 'localStorage',
+    geraete: ['ipad'],
+    personenbezug: 'keiner',
+    inhalt: 'KI-Stand des PCs, offene Aufträge (nur Fingerabdruck und Kanal), Gerätekennung',
+    schutz: 'Klartext',
+    quellen: ['src/mobil/start.ts']
+  },
   {
     id: 'Ansichten, Auswahl, Entwürfe von Unterrichtsmaterial, Zähler',
     art: 'localStorage',
@@ -262,7 +696,9 @@ export const AUFTRAEGE_MIT_PERSONENBEZUG: Readonly<Record<string, string>> = {
 export const BEIM_ABMELDEN_LOESCHEN: readonly string[] = ['schul-apps-auftraege-unterbrochen']
 
 /** Beim Abmelden: Personenbezogenes dieses Kontos aus dem Web-Speicher nehmen */
-export function personenbezogenesAbmelden(speicher: Pick<Storage, 'removeItem'> | undefined = typeof localStorage === 'undefined' ? undefined : localStorage): void {
+export function personenbezogenesAbmelden(
+  speicher: Pick<Storage, 'removeItem'> | undefined = typeof localStorage === 'undefined' ? undefined : localStorage
+): void {
   if (!speicher) return
   for (const k of BEIM_ABMELDEN_LOESCHEN) {
     try {

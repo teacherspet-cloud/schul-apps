@@ -394,6 +394,11 @@ export function buildApi(call: Call, extras: ApiExtras) {
     /** Hörtext-App (10.12.2026, shared/hoertextBestand.ts): alle Hörtexte; Aufnahme in den Papierkorb und zurück */
     hoertexte: {
       liste: () => call<import('./hoertextBestand').HoertextEintrag[]>('hoertexte:liste'),
+      /** Eigene Hörtexte ohne Material (12.12.2026, shared/hoertext.ts) */
+      eigene: () => call<import('./hoertext').EigenerHoertext[]>('hoertexte:eigene'),
+      eigener: (id: string) => call<import('./hoertext').EigenerHoertext | null>('hoertexte:eigener', id),
+      eigenenSpeichern: (h: import('./hoertext').EigenerHoertext) => call<import('./hoertext').EigenerHoertext>('hoertexte:eigenen-speichern', h),
+      eigenenKorb: (id: string, hinein: boolean) => call<import('./hoertext').EigenerHoertext>('hoertexte:eigenen-korb', id, hinein),
       /** Bearbeiteten Hörtext in ein (nicht offenes) Material schreiben */
       setzen: (art: string, docId: string, block: unknown) => call<number>('hoertexte:setzen', art, docId, block),
       /** `offen`: „art:docId" der offenen Materialien – die ändert die Oberfläche selbst */
