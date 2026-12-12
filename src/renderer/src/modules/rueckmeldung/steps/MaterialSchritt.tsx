@@ -8,6 +8,7 @@
  *   Aufgabentext eingeklappt. Fach und Jahrgang kommen aus dem Material und sind dort änderbar.
  * - Darunter die Art der Rückmeldung als eine Zeile und, eingeklappt, „Feinheiten (optional)".
  */
+import { WahlKachel } from '../../../shared/components/WahlKachel'
 import { Badge, Button, Card, Collapse, Container, Group, ScrollArea, Select, SimpleGrid, Stack, Text, Textarea, TextInput, ThemeIcon, Title, UnstyledButton } from '@mantine/core'
 import {
   IconArrowRight,
@@ -305,31 +306,8 @@ function MaterialStart({
   )
 }
 
-/** Große Wahlkachel (auch in „Abgaben": Hochladen / online einreichen) */
-export function Kachel({
-  icon,
-  titel,
-  text,
-  onClick,
-  aktiv,
-  ...rest
-}: { icon: React.ReactNode; titel: string; text: string; onClick: () => void; aktiv?: boolean } & Record<`data-${string}`, string | boolean>): React.JSX.Element {
-  return (
-    <UnstyledButton className="rm-wahlkachel" onClick={onClick} data-aktiv={aktiv || undefined} aria-pressed={aktiv} {...rest}>
-      <Group wrap="nowrap" gap="sm" align="flex-start">
-        <ThemeIcon size={40} variant="light" radius="md">
-          {icon}
-        </ThemeIcon>
-        <div style={{ minWidth: 0 }}>
-          <Text fw={600}>{titel}</Text>
-          <Text size="xs" c="dimmed">
-            {text}
-          </Text>
-        </div>
-      </Group>
-    </UnstyledButton>
-  )
-}
+/** Große Wahlkachel (auch in „Abgaben": Hochladen / online einreichen) – seit 12.12.2026 gemeinsam mit Lernvideos/Hörtexten */
+export const Kachel = WahlKachel
 
 /** Gewähltes Material bzw. eigene Aufgabe als Karte; der Aufgabentext klappt auf */
 function GrundlageKarte({

@@ -3,13 +3,15 @@
  * Prüfung, Vertonung), Videos aus NotebookLM, eigene Dateien und Links – mit Kontrollfragen und QR-Code.
  * Ein Video je Lerngruppe; Basis- bzw. Plus-Fassung auf Knopfdruck. Löschen: Warnung, 30 Tage Papierkorb.
  */
-import { ActionIcon, Alert, Badge, Box, Button, Center, Container, Group, Loader, Menu, Modal, SegmentedControl, Select, Stack, Table, Text, TextInput, Tooltip } from '@mantine/core'
-import { IconDots, IconFileUpload, IconLink, IconMovie, IconPencil, IconPlus, IconRestore, IconSearch, IconSparkles, IconTrash } from '@tabler/icons-react'
+import { ActionIcon, Alert, Badge, Box, Button, Center, Chip, Container, Group, Loader, Menu, Modal, Select, SimpleGrid, Stack, Table, Text, TextInput, Tooltip } from '@mantine/core'
+import { IconBrandYoutube, IconBulb, IconDots, IconFileUpload, IconLink, IconMovie, IconNotebook, IconPencil, IconPlus, IconRestore, IconSearch, IconSparkles, IconTrash } from '@tabler/icons-react'
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { sprecherBereit, dauerText, fuerLernendeFrei, korbBis, LERNVIDEO_KORB_TAGE, liegtImLehrwerk, vorschlaegeFuer, zuordnungenBereinigt, zuordnungSchluessel, type Lernvideo, type VideoArt, type VideoStufe, type Zielgruppe } from '@shared/lernvideo'
+import { sprecherBereit, dauerText, youtubeKennung, zeitSekunden, fuerLernendeFrei, korbBis, LERNVIDEO_KORB_TAGE, liegtImLehrwerk, vorschlaegeFuer, zuordnungenBereinigt, zuordnungSchluessel, type Lernvideo, type VideoArt, type VideoStufe, type Zielgruppe } from '@shared/lernvideo'
 import { AppKopf } from '../../shared/components/AppKopf'
+import { AnsichtWahl, BildPlatzhalter, MedienKachel, MedienRaster, MiniFolie, StatusPunkt, useAnsicht } from '../../shared/components/MedienKachel'
+import { WahlKachel } from '../../shared/components/WahlKachel'
 import { aufServer } from '../../shared/plattform'
-import { useAppSettings } from '../../shared/settingsStore'
+import { useAppSettings, useExperte } from '../../shared/settingsStore'
 import { notifyError, notifySuccess } from '../../shared/util'
 import { subjectById } from '../arbeitsblatt/model/subjects'
 import { holen } from '../onlinetest/serverApi'
@@ -21,9 +23,8 @@ import { ZuordnungPlaketten } from './ZuordnungWahl'
 import { ladeVorwissen } from '../../shared/lerngruppeVorwissen'
 
 type Neu = 'erklaerfilm' | 'notebooklm' | 'datei' | 'link'
-type Filter = 'alle' | VideoArt | 'korb'
+type Filter = 'alle' | VideoArt | 'notebooklm' | 'korb'
 
-const ART_NAME: Record<VideoArt, string> = { erklaerfilm: 'Erklärfilm', datei: 'Videodatei', link: 'Link' }
 
 const neueId = (): string => `lv${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`
 
@@ -165,6 +166,12 @@ export default function LernvideosModule(): React.JSX.Element {
   const [abrufe, setAbrufe] = useState<Record<string, number>>({})
   const [loeschen, setLoeschen] = useState<Lernvideo | null>(null)
   const [vorschlagStart, setVorschlagStart] = useState(false)
+  // Neue Oberfläche (12.12.2026): Wahl als Kacheln, Kacheln/Liste, Dateien auf die Übersicht ziehen
+  const [neuOffen, setNeuOffen] = useState(false)
+  const [ziehen, setZiehen] = useState(false)
+  const [startDateien, setStartDateien] = useState<File[] | null>(null)
+  const [ansicht, setAnsicht] = useAnsicht('lernvideos')
+  const experte = useExperte()
 
   const laden = useCallback(async () => {
     try {
@@ -190,15 +197,34 @@ export default function LernvideosModule(): React.JSX.Element {
     if (!offen) void laden()
   }, [offen, laden])
 
-  const neu = async (art: Neu): Promise<void> => {
-    const v = neuesVideo(art)
+  const neu = async (art: Neu, o: { dateien?: File[]; vorschlaege?: boolean; url?: string } = {}): Promise<void> => {
+    const roh = neuesVideo(art)
+    const v: Lernvideo = o.url ? { ...roh, link: { url: o.url } } : roh
     try {
       await window.api.lernvideos.speichern(v)
+      setStartDateien(o.dateien?.length ? o.dateien : null)
+      setVorschlagStart(Boolean(o.vorschlaege))
       setOffen(v)
     } catch (e) {
       notifyError(e, 'Lernvideo nicht angelegt')
     }
   }
+
+  // Abkürzung (12.12.2026): Einen Video-Link in die Übersicht einfügen (Strg+V) legt gleich ein Link-Video an
+  useEffect(() => {
+    if (offen) return
+    const einfuegen = (e: ClipboardEvent): void => {
+      const ziel = e.target as HTMLElement | null
+      if (ziel && (ziel.closest('input, textarea, [contenteditable="true"]') || document.querySelector('.mantine-Modal-root'))) return
+      const text = e.clipboardData?.getData('text/plain')?.trim() ?? ''
+      if (!/^https?:\/\/\S+$/.test(text)) return
+      e.preventDefault()
+      void neu('link', { url: text })
+    }
+    window.addEventListener('paste', einfuegen)
+    return () => window.removeEventListener('paste', einfuegen)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [offen])
 
   const fassungAnlegen = async (v: Lernvideo, stufe: 'basis' | 'plus'): Promise<void> => {
     const f = fassung(v, stufe)
@@ -226,7 +252,9 @@ export default function LernvideosModule(): React.JSX.Element {
     const q = suche.trim().toLowerCase()
     return (liste ?? []).filter((v) => {
       if (filter === 'korb' ? !v.geloescht : v.geloescht) return false
-      if (filter !== 'alle' && filter !== 'korb' && v.art !== filter) return false
+      if (filter === 'notebooklm' && v.herkunft !== 'notebooklm') return false
+      if (filter === 'datei' && (v.art !== 'datei' || v.herkunft === 'notebooklm')) return false
+      if ((filter === 'erklaerfilm' || filter === 'link') && v.art !== filter) return false
       if (zuFilter && !passtZuFilter(v, zuFilter)) return false
       if (!q) return true
       return [v.titel, v.thema, v.ziel.fach, v.ziel.lerngruppe?.name ?? '', ...(v.drehbuch ?? []).map((s) => s.sprechtext)].some((t) => t.toLowerCase().includes(q))
@@ -308,6 +336,8 @@ export default function LernvideosModule(): React.JSX.Element {
           start={offen}
           onZurueck={() => setOffen(null)}
           vorschlaegeOffen={vorschlagStart}
+          startDateien={startDateien ?? undefined}
+          fassungAnlegen={(stufe) => void fassungAnlegen(offen, stufe)}
           oeffnen={(id) => void oeffnen(id)}
           kopieren={(id, ziel) => void kopieren(id, ziel)}
         />
@@ -316,70 +346,138 @@ export default function LernvideosModule(): React.JSX.Element {
 
   const fassungen = (v: Lernvideo): Lernvideo[] => (liste ?? []).filter((x) => x.grundVideo === v.id && !x.geloescht)
 
+  /** Menü je Video (Kachel und Liste) */
+  const mehrMenue = (v: Lernvideo): React.ReactNode =>
+    v.geloescht ? (
+      <Button size="xs" variant="light" leftSection={<IconRestore size={14} />} onClick={() => void korb(v, false)} data-lernvideo-wiederherstellen>
+        Wiederherstellen
+      </Button>
+    ) : (
+      <Menu position="bottom-end" withinPortal>
+        <Menu.Target>
+          <ActionIcon variant="filled" color="dark" radius="xl" size="md" style={{ opacity: 0.85 }} aria-label="Mehr" data-lernvideo-mehr>
+            <IconDots size={16} />
+          </ActionIcon>
+        </Menu.Target>
+        <Menu.Dropdown>
+          <Menu.Item leftSection={<IconPencil size={14} />} onClick={() => setOffen(v)}>
+            Öffnen
+          </Menu.Item>
+          {v.stufe === 'standard' && experte && (
+            <>
+              <Menu.Item onClick={() => void fassungAnlegen(v, 'basis')} data-lernvideo-fassung="basis">
+                Basis-Fassung erstellen (Förderung)
+              </Menu.Item>
+              <Menu.Item onClick={() => void fassungAnlegen(v, 'plus')} data-lernvideo-fassung="plus">
+                Plus-Fassung erstellen (Forderung)
+              </Menu.Item>
+            </>
+          )}
+          <Menu.Divider />
+          <Menu.Item color="red" leftSection={<IconTrash size={14} />} onClick={() => setLoeschen(v)} data-lernvideo-loeschen>
+            Löschen …
+          </Menu.Item>
+        </Menu.Dropdown>
+      </Menu>
+    )
+
+  const plaketten = (v: Lernvideo): React.ReactNode => {
+    const st = standText(v)
+    return (
+      <>
+        <Badge size="xs" color={st.farbe} variant="light">
+          {st.text}
+        </Badge>
+        {v.fragenAn && v.fragen.length > 0 && (
+          <Badge size="xs" variant="light" color="orange">
+            {v.fragen.length === 1 ? '1 Frage' : `${v.fragen.length} Fragen`}
+          </Badge>
+        )}
+        {v.stufe !== 'standard' && (
+          <Badge size="xs" color={v.stufe === 'basis' ? 'teal' : 'grape'}>
+            {v.stufe === 'basis' ? 'Basis' : 'Plus'}
+          </Badge>
+        )}
+        {aufServer() && (abrufe[v.id] ?? 0) > 0 && (
+          <Text size="xs" c="dimmed">
+            {abrufe[v.id]} Abrufe
+          </Text>
+        )}
+      </>
+    )
+  }
+
+  const leer = liste !== null && !liste.some((v) => !v.geloescht)
   return (
-    <Container size="xl" py="md">
+    <Container
+      size="xl"
+      py="md"
+      // Abkürzung (12.12.2026): Videodatei auf die Übersicht ziehen legt gleich ein Lernvideo an
+      onDragOver={(e) => {
+        if (!e.dataTransfer.types.includes('Files')) return
+        e.preventDefault()
+        setZiehen(true)
+      }}
+      onDragLeave={(e) => e.currentTarget === e.target && setZiehen(false)}
+      onDrop={(e) => {
+        e.preventDefault()
+        setZiehen(false)
+        const fs = Array.from(e.dataTransfer.files ?? []).filter((f) => /\.(mp4|webm|mov)$/i.test(f.name) || f.type.startsWith('video/'))
+        if (fs.length) void neu('datei', { dateien: fs })
+        else if (e.dataTransfer.files?.length) notifyError(new Error('Bitte ein Video (MP4, WebM oder MOV) hierher ziehen.'), 'Nicht übernommen')
+      }}
+      style={ziehen ? { outline: '3px dashed var(--mantine-color-red-5)', outlineOffset: -6, borderRadius: 12 } : undefined}
+      data-lernvideo-uebersicht
+    >
       <AppKopf
         suche={false}
         links={
-          <SegmentedControl
-            value={filter}
-            onChange={(f) => setFilter(f as Filter)}
-            data={[
-              { value: 'alle', label: 'Alle' },
-              { value: 'erklaerfilm', label: 'Erklärfilme' },
-              { value: 'datei', label: 'Dateien' },
-              { value: 'link', label: 'Links' },
-              { value: 'korb', label: 'Papierkorb' }
-            ]}
-            data-lernvideo-filter
-          />
+          <Chip.Group value={filter} onChange={(f) => setFilter(f as Filter)}>
+            {/* Auf dem iPad seitlich wischbar statt abgeschnitten */}
+            <Group gap={6} wrap="nowrap" style={{ overflowX: 'auto', maxWidth: '100%', scrollbarWidth: 'none' }} data-lernvideo-filter>
+              {FILTER.map((f) => (
+                <Chip key={f.wert} value={f.wert} size="sm" variant="light" style={{ flexShrink: 0 }}>
+                  {f.text}
+                </Chip>
+              ))}
+            </Group>
+          </Chip.Group>
         }
         rechts={
           <Group gap="xs" wrap="nowrap">
-          {zuOptionen.length > 0 && (
-            <Select
-              placeholder="Zuordnung"
-              clearable
-              searchable
-              data={zuOptionen}
-              value={zuFilter}
-              onChange={setZuFilter}
-              w={230}
-              comboboxProps={{ width: 320, position: 'bottom-end' }}
-              data-lernvideo-zuordnung-filter
-            />
-          )}
-          <TextInput
-            leftSection={<IconSearch size={14} />}
-            placeholder="Suchen"
-            value={suche}
-            onChange={(e) => setSuche(e.currentTarget.value)}
-            data-lernvideo-suche
-          />
+            {zuOptionen.length > 0 && (
+              <Select
+                placeholder="Zuordnung"
+                clearable
+                searchable
+                data={zuOptionen}
+                value={zuFilter}
+                onChange={setZuFilter}
+                w={200}
+                comboboxProps={{ width: 320, position: 'bottom-end' }}
+                data-lernvideo-zuordnung-filter
+              />
+            )}
+            <TextInput leftSection={<IconSearch size={14} />} placeholder="Suchen" w={150} value={suche} onChange={(e) => setSuche(e.currentTarget.value)} data-lernvideo-suche />
+            <AnsichtWahl wert={ansicht} aendern={setAnsicht} />
+            <Tooltip label={filter === 'korb' ? 'Papierkorb schließen' : `Papierkorb (${LERNVIDEO_KORB_TAGE} Tage wiederherstellbar)`}>
+              <ActionIcon
+                size="lg"
+                variant={filter === 'korb' ? 'filled' : 'subtle'}
+                color={filter === 'korb' ? 'red' : 'gray'}
+                onClick={() => setFilter(filter === 'korb' ? 'alle' : 'korb')}
+                aria-label="Papierkorb"
+                data-lernvideo-korb
+              >
+                <IconTrash size={18} />
+              </ActionIcon>
+            </Tooltip>
           </Group>
         }
         hauptknopf={
-          <Menu position="bottom-end" withinPortal>
-            <Menu.Target>
-              <Button leftSection={<IconPlus size={16} />} data-lernvideo-neu>
-                Neues Lernvideo
-              </Button>
-            </Menu.Target>
-            <Menu.Dropdown>
-              <Menu.Item leftSection={<IconSparkles size={16} />} onClick={() => void neu('erklaerfilm')} data-lernvideo-neu-art="erklaerfilm">
-                Erklärfilm mit KI (Folien + Stimme)
-              </Menu.Item>
-              <Menu.Item leftSection={<IconMovie size={16} />} onClick={() => void neu('notebooklm')} data-lernvideo-neu-art="notebooklm">
-                Video aus NotebookLM
-              </Menu.Item>
-              <Menu.Item leftSection={<IconFileUpload size={16} />} onClick={() => void neu('datei')} data-lernvideo-neu-art="datei">
-                Eigene Videodatei
-              </Menu.Item>
-              <Menu.Item leftSection={<IconLink size={16} />} onClick={() => void neu('link')} data-lernvideo-neu-art="link">
-                Link zu einem Video
-              </Menu.Item>
-            </Menu.Dropdown>
-          </Menu>
+          <Button leftSection={<IconPlus size={16} />} onClick={() => setNeuOffen(true)} data-lernvideo-neu>
+            Neues Lernvideo
+          </Button>
         }
       />
 
@@ -387,10 +485,42 @@ export default function LernvideosModule(): React.JSX.Element {
         <Center py="xl">
           <Loader />
         </Center>
+      ) : leer && filter !== 'korb' ? (
+        // Leerer Zustand: gleich die Wahl statt eines grauen Hinweises
+        <Stack mt="lg" gap="sm" data-lernvideo-leer>
+          <Text fw={700} size="lg">
+            Das erste Lernvideo anlegen
+          </Text>
+          <NeuWahl waehlen={(a) => void neu(a)} vorschlaege={() => void neu('erklaerfilm', { vorschlaege: true })} />
+          <Text size="sm" c="dimmed">
+            Tipp: Eine Videodatei einfach hierher ziehen oder einen YouTube-Link einfügen (Strg+V).
+          </Text>
+        </Stack>
       ) : !sichtbar.length ? (
         <Alert mt="md" color="gray">
-          {filter === 'korb' ? 'Der Papierkorb ist leer.' : liste.length ? 'Keine Lernvideos zu dieser Auswahl.' : 'Noch keine Lernvideos – oben rechts „Neues Lernvideo".'}
+          {filter === 'korb' ? 'Der Papierkorb ist leer.' : 'Keine Lernvideos zu dieser Auswahl.'}
         </Alert>
+      ) : ansicht === 'kacheln' ? (
+        <Box mt="md">
+          <MedienRaster>
+            {sichtbar.map((v) => (
+              <MedienKachel
+                key={v.id}
+                titel={v.titel}
+                unter={`${v.ziel.fach} · Kl. ${v.ziel.jahrgang}${v.ziel.lerngruppe ? ` · ${v.ziel.lerngruppe.name}` : ''}`}
+                bild={<LernvideoBild v={v} />}
+                art={<Badge size="xs" variant="filled" color="dark" style={{ opacity: 0.8 }}>{artText(v)}</Badge>}
+                sekunden={sekundenVon(v)}
+                frei={v.geloescht ? undefined : fuerLernendeFrei(v)}
+                plaketten={plaketten(v)}
+                menue={mehrMenue(v)}
+                geloescht={Boolean(v.geloescht)}
+                onOeffnen={() => !v.geloescht && setOffen(v)}
+                data-lernvideo-zeile={v.id}
+              />
+            ))}
+          </MedienRaster>
+        </Box>
       ) : (
         <Table mt="md" highlightOnHover verticalSpacing="xs" data-lernvideo-tabelle>
           <Table.Thead>
@@ -399,115 +529,67 @@ export default function LernvideosModule(): React.JSX.Element {
               <Table.Th>Zielgruppe</Table.Th>
               <Table.Th>Dauer</Table.Th>
               <Table.Th>Stand</Table.Th>
-              {aufServer() && <Table.Th>Abrufe</Table.Th>}
               <Table.Th />
             </Table.Tr>
           </Table.Thead>
           <Table.Tbody>
-            {sichtbar.map((v) => {
-              const st = standText(v)
-              return (
-                <Table.Tr key={v.id} data-lernvideo-zeile={v.id} style={{ cursor: v.geloescht ? undefined : 'pointer' }} onClick={() => !v.geloescht && setOffen(v)}>
-                  <Table.Td>
-                    <Text fw={600}>{v.titel}</Text>
-                    <Group gap={4}>
-                      <Text size="xs" c="dimmed">
-                        {ART_NAME[v.art]}
-                        {v.thema ? ` · ${v.thema}` : ''}
-                      </Text>
-                      {v.herkunft !== 'eigen' && (
-                        <Badge size="xs" variant="outline">
-                          {v.herkunft === 'notebooklm' ? 'NotebookLM' : 'KI'}
-                        </Badge>
-                      )}
-                      {v.stufe !== 'standard' && (
-                        <Badge size="xs" color={v.stufe === 'basis' ? 'teal' : 'grape'}>
-                          {v.stufe === 'basis' ? 'Basis' : 'Plus'}
-                        </Badge>
-                      )}
-                      {v.fragenAn && v.fragen.length > 0 && (
-                        <Badge size="xs" variant="light" color="orange">
-                          {v.fragen.length} Fragen
-                        </Badge>
-                      )}
-                    </Group>
-                    {Boolean(v.zuordnungen?.length) && (
-                      <Box mt={4}>
-                        <ZuordnungPlaketten liste={v.zuordnungen!} />
-                      </Box>
-                    )}
-                  </Table.Td>
-                  <Table.Td>
-                    <Text size="sm">{v.ziel.fach}</Text>
+            {sichtbar.map((v) => (
+              <Table.Tr key={v.id} data-lernvideo-zeile={v.id} style={{ cursor: v.geloescht ? undefined : 'pointer' }} onClick={() => !v.geloescht && setOffen(v)}>
+                <Table.Td>
+                  <Text fw={600}>{v.titel}</Text>
+                  <Text size="xs" c="dimmed">
+                    {artText(v)}
+                    {v.thema ? ` · ${v.thema}` : ''}
+                  </Text>
+                  {Boolean(v.zuordnungen?.length) && (
+                    <Box mt={4}>
+                      <ZuordnungPlaketten liste={v.zuordnungen!} />
+                    </Box>
+                  )}
+                </Table.Td>
+                <Table.Td>
+                  <Text size="sm">{v.ziel.fach}</Text>
+                  <Text size="xs" c="dimmed">
+                    Kl. {v.ziel.jahrgang}
+                    {v.ziel.niveau ? ` · ${v.ziel.niveau}` : ''}
+                    {v.ziel.lerngruppe ? ` · ${v.ziel.lerngruppe.name}` : ''}
+                  </Text>
+                </Table.Td>
+                <Table.Td>{dauer(v)}</Table.Td>
+                <Table.Td>
+                  <Group gap={6}>
+                    {!v.geloescht && <StatusPunkt frei={fuerLernendeFrei(v)} />}
+                    {plaketten(v)}
+                  </Group>
+                  {v.geloescht && (
                     <Text size="xs" c="dimmed">
-                      Kl. {v.ziel.jahrgang}
-                      {v.ziel.niveau ? ` · ${v.ziel.niveau}` : ''}
-                      {v.ziel.lerngruppe ? ` · ${v.ziel.lerngruppe.name}` : ''}
+                      bis {new Date(korbBis(v.geloescht)).toLocaleDateString('de-DE')}
                     </Text>
-                  </Table.Td>
-                  <Table.Td>{dauer(v)}</Table.Td>
-                  <Table.Td>
-                    <Badge color={st.farbe} variant="light">
-                      {st.text}
-                    </Badge>
-                    {!v.geloescht && !fuerLernendeFrei(v) && (
-                      <Text size="xs" c="dimmed" data-lernvideo-nur-vorschau>
-                        nur Vorschau
-                      </Text>
-                    )}
-                    {v.geloescht && (
-                      <Text size="xs" c="dimmed">
-                        bis {new Date(korbBis(v.geloescht)).toLocaleDateString('de-DE')}
-                      </Text>
-                    )}
-                  </Table.Td>
-                  {aufServer() && <Table.Td>{abrufe[v.id] ?? 0}</Table.Td>}
-                  <Table.Td onClick={(e) => e.stopPropagation()}>
-                    <Group gap={4} justify="flex-end" wrap="nowrap">
-                      {v.geloescht ? (
-                        <Button size="xs" variant="light" leftSection={<IconRestore size={14} />} onClick={() => void korb(v, false)} data-lernvideo-wiederherstellen>
-                          Wiederherstellen
-                        </Button>
-                      ) : (
-                        <>
-                          <Tooltip label="Bearbeiten">
-                            <ActionIcon variant="subtle" onClick={() => setOffen(v)} aria-label="Bearbeiten">
-                              <IconPencil size={16} />
-                            </ActionIcon>
-                          </Tooltip>
-                          <Menu position="bottom-end" withinPortal>
-                            <Menu.Target>
-                              <ActionIcon variant="subtle" aria-label="Mehr" data-lernvideo-mehr>
-                                <IconDots size={16} />
-                              </ActionIcon>
-                            </Menu.Target>
-                            <Menu.Dropdown>
-                              {v.stufe === 'standard' && (
-                                <>
-                                  <Menu.Item onClick={() => void fassungAnlegen(v, 'basis')} data-lernvideo-fassung="basis">
-                                    Basis-Fassung erstellen (Förderung)
-                                  </Menu.Item>
-                                  <Menu.Item onClick={() => void fassungAnlegen(v, 'plus')} data-lernvideo-fassung="plus">
-                                    Plus-Fassung erstellen (Forderung)
-                                  </Menu.Item>
-                                  <Menu.Divider />
-                                </>
-                              )}
-                              <Menu.Item color="red" leftSection={<IconTrash size={14} />} onClick={() => setLoeschen(v)} data-lernvideo-loeschen>
-                                Löschen …
-                              </Menu.Item>
-                            </Menu.Dropdown>
-                          </Menu>
-                        </>
-                      )}
-                    </Group>
-                  </Table.Td>
-                </Table.Tr>
-              )
-            })}
+                  )}
+                </Table.Td>
+                <Table.Td onClick={(e) => e.stopPropagation()}>
+                  <Group gap={4} justify="flex-end" wrap="nowrap">
+                    {mehrMenue(v)}
+                  </Group>
+                </Table.Td>
+              </Table.Tr>
+            ))}
           </Table.Tbody>
         </Table>
       )}
+
+      <Modal opened={neuOffen} onClose={() => setNeuOffen(false)} title="Was für ein Lernvideo?" size="xl" data-lernvideo-neu-fenster>
+        <NeuWahl
+          waehlen={(a) => {
+            setNeuOffen(false)
+            void neu(a)
+          }}
+          vorschlaege={() => {
+            setNeuOffen(false)
+            void neu('erklaerfilm', { vorschlaege: true })
+          }}
+        />
+      </Modal>
 
       <Modal opened={Boolean(loeschen)} onClose={() => setLoeschen(null)} title="Lernvideo löschen?" centered>
         {loeschen && (
@@ -534,4 +616,100 @@ export default function LernvideosModule(): React.JSX.Element {
       </Modal>
     </Container>
   )
+}
+
+/** Wahl beim Anlegen (12.12.2026, abgestimmt): vier große Kacheln und die Themenvorschläge */
+function NeuWahl({ waehlen, vorschlaege }: { waehlen: (a: Neu) => void; vorschlaege: () => void }): React.JSX.Element {
+  return (
+    <Stack gap="md">
+      <SimpleGrid cols={{ base: 1, xs: 2, md: 4 }} spacing="md">
+        <WahlKachel
+          gross
+          farbe="linear-gradient(135deg, var(--mantine-color-grape-5), var(--mantine-color-indigo-7))"
+          icon={<IconSparkles size={36} />}
+          titel="Erklärfilm mit KI"
+          text="Die KI schreibt Folien und Sprechtext passend zur Lerngruppe; nach der Prüfung wird vertont."
+          hinweis="KI-Kontingent"
+          onClick={() => waehlen('erklaerfilm')}
+          data-lernvideo-neu-art="erklaerfilm"
+        />
+        <WahlKachel
+          gross
+          farbe="linear-gradient(135deg, var(--mantine-color-teal-5), var(--mantine-color-cyan-7))"
+          icon={<IconNotebook size={36} />}
+          titel="Video aus NotebookLM"
+          text="Steuertext kopieren, in NotebookLM erstellen lassen – die App holt das fertige Video ab."
+          hinweis="kostenlos"
+          onClick={() => waehlen('notebooklm')}
+          data-lernvideo-neu-art="notebooklm"
+        />
+        <WahlKachel
+          gross
+          farbe="linear-gradient(135deg, var(--mantine-color-blue-5), var(--mantine-color-blue-8))"
+          icon={<IconFileUpload size={36} />}
+          titel="Eigene Videodatei"
+          text="Eine oder mehrere Dateien hochladen (MP4, WebM, MOV) – mehrere werden Teile eines Videos."
+          hinweis="bis 500 MB"
+          onClick={() => waehlen('datei')}
+          data-lernvideo-neu-art="datei"
+        />
+        <WahlKachel
+          gross
+          farbe="linear-gradient(135deg, var(--mantine-color-red-5), var(--mantine-color-red-8))"
+          icon={<IconBrandYoutube size={36} />}
+          titel="YouTube oder Link"
+          text="Fremdes Video einbinden – YouTube datenschutzfreundlich mit Zwei-Klick, Start und Ende wählbar."
+          hinweis="kostenlos"
+          onClick={() => waehlen('link')}
+          data-lernvideo-neu-art="link"
+        />
+      </SimpleGrid>
+      <WahlKachel
+        icon={<IconBulb size={22} />}
+        titel="Themenvorschläge für meine Klassen"
+        text="Passend zu Reihe, Lehrwerk und Kerncurriculum – danach ein Erklärfilm dazu."
+        onClick={vorschlaege}
+        data-lernvideo-neu-vorschlaege
+      />
+    </Stack>
+  )
+}
+
+const FILTER: { wert: Filter; text: string }[] = [
+  { wert: 'alle', text: 'Alle' },
+  { wert: 'erklaerfilm', text: 'Erklärfilme' },
+  { wert: 'notebooklm', text: 'NotebookLM' },
+  { wert: 'datei', text: 'Dateien' },
+  { wert: 'link', text: 'Links' }
+]
+
+const artText = (v: Lernvideo): string =>
+  v.art === 'erklaerfilm' ? 'Erklärfilm' : v.herkunft === 'notebooklm' ? 'NotebookLM' : v.art === 'datei' ? 'Videodatei' : youtubeKennung(v.link?.url) ? 'YouTube' : 'Link'
+
+const sekundenVon = (v: Lernvideo): number | undefined =>
+  v.ton?.sekunden || v.datei?.sekunden || (v.link ? Math.max(0, (zeitSekunden(v.link.ende) ?? 0) - (zeitSekunden(v.link.start) ?? 0)) : 0) || undefined
+
+/** Bild der Kachel: erste Folie, Standbild, YouTube-Vorschaubild (über die App) oder Farbfläche */
+function LernvideoBild({ v }: { v: Lernvideo }): React.JSX.Element {
+  const erste = v.drehbuch?.[0]
+  if (v.art === 'erklaerfilm' && erste) return <MiniFolie ueberschrift={erste.ueberschrift || v.titel} punkte={erste.punkte} />
+  if (v.vorschauBild) return <img src={v.vorschauBild} alt="" aria-hidden loading="lazy" />
+  const yt = youtubeKennung(v.link?.url)
+  if (yt) return <YoutubeBild id={yt} />
+  if (v.art === 'erklaerfilm') return <BildPlatzhalter icon={<IconSparkles size={34} />} farbe="grape" />
+  if (v.herkunft === 'notebooklm') return <BildPlatzhalter icon={<IconNotebook size={34} />} farbe="teal" />
+  if (v.art === 'datei') return <BildPlatzhalter icon={<IconMovie size={34} />} farbe="blue" />
+  return <BildPlatzhalter icon={<IconLink size={34} />} farbe="red" />
+}
+
+const ytBilder = new Map<string, Promise<string | null>>()
+function YoutubeBild({ id }: { id: string }): React.JSX.Element {
+  const [bild, setBild] = useState<string | null>(null)
+  useEffect(() => {
+    let weg = false
+    if (!ytBilder.has(id)) ytBilder.set(id, window.api.lernvideos.ytBild(id).catch(() => null))
+    void ytBilder.get(id)!.then((b) => !weg && setBild(b))
+    return () => void (weg = true)
+  }, [id])
+  return bild ? <img src={bild} alt="" aria-hidden loading="lazy" /> : <BildPlatzhalter icon={<IconBrandYoutube size={34} />} farbe="red" />
 }

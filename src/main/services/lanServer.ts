@@ -210,6 +210,7 @@ export const ERLAUBTE_KANAELE: readonly string[] = [
   'lernvideos:clip',
   'lernvideos:clip-entfernen',
   'lernvideos:transkript',
+  'lernvideos:yt-bild',
   'papierkorb:wiederherstellen',
   'themen:uebernehmen',
   'themen:reihenfolge',

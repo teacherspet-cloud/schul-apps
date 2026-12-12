@@ -234,6 +234,17 @@ export function infoBereinigt(roh: unknown): GrammatikInfo {
   }
 }
 const infoVon = (z: Zeile): GrammatikInfo => infoBereinigt(json_(z.info, {}))
+
+/** Offene Grammatik-Kurse einer Lehrkraft mit ihren Formen (12.12.2026, „Wo erscheint das Lernvideo?“) */
+export function grammatikKurseDer(lehrkraftId: string): { titel: string; gruppe: string; kennungen: string[] }[] {
+  const zeilen = db().prepare("SELECT * FROM gram_zuweisungen WHERE lehrkraft_id = ? AND status = 'offen'").all(lehrkraftId) as unknown as Zeile[]
+  return zeilen
+    .filter((z) => !z.art)
+    .map((z) => {
+      const i = infoVon(z)
+      return { titel: z.titel, gruppe: (z.lerngruppe_id && lerngruppe(z.lerngruppe_id)?.name) || '', kennungen: [...i.themen, ...i.teilformen] }
+    })
+}
 const istExtra = (z: Pick<Zeile, 'art'>): boolean => z.art === 'foerder' || z.art === 'forder'
 
 // ---------------------------------------------------------------- Bekannte Grammatik (08.10.2026, abgestimmt)

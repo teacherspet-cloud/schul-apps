@@ -318,6 +318,8 @@ export interface Lernvideo {
   sprecher?: SprecherAuftrag
   /** Transkript von selbst (12.12.2026; nur der Dienst schreibt es) */
   transkriptAuto?: TranskriptAuftrag
+  /** Standbild für die Kachel (12.12.2026; data:image/webp bzw. jpeg, klein; beim Hochladen im Browser erzeugt) */
+  vorschauBild?: string
   /**
    * Eigene Datei oder NotebookLM-Video (MP4/WebM). Seit 12.12.2026 (mehrere Dateien je Thema): der ERSTE Teil, mit der
    * Gesamtdauer aller Teile – so bleiben Liste, Vorschau und ältere Stände unverändert lesbar.

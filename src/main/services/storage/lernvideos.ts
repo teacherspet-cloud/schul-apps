@@ -181,6 +181,8 @@ export function lernvideoSpeichern(v: Lernvideo, vomDienst = false): Lernvideo {
       for (const t of teileVon(alt)) if (!jetzt.has(t.fileName)) medienEntfernen(t.fileName)
     }
   }
+  // Standbild nur als kleines Bild (12.12.2026)
+  if (v.vorschauBild && (!/^data:image\/(webp|jpeg|png);base64,/.test(v.vorschauBild) || v.vorschauBild.length > 120_000)) v = { ...v, vorschauBild: undefined }
   // Zuordnungen bereinigt (12.12.2026): nur gültige Einträge, ohne Dopplungen
   if (v.zuordnungen) v = { ...v, zuordnungen: zuordnungenBereinigt(v.zuordnungen) }
   const neu: Lernvideo = { ...v, geaendert: new Date().toISOString() }

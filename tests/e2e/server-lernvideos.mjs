@@ -53,7 +53,14 @@ try {
   await p.locator('.app-leiste [aria-label="Lernvideos"]').first().click()
   await p.locator('[data-lernvideo-neu]').waitFor({ timeout: 20000 })
   await p.locator('[data-lernvideo-neu]').click()
+  pruefe((await p.locator('[data-lernvideo-neu-art]').count()) === 4, 'Neu: vier große Kacheln')
+  await p.screenshot({ path: join(out, '0-neu.png') })
   await p.locator('[data-lernvideo-neu-art="erklaerfilm"]').click()
+  // Editor in Schritten (12.12.2026): Plan · Video · Fragen · Teilen
+  const schritt = async (sid) => {
+    await p.locator(`[data-schritt="${sid}"]`).click()
+    await p.locator(`[data-schritt-editor="${sid}"]`).waitFor({ timeout: 5000 })
+  }
   const ed = p.locator('[data-lernvideo-editor]')
   await ed.waitFor({ timeout: 10000 })
   const id = await ed.getAttribute('data-lernvideo-editor')
@@ -75,13 +82,17 @@ try {
   await p.locator('input[data-lernvideo-jahrgang]').click()
   await p.getByRole('option', { name: 'Klasse 6', exact: true }).click()
   await p.locator('input[data-lernvideo-thema]').fill(`simple past ${N}`)
+  await p.waitForTimeout(300)
+  pruefe((await p.locator('[data-schritt="plan"]').getAttribute('data-schritt-fertig')) !== null, 'Haken an „Plan“ nach Thema und Fach')
+  await p.screenshot({ path: join(out, '0b-plan.png'), fullPage: true })
+  await p.locator('[data-schritt-weiter]').click()
+  await p.locator('[data-schritt-editor="video"]').waitFor({ timeout: 5000 })
 
   // KI-Drehbuch (Attrappe) über die Auftragsleiste
   await p.locator('[data-lernvideo-ki]').click()
   await p.locator('[data-lernvideo-szene="0"]').waitFor({ timeout: 30000 })
   const szenen = await p.locator('[data-lernvideo-szene]').count()
   pruefe(szenen === 4, `Drehbuch mit ${szenen} Folien`)
-  pruefe((await p.locator('[data-lernvideo-frage]').count()) === 1, 'eine Kontrollfrage übernommen')
   pruefe(await p.locator('[data-lernvideo-vertonen]').isDisabled(), 'Vertonen erst nach der Prüfung')
   await p.screenshot({ path: join(out, '1-drehbuch.png'), fullPage: true })
   await p.locator('[data-lernvideo-frei]').check()
@@ -95,6 +106,10 @@ try {
   await p.locator('[data-lernvideo-frei]').check()
   await p.locator('[data-lernvideo-vertonen]').click()
   await p.locator('[data-lernvideo-ton-veraltet]').waitFor({ state: 'detached', timeout: 30000 })
+  pruefe((await p.locator('[data-schritt="video"]').getAttribute('data-schritt-fertig')) !== null, 'Haken an „Video“ nach dem Vertonen')
+  await schritt('fragen')
+  pruefe((await p.locator('[data-lernvideo-frage]').count()) === 1, 'eine Kontrollfrage übernommen')
+  await schritt('video')
 
   // Etappe 3
   await p.locator('[data-lernvideo-avatar-waehlen]').click()
@@ -120,8 +135,8 @@ try {
   pruefe(gespeichert?.sprecher?.status === 'fertig' && gespeichert?.drehbuch?.[1]?.clip?.sekunden === 6, 'Avatar und Clip bleiben nach dem Speichern erhalten')
   await p.screenshot({ path: join(out, '1b-avatar-clip.png'), fullPage: true })
 
-  // Adresse für Lernende
-  await p.locator('[data-lernvideo-adresse]').click()
+  // Adresse für Lernende: entsteht beim Öffnen des Schritts „Teilen“ von selbst
+  await schritt('teilen')
   await p.locator('[data-lernvideo-url]').waitFor({ timeout: 10000 })
   const url = (await p.locator('[data-lernvideo-url]').innerText()).trim()
   pruefe(/\/v\/[A-Za-z0-9_-]{16,}$/.test(url), `Adresse: ${url}`)
@@ -138,6 +153,10 @@ try {
   await p.locator('[data-lernvideo-freigeben]').click()
   await p.waitForTimeout(1500)
   pruefe((await api('lernvideos:holen', id)).freigabe === 'frei', 'freigegeben und gespeichert')
+  pruefe((await p.locator('[data-schritt="teilen"]').getAttribute('data-schritt-fertig')) !== null, 'Haken an „Teilen“')
+  await p.locator('[data-lernvideo-orte] li, [data-lernvideo-orte] p').first().waitFor({ timeout: 8000 })
+  pruefe((await p.locator('[data-lernvideo-orte]').innerText()).includes('Adresse und QR-Code'), `Wo es erscheint: ${(await p.locator('[data-lernvideo-orte]').innerText()).replace(/\s+/g, ' ')}`)
+  await p.screenshot({ path: join(out, '2b-teilen.png'), fullPage: true })
   const s = await fremd.newPage()
   const sFehler = []
   s.on('pageerror', (e) => sFehler.push(e.message))
@@ -183,6 +202,7 @@ try {
   pruefe(await p.getByText('Basis-Fassung', { exact: true }).isVisible(), 'Basis-Fassung geöffnet')
   await p.locator('[data-lernvideo-szene="0"]').waitFor({ timeout: 30000 })
   pruefe(true, 'Basis-Fassung: Drehbuch von der KI neu geschrieben')
+  await schritt('plan')
   pruefe((await p.locator('input[data-lernvideo-thema]').inputValue()) === `simple past ${N}`, 'Basis-Fassung: Thema übernommen')
   pruefe((await p.locator('input[data-lernvideo-jahrgang]').inputValue()) === 'Klasse 6', 'Basis-Fassung: Jahrgang übernommen')
   await p.screenshot({ path: join(out, '3b-basis.png'), fullPage: true })
@@ -197,10 +217,10 @@ try {
   await p.locator('[data-lernvideo-loeschen-bestaetigen]').click()
   await p.locator(`[data-lernvideo-zeile="${id}"]`).waitFor({ state: 'detached', timeout: 10000 })
   pruefe((await fremd.request.get(`${url}/daten.json`)).status() === 200, 'im Papierkorb: Adresse spielt weiter')
-  await p.locator('[data-lernvideo-filter]').getByText('Papierkorb').click()
+  await p.locator('[data-lernvideo-korb]').click()
   await p.locator(`[data-lernvideo-zeile="${id}"] [data-lernvideo-wiederherstellen]`).click()
   await p.waitForTimeout(800)
-  await p.locator('[data-lernvideo-filter]').getByText('Alle').click()
+  await p.locator('[data-lernvideo-korb]').click()
   pruefe(await p.locator(`[data-lernvideo-zeile="${id}"]`).isVisible(), 'wiederhergestellt')
   await p.screenshot({ path: join(out, '4-liste.png') })
   const v = await api('lernvideos:holen', id)
@@ -213,7 +233,8 @@ try {
   await p.locator('[data-lernvideo-neu-art="datei"]').click()
   await p.locator('[data-lernvideo-editor]').waitFor({ timeout: 10000 })
   const did = await p.locator('[data-lernvideo-editor]').getAttribute('data-lernvideo-editor')
-  pruefe((await p.locator('[data-lernvideo-hochladen]').innerText()).includes('500 MB'), 'Knopf nennt 500 MB')
+  await schritt('video')
+  pruefe((await p.locator('[data-lernvideo-ablage]').innerText()).includes('500 MB'), 'Ablage nennt 500 MB')
   const wahl = p.waitForEvent('filechooser')
   await p.locator('[data-lernvideo-hochladen]').click()
   await (await wahl).setFiles(gross)
@@ -256,6 +277,7 @@ try {
   await p.locator('[data-lernvideo-neu-art="notebooklm"]').click()
   await p.locator('[data-lernvideo-editor]').waitFor({ timeout: 10000 })
   const nid = await p.locator('[data-lernvideo-editor]').getAttribute('data-lernvideo-editor')
+  await schritt('video')
   await p.locator('[data-lernvideo-nlm-ordner]').click()
   await p.getByText('Ordner „Downloads" verbunden').first().waitFor({ timeout: 5000 })
   await p.locator('[data-lernvideo-nlm-erstellen]').click()
@@ -305,18 +327,20 @@ try {
   // Teil 2 (gezogen) entfernen – die Datei verschwindet am Server
   const weg = (await api('lernvideos:holen', nid)).teile[1].fileName
   p.once('dialog', (d) => d.accept())
-  await p.locator('[data-lernvideo-teil="1"] [data-lernvideo-teil-entfernen]').click()
+  await p.locator('[data-lernvideo-teil="1"] [data-lernvideo-teil-mehr]').click()
+  await p.locator('[data-lernvideo-teil-entfernen]').click()
   await p.waitForTimeout(1500)
   const mv = await api('lernvideos:holen', nid)
   pruefe(mv.teile.length === 3 && mv.teile.map((t) => t.titel).join('|') === 'Einstieg|regel|uebung', `Teile nach dem Entfernen (${mv.teile.map((t) => t.titel).join('|')})`)
   const wegAbruf = await ctx.request.get(`${A}/server/lernvideo/medien/${weg}`)
   pruefe(wegAbruf.status() === 404, `Datei des entfernten Teils gelöscht (${wegAbruf.status()})`)
   // Transkript von selbst (12.12.2026): eigene Dateien → Gemini (Attrappe), ein Abschnitt je Teil
+  await schritt('fragen')
   await p.locator('[data-lernvideo-transkript-stand="fertig"]').waitFor({ timeout: 20000 }).catch(() => undefined)
   const mt = (await api('lernvideos:holen', nid)).transkriptAuto
   pruefe(mt?.status === 'fertig' && mt.quelle === 'ki' && (mt.text.match(/=== Teil/g) ?? []).length === 3, `Transkript der Dateien von selbst (${mt?.status}, ${mt?.quelle})`)
   // Abspielseite: Teile als Knöpfe, Teil 3 einzeln abrufbar
-  await p.locator('[data-lernvideo-adresse]').click()
+  await schritt('teilen')
   await p.locator('[data-lernvideo-url]').waitFor({ timeout: 10000 })
   const nurl = (await p.locator('[data-lernvideo-url]').innerText()).trim()
   await p.locator('[data-lernvideo-freigeben]').click()

@@ -31,7 +31,8 @@ import { klarZumStreamen } from './shims/fs'
 import { antwortPruefen, fuerLernendeFrei, passtZurForm, zuordnungText, zeitSekunden, youtubeKennung, gueltigeTeilKennung, korbAbgelaufen, LERNVIDEO_MAX_BYTES, LERNVIDEO_MIME_ENDUNG, oeffentlicheFassung, sprecherBereit, teileVon, type Lernvideo, type VideoFuerLernende } from '@shared/lernvideo'
 import { fachAusName, fachVon } from '@shared/faecher'
 import { jahrgangAus } from '@shared/lernstand'
-import { alleLerngruppen, gehoertZu } from './onlinetest'
+import { alleLerngruppen, gehoertZu, lerngruppe } from './onlinetest'
+import { grammatikKurseDer } from './grammatik'
 
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS lernvideo_freigaben (
@@ -513,6 +514,33 @@ export function videosImFach(ich: Pick<NutzerInfo, 'benutzer' | 'gruppen'>, fach
   return [...aus.values()].sort((a, b) => Number(b.zugewiesen) - Number(a.zugewiesen) || a.titel.localeCompare(b.titel, 'de', { numeric: true }))
 }
 
+/** Orte in Klartext: Grammatik-Kurse (Form-Zuordnung), Fach-Ordner der zugewiesenen bzw. über das Thema passenden Lerngruppen */
+export function orteVon(lehrkraftId: string, v: Lernvideo): string[] {
+  const orte: string[] = []
+  const kennungen = (v.zuordnungen ?? []).filter((z) => z.art === 'form')
+  if (kennungen.length)
+    for (const k of grammatikKurseDer(lehrkraftId)) if (passtZurForm(v, k.kennungen)) orte.push(`Grammatik-Kurs „${k.titel}“${k.gruppe ? ` (${k.gruppe})` : ''}`)
+  const gesehen = new Set<string>()
+  for (const g of v.gruppen ?? []) {
+    const lg = lerngruppe(g.id)
+    if (!lg) continue
+    gesehen.add(lg.id)
+    orte.push(`Lern-App, Ordner ${lg.fach} (${lg.name})`)
+  }
+  const fachId = v.ziel.fachId
+  for (const z of v.zuordnungen ?? []) {
+    if (z.art !== 'thema' || z.fachId !== fachId) continue
+    for (const g of alleLerngruppen()) {
+      if (g.lehrkraft_id !== lehrkraftId || gesehen.has(g.id) || fachAusName(g.fach)?.id !== fachId) continue
+      const jg = jahrgangAus(g.name)
+      if (z.jahrgang && jg && z.jahrgang !== jg) continue
+      gesehen.add(g.id)
+      orte.push(`Lern-App, Ordner ${g.fach} (${g.name}) – über das Thema „${z.name}“`)
+    }
+  }
+  return orte
+}
+
 // ---------------------------------------------------------------- Route
 
 export async function lernvideoRoute(k: Anfrage): Promise<boolean> {
@@ -521,6 +549,13 @@ export async function lernvideoRoute(k: Anfrage): Promise<boolean> {
     if (!sitzung) return (json(res, 401, { fehler: 'Nicht angemeldet.' }), true)
     if (sitzung.nutzer.rolle === 'schueler') return (json(res, 403, { fehler: 'Nur für Lehrkräfte.' }), true)
     return (json(res, 200, standFuer(sitzung.nutzer.id)), true)
+  }
+  // Wo Lernende das Video finden (12.12.2026, Schritt „Teilen“ im Editor)
+  if (url.pathname === '/server/lernvideo/orte' && req.method === 'GET') {
+    if (!sitzung) return (json(res, 401, { fehler: 'Nicht angemeldet.' }), true)
+    const v = videoLesen({ nutzer_id: sitzung.nutzer.id, video_id: String(url.searchParams.get('id') ?? '').slice(0, 80) })
+    if (!v) return (json(res, 404, { fehler: 'Lernvideo nicht gefunden.' }), true)
+    return (json(res, 200, { orte: orteVon(sitzung.nutzer.id, v), frei: fuerLernendeFrei(v) }), true)
   }
   if (url.pathname === '/s/api/lernvideos' && req.method === 'GET') {
     if (!sitzung) return (json(res, 401, { fehler: 'Nicht angemeldet.' }), true)
