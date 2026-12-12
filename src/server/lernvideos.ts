@@ -145,25 +145,28 @@ function start(d){
  if(d.kiHinweis){$('ki').textContent=d.kiHinweis}
  var fragen=d.fragen||[],beantwortet={};
  var nachFr=fragen.filter(function(f){return f.phase==='nach'||(d.art!=='erklaerfilm'&&typeof f.zeit!=='number')}),zeitFr=fragen.filter(function(f){return nachFr.indexOf(f)<0&&typeof f.zeit==='number'});
+ var waehr=fragen.filter(function(f){return nachFr.indexOf(f)<0}).sort(function(a,b){return ((a.teil||0)-(b.teil||0))||((a.zeit!=null?a.zeit:a.nachSzene)-(b.zeit!=null?b.zeit:b.nachSzene))}),reihe=waehr.concat(nachFr);
+ var mk={d:0,l:[]};function zeichne(){var m=$('marken');if(!m)return;m.innerHTML='';if(!mk.d||!mk.l.length){m.hidden=true;return}m.hidden=false;mk.l.forEach(function(x){var s=document.createElement('span');if(beantwortet[x.f.id])s.className='ok';s.style.left=Math.max(0,Math.min(100,x.t/mk.d*100))+'%';s.title=beantwortet[x.f.id]?'beantwortet':'Frage';m.appendChild(s)})}
+ function markenSetzen(d,l){mk.d=d;mk.l=l;zeichne()}
  function zeitPruefen(t0,t1,teilNr,anhalten){for(var i=0;i<zeitFr.length;i++){var f=zeitFr[i];if(beantwortet[f.id]||(f.teil||0)!==teilNr)continue;if(t0<f.zeit&&t1>=f.zeit&&t1-f.zeit<2){anhalten(f);return true}}return false}
  function nachButton(ziel){if(!nachFr.length)return;var q=el('button','knopf','Aufgaben nach dem Video');q.type='button';q.addEventListener('click',function(){fragenNacheinander(nachFr)});ziel.appendChild(q)}
  function frageZeigen(f,weiter){
-  var box=$('frage');box.innerHTML='';box.hidden=false;
-  box.appendChild(el('h2',null,f.art==='offen'?(f.phase==='nach'||nachFr.indexOf(f)>=0?'Aufgabe nach dem Video':'Aufgabe'):(nachFr.indexOf(f)>=0?'Frage zum Video':'Kurze Frage')));box.appendChild(el('p','frage-text',f.frage));
-  if(f.art==='offen'){var ta=el('textarea','offen');ta.rows=4;ta.setAttribute('aria-label','Deine Antwort');box.appendChild(ta);var ok=el('button','knopf weiter','Fertig – Erwartung zeigen');ok.type='button';box.appendChild(ok);ta.focus();
-   ok.addEventListener('click',function(){ok.disabled=true;ta.readOnly=true;fetch('/v/'+k+'/antwort',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({frage:f.id,wahl:-1})}).then(function(r){return r.json()}).then(function(a){beantwortet[f.id]=true;if(a.erklaerung){box.appendChild(el('p','rueck','Erwartung: '+a.erklaerung))}var w=el('button','knopf weiter','Weiter');w.type='button';w.addEventListener('click',function(){box.hidden=true;weiter()});box.appendChild(w);w.focus()},function(){box.hidden=true;weiter()})});return}
+  var box=$('frage');box.innerHTML='';box.hidden=false;var karte=el('div','karte');box.appendChild(karte);var nr=reihe.indexOf(f)+1;if(nr>0)karte.appendChild(el('p','fortschritt',(f.art==='offen'?'Aufgabe ':'Frage ')+nr+' von '+reihe.length));
+  karte.appendChild(el('h2',null,f.art==='offen'?(f.phase==='nach'||nachFr.indexOf(f)>=0?'Aufgabe nach dem Video':'Aufgabe'):(nachFr.indexOf(f)>=0?'Frage zum Video':'Kurze Frage')));karte.appendChild(el('p','frage-text',f.frage));
+  if(f.art==='offen'){var ta=el('textarea','offen');ta.rows=4;ta.setAttribute('aria-label','Deine Antwort');karte.appendChild(ta);var ok=el('button','knopf weiter','Fertig – Erwartung zeigen');ok.type='button';karte.appendChild(ok);ta.focus();
+   ok.addEventListener('click',function(){ok.disabled=true;ta.readOnly=true;fetch('/v/'+k+'/antwort',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({frage:f.id,wahl:-1})}).then(function(r){return r.json()}).then(function(a){beantwortet[f.id]=true;zeichne();if(a.erklaerung){karte.appendChild(el('p','rueck','Erwartung: '+a.erklaerung))}var w=el('button','knopf weiter','Weiter');w.type='button';w.addEventListener('click',function(){box.hidden=true;weiter()});karte.appendChild(w);w.focus()},function(){box.hidden=true;weiter()})});return}
   var liste=el('div','optionen'),fertig=false;
   f.optionen.forEach(function(o,i){var b=el('button','knopf',o);b.type='button';b.addEventListener('click',function(){if(fertig)return;fertig=true;
    fetch('/v/'+k+'/antwort',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({frage:f.id,wahl:i})}).then(function(r){return r.json()}).then(function(a){
-    beantwortet[f.id]=true;var kn=liste.querySelectorAll('button');for(var j=0;j<kn.length;j++){kn[j].disabled=true;if(j===a.loesung)kn[j].classList.add('richtig')}
+    beantwortet[f.id]=true;zeichne();var kn=liste.querySelectorAll('button');for(var j=0;j<kn.length;j++){kn[j].disabled=true;if(j===a.loesung)kn[j].classList.add('richtig')}
     if(!a.richtig)b.classList.add('falsch');
-    box.appendChild(el('p','rueck',(a.richtig?'Richtig! ':'Nicht ganz. ')+(a.erklaerung||'')));
-    var w=el('button','knopf weiter','Weiter');w.type='button';w.addEventListener('click',function(){box.hidden=true;weiter()});box.appendChild(w);w.focus()
+    karte.appendChild(el('p','rueck',(a.richtig?'Richtig! ':'Nicht ganz. ')+(a.erklaerung||'')));
+    var w=el('button','knopf weiter','Weiter');w.type='button';w.addEventListener('click',function(){box.hidden=true;weiter()});karte.appendChild(w);w.focus()
    },function(){box.hidden=true;weiter()})});liste.appendChild(b)});
-  box.appendChild(liste);liste.querySelector('button').focus()}
+  karte.appendChild(liste);liste.querySelector('button').focus()}
  function fragenNacheinander(rest){if(!rest.length)return;var f=rest[0];if(beantwortet[f.id])return fragenNacheinander(rest.slice(1));frageZeigen(f,function(){fragenNacheinander(rest.slice(1))})}
  if(d.drehbuch&&d.hatTon){film(d)}
- else if(d.hatDatei){var v=$('video'),tl=d.teile||[],tn=0;v.hidden=false;v.src='/v/'+k+'/video';$('folie').hidden=true;$('steuer').hidden=true;if(tl.length>1){var nav=$('teile');nav.hidden=false;var zeig=function(i,los){tn=i;v.src='/v/'+k+'/video/'+i;[].forEach.call(nav.children,function(b,j){b.setAttribute('aria-current',j===i?'true':'false')});if(los)v.play().catch(function(){})};tl.forEach(function(t,i){var b=document.createElement('button');b.type='button';b.textContent=(i+1)+'. '+t.titel;b.addEventListener('click',function(){zeig(i,true)});nav.appendChild(b)});zeig(0,false)}var vt=0;v.addEventListener('timeupdate',function(){var t=v.currentTime;if(!v.seeking&&zeitPruefen(vt,t,tn,function(f){v.pause();frageZeigen(f,function(){v.play().catch(function(){})})})){vt=t;return}vt=t});v.addEventListener('seeked',function(){vt=v.currentTime});
+ else if(d.hatDatei){var v=$('video'),tl=d.teile||[],tn=0;v.hidden=false;v.src='/v/'+k+'/video';$('folie').hidden=true;$('steuer').hidden=true;if(tl.length>1){var nav=$('teile');nav.hidden=false;var zeig=function(i,los){tn=i;v.src='/v/'+k+'/video/'+i;[].forEach.call(nav.children,function(b,j){b.setAttribute('aria-current',j===i?'true':'false')});if(los)v.play().catch(function(){})};tl.forEach(function(t,i){var b=document.createElement('button');b.type='button';b.textContent=(i+1)+'. '+t.titel;b.addEventListener('click',function(){zeig(i,true)});nav.appendChild(b)});zeig(0,false)}var vt=0;v.addEventListener('timeupdate',function(){var t=v.currentTime;if(!v.seeking&&zeitPruefen(vt,t,tn,function(f){v.pause();frageZeigen(f,function(){v.play().catch(function(){})})})){vt=t;return}vt=t});v.addEventListener('seeked',function(){vt=v.currentTime});v.addEventListener('loadedmetadata',function(){if(isFinite(v.duration))markenSetzen(v.duration,zeitFr.filter(function(f){return (f.teil||0)===tn}).map(function(f){return {f:f,t:f.zeit}}))});
  v.addEventListener('ended',function(){if(tn<tl.length-1)zeig(tn+1,true);else fragenNacheinander(nachFr)})}
  else if(d.link&&d.link.youtube){youtube(d)}
  else if(d.link){$('folie').innerHTML='';var a=el('a','knopf','Video öffnen');a.href=d.link.url;a.target='_blank';a.rel='noopener noreferrer';$('folie').appendChild(a);$('steuer').hidden=true;
@@ -212,6 +215,7 @@ function start(d){
   a.addEventListener('ended',function(){var f=halt[n-1];if(f&&!beantwortet[f.id])frageZeigen(f,function(){fragenNacheinander(nachFr)});else fragenNacheinander(nachFr)});
   $('ut').addEventListener('change',function(){$('untertitel').textContent=$('ut').checked&&jetzt>=0?(d.transkript||[])[jetzt]||'':''});
   $('tempo').addEventListener('change',function(){a.playbackRate=Number($('tempo').value)||1});
+  if(d.sekunden)markenSetzen(d.sekunden,waehr.map(function(f){return {f:f,t:z[f.nachSzene+1]!=null?z[f.nachSzene+1]:d.sekunden}}));
   folieZeigen(d.drehbuch[0],0);if(d.sprecher)$('folie').classList.add('mit-sprecher');$('stand').textContent='Folie 1 von '+n}
 }})()`
 const SEITEN_HASH = `'sha256-${createHash('sha256').update(SEITEN_JS).digest('base64')}'`
@@ -269,7 +273,11 @@ select { font: inherit; font-size: .9rem; background: #24323b; color: #e6edf1; b
 .chip { font: inherit; font-size: .8rem; padding: 4px 10px; border-radius: 999px; border: 1px solid #5a7484; background: #1b252c; color: #e6edf1; cursor: pointer; }
 #frage { position: fixed; inset: 0; background: rgba(8,12,15,.82); display: grid; place-items: center; align-content: center; gap: 4px; overflow-y: auto; padding: 16px; }
 #frage[hidden] { display: none; }
-#frage > * { max-width: 560px; width: 100%; }
+#frage > .karte { max-width: 560px; width: 100%; box-sizing: border-box; background: #1b252c; border: 1px solid #3a4b55; border-radius: 16px; padding: 20px; box-shadow: 0 12px 40px rgba(0,0,0,.55); text-align: left; }
+.fortschritt { font-size: .78rem !important; opacity: .7 !important; margin: 0 0 6px !important; text-transform: uppercase; letter-spacing: .05em; }
+#marken { position: relative; height: 14px; margin: 8px 0 0; border-radius: 7px; background: rgba(255,255,255,.08); }
+#marken span { position: absolute; top: 2px; width: 10px; height: 10px; transform: translateX(-50%) rotate(45deg); background: #f08c00; border-radius: 2px; }
+#marken span.ok { background: #4caf7a; }
 #frage h2 { margin: 0 0 6px; font-size: 1.1rem; }
 .frage-text { font-size: 1.15rem; margin: 0 0 12px; }
 .optionen { display: grid; gap: 8px; }
@@ -290,6 +298,7 @@ footer { font-size: .8rem; opacity: .65; margin-top: 16px; }
 <div id="nachher"></div>
 <nav id="teile" aria-label="Teile des Videos" hidden></nav>
 <video id="video" controls playsinline preload="metadata" hidden></video>
+<div id="marken" aria-hidden="true" hidden></div>
 <p id="untertitel" aria-live="polite"></p>
 <div id="steuer">
 <audio id="ton" controls preload="metadata"></audio>

@@ -91,10 +91,28 @@ const SCHEMA = {
 } as const
 
 export interface KatalogRoh {
-  fragen?: { phase?: unknown; art?: unknown; frage?: unknown; optionen?: unknown; richtig?: unknown; erklaerung?: unknown; folie?: unknown; zeit?: unknown; teil?: unknown }[]
+  fragen?: {
+    phase?: unknown
+    art?: unknown
+    frage?: unknown
+    optionen?: unknown
+    richtig?: unknown
+    erklaerung?: unknown
+    folie?: unknown
+    zeit?: unknown
+    teil?: unknown
+  }[]
 }
 
-const SPRACHE: Record<string, string> = { en: 'Englisch', fr: 'Französisch', es: 'Spanisch', la: 'Latein', it: 'Italienisch', ru: 'Russisch', nl: 'Niederländisch' }
+const SPRACHE: Record<string, string> = {
+  en: 'Englisch',
+  fr: 'Französisch',
+  es: 'Spanisch',
+  la: 'Latein',
+  it: 'Italienisch',
+  ru: 'Russisch',
+  nl: 'Niederländisch'
+}
 
 /** Anfrage an die KI (Schema wie window.api.ai.structured es erwartet) */
 export function katalogAnfrage(
@@ -108,7 +126,7 @@ export function katalogAnfrage(
   const phase: KatalogPhase = !q.mitZeit && !q.folien ? 'nach' : w.phase
   const anz = (n: number): number => Math.max(1, Math.min(10, Math.round(n)))
   const teile = teileVon(v)
-  const sprache = w.sprache === 'ziel' && zielsprache ? (SPRACHE[zielsprache] ?? zielsprache) : 'Deutsch'
+  const sprache = w.sprache === 'ziel' && zielsprache ? SPRACHE[zielsprache] ?? zielsprache : 'Deutsch'
   const user = [
     `${medium === 'hoertext' ? 'Hörtext' : 'Video'}: ${v.titel}${v.thema && v.thema !== v.titel ? ` – Thema: ${v.thema}` : ''}`,
     v.lernziel ? `Lernziel: ${v.lernziel}` : '',
@@ -116,8 +134,18 @@ export function katalogAnfrage(
     `Sprache der Fragen: ${sprache}`,
     phase !== 'nach' ? `while-viewing: ${anz(w.waehrend)} Fragen` : 'while-viewing: keine (keine Zeitangaben in der Quelle)',
     phase !== 'waehrend' ? `after-viewing: ${anz(w.nach)} Aufgaben` : 'after-viewing: keine',
-    `Art: ${w.typ === 'mc' ? 'nur Auswahlfragen' : w.typ === 'offen' ? 'nur offene Aufgaben' : 'while-viewing überwiegend Auswahlfragen, after-viewing überwiegend offene Aufgaben'}`,
-    teile.length > 1 ? `Das Video hat ${teile.length} Teile (${teile.map((t, i) => `${i + 1}: ${t.titel || `Teil ${i + 1}`}`).join('; ')}); Zeitmarken gelten je Teil, gib teil an.` : '',
+    `Art: ${
+      w.typ === 'mc'
+        ? 'nur Auswahlfragen'
+        : w.typ === 'offen'
+        ? 'nur offene Aufgaben'
+        : 'while-viewing überwiegend Auswahlfragen, after-viewing überwiegend offene Aufgaben'
+    }`,
+    teile.length > 1
+      ? `Das Video hat ${teile.length} Teile (${teile
+          .map((t, i) => `${i + 1}: ${t.titel || `Teil ${i + 1}`}`)
+          .join('; ')}); Zeitmarken gelten je Teil, gib teil an.`
+      : '',
     v.fragen.length ? `Schon vorhanden (nicht wiederholen):\n${v.fragen.map((f) => `- ${f.frage}`).join('\n')}` : '',
     w.hinweis?.trim() ? `Wunsch der Lehrkraft: ${w.hinweis.trim()}` : '',
     '',
@@ -157,7 +185,13 @@ export function katalogAus(
     let art: 'mc' | 'offen' = f.art === 'offen' ? 'offen' : 'mc'
     if (w.typ === 'mc' && art === 'offen') continue
     if (w.typ === 'offen') art = 'offen'
-    const optionen = art === 'mc' && Array.isArray(f.optionen) ? (f.optionen as unknown[]).map((o) => s(o, 200)).filter(Boolean).slice(0, 6) : []
+    const optionen =
+      art === 'mc' && Array.isArray(f.optionen)
+        ? (f.optionen as unknown[])
+            .map((o) => s(o, 200))
+            .filter(Boolean)
+            .slice(0, 6)
+        : []
     const richtig = Number(f.richtig)
     if (art === 'mc' && (optionen.length < 2 || !Number.isInteger(richtig) || richtig < 0 || richtig >= optionen.length)) continue
     const erklaerung = s(f.erklaerung, 600)
@@ -191,4 +225,48 @@ export function katalogAus(
   // Während-Fragen in Videoreihenfolge, danach die After-viewing-Aufgaben
   const rang = (f: Kontrollfrage): number => (f.phase === 'nach' ? 1e9 : (f.teil ?? 0) * 1e6 + (f.zeit ?? f.nachSzene))
   return aus.sort((a, b) => rang(a) - rang(b)).slice(0, KATALOG_MAX)
+}
+
+// ---------------------------------------------------------------- Fragen-Werkstatt (12.12.2026, abgestimmt)
+
+/** Ein Absatz des Transkripts: Teil (mehrere Videodateien, ab 0), Zeitmarke (Sekunden, falls angegeben) und Text */
+export interface TranskriptAbsatz {
+  teil: number
+  t?: number
+  text: string
+}
+
+const ZEIT_VORN = /^\s*[[(]?((?:\d{1,2}:)?\d{1,2}:\d{2})[\])]?\s*[-–:]?\s*(.*)$/
+const TEIL_KOPF = /^\s*===\s*Teil\s+(\d+)/i
+
+/**
+ * Transkript für die Anzeige: je Zeile mit Zeitangabe vorn ein Absatz („[1:05] …“, „1:05 …“, „(1:05) …“); Zeilen ohne
+ * Zeitangabe hängen am vorigen Absatz. „=== Teil n … ===“ (mehrere Videodateien) setzt den Teil.
+ */
+export function transkriptAbsaetze(text: string): TranskriptAbsatz[] {
+  const aus: TranskriptAbsatz[] = []
+  let teil = 0
+  for (const roh of text.split(/\r?\n/)) {
+    const zeile = roh.trim()
+    if (!zeile) continue
+    const k = TEIL_KOPF.exec(zeile)
+    if (k) {
+      teil = Math.max(0, Number(k[1]) - 1)
+      continue
+    }
+    const m = ZEIT_VORN.exec(zeile)
+    const t = m ? zeitSekunden(m[1]) : undefined
+    if (m && t !== undefined) aus.push({ teil, t, text: m[2].trim() })
+    else if (aus.length && aus[aus.length - 1].teil === teil) aus[aus.length - 1].text += `${aus[aus.length - 1].text ? ' ' : ''}${zeile}`
+    else aus.push({ teil, text: zeile })
+  }
+  return aus.filter((a) => a.text || a.t !== undefined)
+}
+
+/** Voreinstellungen des KI-Katalogs (Kacheln) */
+export type KatalogVorlage = 'kurz' | 'ausfuehrlich' | 'nach'
+export const KATALOG_VORLAGEN: Record<KatalogVorlage, { titel: string; text: string; wunsch: Pick<KatalogWunsch, 'phase' | 'typ' | 'waehrend' | 'nach'> }> = {
+  kurz: { titel: 'Kurz', text: '2 Fragen während, 1 Aufgabe danach', wunsch: { phase: 'beides', typ: 'gemischt', waehrend: 2, nach: 1 } },
+  ausfuehrlich: { titel: 'Ausführlich', text: '4 Fragen während, 2 Aufgaben danach', wunsch: { phase: 'beides', typ: 'gemischt', waehrend: 4, nach: 2 } },
+  nach: { titel: 'Nur danach', text: '3 offene Aufgaben nach dem Ende', wunsch: { phase: 'nach', typ: 'offen', waehrend: 1, nach: 3 } }
 }

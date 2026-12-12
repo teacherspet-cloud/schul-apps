@@ -37,7 +37,11 @@ const api = async (channel, ...args) => {
 }
 let googleDa = true
 try {
-  await ctx.request.post(`${A}/auth/lokal`, { form: { benutzer: admin.benutzer, passwort: admin.passwort, ziel: '/' }, headers: { origin: A }, maxRedirects: 0 })
+  await ctx.request.post(`${A}/auth/lokal`, {
+    form: { benutzer: admin.benutzer, passwort: admin.passwort, ziel: '/' },
+    headers: { origin: A },
+    maxRedirects: 0
+  })
   // Etappe 3: Schlüssel nur als Platzhalter (die Attrappe ruft keinen Anbieter); am Ende wieder entfernt
   await api('secrets:set', 'heygen', 'attrappe')
   googleDa = await api('secrets:has', 'google')
@@ -71,7 +75,10 @@ try {
   await p.locator('input[data-lernvideo-jahrgang]').click()
   await p.getByRole('option', { name: 'Klasse 6', exact: true }).click()
   await p.waitForTimeout(300)
-  pruefe((await p.locator('input[data-lernvideo-laenge]').inputValue()) === '2.5', `Länge nach Richtwert Kl. 6: ${await p.locator('input[data-lernvideo-laenge]').inputValue()}`)
+  pruefe(
+    (await p.locator('input[data-lernvideo-laenge]').inputValue()) === '2.5',
+    `Länge nach Richtwert Kl. 6: ${await p.locator('input[data-lernvideo-laenge]').inputValue()}`
+  )
   const sprache = await p.locator('[data-lernvideo-sprache] input:checked').getAttribute('value')
   pruefe(sprache === 'de', `Sprache der Erklärung Kl. 6: ${sprache}`)
   await p.locator('input[data-lernvideo-jahrgang]').click()
@@ -109,6 +116,8 @@ try {
   pruefe((await p.locator('[data-schritt="video"]').getAttribute('data-schritt-fertig')) !== null, 'Haken an „Video“ nach dem Vertonen')
   await schritt('fragen')
   pruefe((await p.locator('[data-lernvideo-frage]').count()) === 1, 'eine Kontrollfrage übernommen')
+  pruefe((await p.locator('[data-zeitleiste-marke]').count()) === 1, 'Erklärfilm: Frage als Markierung am Folienende')
+  await p.screenshot({ path: join(out, '2c-fragen.png') })
   await schritt('video')
 
   // Etappe 3
@@ -155,14 +164,20 @@ try {
   pruefe((await api('lernvideos:holen', id)).freigabe === 'frei', 'freigegeben und gespeichert')
   pruefe((await p.locator('[data-schritt="teilen"]').getAttribute('data-schritt-fertig')) !== null, 'Haken an „Teilen“')
   await p.locator('[data-lernvideo-orte] li, [data-lernvideo-orte] p').first().waitFor({ timeout: 8000 })
-  pruefe((await p.locator('[data-lernvideo-orte]').innerText()).includes('Adresse und QR-Code'), `Wo es erscheint: ${(await p.locator('[data-lernvideo-orte]').innerText()).replace(/\s+/g, ' ')}`)
+  pruefe(
+    (await p.locator('[data-lernvideo-orte]').innerText()).includes('Adresse und QR-Code'),
+    `Wo es erscheint: ${(await p.locator('[data-lernvideo-orte]').innerText()).replace(/\s+/g, ' ')}`
+  )
   await p.screenshot({ path: join(out, '2b-teilen.png'), fullPage: true })
   const s = await fremd.newPage()
   const sFehler = []
   s.on('pageerror', (e) => sFehler.push(e.message))
   const daten = await (await fremd.request.get(`${url}/daten.json`)).text()
   pruefe(!daten.includes('"richtig"') && !daten.includes('Lerngruppe') && daten.includes('zeitmarken'), 'daten.json ohne Lösung und Zielgruppe')
-  pruefe(daten.includes('"sprecher":true') && daten.includes('"clip":true') && !daten.includes('-s.mp4') && !daten.includes('No text'), 'daten.json: Avatar und Clip als Merkmal, ohne Dateinamen und Prompt')
+  pruefe(
+    daten.includes('"sprecher":true') && daten.includes('"clip":true') && !daten.includes('-s.mp4') && !daten.includes('No text'),
+    'daten.json: Avatar und Clip als Merkmal, ohne Dateinamen und Prompt'
+  )
   const spr = await fremd.request.get(`${url}/sprecher`, { headers: { range: 'bytes=0-' } })
   pruefe(spr.status() === 206 && spr.headers()['content-type'] === 'video/mp4', `Avatar wird gestreamt (${spr.status()})`)
   const clipAntwort = await fremd.request.get(`${url}/clip/1`)
@@ -174,12 +189,27 @@ try {
   pruefe(await s.locator('#sprecher').isVisible(), 'Abspielseite: Avatar in der Ecke')
   pruefe(await s.locator('#sprecherwahl').isVisible(), 'Abspielseite: Avatar ausblendbar')
   // Hinter die erste Folie springen → Frage erscheint (Video hält an)
-  const bereit = await s.evaluate(() => new Promise((ok) => {
-    const a = document.getElementById('ton')
-    const los = () => { a.currentTime = 0.1; a.dispatchEvent(new Event('timeupdate')); setTimeout(() => { a.currentTime = 6; a.dispatchEvent(new Event('timeupdate')); ok(a.readyState) }, 300) }
-    if (a.readyState >= 1) los()
-    else { a.addEventListener('loadedmetadata', los, { once: true }); a.load(); setTimeout(() => ok(-1), 8000) }
-  }))
+  const bereit = await s.evaluate(
+    () =>
+      new Promise((ok) => {
+        const a = document.getElementById('ton')
+        const los = () => {
+          a.currentTime = 0.1
+          a.dispatchEvent(new Event('timeupdate'))
+          setTimeout(() => {
+            a.currentTime = 6
+            a.dispatchEvent(new Event('timeupdate'))
+            ok(a.readyState)
+          }, 300)
+        }
+        if (a.readyState >= 1) los()
+        else {
+          a.addEventListener('loadedmetadata', los, { once: true })
+          a.load()
+          setTimeout(() => ok(-1), 8000)
+        }
+      })
+  )
   pruefe(bereit >= 1, `Ton der Abspielseite geladen (readyState ${bereit})`)
   await s.locator('#frage:not([hidden])').waitFor({ timeout: 10000 })
   pruefe((await s.locator('.frage-text').innerText()).includes('Endung'), 'Kontrollfrage erscheint nach der Folie')
@@ -282,7 +312,10 @@ try {
   await p.getByText('Ordner „Downloads" verbunden').first().waitFor({ timeout: 5000 })
   await p.locator('[data-lernvideo-nlm-erstellen]').click()
   await p.locator('[data-lernvideo-nlm-wartet]').waitFor({ timeout: 5000 })
-  pruefe((await p.evaluate(() => window.__geoeffnet)).some((u) => u.includes('notebooklm.google.com')), 'NotebookLM in neuem Tab geöffnet')
+  pruefe(
+    (await p.evaluate(() => window.__geoeffnet)).some((u) => u.includes('notebooklm.google.com')),
+    'NotebookLM in neuem Tab geöffnet'
+  )
   await p.screenshot({ path: join(out, '5-notebooklm-wartet.png') })
   await p.evaluate(() => {
     window.__ordnerDateien.push(new File([new Uint8Array(3000)], 'alt.mp4', { type: 'video/mp4', lastModified: Date.now() - 3_600_000 }))
@@ -306,7 +339,10 @@ try {
   // Mehrere Dateien je Thema (12.12.2026): die gezogene Datei wird Teil 2, der erste bleibt
   const gv = await api('lernvideos:holen', nid)
   pruefe(
-    gv?.teile?.length === 2 && gv.teile[0].fileName === `${nid}.mp4` && /^[A-Za-z0-9_-]+-t[a-z0-9]+\.webm$/.test(gv.teile[1].fileName) && gv.datei.fileName === `${nid}.mp4`,
+    gv?.teile?.length === 2 &&
+      gv.teile[0].fileName === `${nid}.mp4` &&
+      /^[A-Za-z0-9_-]+-t[a-z0-9]+\.webm$/.test(gv.teile[1].fileName) &&
+      gv.datei.fileName === `${nid}.mp4`,
     `gezogene Datei als Teil 2 (${gv?.teile?.map((t) => t.fileName).join(', ')})`
   )
   pruefe(gv.teile[1].titel === 'gezogen', `Titel aus dem Dateinamen (${gv.teile[1].titel})`)
@@ -331,14 +367,23 @@ try {
   await p.locator('[data-lernvideo-teil-entfernen]').click()
   await p.waitForTimeout(1500)
   const mv = await api('lernvideos:holen', nid)
-  pruefe(mv.teile.length === 3 && mv.teile.map((t) => t.titel).join('|') === 'Einstieg|regel|uebung', `Teile nach dem Entfernen (${mv.teile.map((t) => t.titel).join('|')})`)
+  pruefe(
+    mv.teile.length === 3 && mv.teile.map((t) => t.titel).join('|') === 'Einstieg|regel|uebung',
+    `Teile nach dem Entfernen (${mv.teile.map((t) => t.titel).join('|')})`
+  )
   const wegAbruf = await ctx.request.get(`${A}/server/lernvideo/medien/${weg}`)
   pruefe(wegAbruf.status() === 404, `Datei des entfernten Teils gelöscht (${wegAbruf.status()})`)
   // Transkript von selbst (12.12.2026): eigene Dateien → Gemini (Attrappe), ein Abschnitt je Teil
   await schritt('fragen')
-  await p.locator('[data-lernvideo-transkript-stand="fertig"]').waitFor({ timeout: 20000 }).catch(() => undefined)
+  await p
+    .locator('[data-lernvideo-transkript-stand="fertig"]')
+    .waitFor({ timeout: 20000 })
+    .catch(() => undefined)
   const mt = (await api('lernvideos:holen', nid)).transkriptAuto
-  pruefe(mt?.status === 'fertig' && mt.quelle === 'ki' && (mt.text.match(/=== Teil/g) ?? []).length === 3, `Transkript der Dateien von selbst (${mt?.status}, ${mt?.quelle})`)
+  pruefe(
+    mt?.status === 'fertig' && mt.quelle === 'ki' && (mt.text.match(/=== Teil/g) ?? []).length === 3,
+    `Transkript der Dateien von selbst (${mt?.status}, ${mt?.quelle})`
+  )
   // Abspielseite: Teile als Knöpfe, Teil 3 einzeln abrufbar
   await schritt('teilen')
   await p.locator('[data-lernvideo-url]').waitFor({ timeout: 10000 })
@@ -346,14 +391,20 @@ try {
   await p.locator('[data-lernvideo-freigeben]').click()
   await p.waitForTimeout(1500)
   const nd = await (await fremd.request.get(`${nurl}/daten.json`)).json()
-  pruefe(nd.teile?.length === 3 && nd.teile[2].titel === 'uebung' && !JSON.stringify(nd).includes('.mp4'), `daten.json nennt die Teile ohne Dateinamen (${nd.teile?.length})`)
+  pruefe(
+    nd.teile?.length === 3 && nd.teile[2].titel === 'uebung' && !JSON.stringify(nd).includes('.mp4'),
+    `daten.json nennt die Teile ohne Dateinamen (${nd.teile?.length})`
+  )
   const t3 = await fremd.request.get(`${nurl}/video/2`, { headers: { range: 'bytes=0-9' } })
   pruefe(t3.status() === 206 && (await t3.body()).length === 10, `Teil 3 gestreamt (${t3.status()})`)
   pruefe((await fremd.request.get(`${nurl}/video/7`)).status() === 410, 'fehlender Teil: 410')
   const s2 = await fremd.newPage()
   await s2.goto(nurl)
   await s2.locator('#teile button').first().waitFor({ timeout: 10000 })
-  pruefe((await s2.locator('#teile button').allInnerTexts()).join('|') === '1. Einstieg|2. regel|3. uebung', `Abspielseite zeigt die Teile (${(await s2.locator('#teile button').allInnerTexts()).join('|')})`)
+  pruefe(
+    (await s2.locator('#teile button').allInnerTexts()).join('|') === '1. Einstieg|2. regel|3. uebung',
+    `Abspielseite zeigt die Teile (${(await s2.locator('#teile button').allInnerTexts()).join('|')})`
+  )
   await s2.locator('#teile button').nth(1).click()
   pruefe(String(await s2.locator('#video').getAttribute('src')).endsWith('/video/1'), 'Knopf wechselt den Teil')
   pruefe(!(await s2.locator('#folie').isVisible()), 'keine leere Folie über dem Video')

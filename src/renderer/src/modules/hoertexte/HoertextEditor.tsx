@@ -64,7 +64,7 @@ import { examToWorksheet } from '../klassenarbeit/render/examWorksheet'
 import type { Exam } from '../klassenarbeit/model/types'
 import type { Kurztest } from '../lernzielkontrolle/model/types'
 import { kurztestToWorksheet } from '../lernzielkontrolle/render/kurztestWorksheet'
-import { FragenKatalog } from '../lernvideos/FragenKatalog'
+import { FragenWerkstatt, type FragenStand } from '../lernvideos/FragenWerkstatt'
 import { gerNiveauFuer } from '../lernvideos/gerNiveau'
 import { GruppenWahl } from '../lernvideos/GruppenWahl'
 import { zielAusLerngruppe } from '../lernvideos/LernvideoEditor'
@@ -463,6 +463,13 @@ function EigenerEditor({
     { id: 'teilen', titel: 'Teilen', fertig: frei && Boolean(block.url) }
   ]
   const [schritt, setSchritt] = useSchritt(schritte, startSchritt ?? (h.thema.trim() ? (block.transcript.trim() ? 'aufnahme' : 'text') : 'plan'))
+  // Auswertung der Fragen (Antworten auf der Hörseite)
+  const [fragenStand, setFragenStand] = useState<FragenStand | null>(null)
+  useEffect(() => {
+    if (schritt !== 'fragen' || !aufServer()) return
+    void holen<FragenStand>(`/server/hoertext/stand?id=${encodeURIComponent(h.id)}`).then(setFragenStand, () => setFragenStand(null))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [schritt])
   // „Wo es erscheint“ vom Server (nach dem Speichern)
   useEffect(() => {
     if (schritt !== 'teilen' || !aufServer()) return
@@ -764,7 +771,7 @@ function EigenerEditor({
       )}
       {schritt === 'aufnahme' && <AudioPanel ws={sicht} onUpdate={panelUpdate} ablage={ablage} teil="aufnahme" />}
       {schritt === 'fragen' && (
-        <FragenKatalog
+        <FragenWerkstatt
           v={alsVideo(h)}
           setV={(f) =>
             setH((alt) => {
@@ -772,9 +779,15 @@ function EigenerEditor({
               return { ...alt, fragen: n.fragen, fragenAn: n.fragenAn, transkript: n.transkript, sprache: n.sprache === 'ziel' ? 'ziel' : 'de' }
             })
           }
-          stand={null}
+          stand={fragenStand}
           medium="hoertext"
           quelleText={skriptMitZeit(block)}
+          ton={block.audio?.dataUrl ?? null}
+          textBearbeiten="Text"
+          lernendenAdresse={async () => {
+            await jetztSpeichern()
+            return block.url ?? null
+          }}
         />
       )}
       {schritt === 'teilen' && teilenSchritt}

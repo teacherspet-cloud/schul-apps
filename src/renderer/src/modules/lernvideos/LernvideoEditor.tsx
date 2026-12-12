@@ -31,7 +31,22 @@ import {
   Title,
   Tooltip
 } from '@mantine/core'
-import { IconArrowDown, IconArrowUp, IconCheck, IconChevronDown, IconChevronRight, IconCopy, IconDots, IconEye, IconEyeOff, IconMicrophone, IconPlus, IconSparkles, IconTrash, IconUpload } from '@tabler/icons-react'
+import {
+  IconArrowDown,
+  IconArrowUp,
+  IconCheck,
+  IconChevronDown,
+  IconChevronRight,
+  IconCopy,
+  IconDots,
+  IconEye,
+  IconEyeOff,
+  IconMicrophone,
+  IconPlus,
+  IconSparkles,
+  IconTrash,
+  IconUpload
+} from '@tabler/icons-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   dauerText,
@@ -72,7 +87,7 @@ import { ThemenVorschlaege } from './ThemenVorschlaege'
 import { gerNiveauFuer } from './gerNiveau'
 import { titelAusDatei, videoDauer } from './teile'
 import { ZuordnungKarte } from './ZuordnungWahl'
-import { FragenKatalog } from './FragenKatalog'
+import { FragenWerkstatt } from './FragenWerkstatt'
 import { GruppenWahl } from './GruppenWahl'
 import { medienAdresse } from './hochladen'
 import { SchrittEditor, useSchritt, type Schritt } from '../../shared/components/SchrittEditor'
@@ -83,7 +98,13 @@ import { standbildAusVideo } from '../../shared/standbild'
 const LEERE_TABELLE: CefrTable = { version: 1, states: [] }
 // Volle GER-Skala wie im Arbeitsblatt (die Tabelle der Länder nutzt Zwischenstufen wie „B1+“)
 const NIVEAUS = ['A1', 'A1+', 'A2', 'A2+', 'B1', 'B1+', 'B2', 'B2+', 'C1']
-const ART_NAME: Record<Szene['art'], string> = { titel: 'Titel', regel: 'Regel', beispiel: 'Beispiel', merksatz: 'Merksatz', zusammenfassung: 'Zusammenfassung' }
+const ART_NAME: Record<Szene['art'], string> = {
+  titel: 'Titel',
+  regel: 'Regel',
+  beispiel: 'Beispiel',
+  merksatz: 'Merksatz',
+  zusammenfassung: 'Zusammenfassung'
+}
 const neueId = (): string => Math.random().toString(36).slice(2, 10)
 
 interface Stand {
@@ -184,7 +205,9 @@ export function LernvideoEditor({
     if (!stimmen.length) return
     const vorgabe = settings.audio.voices[tonSprache]
     const passend = stimmen.find((x) => x.language?.startsWith(tonSprache))
-    setStimme((alt) => (alt && stimmen.some((x) => x.id === alt) ? alt : vorgabe && stimmen.some((x) => x.id === vorgabe) ? vorgabe : (passend?.id ?? stimmen[0].id)))
+    setStimme((alt) =>
+      alt && stimmen.some((x) => x.id === alt) ? alt : vorgabe && stimmen.some((x) => x.id === vorgabe) ? vorgabe : passend?.id ?? stimmen[0].id
+    )
   }, [stimmen, tonSprache, settings.audio.voices])
 
   const setze = (p: Partial<Lernvideo>): void => setV((alt) => ({ ...alt, ...p }))
@@ -256,8 +279,11 @@ export function LernvideoEditor({
       fragen: alt.fragen.filter((f) => f.nachSzene !== i).map((f) => (f.nachSzene > i ? { ...f, nachSzene: f.nachSzene - 1 } : f))
     }))
   const szeneNeu = (): void =>
-    setV((alt) => ({ ...alt, drehbuchFrei: false, drehbuch: [...(alt.drehbuch ?? []), { id: neueId(), art: 'beispiel', ueberschrift: '', punkte: [], hervorheben: [], sprechtext: '' }] }))
-
+    setV((alt) => ({
+      ...alt,
+      drehbuchFrei: false,
+      drehbuch: [...(alt.drehbuch ?? []), { id: neueId(), art: 'beispiel', ueberschrift: '', punkte: [], hervorheben: [], sprechtext: '' }]
+    }))
 
   const vertonen = async (): Promise<void> => {
     if (!v.drehbuch?.length || !stimme) return
@@ -393,7 +419,7 @@ export function LernvideoEditor({
   }, [])
 
   // YouTube: Titel und Quelle beim Einfügen von selbst holen
-  const ytGeholt = useRef<string | null>(v.link?.quelle ? (yt ?? null) : null)
+  const ytGeholt = useRef<string | null>(v.link?.quelle ? yt ?? null : null)
   useEffect(() => {
     if (!yt || !aufServer() || ytGeholt.current === yt) return
     const t = setTimeout(() => {
@@ -675,7 +701,13 @@ export function LernvideoEditor({
       <Group justify="space-between" mb="sm" wrap="wrap" gap="xs">
         <Group gap={6} data-lernvideo-stufen>
           {stufen.map((s, i) => (
-            <Badge key={s.text} size="lg" color={s.ok ? 'teal' : 'gray'} variant={s.ok ? 'filled' : 'light'} leftSection={s.ok ? <IconCheck size={13} /> : `${i + 1}`}>
+            <Badge
+              key={s.text}
+              size="lg"
+              color={s.ok ? 'teal' : 'gray'}
+              variant={s.ok ? 'filled' : 'light'}
+              leftSection={s.ok ? <IconCheck size={13} /> : `${i + 1}`}
+            >
               {s.text}
             </Badge>
           ))}
@@ -697,7 +729,12 @@ export function LernvideoEditor({
         <Button
           leftSection={<IconSparkles size={16} />}
           disabled={!v.thema.trim()}
-          onClick={() => void jetztSpeichern().then(() => drehbuchErstellen(v, wunsch), (e) => notifyError(e, 'Lernvideo nicht gespeichert'))}
+          onClick={() =>
+            void jetztSpeichern().then(
+              () => drehbuchErstellen(v, wunsch),
+              (e) => notifyError(e, 'Lernvideo nicht gespeichert')
+            )
+          }
           data-lernvideo-ki
         >
           {v.drehbuch?.length ? (wunsch.trim() ? 'Überarbeiten lassen' : 'Neu erstellen lassen') : 'Drehbuch erstellen lassen'}
@@ -723,15 +760,31 @@ export function LernvideoEditor({
           return (
             <Card key={s.id} withBorder padding="sm" data-lernvideo-szene={i} data-offen={auf || undefined}>
               <Group gap="xs" wrap="nowrap" mb={auf ? 'xs' : 0}>
-                <ActionIcon variant="subtle" onClick={() => setFolieAuf((a) => ({ ...a, [s.id]: !auf }))} aria-label={auf ? 'Folie zuklappen' : 'Folie aufklappen'} data-lernvideo-szene-auf>
+                <ActionIcon
+                  variant="subtle"
+                  onClick={() => setFolieAuf((a) => ({ ...a, [s.id]: !auf }))}
+                  aria-label={auf ? 'Folie zuklappen' : 'Folie aufklappen'}
+                  data-lernvideo-szene-auf
+                >
                   {auf ? <IconChevronDown size={16} /> : <IconChevronRight size={16} />}
                 </ActionIcon>
                 <Badge variant="light">{i + 1}</Badge>
                 {s.kapitel && <Badge variant="outline">Kapitel {s.kapitel}</Badge>}
                 {auf ? (
-                  <TextInput size="xs" style={{ flex: 1 }} value={s.ueberschrift} onChange={(e) => szeneAendern(i, { ueberschrift: e.currentTarget.value })} placeholder="Überschrift" />
+                  <TextInput
+                    size="xs"
+                    style={{ flex: 1 }}
+                    value={s.ueberschrift}
+                    onChange={(e) => szeneAendern(i, { ueberschrift: e.currentTarget.value })}
+                    placeholder="Überschrift"
+                  />
                 ) : (
-                  <Text size="sm" style={{ flex: 1, minWidth: 0, cursor: 'pointer' }} lineClamp={1} onClick={() => setFolieAuf((a) => ({ ...a, [s.id]: true }))}>
+                  <Text
+                    size="sm"
+                    style={{ flex: 1, minWidth: 0, cursor: 'pointer' }}
+                    lineClamp={1}
+                    onClick={() => setFolieAuf((a) => ({ ...a, [s.id]: true }))}
+                  >
                     <b>{s.ueberschrift || 'Ohne Überschrift'}</b>
                     <Text span size="sm" c="dimmed">
                       {' '}
@@ -866,9 +919,21 @@ export function LernvideoEditor({
       </Title>
       <SimpleGrid cols={{ base: 1, sm: 3 }} spacing="sm">
         {[
-          { nr: 1, titel: 'Quellen anlegen', text: 'In NotebookLM ein Notizbuch anlegen und die Quellen hochladen (z. B. Arbeitsblatt oder Buchseite als PDF).' },
-          { nr: 2, titel: 'Video erstellen', text: '„In NotebookLM erstellen“ kopiert den Steuertext; dort im Studio „Video-Übersicht“ › „Anpassen“ mit Strg+V einfügen.' },
-          { nr: 3, titel: 'Video holen', text: 'Herunterladen – die App holt es aus dem verbundenen Download-Ordner, sonst die Datei unten hineinziehen. Vorher fachlich prüfen.' }
+          {
+            nr: 1,
+            titel: 'Quellen anlegen',
+            text: 'In NotebookLM ein Notizbuch anlegen und die Quellen hochladen (z. B. Arbeitsblatt oder Buchseite als PDF).'
+          },
+          {
+            nr: 2,
+            titel: 'Video erstellen',
+            text: '„In NotebookLM erstellen“ kopiert den Steuertext; dort im Studio „Video-Übersicht“ › „Anpassen“ mit Strg+V einfügen.'
+          },
+          {
+            nr: 3,
+            titel: 'Video holen',
+            text: 'Herunterladen – die App holt es aus dem verbundenen Download-Ordner, sonst die Datei unten hineinziehen. Vorher fachlich prüfen.'
+          }
         ].map((s) => (
           <Card key={s.nr} withBorder padding="sm" bg="var(--mantine-color-default-hover)">
             <Group gap="xs" mb={4} wrap="nowrap">
@@ -955,13 +1020,17 @@ export function LernvideoEditor({
                 <Menu.Dropdown>
                   {teile.length > 1 && (
                     <>
-                      <Menu.Item leftSection={<IconArrowUp size={14} />} disabled={i === 0} onClick={() => teileAendern((l) => ([l[i - 1], l[i]] = [l[i], l[i - 1]], l))}>
+                      <Menu.Item
+                        leftSection={<IconArrowUp size={14} />}
+                        disabled={i === 0}
+                        onClick={() => teileAendern((l) => (([l[i - 1], l[i]] = [l[i], l[i - 1]]), l))}
+                      >
                         Nach vorn
                       </Menu.Item>
                       <Menu.Item
                         leftSection={<IconArrowDown size={14} />}
                         disabled={i === teile.length - 1}
-                        onClick={() => teileAendern((l) => ([l[i + 1], l[i]] = [l[i], l[i + 1]], l))}
+                        onClick={() => teileAendern((l) => (([l[i + 1], l[i]] = [l[i], l[i + 1]]), l))}
                       >
                         Nach hinten
                       </Menu.Item>
@@ -978,7 +1047,8 @@ export function LernvideoEditor({
                     color="red"
                     leftSection={<IconTrash size={14} />}
                     onClick={() => {
-                      if (window.confirm(`Teil ${i + 1}${t.titel ? ` „${t.titel}“` : ''} entfernen? Die Videodatei wird gelöscht.`)) teileAendern((l) => l.filter((_, j) => j !== i))
+                      if (window.confirm(`Teil ${i + 1}${t.titel ? ` „${t.titel}“` : ''} entfernen? Die Videodatei wird gelöscht.`))
+                        teileAendern((l) => l.filter((_, j) => j !== i))
                     }}
                     data-lernvideo-teil-entfernen
                   >
@@ -1004,8 +1074,8 @@ export function LernvideoEditor({
               {laedtHoch && anteil !== null
                 ? `Lädt hoch${hochNr ? ` (${hochNr.nr}/${hochNr.von})` : ''} … ${Math.round(anteil * 100)} %`
                 : teile.length
-                  ? 'Weiteren Teil hinzufügen'
-                  : 'Video hochladen'}
+                ? 'Weiteren Teil hinzufügen'
+                : 'Video hochladen'}
             </Button>
           )}
         </FileButton>
@@ -1031,7 +1101,12 @@ export function LernvideoEditor({
             data-lernvideo-link
           />
           {!yt && (
-            <TextInput label="Plattform" value={v.link?.plattform ?? ''} onChange={(e) => setze({ link: { url: v.link?.url ?? '', ...v.link, plattform: e.currentTarget.value } })} placeholder="z. B. Mediathek" />
+            <TextInput
+              label="Plattform"
+              value={v.link?.plattform ?? ''}
+              onChange={(e) => setze({ link: { url: v.link?.url ?? '', ...v.link, plattform: e.currentTarget.value } })}
+              placeholder="z. B. Mediathek"
+            />
           )}
         </Group>
         {yt ? (
@@ -1128,8 +1203,8 @@ export function LernvideoEditor({
           {frei
             ? 'Lernende können das Video sehen – über Adresse/QR-Code und an den Stellen unten.'
             : freigebbar
-              ? 'Nur die Lehrkraft sieht das Video (angemeldet). Lernende sehen „noch nicht freigegeben“.'
-              : 'Freigeben geht, sobald es ein Video gibt (Schritt „Video“).'}
+            ? 'Nur die Lehrkraft sieht das Video (angemeldet). Lernende sehen „noch nicht freigegeben“.'
+            : 'Freigeben geht, sobald es ein Video gibt (Schritt „Video“).'}
         </Text>
         {aufServer() && (
           <Box mt="sm" data-lernvideo-orte>
@@ -1152,7 +1227,12 @@ export function LernvideoEditor({
           </Box>
         )}
         <Box mt="sm">
-          <GruppenWahl fachId={v.ziel.fachId} wert={v.gruppen ?? []} aendern={(gruppen) => setze({ gruppen: gruppen.length ? gruppen : undefined })} frei={frei} />
+          <GruppenWahl
+            fachId={v.ziel.fachId}
+            wert={v.gruppen ?? []}
+            aendern={(gruppen) => setze({ gruppen: gruppen.length ? gruppen : undefined })}
+            frei={frei}
+          />
         </Box>
       </Card>
 
@@ -1216,10 +1296,20 @@ export function LernvideoEditor({
               Eigenes Video mit derselben Zielgruppe; beim Erklärfilm schreibt die KI das Drehbuch neu.
             </Text>
             <Group gap="xs">
-              <Button variant="light" color="teal" onClick={() => void jetztSpeichern().finally(() => fassungAnlegen('basis'))} data-lernvideo-fassung-editor="basis">
+              <Button
+                variant="light"
+                color="teal"
+                onClick={() => void jetztSpeichern().finally(() => fassungAnlegen('basis'))}
+                data-lernvideo-fassung-editor="basis"
+              >
                 Basis-Fassung erstellen
               </Button>
-              <Button variant="light" color="grape" onClick={() => void jetztSpeichern().finally(() => fassungAnlegen('plus'))} data-lernvideo-fassung-editor="plus">
+              <Button
+                variant="light"
+                color="grape"
+                onClick={() => void jetztSpeichern().finally(() => fassungAnlegen('plus'))}
+                data-lernvideo-fassung-editor="plus"
+              >
                 Plus-Fassung erstellen
               </Button>
             </Group>
@@ -1256,7 +1346,20 @@ export function LernvideoEditor({
     >
       {schritt === 'plan' && planSchritt}
       {schritt === 'video' && videoSchritt}
-      {schritt === 'fragen' && <FragenKatalog v={v} setV={setV} stand={stand} />}
+      {schritt === 'fragen' && (
+        <FragenWerkstatt
+          v={v}
+          setV={setV}
+          stand={stand}
+          lernendenAdresse={async () => {
+            await jetztSpeichern()
+            if (v.url) return v.url
+            const url = await window.api.lernvideos.adresse(v.id).catch(() => null)
+            if (url) setze({ url })
+            return url ?? null
+          }}
+        />
+      )}
       {schritt === 'teilen' && teilenSchritt}
     </SchrittEditor>
   )

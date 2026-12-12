@@ -49,6 +49,7 @@ const AUSNAHMEN: Record<string, string> = {
   'hoertext_freigaben.kennung': 'zufällige Freigabekennung (Link)',
   'lernvideo_freigaben.kennung': 'zufällige Freigabekennung (Link, 10.12.2026)',
   'lernvideo_antworten.kennung': 'Freigabekennung des Videos (Verweis auf das Video, keine Person)',
+  'hoertext_antworten.kennung': 'Freigabekennung des Hörtexts (Verweis auf den Hörtext, keine Person)',
   'hoertext_freigaben.datei': 'technischer Dateiname der Aufnahme ([A-Za-z0-9_-].mp3), Suchschlüssel',
   'onlinetest_figuren.png': 'Maskottchen-Bild des Tests (KI-Figur), keine Person',
   'reihen_dateien.typ': 'MIME-Typ',
@@ -153,8 +154,12 @@ describe('Datenschutz: Schreib-Anweisungen (fail closed)', () => {
     expect(schreibFehler('UPDATE reihen SET daten = lower(?) WHERE id = ?')).toMatch(/daten/)
     expect(schreibFehler("INSERT INTO protokoll (zeit, text) VALUES (?, 'fest')")).toBeNull()
     expect(schreibFehler('UPDATE reihen SET veroeffentlicht = COALESCE(veroeffentlicht, daten) WHERE id = ?')).toBeNull()
-    expect(schreibFehler('INSERT INTO nutzer_darstellung (nutzer_id, daten) VALUES (?, ?) ON CONFLICT(nutzer_id) DO UPDATE SET daten = excluded.daten')).toBeNull()
-    expect(schreibFehler('INSERT INTO nutzer_darstellung (nutzer_id, daten) VALUES (?, ?) ON CONFLICT(nutzer_id) DO UPDATE SET daten = daten || ?')).toMatch(/daten/)
+    expect(
+      schreibFehler('INSERT INTO nutzer_darstellung (nutzer_id, daten) VALUES (?, ?) ON CONFLICT(nutzer_id) DO UPDATE SET daten = excluded.daten')
+    ).toBeNull()
+    expect(schreibFehler('INSERT INTO nutzer_darstellung (nutzer_id, daten) VALUES (?, ?) ON CONFLICT(nutzer_id) DO UPDATE SET daten = daten || ?')).toMatch(
+      /daten/
+    )
     expect(schreibFehler('UPDATE sitzungen SET zuletzt = ? WHERE hash = ?')).toBeNull()
   })
 })

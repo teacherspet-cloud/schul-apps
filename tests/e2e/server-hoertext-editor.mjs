@@ -53,7 +53,7 @@ try {
   await p.locator('[data-hoertext-neu-fenster] [data-hoertext-neu-art]').first().waitFor({ timeout: 10000 })
   pruefe((await p.locator('[data-hoertext-neu-fenster] [data-hoertext-neu-art]').count()) === 3, 'Neu: drei Kacheln (KI, MP3, Vorschläge)')
   await p.screenshot({ path: join(out, '1-neu.png') })
-  await p.locator('[data-hoertext-neu-art="ki"]').click()
+  await p.locator('[data-hoertext-neu-fenster] [data-hoertext-neu-art="ki"]').click()
 
   // ① Plan
   await p.locator('[data-schritt-editor="plan"]').waitFor({ timeout: 15000 })
@@ -96,19 +96,39 @@ try {
       .catch(() => false)),
     'kein Transkript-Stand beim Hörtext (Quelle ist das Skript)'
   )
-  await p.locator('[data-lernvideo-katalog]').click()
-  await p.locator('[data-katalog-erstellen]').waitFor({ timeout: 10000 })
-  const quelle = await p
-    .locator('[data-katalog-transkript]')
-    .inputValue()
-    .catch(() => '')
-  pruefe(/\[0:00\] Anna:/.test(quelle), `Katalog-Quelle: Skript mit Zeitmarken (${quelle.slice(0, 40)})`)
-  await p.locator('[data-katalog-erstellen]').click()
+  // Fragen-Werkstatt (12.12.2026): Ton mit Zeitleiste, Reiter Skript, KI-Voreinstellungen, Vorschläge im Ablauf
+  pruefe(await p.locator('[data-werkstatt-ton]').isVisible(), 'Werkstatt: Ton zum Anhören')
+  pruefe(
+    await p
+      .locator('[data-zeitleiste]')
+      .isVisible()
+      .catch(() => false),
+    'Werkstatt: Zeitleiste'
+  )
+  await p.locator('[data-reiter="transkript"]').click()
+  const skript = await p.locator('[data-transkript-absaetze]').innerText()
+  pruefe(/0:00/.test(skript) && /Anna:/.test(skript), `Reiter „Skript“: Absätze mit Zeitmarken (${skript.slice(0, 40).replace(/\n/g, ' ')})`)
+  // Frage zu einer Stelle des Skripts – dann wieder entfernen
+  await p.locator('[data-transkript-frage]').nth(1).click()
+  await p.locator('[data-frage-text]').fill('Wann fährt der Zug?')
+  await p.waitForTimeout(1200)
+  const hz = await api('hoertexte:eigener', id)
+  pruefe(
+    hz.fragen.length === 1 && typeof hz.fragen[0].zeit === 'number' && hz.fragen[0].zeit > 0,
+    `„Frage zu dieser Stelle“ mit Zeitmarke (${hz.fragen[0]?.zeit})`
+  )
+  pruefe((await p.locator('[data-zeitleiste-marke]').count()) === 1, 'Markierung auf der Zeitleiste')
+  await p.locator('[aria-label="Frage entfernen"]').click()
+  await p.locator('[data-katalog-vorlage="ausfuehrlich"]').click()
   await p.locator('[data-katalog-vorschlag]').first().waitFor({ timeout: 20000 })
+  pruefe((await p.locator('[data-zeitleiste-marke][data-vorschlag]').count()) === 1, 'Vorschlag gestrichelt auf der Zeitleiste')
+  await p.screenshot({ path: join(out, '5a-vorschlaege.png') })
   await p.locator('[data-katalog-uebernehmen]').click()
   await p.waitForTimeout(1500)
   const h2 = await api('hoertexte:eigener', id)
   pruefe(h2.fragen.length === 2, `zwei Fragen gespeichert (${h2.fragen.length})`)
+  await p.locator('[data-frage-zeile]').first().click()
+  await p.locator('[data-frage-text]').waitFor({ timeout: 5000 })
   await p.screenshot({ path: join(out, '5-fragen.png') })
 
   // ⑤ Teilen
@@ -135,15 +155,19 @@ try {
   await s.locator('#fragen .knopf').waitFor({ timeout: 10000 })
   pruefe(/Aufgaben nach dem Hören/.test(await s.locator('#fragen').innerText()), 'Hörseite: Knopf „Aufgaben nach dem Hören“')
   pruefe(/kurze Frage/.test(await s.locator('#fragen').innerText()), 'Hörseite: Hinweis auf Fragen beim Hören')
+  pruefe((await s.locator('#marken span').count()) === 1, 'Hörseite: Zeitleiste mit einer Markierung')
   await s.locator('#fragen .knopf').click()
   await s.locator('#frage textarea').waitFor({ timeout: 5000 })
   await s.locator('#frage textarea').fill('Gestern bin ich zum Bahnhof gegangen.')
   await s.locator('#frage .weiter').first().click()
   await s.locator('#frage .rueck').waitFor({ timeout: 5000 })
   pruefe(/Erwartung/.test(await s.locator('#frage .rueck').innerText()), 'offene Aufgabe zeigt die Erwartung')
+  pruefe(/von 2/i.test(await s.locator('#frage .karte .fortschritt').innerText()), 'Fragenkarte mit Fortschritt „… von 2“')
   await s.screenshot({ path: join(out, '7-hoerseite.png') })
   pruefe(!sf.length, `Hörseite ohne Skriptfehler ${sf.join(' | ')}`)
   await s.close()
+  const st = await (await ctx.request.get(`${A}/server/hoertext/stand?id=${id}`)).json()
+  pruefe(Object.values(st.fragen ?? {}).reduce((n, x) => n + x.antworten, 0) >= 2, `Auswertung zählt die Antworten (${JSON.stringify(st).slice(0, 80)})`)
   // Zurück auf Vorschau: wieder gesperrt
   await p.locator('[data-hoertext-freigabe-zurueck]').click()
   await p.waitForTimeout(1500)

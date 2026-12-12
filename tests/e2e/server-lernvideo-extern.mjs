@@ -50,7 +50,9 @@ try {
     if (!j.ok) throw new Error(`${channel}: ${j.error ?? j.fehler ?? JSON.stringify(j)}`)
     return j.value
   }
-  const g = await (await lk.request.post(`${A}/server/lerngruppen/anlegen`, { headers: KOPF, data: { name: '7z', fach: 'Englisch', mitglieder: [kind.benutzer] } })).json()
+  const g = await (
+    await lk.request.post(`${A}/server/lerngruppen/anlegen`, { headers: KOPF, data: { name: '7z', fach: 'Englisch', mitglieder: [kind.benutzer] } })
+  ).json()
   pruefe(Boolean(g.id), 'Lerngruppe 7z mit einem Kind')
 
   const jetzt = new Date().toISOString()
@@ -79,13 +81,39 @@ try {
     zuordnungen: [{ art: 'form', text: 'Simple past', kennungen: ['en.verb.past_simple'], buch: 'Green Line 2', unit: 'Unit 1' }],
     fragen: [
       { id: 'f1', nachSzene: 0, frage: 'Welche Endung?', optionen: ['-ed', '-ing'], richtig: 0, zeit: 40 },
-      { id: 'f2', nachSzene: 0, frage: 'Schreibe drei Sätze.', optionen: [], richtig: -1, art: 'offen', phase: 'nach', erklaerung: 'Drei Sätze im simple past.' }
+      {
+        id: 'f2',
+        nachSzene: 0,
+        frage: 'Schreibe drei Sätze.',
+        optionen: [],
+        richtig: -1,
+        art: 'offen',
+        phase: 'nach',
+        erklaerung: 'Drei Sätze im simple past.'
+      }
     ]
   }
   // Video 2: nur über das Lehrplan-Thema (gleiches Fach, Jahrgang 7)
-  const v2 = { ...basis, id: 'lvextern02', titel: 'Daily life', thema: 'Daily life', link: { url: 'https://example.org/video' }, zuordnungen: [{ art: 'thema', name: 'Daily life', fachId: 'englisch', jahrgang: 7 }], fragen: [] }
+  const v2 = {
+    ...basis,
+    id: 'lvextern02',
+    titel: 'Daily life',
+    thema: 'Daily life',
+    link: { url: 'https://example.org/video' },
+    zuordnungen: [{ art: 'thema', name: 'Daily life', fachId: 'englisch', jahrgang: 7 }],
+    fragen: []
+  }
   // Video 3: anderes Thema in Jahrgang 9 – darf nicht erscheinen
-  const v3 = { ...basis, id: 'lvextern03', titel: 'Klasse 9', thema: 'x', link: { url: 'https://example.org/v9' }, freigabe: 'frei', zuordnungen: [{ art: 'thema', name: 'Daily life', fachId: 'englisch', jahrgang: 9 }], fragen: [] }
+  const v3 = {
+    ...basis,
+    id: 'lvextern03',
+    titel: 'Klasse 9',
+    thema: 'x',
+    link: { url: 'https://example.org/v9' },
+    freigabe: 'frei',
+    zuordnungen: [{ art: 'thema', name: 'Daily life', fachId: 'englisch', jahrgang: 9 }],
+    fragen: []
+  }
   for (const v of [v1, v2, v3]) await api('lernvideos:speichern', v)
   const url1 = await api('lernvideos:adresse', v1.id)
   pruefe(/\/v\/[A-Za-z0-9_-]{16,}$/.test(String(url1)), `Adresse vergeben (${url1})`)
@@ -111,8 +139,14 @@ try {
   pruefe(csp.includes('frame-src https://www.youtube-nocookie.com') && !/script-src[^;]*youtube/.test(csp), 'CSP: nur der YouTube-Rahmen, kein fremdes Skript')
   pruefe(seite.headers()['referrer-policy'] === 'strict-origin-when-cross-origin', 'Referrer für YouTube (gegen Fehler 153)')
   const d = await (await kc.request.get(`${url1}/daten.json`)).json()
-  pruefe(d.link?.youtube === 'aVrK66h-wGI' && d.link.start === 30 && d.link.ende === 180 && d.link.quelle.includes('Test'), 'daten.json: YouTube-Kennung, Start/Ende, Quelle')
-  pruefe(d.fragen.length === 2 && d.fragen[0].zeit === 40 && d.fragen[1].optionen.length === 0 && !JSON.stringify(d).includes('Drei Sätze'), 'daten.json: Zeitmarke, offene Aufgabe ohne Erwartung')
+  pruefe(
+    d.link?.youtube === 'aVrK66h-wGI' && d.link.start === 30 && d.link.ende === 180 && d.link.quelle.includes('Test'),
+    'daten.json: YouTube-Kennung, Start/Ende, Quelle'
+  )
+  pruefe(
+    d.fragen.length === 2 && d.fragen[0].zeit === 40 && d.fragen[1].optionen.length === 0 && !JSON.stringify(d).includes('Drei Sätze'),
+    'daten.json: Zeitmarke, offene Aufgabe ohne Erwartung'
+  )
   const offen = await (await kc.request.post(`${url1}/antwort`, { data: { frage: 'f2', wahl: -1 } })).json()
   pruefe(offen.erklaerung === 'Drei Sätze im simple past.', 'offene Aufgabe: Erwartung nach der Antwort')
 
@@ -123,17 +157,23 @@ try {
   const sFehler = []
   s.on('pageerror', (e) => sFehler.push(e.message))
   await s.goto(url1)
-  await s.locator('#yt-laden').waitFor({ timeout: 10000 }).catch(async (e) => {
-    console.log(sFehler, (await s.locator('body').innerHTML()).slice(0, 3000))
-    throw e
-  })
+  await s
+    .locator('#yt-laden')
+    .waitFor({ timeout: 10000 })
+    .catch(async (e) => {
+      console.log(sFehler, (await s.locator('body').innerHTML()).slice(0, 3000))
+      throw e
+    })
   pruefe((await s.locator('iframe').count()) === 0 && yt.length === 0, 'vor dem Klick: kein YouTube-Rahmen, keine Verbindung')
   pruefe((await s.locator('#quelle').innerText()).includes('Kanal „Test“'), 'Quelle unter dem Video')
   await s.screenshot({ path: join(out, '1-zustimmung.png') })
   await s.locator('#yt-laden').click()
   await s.locator('#folie iframe').waitFor({ timeout: 5000 })
   const src = await s.locator('#folie iframe').getAttribute('src')
-  pruefe(/^https:\/\/www\.youtube-nocookie\.com\/embed\/aVrK66h-wGI\?enablejsapi=1.*&start=30&end=180/.test(String(src)), `nach dem Klick: youtube-nocookie mit Start/Ende (${src})`)
+  pruefe(
+    /^https:\/\/www\.youtube-nocookie\.com\/embed\/aVrK66h-wGI\?enablejsapi=1.*&start=30&end=180/.test(String(src)),
+    `nach dem Klick: youtube-nocookie mit Start/Ende (${src})`
+  )
   pruefe(await s.locator('#nachher button').isVisible(), 'Knopf „Aufgaben nach dem Video“')
   await s.locator('#nachher button').click()
   await s.locator('#frage textarea').waitFor({ timeout: 5000 })
@@ -189,15 +229,18 @@ try {
   pruefe(true, 'Zuordnung „Thema“ übernommen')
   await schritt('fragen')
   // Transkript von selbst (12.12.2026): nach dem Einfügen des YouTube-Links (Attrappe: Untertitel)
+  await p.locator('[data-reiter="transkript"]').click()
   const stand = p.locator('[data-lernvideo-transkript-stand="fertig"]')
-  const transkriptDa = await stand.waitFor({ timeout: 20000 }).then(() => true, () => false)
+  const transkriptDa = await stand.waitFor({ timeout: 20000 }).then(
+    () => true,
+    () => false
+  )
   pruefe(transkriptDa && (await stand.innerText()).includes('Untertiteln'), 'Transkript von selbst geholt (aus den Untertiteln)')
-  // Fragenkatalog: Transkript vorbelegt
-  await p.locator('[data-lernvideo-katalog]').click()
-  await p.locator('[data-katalog-transkript]').waitFor({ timeout: 5000 })
-  const vor = await p.locator('[data-katalog-transkript]').inputValue()
-  pruefe(vor.includes('[0:40] Regelmäßige Verben'), 'Katalog: automatisches Transkript vorbelegt')
-  await p.locator('[data-katalog-erstellen]').click()
+  // Reiter „Transkript“: Absätze mit Zeitmarken; KI über die Voreinstellung
+  const abs = await p.locator('[data-transkript-absaetze]').innerText()
+  pruefe(abs.includes('Regelmäßige Verben') && abs.includes('0:40'), 'Transkript als Absätze mit Zeitmarken')
+  await p.locator('[data-reiter="fragen"]').click()
+  await p.locator('[data-katalog-vorlage="ausfuehrlich"]').click()
   await p.locator('[data-katalog-vorschlag]').first().waitFor({ timeout: 30000 })
   pruefe((await p.locator('[data-katalog-vorschlag]').count()) === 2, 'Katalog: zwei Vorschläge (während + danach)')
   await p.screenshot({ path: join(out, '3-katalog.png') })
@@ -205,8 +248,16 @@ try {
   await p.waitForTimeout(1500)
   const ev = await adApi('lernvideos:holen', eid)
   pruefe(
-    ev?.fragen?.length === 2 && ev.fragen[0].zeit === 2 && ev.fragen[1].art === 'offen' && ev.fragen[1].phase === 'nach' && !ev.transkript && ev.transkriptAuto?.quelle === 'untertitel' && ev.fragenAn,
-    `Katalog übernommen: Zeitmarke, offene Aufgabe danach; automatisches Transkript bleibt beim Dienst (${ev?.fragen?.map((f) => f.zeit ?? f.phase).join(', ')})`
+    ev?.fragen?.length === 2 &&
+      ev.fragen[0].zeit === 2 &&
+      ev.fragen[1].art === 'offen' &&
+      ev.fragen[1].phase === 'nach' &&
+      !ev.transkript &&
+      ev.transkriptAuto?.quelle === 'untertitel' &&
+      ev.fragenAn,
+    `Katalog übernommen: Zeitmarke, offene Aufgabe danach; automatisches Transkript bleibt beim Dienst (${ev?.fragen
+      ?.map((f) => f.zeit ?? f.phase)
+      .join(', ')})`
   )
   // Speichern aus dem Editor überschreibt das automatische Transkript nicht
   await adApi('lernvideos:speichern', { ...ev, transkriptAuto: undefined, titel: ev.titel + ' ' })

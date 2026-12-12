@@ -47,7 +47,8 @@ export const APP_CSP = [
   "media-src 'self' data: blob:",
   "font-src 'self' data:",
   "worker-src 'self' blob:",
-  "frame-src 'self' blob:",
+  // YouTube in der Fragen-Werkstatt (12.12.2026): erst nach Klick auf „Video laden“, ohne Cookies
+  "frame-src 'self' blob: https://www.youtube-nocookie.com",
   "connect-src 'self' wss: data: blob:",
   "object-src 'none'",
   "base-uri 'self'",

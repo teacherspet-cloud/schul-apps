@@ -43,7 +43,15 @@ CREATE TABLE IF NOT EXISTS hoertext_freigaben (
   erstellt TEXT NOT NULL,
   abrufe INTEGER NOT NULL DEFAULT 0,
   UNIQUE (nutzer_id, datei)
-);`
+);
+CREATE TABLE IF NOT EXISTS hoertext_antworten (
+  kennung TEXT NOT NULL,
+  frage_id TEXT NOT NULL,
+  konto TEXT NOT NULL DEFAULT '',
+  richtig INTEGER NOT NULL,
+  zeit TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS hoertext_antworten_kennung ON hoertext_antworten (kennung);`
 
 let bereit = false
 const db = () => {
@@ -211,23 +219,27 @@ function start(d){
  if(d.ichKann){var z=$('ziel');z.textContent='Ziel: '+d.ichKann;z.hidden=false}
  var fragen=d.fragen||[],ok={};
  var nachFr=fragen.filter(function(f){return f.phase==='nach'||typeof f.zeit!=='number'}),zeitFr=fragen.filter(function(f){return nachFr.indexOf(f)<0});
+ var waehr=fragen.filter(function(f){return nachFr.indexOf(f)<0}).sort(function(a,b){return ((a.teil||0)-(b.teil||0))||((a.zeit!=null?a.zeit:a.nachSzene)-(b.zeit!=null?b.zeit:b.nachSzene))}),reihe=waehr.concat(nachFr);
+ var mk={d:0,l:[]};function zeichne(){var m=$('marken');if(!m)return;m.innerHTML='';if(!mk.d||!mk.l.length){m.hidden=true;return}m.hidden=false;mk.l.forEach(function(x){var s=document.createElement('span');if(ok[x.f.id])s.className='ok';s.style.left=Math.max(0,Math.min(100,x.t/mk.d*100))+'%';s.title=ok[x.f.id]?'beantwortet':'Frage';m.appendChild(s)})}
+ function markenSetzen(d,l){mk.d=d;mk.l=l;zeichne()}
  var box=$('frage'),bereich=$('fragen');
  function zeigen(f,weiter){
-  box.innerHTML='';box.hidden=false;var nach=nachFr.indexOf(f)>=0;
-  box.appendChild(el('h2',null,f.art==='offen'?(nach?'Aufgabe nach dem Hören':'Aufgabe'):(nach?'Frage zum Hörtext':'Kurze Frage')));box.appendChild(el('p','frage-text',f.frage));
+  box.innerHTML='';box.hidden=false;var nach=nachFr.indexOf(f)>=0;var karte=el('div','karte');box.appendChild(karte);var nr=reihe.indexOf(f)+1;karte.appendChild(el('p','fortschritt',(f.art==='offen'?'Aufgabe ':'Frage ')+nr+' von '+reihe.length));
+  karte.appendChild(el('h2',null,f.art==='offen'?(nach?'Aufgabe nach dem Hören':'Aufgabe'):(nach?'Frage zum Hörtext':'Kurze Frage')));karte.appendChild(el('p','frage-text',f.frage));
   var schicken=function(wahl,fertig){fetch('/h/'+k+'/antwort',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({frage:f.id,wahl:wahl})}).then(function(r){return r.json()}).then(fertig,function(){box.hidden=true;weiter()})};
-  var weiterKnopf=function(){var w=el('button','knopf weiter','Weiter');w.type='button';w.addEventListener('click',function(){box.hidden=true;weiter()});box.appendChild(w);w.focus()};
-  if(f.art==='offen'){var ta=el('textarea','offen');ta.rows=4;ta.setAttribute('aria-label','Deine Antwort');box.appendChild(ta);var b=el('button','knopf weiter','Fertig – Erwartung zeigen');b.type='button';box.appendChild(b);ta.focus();
-   b.addEventListener('click',function(){b.disabled=true;ta.readOnly=true;schicken(-1,function(r){ok[f.id]=true;if(r.erklaerung)box.appendChild(el('p','rueck','Erwartung: '+r.erklaerung));weiterKnopf()})});return}
+  var weiterKnopf=function(){var w=el('button','knopf weiter','Weiter');w.type='button';w.addEventListener('click',function(){box.hidden=true;weiter()});karte.appendChild(w);w.focus()};
+  if(f.art==='offen'){var ta=el('textarea','offen');ta.rows=4;ta.setAttribute('aria-label','Deine Antwort');karte.appendChild(ta);var b=el('button','knopf weiter','Fertig – Erwartung zeigen');b.type='button';karte.appendChild(b);ta.focus();
+   b.addEventListener('click',function(){b.disabled=true;ta.readOnly=true;schicken(-1,function(r){ok[f.id]=true;zeichne();if(r.erklaerung)karte.appendChild(el('p','rueck','Erwartung: '+r.erklaerung));weiterKnopf()})});return}
   var liste=el('div','optionen'),fertig=false;
   (f.optionen||[]).forEach(function(o,i){var b=el('button','knopf',o);b.type='button';b.addEventListener('click',function(){if(fertig)return;fertig=true;
-   schicken(i,function(r){ok[f.id]=true;var kn=liste.querySelectorAll('button');for(var j=0;j<kn.length;j++){kn[j].disabled=true;if(j===r.loesung)kn[j].classList.add('richtig')}
-    if(!r.richtig)b.classList.add('falsch');box.appendChild(el('p','rueck',(r.richtig?'Richtig! ':'Nicht ganz. ')+(r.erklaerung||'')));weiterKnopf()})});liste.appendChild(b)});
-  box.appendChild(liste);var erst=liste.querySelector('button');if(erst)erst.focus()}
+   schicken(i,function(r){ok[f.id]=true;zeichne();var kn=liste.querySelectorAll('button');for(var j=0;j<kn.length;j++){kn[j].disabled=true;if(j===r.loesung)kn[j].classList.add('richtig')}
+    if(!r.richtig)b.classList.add('falsch');karte.appendChild(el('p','rueck',(r.richtig?'Richtig! ':'Nicht ganz. ')+(r.erklaerung||'')));weiterKnopf()})});liste.appendChild(b)});
+  karte.appendChild(liste);var erst=liste.querySelector('button');if(erst)erst.focus()}
  function nacheinander(rest){if(!rest.length)return;var f=rest[0];if(ok[f.id])return nacheinander(rest.slice(1));zeigen(f,function(){nacheinander(rest.slice(1))})}
  if(zeitFr.length)bereich.appendChild(el('p','hinweis',zeitFr.length===1?'Beim Hören hält der Ton für eine kurze Frage an.':'Beim Hören hält der Ton für '+zeitFr.length+' kurze Fragen an.'));
  if(nachFr.length){var q=el('button','knopf','Aufgaben nach dem Hören ('+nachFr.length+')');q.type='button';q.addEventListener('click',function(){a.pause();nacheinander(nachFr)});bereich.appendChild(q)}
  var t0=0;
+ a.addEventListener('loadedmetadata',function(){if(isFinite(a.duration))markenSetzen(a.duration,zeitFr.map(function(f){return {f:f,t:f.zeit}}))});if(a.readyState>0&&isFinite(a.duration))markenSetzen(a.duration,zeitFr.map(function(f){return {f:f,t:f.zeit}}));
  a.addEventListener('timeupdate',function(){var t=a.currentTime;if(!a.seeking){for(var i=0;i<zeitFr.length;i++){var f=zeitFr[i];if(ok[f.id])continue;if(t0<f.zeit&&t>=f.zeit&&t-f.zeit<2){a.pause();zeigen(f,function(){a.play().catch(function(){})});break}}}t0=t});
  a.addEventListener('seeked',function(){t0=a.currentTime});
  a.addEventListener('ended',function(){nacheinander(zeitFr.filter(function(f){return !ok[f.id]}).concat(nachFr))})
@@ -345,7 +357,11 @@ p { font-size: .85rem; opacity: .7; margin: 16px 0 0; }
 #fragen { margin-top: 14px; display: grid; gap: 8px; justify-items: center; }
 #fragen .hinweis { margin: 0; }
 #frage { position: fixed; inset: 0; background: rgba(8,12,15,.86); display: grid; place-items: center; align-content: center; gap: 4px; overflow-y: auto; padding: 16px; text-align: left; }
-#frage > * { max-width: 520px; width: 100%; }
+#frage > .karte { max-width: 560px; width: 100%; box-sizing: border-box; background: #1b252c; border: 1px solid #3a4b55; border-radius: 16px; padding: 20px; box-shadow: 0 12px 40px rgba(0,0,0,.55); text-align: left; }
+.fortschritt { font-size: .78rem !important; opacity: .7 !important; margin: 0 0 6px !important; text-transform: uppercase; letter-spacing: .05em; }
+#marken { position: relative; height: 14px; margin: 8px 0 0; border-radius: 7px; background: rgba(255,255,255,.08); }
+#marken span { position: absolute; top: 2px; width: 10px; height: 10px; transform: translateX(-50%) rotate(45deg); background: #f08c00; border-radius: 2px; }
+#marken span.ok { background: #4caf7a; }
 #frage h2 { margin: 0 0 6px; font-size: 1.1rem; }
 #frage p { opacity: 1; font-size: 1rem; }
 .frage-text { font-size: 1.15rem !important; margin: 0 0 12px !important; }
@@ -360,7 +376,9 @@ textarea.offen { width: 100%; box-sizing: border-box; font: inherit; background:
 <main>
 <h1>${esc(titel || 'Hörtext')}</h1>
 ${fragen ? '<p id="ziel" hidden></p>\n' : ''}<audio id="ton" controls preload="metadata" src="/h/${kennung}/ton.mp3"></audio>
-${fragen ? '<div id="fragen"></div>\n' : ''}${transkript.trim() ? transkriptTeil(transkript) : ''}<p>Schul-Apps · Hörtext${fragen ? '' : ' zum Material'}</p>
+${fragen ? '<div id="marken" aria-hidden="true" hidden></div>\n<div id="fragen"></div>\n' : ''}${
+    transkript.trim() ? transkriptTeil(transkript) : ''
+  }<p>Schul-Apps · Hörtext${fragen ? '' : ' zum Material'}</p>
 </main>
 ${fragen ? `<div id="frage" role="dialog" aria-modal="true" aria-label="Kurze Frage" hidden></div>\n<script>${HOER_JS}</script>\n` : ''}</body>
 </html>`
@@ -407,10 +425,29 @@ function abrufeRoute(k: Anfrage): boolean {
   return true
 }
 
+/** Auswertung der Fragen eines eigenen Hörtexts: GET /server/hoertext/stand?id= → { fragen: { frageId: {antworten, richtig, konten} } } */
+function standRoute(k: Anfrage): boolean {
+  const { req, res, sitzung, url } = k
+  if (url.pathname !== '/server/hoertext/stand' || req.method !== 'GET') return false
+  if (!sitzung) return json(res, 401, { fehler: 'Nicht angemeldet.' }), true
+  if (sitzung.nutzer.rolle === 'schueler') return json(res, 403, { fehler: 'Nur für Lehrkräfte.' }), true
+  const h = eigeneHoertexteDer(sitzung.nutzer.id).find((x) => x.id === url.searchParams.get('id'))
+  const kennung = h ? kennungVon(h) : null
+  if (!kennung) return json(res, 200, { fragen: {} }), true
+  const zeilen = db()
+    .prepare(
+      "SELECT frage_id, COUNT(*) AS antworten, SUM(richtig) AS richtig, COUNT(DISTINCT CASE WHEN konto <> '' THEN konto END) AS konten FROM hoertext_antworten WHERE kennung = ? GROUP BY frage_id"
+    )
+    .all(kennung) as unknown as { frage_id: string; antworten: number; richtig: number; konten: number }[]
+  json(res, 200, { fragen: Object.fromEntries(zeilen.map((z) => [z.frage_id, { antworten: z.antworten, richtig: z.richtig ?? 0, konten: z.konten }])) })
+  return true
+}
+
 /** /h/<kennung> und /h/<kennung>/ton.mp3 – ohne Anmeldung; dazu die Transkript-Einstellung der Lehrkraft */
 export async function hoertextRoute(k: Anfrage): Promise<boolean> {
   if (await transkriptRoute(k)) return true
   if (abrufeRoute(k)) return true
+  if (standRoute(k)) return true
   const m = /^\/h\/([A-Za-z0-9_-]+)(\/ton\.mp3|\/daten\.json|\/antwort)?$/.exec(k.url.pathname)
   if (!m || k.req.method !== (m[2] === '/antwort' ? 'POST' : 'GET')) return false
   const f = finde(m[1])
@@ -439,7 +476,13 @@ export async function hoertextRoute(k: Anfrage): Promise<boolean> {
   if (m[2] === '/antwort') {
     const b = ((await k.koerper()) ?? {}) as { frage?: unknown; wahl?: unknown }
     const erg = eigen && mitFragen ? antwortPruefen(eigen, String(b.frage ?? ''), Number(b.wahl)) : null
-    return erg ? json(k.res, 200, erg) : json(k.res, 404, { fehler: 'Frage nicht gefunden.' }), true
+    if (!erg) return json(k.res, 404, { fehler: 'Frage nicht gefunden.' }), true
+    // Auswertung je Frage (12.12.2026) – wie beim Lernvideo: Schülerkonto nur als Kennung, sonst anonym
+    const konto = k.sitzung?.nutzer.rolle === 'schueler' ? k.sitzung.nutzer.id : ''
+    db()
+      .prepare('INSERT INTO hoertext_antworten (kennung, frage_id, konto, richtig, zeit) VALUES (?, ?, ?, ?, ?)')
+      .run(m[1], String(b.frage).slice(0, 40), konto, erg.richtig ? 1 : 0, new Date().toISOString())
+    return json(k.res, 200, erg), true
   }
   // Hörtext-App (10.12.2026): Eine gelöschte Aufnahme liegt 30 Tage im Papierkorb und spielt so lange weiter
   if (!m[2]) {
