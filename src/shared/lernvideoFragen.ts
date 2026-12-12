@@ -124,7 +124,8 @@ export function katalogAnfrage(
 ): { system: string; user: string; schemaName: string; schema: Record<string, unknown> } {
   const q = katalogQuelle(v)
   const phase: KatalogPhase = !q.mitZeit && !q.folien ? 'nach' : w.phase
-  const anz = (n: number): number => Math.max(1, Math.min(10, Math.round(n)))
+  // 0 ist erlaubt (12.12.2026): z. B. nur Fragen während, keine Aufgaben danach
+  const anz = (n: number): number => Math.max(0, Math.min(10, Math.round(n) || 0))
   const teile = teileVon(v)
   const sprache = w.sprache === 'ziel' && zielsprache ? SPRACHE[zielsprache] ?? zielsprache : 'Deutsch'
   const user = [
@@ -132,8 +133,12 @@ export function katalogAnfrage(
     v.lernziel ? `Lernziel: ${v.lernziel}` : '',
     `Zielgruppe: ${v.ziel.fach}, Klasse ${v.ziel.jahrgang}${v.ziel.niveau ? `, GER ${v.ziel.niveau}` : ''}`,
     `Sprache der Fragen: ${sprache}`,
-    phase !== 'nach' ? `while-viewing: ${anz(w.waehrend)} Fragen` : 'while-viewing: keine (keine Zeitangaben in der Quelle)',
-    phase !== 'waehrend' ? `after-viewing: ${anz(w.nach)} Aufgaben` : 'after-viewing: keine',
+    phase === 'nach'
+      ? 'while-viewing: keine (keine Zeitangaben in der Quelle)'
+      : anz(w.waehrend)
+      ? `while-viewing: ${anz(w.waehrend)} Fragen`
+      : 'while-viewing: keine',
+    phase !== 'waehrend' && anz(w.nach) ? `after-viewing: ${anz(w.nach)} Aufgaben` : 'after-viewing: keine',
     `Art: ${
       w.typ === 'mc'
         ? 'nur Auswahlfragen'

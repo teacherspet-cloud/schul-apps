@@ -597,6 +597,8 @@ export function FragenWerkstatt({
       setLaeuft(false)
     }
   }
+  // Anzahl, die mit den Einstellungen unter „Anpassen …“ tatsächlich angefragt wird (0 je Phase erlaubt)
+  const gesamtAnzahl = (!nurNach && wunsch.phase !== 'nach' ? wunsch.waehrend : 0) + (nurNach || wunsch.phase !== 'waehrend' ? wunsch.nach : 0)
   const vorlage = (k: KatalogVorlage): void => {
     const w = { ...wunsch, ...KATALOG_VORLAGEN[k].wunsch }
     setWunsch(w)
@@ -972,14 +974,14 @@ export function FragenWerkstatt({
                 {!nurNach && wunsch.phase !== 'nach' && (
                   <NumberInput
                     label="Fragen während"
-                    min={1}
+                    min={0}
                     max={10}
                     value={wunsch.waehrend}
-                    onChange={(n) => setWunsch({ ...wunsch, waehrend: Number(n) || 1 })}
+                    onChange={(n) => setWunsch({ ...wunsch, waehrend: Number(n) || 0 })}
                   />
                 )}
                 {wunsch.phase !== 'waehrend' && (
-                  <NumberInput label="Aufgaben danach" min={1} max={10} value={wunsch.nach} onChange={(n) => setWunsch({ ...wunsch, nach: Number(n) || 1 })} />
+                  <NumberInput label="Aufgaben danach" min={0} max={10} value={wunsch.nach} onChange={(n) => setWunsch({ ...wunsch, nach: Number(n) || 0 })} />
                 )}
                 {sprache && (
                   <Select
@@ -1001,7 +1003,12 @@ export function FragenWerkstatt({
                 onChange={(e) => setWunsch({ ...wunsch, hinweis: e.currentTarget.value })}
               />
               <Group justify="flex-end">
-                <Button leftSection={<IconSparkles size={16} />} onClick={() => void vorschlagen(wunsch)} data-katalog-erstellen>
+                {gesamtAnzahl === 0 && (
+                  <Text size="sm" c="dimmed">
+                    Mindestens eine Frage oder Aufgabe wählen.
+                  </Text>
+                )}
+                <Button leftSection={<IconSparkles size={16} />} onClick={() => void vorschlagen(wunsch)} disabled={gesamtAnzahl === 0} data-katalog-erstellen>
                   Fragen vorschlagen
                 </Button>
               </Group>

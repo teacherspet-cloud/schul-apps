@@ -102,21 +102,53 @@ describe('KI-Fragenkatalog', () => {
     expect(hatZeitangaben(transkript)).toBe(true)
     expect(hatZeitangaben('ohne Zeiten')).toBe(false)
     expect(katalogQuelle(v).mitZeit).toBe(true)
-    const film = basis({ art: 'erklaerfilm', drehbuch: [{ id: 's', art: 'regel', ueberschrift: 'Regel', punkte: [], hervorheben: [], sprechtext: 'Text' }], ton: { fileName: 'x.mp3', sekunden: 10, zeitmarken: [0], skript: '', stimme: '' } })
+    const film = basis({
+      art: 'erklaerfilm',
+      drehbuch: [{ id: 's', art: 'regel', ueberschrift: 'Regel', punkte: [], hervorheben: [], sprechtext: 'Text' }],
+      ton: { fileName: 'x.mp3', sekunden: 10, zeitmarken: [0], skript: '', stimme: '' }
+    })
     expect(katalogQuelle(film)).toMatchObject({ folien: true, text: 'Folie 1 [0:00]: Regel\nText' })
   })
   it('ohne Zeitangaben nur after-viewing in der Anfrage', () => {
     const a = katalogAnfrage(basis({ transkript: 'nur Text' }), { phase: 'beides', typ: 'gemischt', waehrend: 3, nach: 2, sprache: 'de' }, 'en')
     expect(a.user).toContain('while-viewing: keine')
   })
+  it('Anzahl 0 je Phase: keine Aufgaben danach bzw. keine Fragen während', () => {
+    const ohneDanach = katalogAnfrage(v, { phase: 'beides', typ: 'gemischt', waehrend: 3, nach: 0, sprache: 'de' }, 'en')
+    expect(ohneDanach.user).toContain('while-viewing: 3 Fragen')
+    expect(ohneDanach.user).toContain('after-viewing: keine')
+    const ohneWaehrend = katalogAnfrage(v, { phase: 'beides', typ: 'gemischt', waehrend: 0, nach: 2, sprache: 'de' }, 'en')
+    expect(ohneWaehrend.user).toContain('while-viewing: keine')
+    expect(ohneWaehrend.user).toContain('after-viewing: 2 Aufgaben')
+  })
   it('prüft die Antwort der KI', () => {
     const aus = katalogAus(
       {
         fragen: [
-          { phase: 'waehrend', art: 'mc', frage: 'Was bekommen regelmäßige Verben?', optionen: ['-ed', '-ing', '-s'], richtig: 0, erklaerung: 'Regel', folie: 0, zeit: '0:45', teil: 0 },
+          {
+            phase: 'waehrend',
+            art: 'mc',
+            frage: 'Was bekommen regelmäßige Verben?',
+            optionen: ['-ed', '-ing', '-s'],
+            richtig: 0,
+            erklaerung: 'Regel',
+            folie: 0,
+            zeit: '0:45',
+            teil: 0
+          },
           { phase: 'waehrend', art: 'mc', frage: 'Ohne Zeit', optionen: ['a', 'b'], richtig: 0, erklaerung: '', folie: 0, zeit: '', teil: 0 },
           { phase: 'waehrend', art: 'mc', frage: 'Falsche Lösung', optionen: ['a', 'b'], richtig: 5, erklaerung: '', folie: 0, zeit: '0:10', teil: 0 },
-          { phase: 'nach', art: 'offen', frage: 'Schreibe drei Sätze über gestern.', optionen: [], richtig: -1, erklaerung: 'drei Sätze im simple past', folie: 0, zeit: '', teil: 0 }
+          {
+            phase: 'nach',
+            art: 'offen',
+            frage: 'Schreibe drei Sätze über gestern.',
+            optionen: [],
+            richtig: -1,
+            erklaerung: 'drei Sätze im simple past',
+            folie: 0,
+            zeit: '',
+            teil: 0
+          }
         ]
       },
       v,
@@ -127,7 +159,11 @@ describe('KI-Fragenkatalog', () => {
     expect(aus[1]).toMatchObject({ phase: 'nach', art: 'offen', richtig: -1 })
   })
   it('nur Auswahlfragen verwirft offene', () => {
-    const aus = katalogAus({ fragen: [{ phase: 'nach', art: 'offen', frage: 'x', optionen: [], richtig: -1, erklaerung: '', folie: 0, zeit: '', teil: 0 }] }, v, { typ: 'mc' })
+    const aus = katalogAus(
+      { fragen: [{ phase: 'nach', art: 'offen', frage: 'x', optionen: [], richtig: -1, erklaerung: '', folie: 0, zeit: '', teil: 0 }] },
+      v,
+      { typ: 'mc' }
+    )
     expect(aus).toEqual([])
   })
 })
