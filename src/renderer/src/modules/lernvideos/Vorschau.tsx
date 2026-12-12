@@ -2,9 +2,9 @@
  * Vorschau eines Lernvideos in der App (10.12.2026): Folie im Takt der Stimme (wie die Abspielseite /v/<kennung>),
  * eigene Videodateien als <video>. Kontrollfragen erscheinen als Hinweis an der Folie.
  */
-import { Badge, Box, Group, Loader, Stack, Text } from '@mantine/core'
+import { Badge, Box, Button, Group, Loader, Stack, Text } from '@mantine/core'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { sprecherBereit, szeneZurZeit, type Lernvideo, type Szene } from '@shared/lernvideo'
+import { sprecherBereit, szeneZurZeit, teileVon, type Lernvideo, type Szene } from '@shared/lernvideo'
 import { medienAdresse } from './hochladen'
 
 /** Text mit hervorgehobenen Stellen */
@@ -117,6 +117,11 @@ export function Vorschau({ v }: { v: Lernvideo }): React.JSX.Element {
   const [sprecher, setSprecher] = useState<string | null>(null)
   const [clips, setClips] = useState<Record<string, string>>({})
   const mitSprecher = v.art === 'erklaerfilm' && sprecherBereit(v)
+  // Mehrere Videodateien (12.12.2026): ein Teil nach dem anderen, Wechsel über die Knöpfe oder am Ende von selbst
+  const teile = teileVon(v)
+  const [teilNr, setTeilNr] = useState(0)
+  const weiter = useRef(false)
+  const teil = teile[Math.min(teilNr, Math.max(0, teile.length - 1))]
 
   // Sprecher-Avatar und Clips (Etappe 3) als Blob laden
   useEffect(() => {
@@ -160,16 +165,16 @@ export function Vorschau({ v }: { v: Lernvideo }): React.JSX.Element {
         .read(v.ton.fileName)
         .then((d) => !weg && setTon(d))
         .finally(() => !weg && setLaedt(false))
-    } else if (v.art === 'datei' && v.datei && medienAdresse(v.datei.fileName)) {
+    } else if (v.art === 'datei' && teil && medienAdresse(teil.fileName)) {
       // Am Server direkt abspielen – auch große Dateien (bis 500 MB) ohne sie ganz zu laden
-      setVideo(`${medienAdresse(v.datei.fileName)}?v=${v.datei.bytes}`)
-    } else if (v.art === 'datei' && v.datei) {
+      setVideo(`${medienAdresse(teil.fileName)}?v=${teil.bytes}`)
+    } else if (v.art === 'datei' && teil) {
       setLaedt(true)
       void window.api.lernvideos
-        .dateiLesen(v.datei.fileName)
+        .dateiLesen(teil.fileName)
         .then((d) => {
           if (weg || !d) return
-          blobUrl = URL.createObjectURL(new Blob([d as BlobPart], { type: v.datei!.mime }))
+          blobUrl = URL.createObjectURL(new Blob([d as BlobPart], { type: teil.mime }))
           setVideo(blobUrl)
         })
         .finally(() => !weg && setLaedt(false))
@@ -178,17 +183,45 @@ export function Vorschau({ v }: { v: Lernvideo }): React.JSX.Element {
       weg = true
       if (blobUrl) URL.revokeObjectURL(blobUrl)
     }
-  }, [v.art, v.ton?.fileName, v.ton?.sekunden, v.datei?.fileName, v.datei?.bytes, v.datei?.mime])
+  }, [v.art, v.ton?.fileName, v.ton?.sekunden, teil?.fileName, teil?.bytes, teil?.mime])
 
   const fragenAn = useMemo(() => new Set(v.fragenAn ? v.fragen.map((f) => f.nachSzene) : []), [v.fragen, v.fragenAn])
   const d = v.drehbuch ?? []
 
-  if (laedt) return <Loader size="sm" />
+  if (laedt && v.art !== 'datei') return <Loader size="sm" />
   if (v.art === 'datei')
-    return video ? (
-      <video src={video} controls style={{ width: '100%', borderRadius: 12 }} data-lernvideo-video />
-    ) : (
-      <Text c="dimmed">Noch keine Videodatei.</Text>
+    return (
+      <Stack gap="xs">
+        {teile.length > 1 && (
+          <Group gap={6} data-lernvideo-vorschau-teile>
+            {teile.map((t, i) => (
+              <Button key={t.id} size="compact-sm" radius="xl" variant={i === teilNr ? 'filled' : 'light'} onClick={() => setTeilNr(i)}>
+                {i + 1}. {t.titel.trim() || `Teil ${i + 1}`}
+              </Button>
+            ))}
+          </Group>
+        )}
+        {laedt ? (
+          <Loader size="sm" />
+        ) : video ? (
+          <video
+            src={video}
+            controls
+            autoPlay={weiter.current}
+            style={{ width: '100%', borderRadius: 12 }}
+            data-lernvideo-video
+            onPlay={() => (weiter.current = false)}
+            onEnded={() => {
+              if (teilNr < teile.length - 1) {
+                weiter.current = true
+                setTeilNr(teilNr + 1)
+              }
+            }}
+          />
+        ) : (
+          <Text c="dimmed">Noch keine Videodatei.</Text>
+        )}
+      </Stack>
     )
   if (v.art === 'link') return <Text size="sm">Verweis: {v.link?.url || '–'}</Text>
   return (

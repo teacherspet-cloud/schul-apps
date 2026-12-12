@@ -59,7 +59,7 @@ function neuesVideo(art: Neu): Lernvideo {
 /** Basis- bzw. Plus-Fassung: eigenes Video mit derselben Zielgruppe, das Drehbuch schreibt die KI neu */
 function fassung(v: Lernvideo, stufe: Exclude<VideoStufe, 'standard'>): Lernvideo {
   const jetzt = new Date().toISOString()
-  const { url: _u, ton: _t, datei: _d, geloescht: _g, drehbuchFrei: _f, ...rest } = v
+  const { url: _u, ton: _t, datei: _d, teile: _tl, geloescht: _g, drehbuchFrei: _f, ...rest } = v
   return {
     ...rest,
     id: neueId(),
@@ -80,7 +80,7 @@ function fassung(v: Lernvideo, stufe: Exclude<VideoStufe, 'standard'>): Lernvide
  */
 export function kopieFuer(v: Lernvideo, ziel: Zielgruppe): Lernvideo {
   const jetzt = new Date().toISOString()
-  const { url: _u, ton: _t, datei: _d, geloescht: _g, drehbuchFrei: _f, sprecher: _s, grundVideo: _gv, ...rest } = v
+  const { url: _u, ton: _t, datei: _d, teile: _tl, geloescht: _g, drehbuchFrei: _f, sprecher: _s, grundVideo: _gv, ...rest } = v
   return {
     ...rest,
     id: neueId(),

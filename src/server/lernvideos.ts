@@ -13,12 +13,12 @@
  *   GET  /v/<kennung>                 Abspielseite
  *   GET  /v/<kennung>/daten.json      öffentliche Fassung (ohne Lösungen, ohne Zielgruppe)
  *   GET  /v/<kennung>/ton.mp3         Stimme des Erklärfilms (Bereichsanfragen)
- *   GET  /v/<kennung>/video           eigene Videodatei (Bereichsanfragen)
+ *   GET  /v/<kennung>/video[/<nr>]   eigene Videodatei bzw. ihr Teil nr (Bereichsanfragen; mehrere Teile seit 12.12.2026)
  *   GET  /v/<kennung>/sprecher        Sprecher-Avatar zur Vertonung (Etappe 3, HeyGen) – läuft stumm im Takt des Tons
  *   GET  /v/<kennung>/clip/<n>        Anschauungsclip der Folie n (Etappe 3, Gemini Omni; stumm, in Schleife)
  *   POST /v/<kennung>/antwort         {frage, wahl} → {richtig, loesung, erklaerung}
  *   GET  /server/lernvideo/stand      eigene Videos: {videoId: {kennung, abrufe, fragen: {frageId: {antworten, richtig}}}}
- *   POST /server/lernvideo/upload?id=<video>&mime=<typ>   Videodatei als Rohdaten (bis 500 MB), beim Empfang auf die Platte
+ *   POST /server/lernvideo/upload?id=<video>&mime=<typ>[&teil=<t>]   Videodatei als Rohdaten (bis 500 MB), beim Empfang auf die Platte
  *   GET  /server/lernvideo/medien/<datei>                  eigene Datei für die Vorschau in der App (Bereichsanfragen)
  */
 import { createReadStream, createWriteStream, existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync } from 'node:fs'
@@ -28,7 +28,7 @@ import { datenbank, type NutzerInfo } from './datenbank'
 import { nutzerOrdner } from './pfade'
 import { json, type Anfrage } from './http'
 import { klarZumStreamen } from './shims/fs'
-import { antwortPruefen, korbAbgelaufen, LERNVIDEO_MAX_BYTES, LERNVIDEO_MIME_ENDUNG, oeffentlicheFassung, sprecherBereit, type Lernvideo } from '@shared/lernvideo'
+import { antwortPruefen, gueltigeTeilKennung, korbAbgelaufen, LERNVIDEO_MAX_BYTES, LERNVIDEO_MIME_ENDUNG, oeffentlicheFassung, sprecherBereit, teileVon, type Lernvideo } from '@shared/lernvideo'
 import { fachVon } from '@shared/faecher'
 
 const SCHEMA = `
@@ -133,7 +133,7 @@ function start(d){
   box.appendChild(liste);liste.querySelector('button').focus()}
  function fragenNacheinander(rest){if(!rest.length)return;var f=rest[0];if(beantwortet[f.id])return fragenNacheinander(rest.slice(1));frageZeigen(f,function(){fragenNacheinander(rest.slice(1))})}
  if(d.drehbuch&&d.hatTon){film(d)}
- else if(d.hatDatei){var v=$('video');v.hidden=false;v.src='/v/'+k+'/video';$('folie').hidden=true;$('steuer').hidden=true;v.addEventListener('ended',function(){fragenNacheinander(fragen)})}
+ else if(d.hatDatei){var v=$('video'),tl=d.teile||[],tn=0;v.hidden=false;v.src='/v/'+k+'/video';$('folie').hidden=true;$('steuer').hidden=true;if(tl.length>1){var nav=$('teile');nav.hidden=false;var zeig=function(i,los){tn=i;v.src='/v/'+k+'/video/'+i;[].forEach.call(nav.children,function(b,j){b.setAttribute('aria-current',j===i?'true':'false')});if(los)v.play().catch(function(){})};tl.forEach(function(t,i){var b=document.createElement('button');b.type='button';b.textContent=(i+1)+'. '+t.titel;b.addEventListener('click',function(){zeig(i,true)});nav.appendChild(b)});zeig(0,false)}v.addEventListener('ended',function(){if(tn<tl.length-1)zeig(tn+1,true);else fragenNacheinander(fragen)})}
  else if(d.link){$('folie').innerHTML='';var a=el('a','knopf','Video öffnen');a.href=d.link.url;a.target='_blank';a.rel='noopener noreferrer';$('folie').appendChild(a);$('steuer').hidden=true;
   if(fragen.length){var q=el('button','knopf','Fragen zum Video');q.type='button';q.addEventListener('click',function(){fragenNacheinander(fragen)});$('folie').appendChild(q)}}
  else if(d.drehbuch){folieZeigen(d.drehbuch[0],0);$('steuer').hidden=true}
@@ -180,6 +180,7 @@ export function videoSeite(kennung: string, titel: string): string {
 body { margin: 0; min-height: 100vh; font: 17px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; background: #11181d; color: #e6edf1; padding: 16px; box-sizing: border-box; }
 main { max-width: 880px; margin: 0 auto; }
 h1 { font-size: 1.25rem; margin: 4px 0 14px; }
+[hidden] { display: none !important; }
 #folie { background: #fdfcf7; color: #1d2329; border-radius: 14px; aspect-ratio: 16/9; padding: 5% 6%; box-sizing: border-box; overflow: hidden; display: flex; flex-direction: column; justify-content: center; }
 #folie h2 { font-size: clamp(1.2rem, 3.6vw, 2.2rem); margin: 0 0 .6em; color: #1b4f72; }
 #folie[data-art="titel"] { text-align: center; } #folie[data-art="titel"] ul { list-style: none; padding: 0; } #folie[data-art="titel"] h2 { font-size: clamp(1.5rem, 5vw, 3rem); }
@@ -197,6 +198,9 @@ h1 { font-size: 1.25rem; margin: 4px 0 14px; }
 #sprecher[hidden] { display: none; }
 video { width: 100%; border-radius: 14px; background: #000; }
 #ziel { margin: -4px 0 12px; opacity: .8; }
+#teile { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 10px; }
+#teile button { font: inherit; padding: 6px 12px; border-radius: 999px; border: 1px solid rgba(127,127,127,.5); background: transparent; color: inherit; cursor: pointer; }
+#teile button[aria-current="true"] { background: #4c6ef5; border-color: #4c6ef5; color: #fff; }
 #untertitel { min-height: 1.5em; margin: 10px 0 0; text-align: center; font-size: 1.05rem; }
 #steuer { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; margin-top: 12px; }
 #steuer audio { flex: 1 1 320px; }
@@ -224,6 +228,7 @@ footer { font-size: .8rem; opacity: .65; margin-top: 16px; }
 <h1>${esc(titel || 'Lernvideo')}</h1>
 <p id="ziel" hidden></p>
 <div id="buehne"><div id="folie" aria-live="polite">Lädt …</div><video id="sprecher" playsinline muted preload="auto" aria-hidden="true" hidden></video></div>
+<nav id="teile" aria-label="Teile des Videos" hidden></nav>
 <video id="video" controls playsinline preload="metadata" hidden></video>
 <p id="untertitel" aria-live="polite"></p>
 <div id="steuer">
@@ -328,7 +333,10 @@ async function hochladen(k: Anfrage, nutzerId: string): Promise<void> {
   const id = String(url.searchParams.get('id') ?? '')
   const mime = String(url.searchParams.get('mime') ?? '')
   const endung = LERNVIDEO_MIME_ENDUNG[mime]
-  if (!gueltigeId(id)) return json(res, 400, { fehler: 'Ungültige Kennung (Lernvideo).' })
+  // Weitere Teile (12.12.2026): <id>-t<teil>.<endung>
+  const teil = String(url.searchParams.get('teil') ?? '')
+  if (!gueltigeId(id) || (teil && !gueltigeTeilKennung(teil))) return json(res, 400, { fehler: 'Ungültige Kennung (Lernvideo).' })
+  const basis = teil ? `${id}-t${teil}` : id
   if (!endung) return json(res, 415, { fehler: 'Nur Videos im Format MP4, WebM oder MOV.' })
   const zuGross = { fehler: `Das Video ist zu groß (höchstens ${Math.round(LERNVIDEO_MAX_BYTES / 1024 / 1024)} MB). Bitte kürzer oder kleiner exportieren.` }
   const angesagt = Number(req.headers['content-length'])
@@ -339,7 +347,7 @@ async function hochladen(k: Anfrage, nutzerId: string): Promise<void> {
   }
   const ordner = join(nutzerOrdner(nutzerId), 'lernvideo-medien')
   mkdirSync(ordner, { recursive: true })
-  const fileName = `${id}.${endung}`
+  const fileName = `${basis}.${endung}`
   const ziel = join(ordner, fileName)
   const zwischen = `${ziel}.${randomBytes(6).toString('hex')}.hochladen`
   const ergebnis = await new Promise<{ bytes: number } | { fehler: string; code: number }>((fertig) => {
@@ -374,7 +382,7 @@ async function hochladen(k: Anfrage, nutzerId: string): Promise<void> {
     return json(res, 400, { fehler: 'Die Videodatei ist leer.' })
   }
   // Andere Endung derselben Kennung entfernen, dann übernehmen
-  for (const e of Object.values(LERNVIDEO_MIME_ENDUNG)) if (e !== endung) rmSync(join(ordner, `${id}.${e}`), { force: true })
+  for (const e of Object.values(LERNVIDEO_MIME_ENDUNG)) if (e !== endung) rmSync(join(ordner, `${basis}.${e}`), { force: true })
   renameSync(zwischen, ziel)
   json(res, 200, { fileName, bytes: ergebnis.bytes, mime })
 }
@@ -405,7 +413,7 @@ export async function lernvideoRoute(k: Anfrage): Promise<boolean> {
     streamen(k, p, MIME_VON_ENDUNG[medien[2]] ?? 'video/mp4', () => undefined)
     return true
   }
-  const m = /^\/v\/([A-Za-z0-9_-]+)(?:\/(daten\.json|ton\.mp3|video|sprecher|antwort|clip\/\d{1,3}))?$/.exec(url.pathname)
+  const m = /^\/v\/([A-Za-z0-9_-]+)(?:\/(daten\.json|ton\.mp3|video(?:\/\d{1,2})?|sprecher|antwort|clip\/\d{1,3}))?$/.exec(url.pathname)
   if (!m) return false
   const teil = m[2] ?? ''
   if (teil === 'antwort' ? req.method !== 'POST' : req.method !== 'GET') return false
@@ -432,10 +440,14 @@ export async function lernvideoRoute(k: Anfrage): Promise<boolean> {
     streamen(k, p, 'audio/mpeg', zaehlen)
     return true
   }
-  if (teil === 'video') {
-    const p = v.datei ? videoDatei(f.nutzer_id, v.datei.fileName) : null
+  // Videodatei: /video = erster Teil, /video/<nr> = Teil nr (ab 0; mehrere Dateien seit 12.12.2026). Gezählt wird nur der erste.
+  const vt = /^video(?:\/(\d{1,2}))?$/.exec(teil)
+  if (vt) {
+    const nr = Number(vt[1] ?? 0)
+    const t = teileVon(v)[nr]
+    const p = t ? videoDatei(f.nutzer_id, t.fileName) : null
     if (!p) return nicht(410)
-    streamen(k, p, v.datei!.mime || 'video/mp4', zaehlen)
+    streamen(k, p, t!.mime || 'video/mp4', nr === 0 ? zaehlen : () => undefined)
     return true
   }
   if (teil === 'sprecher') {

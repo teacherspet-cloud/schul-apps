@@ -408,7 +408,7 @@ export function buildApi(call: Call, extras: ApiExtras) {
       speichern: (v: import('./lernvideo').Lernvideo) => call<import('./lernvideo').Lernvideo>('lernvideos:speichern', v),
       /** In den Papierkorb (hinein = true) oder zurück */
       korb: (id: string, hinein: boolean) => call<import('./lernvideo').Lernvideo>('lernvideos:korb', id, hinein),
-      datei: (id: string, daten: Uint8Array, mime: string) => call<{ fileName: string; bytes: number; mime: string }>('lernvideos:datei', id, daten, mime),
+      datei: (id: string, daten: Uint8Array, mime: string, teil?: string) => call<{ fileName: string; bytes: number; mime: string }>('lernvideos:datei', id, daten, mime, teil),
       dateiLesen: (fileName: string) => call<Uint8Array | null>('lernvideos:datei-lesen', fileName),
       /** Adresse für Lernende (nur am Server, sonst null) */
       adresse: (id: string) => call<string | null>('lernvideos:adresse', id),

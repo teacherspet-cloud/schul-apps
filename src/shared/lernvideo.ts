@@ -128,8 +128,13 @@ export interface Lernvideo {
   ton?: { fileName: string; sekunden: number; zeitmarken: number[]; skript: string; stimme: string }
   /** Sprecher-Avatar zur Vertonung (Etappe 3) */
   sprecher?: SprecherAuftrag
-  /** Eigene Datei oder NotebookLM-Video (MP4/WebM) */
+  /**
+   * Eigene Datei oder NotebookLM-Video (MP4/WebM). Seit 12.12.2026 (mehrere Dateien je Thema): der ERSTE Teil, mit der
+   * Gesamtdauer aller Teile – so bleiben Liste, Vorschau und ältere Stände unverändert lesbar.
+   */
   datei?: { fileName: string; bytes: number; mime: string; sekunden?: number }
+  /** Alle Videodateien in ihrer Reihenfolge (12.12.2026); fehlt = nur `datei` (siehe `teileVon`) */
+  teile?: VideoTeil[]
   /** Netzvideo */
   link?: { url: string; start?: string; ende?: string; plattform?: string }
   fragen: Kontrollfrage[]
@@ -326,7 +331,43 @@ export interface LernvideoOeffentlich {
   sprache: string
   /** „Nach dem Video kannst du …“ */
   ichKann?: string
+  /** Mehrere Videodateien: Titel (und Dauer) je Teil; abgespielt über /v/<kennung>/video/<nr> */
+  teile?: { titel: string; sekunden?: number }[]
 }
+
+/**
+ * Mehrere Videodateien zu einem Thema (12.12.2026, Wunsch der Lehrkraft): Teile in fester Reihenfolge, je mit kurzem
+ * Titel. Die Lernenden sehen sie nacheinander (der nächste startet von selbst) und können springen; die Kontrollfragen
+ * kommen nach dem letzten Teil. Dateinamen: erster Teil wie bisher <id>.<endung>, weitere <id>-t<teil>.<endung>.
+ */
+export interface VideoTeil {
+  id: string
+  titel: string
+  fileName: string
+  bytes: number
+  mime: string
+  sekunden?: number
+}
+
+export const VIDEO_TEILE_MAX = 12
+
+/** Die Teile eines Videos – ältere Stände mit nur `datei` als ein Teil */
+export function teileVon(v: Pick<Lernvideo, 'teile' | 'datei'>): VideoTeil[] {
+  if (v.teile?.length) return v.teile
+  return v.datei ? [{ id: 'eins', titel: '', ...v.datei }] : []
+}
+
+/** Teile setzen: `datei` = erster Teil mit der Gesamtdauer (nur, wenn alle Teile eine Dauer haben) */
+export function mitTeilen(teile: VideoTeil[]): Pick<Lernvideo, 'teile' | 'datei'> {
+  if (!teile.length) return { teile: undefined, datei: undefined }
+  const [a] = teile
+  const summe = teile.every((t) => t.sekunden) ? teile.reduce((s, t) => s + (t.sekunden ?? 0), 0) : a.sekunden
+  return { teile, datei: { fileName: a.fileName, bytes: a.bytes, mime: a.mime, ...(summe ? { sekunden: summe } : {}) } }
+}
+
+/** Kennung eines weiteren Teils (Dateiname <id>-t<kennung>) */
+export const teilKennung = (): string => Math.random().toString(36).slice(2, 8)
+export const gueltigeTeilKennung = (t: unknown): t is string => typeof t === 'string' && /^[a-z0-9]{1,12}$/.test(t)
 
 export function oeffentlicheFassung(v: Lernvideo, sprachCode: string): LernvideoOeffentlich {
   const film = v.art === 'erklaerfilm' && v.drehbuch?.length
@@ -351,6 +392,7 @@ export function oeffentlicheFassung(v: Lernvideo, sprachCode: string): Lernvideo
     ...(v.ton ? { zeitmarken: v.ton.zeitmarken, sekunden: v.ton.sekunden } : v.datei?.sekunden ? { sekunden: v.datei.sekunden } : {}),
     hatTon: Boolean(v.ton),
     hatDatei: Boolean(v.datei),
+    ...(teileVon(v).length > 1 ? { teile: teileVon(v).map((t, i) => ({ titel: t.titel.trim() || `Teil ${i + 1}`, ...(t.sekunden ? { sekunden: t.sekunden } : {}) })) } : {}),
     ...(v.datei ? { mime: v.datei.mime } : {}),
     ...(v.link ? { link: { url: v.link.url } } : {}),
     fragen: v.fragenAn ? v.fragen.map(({ richtig: _r, erklaerung: _e, ...f }) => f) : [],
@@ -420,4 +462,4 @@ export function clipVorschlag(s: Pick<Szene, 'ueberschrift' | 'punkte'>, thema: 
 export const clipDateiName = (videoId: string, szeneId: string): string => `${videoId}-c-${szeneId.replace(/[^A-Za-z0-9]/g, '').slice(0, 12)}.mp4`
 
 /** Zu welchem Video gehört eine Datei im Medienordner? (Sprecher „<id>-s.mp4", Clips „<id>-c-<szene>.mp4") */
-export const videoIdVonDatei = (fileName: string): string => fileName.replace(/\.[a-z0-9]+$/i, '').replace(/-(s|c-[A-Za-z0-9]+)$/, '')
+export const videoIdVonDatei = (fileName: string): string => fileName.replace(/\.[a-z0-9]+$/i, '').replace(/-(s|c-[A-Za-z0-9]+|t[a-z0-9]+)$/, '')

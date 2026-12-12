@@ -3,19 +3,24 @@ import {
   antwortPruefen,
   drehbuchSekunden,
   fragenBereinigen,
+  gueltigeTeilKennung,
   kapitelSetzen,
   korbAbgelaufen,
   laengeRichtwert,
+  mitTeilen,
   oeffentlicheFassung,
   pruefeDrehbuch,
   sprachNiveauVorschlag,
   sprachVorschlag,
   sprechtempo,
   szeneZurZeit,
+  teileVon,
+  videoIdVonDatei,
   vorschlaegeFuer,
   zielLaenge,
   type Lernvideo,
-  type Szene
+  type Szene,
+  type VideoTeil
 } from '../src/shared/lernvideo'
 import { drehbuchAnfrage, drehbuchAus, notebookLmText, vorgabenText } from '../src/renderer/src/modules/lernvideos/drehbuch'
 
@@ -156,5 +161,33 @@ describe('Abspielseite und Papierkorb', () => {
     const t = Date.parse('2026-12-10T00:00:00Z')
     expect(korbAbgelaufen('2026-11-15T00:00:00Z', t)).toBe(false)
     expect(korbAbgelaufen('2026-11-05T00:00:00Z', t)).toBe(true)
+  })
+})
+
+describe('mehrere Videodateien je Lernvideo (12.12.2026)', () => {
+  const t = (id: string, fileName: string, sekunden?: number): VideoTeil => ({ id, titel: id, fileName, bytes: 10, mime: 'video/mp4', ...(sekunden ? { sekunden } : {}) })
+
+  it('ältere Stände mit nur datei gelten als ein Teil', () => {
+    expect(teileVon({ datei: { fileName: 'abcd.mp4', bytes: 5, mime: 'video/mp4' } })).toEqual([{ id: 'eins', titel: '', fileName: 'abcd.mp4', bytes: 5, mime: 'video/mp4' }])
+    expect(teileVon({})).toEqual([])
+  })
+
+  it('datei = erster Teil mit Gesamtdauer, nur wenn alle Teile eine Dauer haben', () => {
+    expect(mitTeilen([t('eins', 'abcd.mp4', 30), t('x1', 'abcd-tx1.mp4', 45)]).datei).toEqual({ fileName: 'abcd.mp4', bytes: 10, mime: 'video/mp4', sekunden: 75 })
+    expect(mitTeilen([t('eins', 'abcd.mp4', 30), t('x1', 'abcd-tx1.mp4')]).datei?.sekunden).toBe(30)
+    expect(mitTeilen([])).toEqual({ teile: undefined, datei: undefined })
+  })
+
+  it('Dateinamen weiterer Teile gehören zum Video', () => {
+    expect(videoIdVonDatei('abcd1234-tq9z.webm')).toBe('abcd1234')
+    expect(gueltigeTeilKennung('q9z')).toBe(true)
+    expect(gueltigeTeilKennung('../x')).toBe(false)
+  })
+
+  it('öffentliche Fassung nennt Titel, keine Dateinamen', () => {
+    const v = video({ art: 'datei', ...mitTeilen([t('eins', 'abcdefgh.mp4', 30), { ...t('x1', 'abcdefgh-tx1.mp4'), titel: ' ' }]) })
+    const o = oeffentlicheFassung(v, 'de')
+    expect(o.teile).toEqual([{ titel: 'eins', sekunden: 30 }, { titel: 'Teil 2' }])
+    expect(JSON.stringify(o)).not.toContain('.mp4')
   })
 })

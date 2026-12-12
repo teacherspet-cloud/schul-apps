@@ -13,7 +13,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, statSync } from 'fs'
 import { join, resolve, sep } from 'path'
 import { loescheDatei, writeAtomic } from './atomar'
 import { erzeugeAblage } from './dokumente'
-import { korbAbgelaufen, LERNVIDEO_MAX_BYTES, LERNVIDEO_MIME_ENDUNG, videoIdVonDatei, type Lernvideo } from '@shared/lernvideo'
+import { gueltigeTeilKennung, korbAbgelaufen, LERNVIDEO_MAX_BYTES, LERNVIDEO_MIME_ENDUNG, teileVon, videoIdVonDatei, type Lernvideo } from '@shared/lernvideo'
 import { audioPath } from '../audio/elevenlabs'
 
 export const LERNVIDEO_ABLAGE = erzeugeAblage('lernvideos', 'Lernvideo')
@@ -44,15 +44,18 @@ export function medienPfad(fileName: string): string {
 }
 
 /** Videodatei der Lehrkraft übernehmen (eigene Aufnahme, NotebookLM-Download) */
-export function dateiSpeichern(id: string, daten: Uint8Array, mime: string): { fileName: string; bytes: number; mime: string } {
+export function dateiSpeichern(id: string, daten: Uint8Array, mime: string, teil?: string): { fileName: string; bytes: number; mime: string } {
   pruefeId(id)
+  // Weitere Teile (12.12.2026): <id>-t<teil>.<endung>; ohne Teil der erste wie bisher
+  if (teil !== undefined && teil !== null && teil !== '' && !gueltigeTeilKennung(teil)) throw new Error('Ungültiger Teil (Lernvideo).')
+  const basis = teil ? `${id}-t${teil}` : id
   const endung = MIME_ENDUNG[mime]
   if (!endung) throw new Error('Nur Videos im Format MP4, WebM oder MOV.')
   if (!(daten instanceof Uint8Array) || !daten.length) throw new Error('Die Videodatei ist leer.')
   if (daten.length > VIDEO_MAX_BYTES) throw new Error(`Das Video ist zu groß (höchstens ${Math.round(VIDEO_MAX_BYTES / 1024 / 1024)} MB). Bitte kürzer oder kleiner exportieren.`)
   // Andere Endung derselben Kennung entfernen
-  for (const e of Object.values(MIME_ENDUNG)) if (e !== endung) loescheDatei(join(medienOrdner(), `${id}.${e}`))
-  const fileName = `${id}.${endung}`
+  for (const e of Object.values(MIME_ENDUNG)) if (e !== endung) loescheDatei(join(medienOrdner(), `${basis}.${e}`))
+  const fileName = `${basis}.${endung}`
   writeAtomic(medienPfad(fileName), daten)
   return { fileName, bytes: daten.length, mime }
 }
@@ -96,6 +99,7 @@ const payloadVon = (id: string): Lernvideo | null => {
 function endgueltigEntfernen(id: string): void {
   const v = payloadVon(id)
   medienEntfernen(v?.datei?.fileName)
+  for (const t of v ? teileVon(v) : []) medienEntfernen(t.fileName)
   medienEntfernen(v?.sprecher?.fileName)
   for (const s of v?.drehbuch ?? []) medienEntfernen(s.clip?.fileName)
   if (v?.ton?.fileName) {
@@ -168,6 +172,11 @@ export function lernvideoSpeichern(v: Lernvideo, vomDienst = false): Lernvideo {
     }
     const bleibt = new Set((v.drehbuch ?? []).map((s) => s.id))
     for (const [id, c] of clips) if (!bleibt.has(id)) medienEntfernen(c.fileName)
+    // Entfernte Videoteile (12.12.2026): ihre Dateien gleich mit
+    if (alt) {
+      const jetzt = new Set(teileVon(v).map((t) => t.fileName))
+      for (const t of teileVon(alt)) if (!jetzt.has(t.fileName)) medienEntfernen(t.fileName)
+    }
   }
   const neu: Lernvideo = { ...v, geaendert: new Date().toISOString() }
   LERNVIDEO_ABLAGE.save({ id: v.id, name: v.titel, stats: {}, payload: neu })

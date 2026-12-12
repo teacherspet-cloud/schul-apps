@@ -33,11 +33,16 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   dauerText,
   laengeRichtwert,
+  mitTeilen,
   pruefeDrehbuch,
+  teileVon,
+  teilKennung,
+  VIDEO_TEILE_MAX,
   vorschlaegeFuer,
   type Kontrollfrage,
   type Lernvideo,
   type Szene,
+  type VideoTeil,
   type Zielgruppe
 } from '@shared/lernvideo'
 import { fachVon } from '@shared/faecher'
@@ -60,6 +65,7 @@ import { videoHochladen } from './hochladen'
 import { NotebookLmHelfer } from './NotebookLmHelfer'
 import { ThemenVorschlaege } from './ThemenVorschlaege'
 import { gerNiveauFuer } from './gerNiveau'
+import { titelAusDatei, videoDauer } from './teile'
 
 const LEERE_TABELLE: CefrTable = { version: 1, states: [] }
 // Volle GER-Skala wie im Arbeitsblatt (die Tabelle der Länder nutzt Zwischenstufen wie „B1+“)
@@ -261,36 +267,61 @@ export function LernvideoEditor({
 
   const [ziehen, setZiehen] = useState(false)
   /** Video übernehmen (Dateiauswahl, Ziehen, Download-Ordner) – true, wenn es geklappt hat */
-  const dateiWaehlen = async (f: File | null): Promise<boolean> => {
-    if (!f) return false
-    if (!/\.(mp4|webm|mov)$/i.test(f.name) && !f.type.startsWith('video/')) {
-      notifyError(new Error('Bitte ein Video (MP4, WebM oder MOV) wählen.'), 'Video nicht übernommen')
+  /**
+   * Videodateien hochladen (seit 12.12.2026 mehrere je Thema, als Teile). Jede Datei wird ein neuer Teil am Ende; mit
+   * `ersetzen` tauscht sie die Datei eines Teils (Titel und Platz bleiben). Der erste Teil eines Videos ohne Dateien heißt
+   * wie bisher <id>.<endung>, alle weiteren <id>-t<kennung>.<endung>.
+   */
+  const [hochNr, setHochNr] = useState<{ nr: number; von: number } | null>(null)
+  const dateienHochladen = async (dateien: File[], ersetzen?: number): Promise<boolean> => {
+    const videos = dateien.filter((f) => /\.(mp4|webm|mov)$/i.test(f.name) || f.type.startsWith('video/'))
+    if (!videos.length) {
+      if (dateien.length) notifyError(new Error('Bitte ein Video (MP4, WebM oder MOV) wählen.'), 'Video nicht übernommen')
+      return false
+    }
+    const frei = VIDEO_TEILE_MAX - teileVon(v).length + (ersetzen !== undefined ? 1 : 0)
+    if (videos.length > frei) {
+      notifyError(new Error(`Höchstens ${VIDEO_TEILE_MAX} Teile je Lernvideo.`), 'Video nicht übernommen')
       return false
     }
     setLaedtHoch(true)
+    let ok = 0
     try {
-      setAnteil(0)
-      // Eigener Upload-Weg (bis 500 MB, hochladen.ts) – das Dokument vorher speichern, damit die Datei nicht als verwaist gilt
+      // Das Dokument vorher speichern, damit die Datei nicht als verwaist gilt
       await jetztSpeichern()
-      const d = await videoHochladen(v.id, f, setAnteil)
-      const sekunden = await new Promise<number | undefined>((ok) => {
-        const el = document.createElement('video')
-        el.preload = 'metadata'
-        el.onloadedmetadata = () => ok(Number.isFinite(el.duration) ? Math.round(el.duration) : undefined)
-        el.onerror = () => ok(undefined)
-        el.src = URL.createObjectURL(f)
-      })
-      setze({ datei: { ...d, ...(sekunden ? { sekunden } : {}) } })
-      notifySuccess(`Video übernommen: ${f.name}`)
-      return true
-    } catch (e) {
-      notifyError(e, 'Video nicht übernommen')
-      return false
+      let erster = !teileVon(v).length && ersetzen === undefined
+      for (const [i, f] of videos.entries()) {
+        setHochNr(videos.length > 1 ? { nr: i + 1, von: videos.length } : null)
+        setAnteil(0)
+        const kennung = erster ? undefined : teilKennung()
+        try {
+          const d = await videoHochladen(v.id, f, setAnteil, kennung)
+          const sekunden = await videoDauer(f)
+          const neu: VideoTeil = { id: kennung ?? 'eins', titel: titelAusDatei(f.name), ...d, ...(sekunden ? { sekunden } : {}) }
+          setV((alt) => {
+            const liste = [...teileVon(alt)]
+            if (ersetzen !== undefined && liste[ersetzen]) liste[ersetzen] = { ...neu, titel: liste[ersetzen].titel }
+            else liste.push(neu)
+            return { ...alt, ...mitTeilen(liste) }
+          })
+          erster = false
+          ok++
+        } catch (e) {
+          notifyError(e, `Video nicht übernommen: ${f.name}`)
+        }
+      }
+      if (ok) notifySuccess(ok === 1 ? `Video übernommen: ${videos.find(Boolean)!.name}` : `${ok} Videos übernommen`)
+      return ok > 0
     } finally {
       setLaedtHoch(false)
       setAnteil(null)
+      setHochNr(null)
     }
   }
+  /** Eine Datei (NotebookLM-Download): als weiterer Teil */
+  const dateiWaehlen = (f: File | null): Promise<boolean> => (f ? dateienHochladen([f]) : Promise.resolve(false))
+  const teile = teileVon(v)
+  const teileAendern = (f: (liste: VideoTeil[]) => VideoTeil[]): void => setV((alt) => ({ ...alt, ...mitTeilen(f([...teileVon(alt)])) }))
 
   const adresseHolen = async (): Promise<void> => {
     try {
@@ -684,31 +715,111 @@ export function LernvideoEditor({
           onDrop={(e) => {
             e.preventDefault()
             setZiehen(false)
-            const f = e.dataTransfer.files?.[0]
-            if (f && !laedtHoch) void dateiWaehlen(f)
+            const fs = Array.from(e.dataTransfer.files ?? [])
+            if (fs.length && !laedtHoch) void dateienHochladen(fs)
           }}
         >
           <Title order={4} mb="xs">
-            Videodatei
+            {teile.length > 1 ? `Videodateien (${teile.length} Teile)` : 'Videodatei'}
           </Title>
+          {teile.length > 1 && (
+            <Text size="xs" c="dimmed" mb="xs">
+              Die Lernenden sehen die Teile nacheinander (der nächste startet von selbst) und können zwischen ihnen springen. Die
+              Kontrollfragen kommen nach dem letzten Teil.
+            </Text>
+          )}
+          {teile.length > 0 && (
+            <Stack gap={6} mb="sm" data-lernvideo-teile>
+              {teile.map((t, i) => (
+                <Group key={t.id + t.fileName} gap="xs" wrap="nowrap" data-lernvideo-teil={i}>
+                  <Badge variant="light" w={60}>
+                    Teil {i + 1}
+                  </Badge>
+                  {teile.length > 1 ? (
+                    <TextInput
+                      style={{ flex: 1 }}
+                      size="xs"
+                      placeholder={`Titel für Teil ${i + 1}, z. B. „Regel“ oder „Übung“`}
+                      value={t.titel}
+                      maxLength={80}
+                      onChange={(e) => {
+                        const titel = e.currentTarget.value
+                        teileAendern((l) => l.map((x, j) => (j === i ? { ...x, titel } : x)))
+                      }}
+                      data-lernvideo-teil-titel
+                    />
+                  ) : (
+                    <Text size="sm" style={{ flex: 1 }}>
+                      {t.titel || 'Video'}
+                    </Text>
+                  )}
+                  <Text size="xs" c="dimmed" style={{ whiteSpace: 'nowrap' }}>
+                    {Math.round(t.bytes / 1024 / 102.4) / 10} MB{t.sekunden ? ` · ${dauerText(t.sekunden)}` : ''}
+                  </Text>
+                  {teile.length > 1 && (
+                    <>
+                      <ActionIcon variant="subtle" disabled={i === 0} aria-label="Nach vorn" onClick={() => teileAendern((l) => ([l[i - 1], l[i]] = [l[i], l[i - 1]], l))}>
+                        <IconArrowUp size={16} />
+                      </ActionIcon>
+                      <ActionIcon
+                        variant="subtle"
+                        disabled={i === teile.length - 1}
+                        aria-label="Nach hinten"
+                        onClick={() => teileAendern((l) => ([l[i + 1], l[i]] = [l[i], l[i + 1]], l))}
+                      >
+                        <IconArrowDown size={16} />
+                      </ActionIcon>
+                    </>
+                  )}
+                  <FileButton onChange={(f) => f && void dateienHochladen([f], i)} accept="video/mp4,video/webm,video/quicktime">
+                    {(p) => (
+                      <Tooltip label="Andere Datei für diesen Teil">
+                        <ActionIcon {...p} variant="subtle" disabled={laedtHoch} aria-label="Andere Datei für diesen Teil">
+                          <IconUpload size={16} />
+                        </ActionIcon>
+                      </Tooltip>
+                    )}
+                  </FileButton>
+                  <Tooltip label="Teil entfernen (die Datei wird gelöscht)">
+                    <ActionIcon
+                      variant="subtle"
+                      color="red"
+                      disabled={laedtHoch}
+                      aria-label="Teil entfernen"
+                      onClick={() => {
+                        if (window.confirm(`Teil ${i + 1}${t.titel ? ` „${t.titel}“` : ''} entfernen? Die Videodatei wird gelöscht.`)) teileAendern((l) => l.filter((_, j) => j !== i))
+                      }}
+                      data-lernvideo-teil-entfernen
+                    >
+                      <IconTrash size={16} />
+                    </ActionIcon>
+                  </Tooltip>
+                </Group>
+              ))}
+            </Stack>
+          )}
           <Group>
-            <FileButton onChange={(f) => void dateiWaehlen(f)} accept="video/mp4,video/webm,video/quicktime">
+            <FileButton multiple onChange={(fs) => fs.length && void dateienHochladen(fs)} accept="video/mp4,video/webm,video/quicktime">
               {(p) => (
-                <Button {...p} loading={laedtHoch && anteil === null} disabled={laedtHoch} leftSection={<IconUpload size={16} />} data-lernvideo-hochladen>
-                  {laedtHoch && anteil !== null ? `Lädt hoch … ${Math.round(anteil * 100)} %` : v.datei ? 'Andere Datei wählen' : 'Video hochladen (MP4/WebM/MOV, bis 500 MB)'}
+                <Button
+                  {...p}
+                  variant={teile.length ? 'light' : 'filled'}
+                  loading={laedtHoch && anteil === null}
+                  disabled={laedtHoch || teile.length >= VIDEO_TEILE_MAX}
+                  leftSection={teile.length ? <IconPlus size={16} /> : <IconUpload size={16} />}
+                  data-lernvideo-hochladen
+                >
+                  {laedtHoch && anteil !== null
+                    ? `Lädt hoch${hochNr ? ` (${hochNr.nr}/${hochNr.von})` : ''} … ${Math.round(anteil * 100)} %`
+                    : teile.length
+                      ? 'Weiteren Teil hinzufügen'
+                      : 'Video hochladen (MP4/WebM/MOV, bis 500 MB je Datei)'}
                 </Button>
               )}
             </FileButton>
-            {!v.datei && (
-              <Text size="xs" c="dimmed">
-                oder die Datei hierher ziehen
-              </Text>
-            )}
-            {v.datei && (
-              <Text size="sm">
-                {Math.round(v.datei.bytes / 1024 / 102.4) / 10} MB{v.datei.sekunden ? ` · ${dauerText(v.datei.sekunden)}` : ''}
-              </Text>
-            )}
+            <Text size="xs" c="dimmed">
+              {teile.length ? 'oder weitere Dateien hierher ziehen – mehrere auf einmal gehen auch' : 'oder die Datei(en) hierher ziehen – mehrere Dateien werden Teile eines Videos'}
+            </Text>
           </Group>
         </Card>
       )}

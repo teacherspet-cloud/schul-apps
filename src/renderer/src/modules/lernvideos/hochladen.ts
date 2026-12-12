@@ -16,14 +16,15 @@ export interface Hochgeladen {
 
 export const mimeVon = (f: File): string => f.type || (f.name.toLowerCase().endsWith('.webm') ? 'video/webm' : f.name.toLowerCase().endsWith('.mov') ? 'video/quicktime' : 'video/mp4')
 
-export function videoHochladen(id: string, f: File, fortschritt?: (anteil: number) => void): Promise<Hochgeladen> {
+/** `teil`: Kennung eines weiteren Teils (12.12.2026); ohne = erster Teil */
+export function videoHochladen(id: string, f: File, fortschritt?: (anteil: number) => void, teil?: string): Promise<Hochgeladen> {
   const mime = mimeVon(f)
   if (f.size > LERNVIDEO_MAX_BYTES)
     return Promise.reject(new Error(`Das Video ist zu groß (höchstens ${Math.round(LERNVIDEO_MAX_BYTES / 1024 / 1024)} MB). Bitte kürzer oder kleiner exportieren.`))
-  if (!aufServer()) return f.arrayBuffer().then((b) => window.api.lernvideos.datei(id, new Uint8Array(b), mime))
+  if (!aufServer()) return f.arrayBuffer().then((b) => window.api.lernvideos.datei(id, new Uint8Array(b), mime, teil))
   return new Promise((ok, fehler) => {
     const x = new XMLHttpRequest()
-    x.open('POST', `/server/lernvideo/upload?id=${encodeURIComponent(id)}&mime=${encodeURIComponent(mime)}`)
+    x.open('POST', `/server/lernvideo/upload?id=${encodeURIComponent(id)}&mime=${encodeURIComponent(mime)}${teil ? `&teil=${encodeURIComponent(teil)}` : ''}`)
     x.setRequestHeader('x-schulapps-token', 'server')
     x.setRequestHeader('content-type', 'application/octet-stream')
     x.upload.onprogress = (e) => e.lengthComputable && fortschritt?.(e.loaded / e.total)

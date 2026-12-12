@@ -540,7 +540,7 @@ export function registriereKanaele(handle: Handle, u: Umgebung): void {
   handle('lernvideos:holen', (id: string) => lernvideoHolen(String(id)))
   handle('lernvideos:speichern', (v: Lernvideo) => lernvideoSpeichern(v))
   handle('lernvideos:korb', (id: string, hinein: boolean) => lernvideoKorb(String(id), hinein !== false))
-  handle('lernvideos:datei', (id: string, daten: Uint8Array, mime: string) => dateiSpeichern(String(id), daten, String(mime)))
+  handle('lernvideos:datei', (id: string, daten: Uint8Array, mime: string, teil?: string) => dateiSpeichern(String(id), daten, String(mime), teil ? String(teil) : undefined))
   handle('lernvideos:datei-lesen', (fileName: string) => dateiLesen(String(fileName)))
   // Adresse für Lernende (/v/<kennung>): nur der Server vergibt sie (server/lernvideos.ts) – am PC ohne Server keine
   handle('lernvideos:adresse', () => null)
