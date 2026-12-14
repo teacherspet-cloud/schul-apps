@@ -54,6 +54,45 @@ export function heileTex(tex: string): string {
   )
 }
 
+/*
+ * Das €-Zeichen im Formelmodus bringt MathJax (SVG ohne Schriftdateien) zum Absturz – die ganze Formel erschien
+ * dann rot als Rohtext (14.12.2026, Lösung „von $6\,€$ auf …" im Mathe-Blatt Proportionen). Alle anderen
+ * Sonderzeichen (£, °, ä, ≤ …) gehen. Außerhalb von Textgruppen wird es daher als \text{€} gesetzt;
+ * „\mathrm{€}" stürzt ebenso ab und wird zu \text{€}.
+ */
+const TEXT_BEFEHL = /^\\(?:text|textrm|textbf|textit|mbox)\s*\{/
+export function euroAlsText(tex: string): string {
+  if (!tex.includes('€')) return tex
+  const t = tex.replace(/\\mathrm\s*\{\s*€\s*\}/g, '\\text{€}')
+  let aus = ''
+  let tiefe = 0 // Klammertiefe innerhalb einer Textgruppe (0 = Formelmodus)
+  for (let i = 0; i < t.length; i++) {
+    const z = t[i]
+    if (tiefe === 0) {
+      const m = TEXT_BEFEHL.exec(t.slice(i))
+      if (m) {
+        aus += m[0]
+        i += m[0].length - 1
+        tiefe = 1
+        continue
+      }
+    }
+    if (z === '\\' && i + 1 < t.length) {
+      aus += z + t[i + 1]
+      i++
+      continue
+    }
+    if (tiefe > 0) {
+      if (z === '{') tiefe++
+      else if (z === '}') tiefe--
+      aus += z
+      continue
+    }
+    aus += z === '€' ? '\\text{€}' : z
+  }
+  return aus
+}
+
 /** Wandelt TeX in SVG um; Fehler erscheinen rot in der Formel statt einer Ausnahme. */
 export function texToSvg(tex: string, display = false): MathSvg {
   const key = `${display ? 'D' : 'I'}:${tex}`
@@ -62,7 +101,7 @@ export function texToSvg(tex: string, display = false): MathSvg {
   let svg: string
   try {
     // Steuerzeichen (z. B. aus KI-Antworten) bringen MathJax zum Absturz
-    const clean = heileTex(tex).replace(/[\x00-\x08\x0b-\x1f]/g, '')
+    const clean = euroAlsText(heileTex(tex)).replace(/[\x00-\x08\x0b-\x1f]/g, '')
     svg = adaptor.innerHTML(doc.convert(clean, { display }))
   } catch {
     svg = errorSvg(tex)
@@ -75,7 +114,9 @@ export function texToSvg(tex: string, display = false): MathSvg {
 }
 
 function errorSvg(tex: string): string {
-  const text = tex.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!)
+  const text = tex.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!))
   const width = Math.max(2, tex.length * 0.55)
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}ex" height="2.2ex" style="vertical-align: -0.5ex;" viewBox="0 0 ${width * 10} 22"><text x="0" y="16" font-size="16" fill="#c62828">${text}</text></svg>`
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}ex" height="2.2ex" style="vertical-align: -0.5ex;" viewBox="0 0 ${
+    width * 10
+  } 22"><text x="0" y="16" font-size="16" fill="#c62828">${text}</text></svg>`
 }
