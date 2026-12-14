@@ -19,7 +19,7 @@ import { ablageZiel } from '../../../shared/export/ablageZiel'
 import { meldeAblage } from '../../../shared/export/ausgabe'
 import PrintPreview from '../../../shared/components/PrintPreview'
 import { AusgabeDialog, type AusgabeModus } from '../../../shared/components/LoesungsWahl'
-import { contextFor, pageInfoFor, SheetPages, useSheetLayouts } from '../../arbeitsblatt/render/SheetPages'
+import { contextFor, pageInfoFor, profileFromMeta, SheetPages, useSheetLayouts } from '../../arbeitsblatt/render/SheetPages'
 import { DiktatEditorSeiten, diktateDerBlaetter, diktatNurVorlesen } from '../../arbeitsblatt/render/DiktatSeiten'
 import { buildWorksheetHtml } from '../../arbeitsblatt/render/printHtml'
 import { useDruckFuerWachen } from '../../../shared/render/druckFuerWachen'
@@ -57,6 +57,8 @@ import { anweisungenDeutsch } from '../../arbeitsblatt/didactics/anrede'
 import { KiMenue, VersionSwitcher } from '../../arbeitsblatt/steps/BlockRevision'
 import { BlockSettings } from '../../arbeitsblatt/steps/BlockSettings'
 import { EinfuegenUntermenue } from '../../arbeitsblatt/steps/EinfuegenMenue'
+import { useBausteinWerkzeuge } from '../../arbeitsblatt/steps/BausteinWerkzeuge'
+import type { EinfuegeStelleWahl } from '../../arbeitsblatt/steps/EigenerBausteinDialog'
 import LevelnMenue from '../../arbeitsblatt/steps/LevelnMenue'
 import { dupliziereBaustein, newBlock } from '../../arbeitsblatt/model/factory'
 import { switchVersion } from '../../arbeitsblatt/model/versions'
@@ -192,6 +194,17 @@ function EditorInhalt(): React.JSX.Element {
   // Strg+P druckt wie der Knopf „Drucken" (mit Rückfrage bei mehreren Fassungen); vor dem frühen return, weil es ein Hook ist
   const drucken = useRef<() => void>(() => undefined)
   useDruck('lernzielkontrolle', test && ws ? () => drucken.current() : null)
+  // Eigener Baustein mit KI, Einfüge-Baustein, Meine Bausteine (14.12.2026, Etappe 4) – mit Prüfungsregeln
+  const einfuegenRef = useRef<(neu: WsBlock[], st: EinfuegeStelleWahl) => void>(() => undefined)
+  const profilKi = useMemo(() => (ws ? profileFromMeta(ws.meta) : null), [ws])
+  const werkzeuge = useBausteinWerkzeuge({
+    ws,
+    sheet: ws?.sheets[0] ?? null,
+    profile: profilKi,
+    programm: 'lernzielkontrolle',
+    aktiv: Boolean(test && ws) && !loesung,
+    einfuegen: (neu, st) => einfuegenRef.current(neu, st)
+  })
   if (!test || !ws) return <Container py="xl">Keine Lernzielkontrolle geladen.</Container>
 
   const sheet = ws.sheets[0]
@@ -257,103 +270,111 @@ function EditorInhalt(): React.JSX.Element {
       const i = liste?.findIndex((b) => b.id === id) ?? -1
       if (liste && i >= 0) fn(liste, i)
     })
+  einfuegenRef.current = (neu, st) => anDerStelle(st.nebenId, (liste, i) => void liste.splice(i + st.versatz, 0, ...neu))
 
   // Diktat ohne Schülerteil: kein leerer Rahmen im Blatt, nur die Randmarke (bearbeitet auf der Vorleseseite)
   const wrapBlock = (block: WsBlock, placed: PlacedItem, content: React.ReactNode): React.ReactNode =>
-    !loesung && diktatNurVorlesen(block) ? content : (
-    <BausteinRahmen
-      block={block}
-      placed={placed}
-      onUpdate={(fn, gruppe) =>
-        update((d) => {
-          const b = d.varianten[variante]?.blocks.find((x) => x.id === block.id)
-          if (b) fn(b)
-        }, gruppe)
-      }
-      onMove={(richtung) =>
-        update((d) => {
-          const liste = d.varianten[variante]?.blocks
-          if (!liste) return
-          const i = liste.findIndex((x) => x.id === block.id)
-          const j = i + richtung
-          if (i < 0 || j < 0 || j >= liste.length) return
-          ;[liste[i], liste[j]] = [liste[j], liste[i]]
-        })
-      }
-      busy={laufend.has(block.id)}
-      extras={
-        /*
-         * Dieselben Werkzeuge wie in Klassenarbeit und Grammatiktest (06.10.2026): KI-Menü (Überarbeiten,
-         * Neu erzeugen, Leveln, Bewertungsraster) und Einstellungen – nicht am errechneten Schlüssel.
-         * Hinweise stehen hier gesammelt in der Prüfliste über dem Blatt.
-         */
-        blocks.some((b) => b.id === block.id) ? (
-          <>
-            <KiMenue
-              block={block}
-              busy={laufend.has(block.id) || laufend.has(`raster-${block.id}`)}
-              kontext={() => wunschKontextFuer(block, ws.meta, 'Lernzielkontrolle')}
-              onWunsch={(art, wunsch) => bausteinNachWunschAuftrag(test, docId, variante, block.id, art, wunsch)}
-            >
+    !loesung && diktatNurVorlesen(block) ? (
+      content
+    ) : (
+      <BausteinRahmen
+        block={block}
+        placed={placed}
+        onUpdate={(fn, gruppe) =>
+          update((d) => {
+            const b = d.varianten[variante]?.blocks.find((x) => x.id === block.id)
+            if (b) fn(b)
+          }, gruppe)
+        }
+        onMove={(richtung) =>
+          update((d) => {
+            const liste = d.varianten[variante]?.blocks
+            if (!liste) return
+            const i = liste.findIndex((x) => x.id === block.id)
+            const j = i + richtung
+            if (i < 0 || j < 0 || j >= liste.length) return
+            ;[liste[i], liste[j]] = [liste[j], liste[i]]
+          })
+        }
+        busy={laufend.has(block.id)}
+        extras={
+          /*
+           * Dieselben Werkzeuge wie in Klassenarbeit und Grammatiktest (06.10.2026): KI-Menü (Überarbeiten,
+           * Neu erzeugen, Leveln, Bewertungsraster) und Einstellungen – nicht am errechneten Schlüssel.
+           * Hinweise stehen hier gesammelt in der Prüfliste über dem Blatt.
+           */
+          blocks.some((b) => b.id === block.id) ? (
+            <>
+              <KiMenue
+                block={block}
+                busy={laufend.has(block.id) || laufend.has(`raster-${block.id}`)}
+                kontext={() => wunschKontextFuer(block, ws.meta, 'Lernzielkontrolle')}
+                onWunsch={(art, wunsch) => bausteinNachWunschAuftrag(test, docId, variante, block.id, art, wunsch)}
+              >
+                <NurExperte>
+                  <LevelnMenue
+                    block={block}
+                    meta={ws.meta}
+                    onRevise={(anweisung) => bausteinNachWunschAuftrag(test, docId, variante, block.id, 'ueberarbeiten', anweisung)}
+                  />
+                </NurExperte>
+                <NurExperte>
+                  {block.type === 'task' && (
+                    <Menu.Item leftSection={<IconTable size={14} />} onClick={() => rasterAuftragLzk(test, docId, variante, block.id)} data-raster-erstellen>
+                      Bewertungsraster erstellen
+                    </Menu.Item>
+                  )}
+                </NurExperte>
+              </KiMenue>
               <NurExperte>
-                <LevelnMenue
+                <BlockSettings
                   block={block}
-                  meta={ws.meta}
-                  onRevise={(anweisung) => bausteinNachWunschAuftrag(test, docId, variante, block.id, 'ueberarbeiten', anweisung)}
+                  combined={false}
+                  update={(fn, gruppe) =>
+                    update((d) => {
+                      const b = d.varianten[variante]?.blocks.find((x) => x.id === block.id)
+                      if (b) fn(b)
+                    }, gruppe)
+                  }
                 />
               </NurExperte>
-              <NurExperte>
-                {block.type === 'task' && (
-                  <Menu.Item leftSection={<IconTable size={14} />} onClick={() => rasterAuftragLzk(test, docId, variante, block.id)} data-raster-erstellen>
-                    Bewertungsraster erstellen
-                  </Menu.Item>
-                )}
-              </NurExperte>
-            </KiMenue>
-            <NurExperte>
-              <BlockSettings
-                block={block}
-                combined={false}
-                update={(fn, gruppe) =>
-                  update((d) => {
-                    const b = d.varianten[variante]?.blocks.find((x) => x.id === block.id)
-                    if (b) fn(b)
-                  }, gruppe)
-                }
+            </>
+          ) : undefined
+        }
+        menue={
+          blocks.some((b) => b.id === block.id) ? (
+            <>
+              <Menu.Label>Baustein</Menu.Label>
+              <Menu.Item
+                leftSection={<IconCopy size={14} />}
+                onClick={() => anDerStelle(block.id, (liste, i) => void liste.splice(i + 1, 0, dupliziereBaustein(liste[i])))}
+              >
+                Duplizieren
+              </Menu.Item>
+              <EinfuegenUntermenue
+                titel="Darüber einfügen"
+                onWaehlen={(typ) => anDerStelle(block.id, (liste, i) => void liste.splice(i, 0, newBlock(typ)))}
+                {...werkzeuge.menue(block.id, 0)}
               />
-            </NurExperte>
-          </>
-        ) : undefined
-      }
-      menue={
-        blocks.some((b) => b.id === block.id) ? (
-          <>
-            <Menu.Label>Baustein</Menu.Label>
-            <Menu.Item
-              leftSection={<IconCopy size={14} />}
-              onClick={() => anDerStelle(block.id, (liste, i) => void liste.splice(i + 1, 0, dupliziereBaustein(liste[i])))}
-            >
-              Duplizieren
-            </Menu.Item>
-            <EinfuegenUntermenue titel="Darüber einfügen" onWaehlen={(typ) => anDerStelle(block.id, (liste, i) => void liste.splice(i, 0, newBlock(typ)))} />
-            <EinfuegenUntermenue
-              titel="Darunter einfügen"
-              onWaehlen={(typ) => anDerStelle(block.id, (liste, i) => void liste.splice(i + 1, 0, newBlock(typ)))}
-            />
-            <Menu.Divider />
-            <Menu.Item color="red" leftSection={<IconTrash size={14} />} onClick={() => anDerStelle(block.id, (liste, i) => void liste.splice(i, 1))}>
-              Baustein löschen
-            </Menu.Item>
-          </>
-        ) : undefined
-      }
-    >
-      {!placed.continued && !loesung && blocks.some((b) => b.id === block.id) && (
-        <VersionSwitcher block={block} onSwitch={(v) => anDerStelle(block.id, (liste, i) => (liste[i] = switchVersion(liste[i], v)))} />
-      )}
-      {content}
-    </BausteinRahmen>
-  )
+              <EinfuegenUntermenue
+                titel="Darunter einfügen"
+                onWaehlen={(typ) => anDerStelle(block.id, (liste, i) => void liste.splice(i + 1, 0, newBlock(typ)))}
+                {...werkzeuge.menue(block.id, 1)}
+              />
+              <Menu.Divider />
+              <Menu.Item color="red" leftSection={<IconTrash size={14} />} onClick={() => anDerStelle(block.id, (liste, i) => void liste.splice(i, 1))}>
+                Baustein löschen
+              </Menu.Item>
+            </>
+          ) : undefined
+        }
+      >
+        {!placed.continued && !loesung && blocks.some((b) => b.id === block.id) && (
+          <VersionSwitcher block={block} onSwitch={(v) => anDerStelle(block.id, (liste, i) => (liste[i] = switchVersion(liste[i], v)))} />
+        )}
+        {content}
+      </BausteinRahmen>
+    )
 
   return (
     <Box style={{ height: '100%', display: 'flex', flexDirection: 'column' }}>
@@ -449,7 +470,7 @@ function EditorInhalt(): React.JSX.Element {
                   })
                 }
                 quelle={test}
-              kuerzungUebernehmen={(k) => update((x) => void Object.assign(x, wendeKuerzungAn({ ...x }, k)))}
+                kuerzungUebernehmen={(k) => update((x) => void Object.assign(x, wendeKuerzungAn({ ...x }, k)))}
               />
             )}
             {/* Als Onlinetest (05.10.2026): alle Fassungen, dieselbe Durchführung wie beim Vokabeltest */}
@@ -647,6 +668,7 @@ function EditorInhalt(): React.JSX.Element {
             </FitToWidth>
           </Stack>
           {measure}
+          {werkzeuge.dialoge}
           <AusgabeDialog
             modus={ausgabeModus}
             onClose={() => setAusgabeModus(null)}

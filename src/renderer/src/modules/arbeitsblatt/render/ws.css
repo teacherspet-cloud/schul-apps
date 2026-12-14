@@ -3643,6 +3643,12 @@ html[data-griff-zug] * {
   font-size: 1.05em;
   margin-bottom: 1mm;
 }
+/* Nummer wie bei Aufgaben (14.12.2026): gestalteter Baustein mit Feldern zum Ausfüllen */
+.ws-gestaltet-titel:has(> .ws-task-num) {
+  display: flex;
+  align-items: center;
+  gap: 2.5mm;
+}
 .ws-gestaltet-anweisung {
   display: flex;
   gap: 2mm;

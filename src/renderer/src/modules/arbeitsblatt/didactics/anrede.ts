@@ -17,6 +17,7 @@ import type { Sheet, WorksheetMeta, WsBlock } from '../model/types'
 import { subjectById } from '../model/subjects'
 import type { DidacticWarning } from './checks'
 import { gehoertZurSekII } from './bildungsgang'
+import { istNummeriert } from '../model/gestaltet'
 
 /** Jahrgang, Schulform und Land → Anrede (Klasse 10 im G8-Gymnasium: Sie). */
 export const anredeFuer = (grade: number, schoolTypeId: string, stateId: string): Anrede =>
@@ -45,7 +46,7 @@ export function anweisungenDeutsch(meta: Pick<WorksheetMeta, 'subjectId' | 'inst
 export function anweisungsSprache(meta: Pick<WorksheetMeta, 'subjectId' | 'instructionsInGerman' | 'bilingual'>): string {
   const b = meta.bilingual
   if (b?.an && b.sprache) return b.pruefsprache === 'deutsch' ? 'de' : b.sprache
-  return anweisungenDeutsch(meta) ? 'de' : (subjectById(meta.subjectId).foreignLanguage ?? 'de')
+  return anweisungenDeutsch(meta) ? 'de' : subjectById(meta.subjectId).foreignLanguage ?? 'de'
 }
 
 /**
@@ -94,7 +95,7 @@ export function checkAnrede(sheet: Sheet, meta: WorksheetMeta): DidacticWarning[
   if (!anweisungenDeutsch(meta)) return []
   let nummer = 0
   return sheet.blocks.flatMap((b) => {
-    if (b.type === 'task') nummer++
+    if (istNummeriert(b)) nummer++
     return anredeBefundeBaustein(b, meta, b.type === 'task' ? nummer : undefined).map((message) => ({ kind: 'anrede' as const, message }))
   })
 }

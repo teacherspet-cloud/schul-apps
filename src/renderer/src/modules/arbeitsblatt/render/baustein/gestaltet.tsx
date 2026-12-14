@@ -1,5 +1,5 @@
 import { RichText } from '../../../../shared/richtext/RichText'
-import { gitterTreffer, gitterWoerter, gitterZeilen, STANDARD_HOEHE, zeilenVon } from '../../model/gestaltet'
+import { ausfuellbar, gitterTreffer, gitterWoerter, gitterZeilen, STANDARD_HOEHE, zeilenVon } from '../../model/gestaltet'
 import type { GestaltetBlock, GestaltetFeld } from '../../model/types'
 import type { PlacedItem } from '../paginate'
 import { isEditMode, isKeyMode, useWs } from '../WsContext'
@@ -61,7 +61,7 @@ export function GestaltetView({ block, placed }: { block: GestaltetBlock; placed
         return (
           <>
             {text('ws-gestaltet-kopf')}
-            <div className="ws-workspace-area ws-workspace-grid" style={{ height: `${hoehe}mm` }}>
+            <div className="ws-workspace-area ws-workspace-grid" style={{ height: `${hoehe}mm` }} data-feld-flaeche={key ? undefined : ''}>
               {loesung}
             </div>
           </>
@@ -70,7 +70,7 @@ export function GestaltetView({ block, placed }: { block: GestaltetBlock; placed
         return (
           <div className="ws-gestaltet-luecke">
             {text(undefined, 'Text vor der Lücke')}
-            {key && f.loesung ? <span className="ws-gap-key">{f.loesung}</span> : <span className="ws-gestaltet-strich" />}
+            {key && f.loesung ? <span className="ws-gap-key">{f.loesung}</span> : <span className="ws-gestaltet-strich" data-feld-luecke />}
           </div>
         )
       case 'bild':
@@ -100,7 +100,7 @@ export function GestaltetView({ block, placed }: { block: GestaltetBlock; placed
         )
       case 'sprechblase':
         return (
-          <div className="ws-gestaltet-blase" style={{ minHeight: `${hoehe}mm` }}>
+          <div className="ws-gestaltet-blase" style={{ minHeight: `${hoehe}mm` }} data-feld-flaeche={!key && ausfuellbar(f) ? '' : undefined}>
             {text(undefined, 'Sprechblase')}
             {loesung}
           </div>
@@ -135,16 +135,24 @@ export function GestaltetView({ block, placed }: { block: GestaltetBlock; placed
     }
   }
 
+  // Mit Feldern zum Ausfüllen zählt der Baustein wie eine Aufgabe (14.12.2026): Nummer, und das Schülerblatt wertet ihn aus
+  const nummer = ctx.taskNumbers.get(block.id)
   return (
-    <div className={`ws-block ws-gestaltet${block.karten ? ' ws-gestaltet-karten' : ''}${placed?.continued ? ' ws-continued' : ''}`} data-gestaltet>
-      {von > 0 && <FortsetzungsHinweis bezeichnung={block.title || 'Fortsetzung'} />}
-      {von === 0 && (block.title || edit) && (
+    <div
+      className={`ws-block ws-gestaltet${nummer !== undefined ? ' ws-task' : ''}${block.karten ? ' ws-gestaltet-karten' : ''}${
+        placed?.continued ? ' ws-continued' : ''
+      }`}
+      data-gestaltet
+    >
+      {von > 0 && <FortsetzungsHinweis bezeichnung={block.title || (nummer !== undefined ? `Aufgabe ${nummer}` : 'Fortsetzung')} />}
+      {von === 0 && (block.title || edit || nummer !== undefined) && (
         <div className="ws-gestaltet-titel">
+          {nummer !== undefined && <span className={`ws-task-num ws-num-${ctx.taskStyle.numberStyle}`}>{nummer}</span>}
           <Feld value={block.title} editable={schreiben} placeholder="Überschrift" onChange={set((d, v) => ((d as GestaltetBlock).title = v))} />
         </div>
       )}
       {von === 0 && (block.anweisung || edit) && (
-        <div className="ws-gestaltet-anweisung">
+        <div className={`ws-gestaltet-anweisung${nummer !== undefined ? ' ws-task-instruction' : ''}`}>
           {block.karten && (
             <span className="ws-gestaltet-schere" aria-hidden>
               ✂

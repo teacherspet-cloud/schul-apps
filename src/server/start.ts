@@ -31,6 +31,7 @@ import { klassenRoute } from './klassen'
 import { vorwissenRoute } from './vorwissen'
 import { themenKontextRoute } from './themenkontext'
 import { alleFachVorgaben, fachvorgabenRoute } from './fachvorgaben'
+import { fachBausteineRoute } from './fachBausteine'
 import { setzeSchulOperatoren } from '../shared/operatoren/zugriff'
 import { foerdernRoute } from './foerdern'
 import { startseiteRoute } from './startseite'
@@ -210,7 +211,8 @@ async function main(): Promise<void> {
     if (n && kanal === 'lernvideos:adresse') return videoAdresse(n.id, String(args[0] ?? ''), adresse)
     const wert = await geschuetzt(kanal, args)
     // Transkript für Lernende (23.10.2026): das vertonte Skript geht mit in die Freigabe
-    if (n && (kanal === 'audio:speak' || kanal === 'audio:import')) return mitFreigabe(wert, n.id, adresse, undefined, kanal === 'audio:speak' ? skriptAusAnfrage(args[0]) : undefined)
+    if (n && (kanal === 'audio:speak' || kanal === 'audio:import'))
+      return mitFreigabe(wert, n.id, adresse, undefined, kanal === 'audio:speak' ? skriptAusAnfrage(args[0]) : undefined)
     return wert
   }
 
@@ -277,6 +279,8 @@ async function main(): Promise<void> {
       themenKontextRoute(),
       // Vorgaben der Fächer: Curriculum und Standards, gepflegt von den Fachobleuten (13.10.2026, fachvorgaben.ts)
       fachvorgabenRoute(),
+      // Bausteine der Fachschaft (14.12.2026, „Eigener Baustein mit KI …" Etappe 3, fachBausteine.ts)
+      fachBausteineRoute(),
       hoertextRoute,
       // Lernvideos für Lernende /v/<kennung> und Stand für die Lehrkraft (10.12.2026, lernvideos.ts)
       lernvideoRoute,
@@ -390,7 +394,8 @@ async function main(): Promise<void> {
   // Kurse aus IServ (10.10.2026): beim Start einmal für alle Lehrkräfte (Gruppen aus ihrer letzten Anmeldung)
   try {
     const k = alleKursgruppenSichern()
-    if (k.angelegt || k.verknuepft) protokolliereServer('klassen', `Kurse aus IServ beim Start: ${k.angelegt} angelegt, ${k.verknuepft} verknüpft (${k.lehrkraefte} Lehrkräfte)`)
+    if (k.angelegt || k.verknuepft)
+      protokolliereServer('klassen', `Kurse aus IServ beim Start: ${k.angelegt} angelegt, ${k.verknuepft} verknüpft (${k.lehrkraefte} Lehrkräfte)`)
   } catch {
     /* beim nächsten Anmelden */
   }
@@ -410,7 +415,17 @@ async function main(): Promise<void> {
   // Ein Fehler außerhalb einer Anfrage soll den Server nicht beenden – laut melden und weiter
   // Nur Art, gekürzte Meldung und Aufrufstelle – keine Inhalte (Meldungen zitieren sonst Anfragen, 08.10.2026)
   process.on('unhandledRejection', (e) =>
-    console.error('Unbehandelt:', fehlerKurz(e), e instanceof Error ? (e.stack ?? '').split('\n').filter((z) => /^\s+at /.test(z)).slice(0, 6).join('\n') : '')
+    console.error(
+      'Unbehandelt:',
+      fehlerKurz(e),
+      e instanceof Error
+        ? (e.stack ?? '')
+            .split('\n')
+            .filter((z) => /^\s+at /.test(z))
+            .slice(0, 6)
+            .join('\n')
+        : ''
+    )
   )
 }
 

@@ -70,6 +70,7 @@ import { wunschKontextFuer } from '../../arbeitsblatt/generation/wunsch'
 import type { WunschArt } from '../../../shared/kiWunsch'
 import { BlockSettings } from '../../arbeitsblatt/steps/BlockSettings'
 import { EinfuegenUntermenue } from '../../arbeitsblatt/steps/EinfuegenMenue'
+import { useBausteinWerkzeuge } from '../../arbeitsblatt/steps/BausteinWerkzeuge'
 import WarningButton from '../../../shared/components/WarningButton'
 import { regenerateBlock } from '../../arbeitsblatt/generation/generate'
 import { folgeBausteine, folgeketteAnpassen, folgeMeldung, LEERE_FOLGE } from '../../arbeitsblatt/generation/folgekette'
@@ -269,6 +270,11 @@ function TasksInhalt({ exam }: { exam: Exam }): React.JSX.Element {
     const w = window as unknown as { __selftest?: Record<string, unknown> }
     if (w.__selftest) w.__selftest.layouts = layouts
   }, [layouts])
+  // Selbsttest: die Arbeit selbst (Punkte, Bausteine) für Wachen
+  useEffect(() => {
+    const w = window as unknown as { __selftest?: Record<string, unknown> }
+    if (w.__selftest) w.__selftest.examJetzt = () => exam
+  }, [exam])
   // Seitenrand-Wache: Druck-HTML mit Erwartungshorizont, so wie der Export es baut
   useDruckFuerWachen(
     hasContent
@@ -476,6 +482,16 @@ function TasksInhalt({ exam }: { exam: Exam }): React.JSX.Element {
       (liste, i) => void liste.splice(i + 1, 0, { ...structuredClone(liste[i]), id: newId(), ref: undefined, versions: undefined, versionIndex: undefined })
     )
   const einfuegen = (id: string, versatz: 0 | 1, typ: WsBlockType): void => aendereListe(id, (liste, i) => void liste.splice(i + versatz, 0, newBlock(typ)))
+  // Eigener Baustein mit KI, Einfüge-Baustein, Meine Bausteine (14.12.2026, Etappe 4) – mit Prüfungsregeln
+  const profilKi = useMemo(() => (hasContent ? profileFromMeta(worksheet.meta) : null), [hasContent, worksheet.meta])
+  const werkzeuge = useBausteinWerkzeuge({
+    ws: worksheet,
+    sheet,
+    profile: profilKi,
+    programm: 'klassenarbeit',
+    aktiv: hasContent && !loesung,
+    einfuegen: (neu, st) => aendereListe(st.nebenId, (liste, i) => void liste.splice(i < 0 ? liste.length : i + st.versatz, 0, ...neu))
+  })
 
   /**
    * Einen Baustein mit der KI überarbeiten oder neu erzeugen (27.09.2026, Vorbild Arbeitsblatt):
@@ -507,7 +523,15 @@ function TasksInhalt({ exam }: { exam: Exam }): React.JSX.Element {
         let folge = LEERE_FOLGE
         if (alt)
           try {
-            folge = await folgeketteAnpassen({ bloecke: ws.sheets[0].blocks, alt, neu: fresh, meta: ws.meta, profile: profil, ai: k.ai, melde: (t) => k.melde(t) })
+            folge = await folgeketteAnpassen({
+              bloecke: ws.sheets[0].blocks,
+              alt,
+              neu: fresh,
+              meta: ws.meta,
+              profile: profil,
+              ai: k.ai,
+              melde: (t) => k.melde(t)
+            })
           } catch (err) {
             if (istAbbruch(err)) throw err
             folge = { ...LEERE_FOLGE, zusammenfassung: 'Die Bausteine, die darauf aufbauen, konnten nicht geprüft werden – bitte selbst ansehen.' }
@@ -551,7 +575,15 @@ function TasksInhalt({ exam }: { exam: Exam }): React.JSX.Element {
         const ws = examToWorksheet(e, f)
         const b = ws.sheets[0].blocks.find((x) => x.id === block.id)
         if (!b) throw new Error('Der Baustein ist nicht mehr vorhanden.')
-        const folge = await folgeketteAnpassen({ bloecke: ws.sheets[0].blocks, alt: b, neu: b, meta: ws.meta, profile: profileFromMeta(ws.meta), ai: k.ai, melde: (t) => k.melde(t) })
+        const folge = await folgeketteAnpassen({
+          bloecke: ws.sheets[0].blocks,
+          alt: b,
+          neu: b,
+          meta: ws.meta,
+          profile: profileFromMeta(ws.meta),
+          ai: k.ai,
+          melde: (t) => k.melde(t)
+        })
         return { folge, meldung: folgeMeldung(folge, ws.sheets[0].blocks) || 'Nichts baut auf diesem Baustein auf.' }
       },
       abschluss: (erg) => erg.meldung,
@@ -719,8 +751,8 @@ function TasksInhalt({ exam }: { exam: Exam }): React.JSX.Element {
             <Menu.Item leftSection={<IconCopy size={14} />} onClick={() => duplizieren(block.id)}>
               Duplizieren
             </Menu.Item>
-            <EinfuegenUntermenue titel="Darüber einfügen" onWaehlen={(typ) => einfuegen(block.id, 0, typ)} />
-            <EinfuegenUntermenue titel="Darunter einfügen" onWaehlen={(typ) => einfuegen(block.id, 1, typ)} />
+            <EinfuegenUntermenue titel="Darüber einfügen" onWaehlen={(typ) => einfuegen(block.id, 0, typ)} {...werkzeuge.menue(block.id, 0)} />
+            <EinfuegenUntermenue titel="Darunter einfügen" onWaehlen={(typ) => einfuegen(block.id, 1, typ)} {...werkzeuge.menue(block.id, 1)} />
             <Menu.Divider />
             <Menu.Item color="red" leftSection={<IconTrash size={14} />} onClick={() => bausteinLoeschen(block.id)}>
               Baustein löschen
@@ -856,7 +888,7 @@ function TasksInhalt({ exam }: { exam: Exam }): React.JSX.Element {
                   })
                 }
                 quelle={exam}
-              kuerzungUebernehmen={(k) => updateExam((x) => void Object.assign(x, wendeKuerzungAn({ ...x }, k)))}
+                kuerzungUebernehmen={(k) => updateExam((x) => void Object.assign(x, wendeKuerzungAn({ ...x }, k)))}
               />
             )}
             <NurExperte>
@@ -1204,6 +1236,7 @@ function TasksInhalt({ exam }: { exam: Exam }): React.JSX.Element {
             </>
           )}
           {measure}
+          {werkzeuge.dialoge}
           <AusgabeDialog
             modus={ausgabe}
             onClose={() => setAusgabe(null)}

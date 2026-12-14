@@ -11,7 +11,7 @@ import { rich, richRun } from './kopf'
  * Freier Baustein „Gestaltet" in Word (14.12.2026) – dieselben Zeilen und Felder wie auf dem Blatt (render/baustein/
  * gestaltet.tsx) als Tabelle; Karten mit gestrichelten Schneidelinien, Lösungen rot nur im Lösungsblatt.
  */
-export async function gestaltetDocx(ctx: Ctx, block: GestaltetBlock): Promise<Child[]> {
+export async function gestaltetDocx(ctx: Ctx, block: GestaltetBlock, nummer?: number): Promise<Child[]> {
   const key = ctx.key
   const spalten = Math.min(6, Math.max(1, block.spalten || 1))
   const spalteDxa = Math.floor(ctx.contentWidth / spalten)
@@ -89,7 +89,17 @@ export async function gestaltetDocx(ctx: Ctx, block: GestaltetBlock): Promise<Ch
   }
 
   const out: Child[] = []
-  if (block.title) out.push(new Paragraph({ keepNext: true, spacing: { after: 60 }, children: await richRun(ctx, block.title, { bold: true }) }))
+  if (block.title || nummer !== undefined)
+    out.push(
+      new Paragraph({
+        keepNext: true,
+        spacing: { after: 60 },
+        children: [
+          ...(nummer !== undefined ? [run(`${nummer}  `, { bold: true })] : []),
+          ...(block.title ? await richRun(ctx, block.title, { bold: true }) : [])
+        ]
+      })
+    )
   if (block.anweisung)
     out.push(
       new Paragraph({

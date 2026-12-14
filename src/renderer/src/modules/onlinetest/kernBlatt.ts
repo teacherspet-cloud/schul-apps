@@ -17,7 +17,8 @@
 import { plainText } from '../../shared/richtext/parse'
 import { formatCitation } from '../../shared/citation'
 import { nachweisAusBildquelle } from '@shared/bildLizenz'
-import type { Answer, TaskBlock, WsBlock } from '../arbeitsblatt/model/types'
+import type { Answer, GestaltetBlock, TaskBlock, WsBlock } from '../arbeitsblatt/model/types'
+import { ausfuellbar, gitterWoerter, gitterZeilen, gitterZellenJeWort } from '../arbeitsblatt/model/gestaltet'
 import type { Einheit, Feld, Loesung, OnlineAufgabe, OnlineEintrag, OnlineFassung } from './kern'
 
 const t = (s: unknown): string =>
@@ -259,11 +260,78 @@ export function onlineFassungAusBloecke(
     }
     // Material: wie gedruckt (nur wenn es etwas zu zeigen gibt)
     const html = opts.materialHtml(b.id)
+    // Gestalteter Baustein (14.12.2026, Etappe 4): das Raster als Material, die Felder zum Ausfüllen als eigene Karte
+    if (b.type === 'gestaltet') {
+      if (html.trim()) aufgaben.push({ id: `${b.id}.m`, art: 'material', titel: t(b.title) || 'Material', anweisung: '', eintraege: [], punkte: 0, html })
+      const a = gestaltetOnline(b, einheiten, loesungen)
+      if (a) aufgaben.push(a)
+      continue
+    }
     const nachweise = bildNachweiseVon(b)
     if (html.trim())
-      aufgaben.push({ id: b.id, art: 'material', titel: 'Material', anweisung: '', eintraege: [], punkte: 0, html, ...(nachweise.length ? { bildnachweise: nachweise } : {}) })
+      aufgaben.push({
+        id: b.id,
+        art: 'material',
+        titel: 'Material',
+        anweisung: '',
+        eintraege: [],
+        punkte: 0,
+        html,
+        ...(nachweise.length ? { bildnachweise: nachweise } : {})
+      })
   }
   return { aufgaben, einheiten, loesungen, punkte: einheiten.reduce((s, e) => s + e.punkte, 0), stil: opts.stil }
+}
+
+/**
+ * Felder eines gestalteten Bausteins für den Onlinetest: Lücke eindeutig (Lösung, Alternativen mit „/"), Linien, Kästchen
+ * und leere Sprechblasen prüft die KI gegen die Lösung (ohne Lösung: die Lehrkraft), im Wortgitter zählt jedes gefundene
+ * Wort einen Punkt (Buchstaben antippen). Je Feld ein Punkt – der freie Baustein hat keine eigenen Punkte.
+ */
+export function gestaltetOnline(b: GestaltetBlock, einheiten: Einheit[], loesungen: Record<string, Loesung>): OnlineAufgabe | null {
+  const aufgabe: OnlineAufgabe = { id: b.id, art: 'open', titel: t(b.title) || 'Ausfüllen', anweisung: t(b.anweisung), eintraege: [], punkte: 0 }
+  const frage = [t(b.title), t(b.anweisung)].filter(Boolean).join(' – ')
+  let nr = 0
+  for (const f of b.felder) {
+    if (!ausfuellbar(f)) continue
+    nr++
+    const id = `${b.id}.${f.id}`
+    const loesung = t(f.loesung)
+    if (f.art === 'gitter') {
+      const raster = gitterZeilen(f.text)
+      const woerter = gitterWoerter(f.loesung ?? '')
+      const zellen = gitterZellenJeWort(raster, woerter)
+      if (!zellen.size) continue
+      aufgabe.eintraege.push({
+        einheit: `${id}.w0`,
+        hinweis: `Tippe die Buchstaben der gesuchten Wörter an (${zellen.size} Wörter).`,
+        felder: [{ id, art: 'gitter', raster: raster.map((z) => z.join('')) }]
+      })
+      ;[...zellen].forEach(([wort, z], i) => {
+        const e = `${id}.w${i}`
+        loesungen[e] = { art: 'zellen', zellen: z, erwartung: wort.charAt(0) + wort.slice(1).toLowerCase() }
+        einheiten.push({ id: e, aufgabe: b.id, felder: [id], punkte: 1, loesung: e })
+      })
+      continue
+    }
+    const text = t(f.text)
+    if (f.art === 'luecke') {
+      aufgabe.eintraege.push({ einheit: id, vor: text, felder: [{ id, art: 'text' }] })
+      loesungen[id] = loesung ? { art: 'genau', werte: loesung.split(/\s*\/\s*/).filter(Boolean) } : { art: 'lehrkraft', frage: `${frage}\nLücke: ${text}` }
+    } else {
+      const was = f.art === 'sprechblase' ? 'Sprechblase' : f.art === 'kaestchen' ? 'Kasten' : 'Feld'
+      aufgabe.eintraege.push({
+        einheit: id,
+        ...(text && f.art !== 'sprechblase' ? { text } : {}),
+        felder: [{ id, art: 'langtext', beschriftung: `${was} ${nr}` }]
+      })
+      const kontext = `${frage}\n${was} ${nr}${text ? `: ${text}` : ''}`
+      loesungen[id] = loesung ? { art: 'ki', frage: kontext, erwartung: loesung } : { art: 'lehrkraft', frage: kontext }
+    }
+    einheiten.push({ id, aufgabe: b.id, felder: [id], punkte: 1 })
+  }
+  aufgabe.punkte = einheiten.filter((e) => e.aufgabe === b.id).reduce((s, e) => s + e.punkte, 0)
+  return aufgabe.eintraege.length ? aufgabe : null
 }
 
 /**
@@ -293,7 +361,10 @@ export function materialAusDruck(html: string): { stil: string; material: (id: s
     material: (id: string) => {
       const stuecke = [...doc.querySelectorAll(`[data-fluss="${CSS.escape(id)}"]`)]
       if (!stuecke.length) return ''
-      return `<div class="ws-page ws-online-material" style="${seitenStil.replace(/"/g, '&quot;')};height:auto;min-height:0;width:auto;padding:4mm"><div class="ws-body">${stuecke.map((s) => s.innerHTML).join('')}</div></div>`
+      return `<div class="ws-page ws-online-material" style="${seitenStil.replace(
+        /"/g,
+        '&quot;'
+      )};height:auto;min-height:0;width:auto;padding:4mm"><div class="ws-body">${stuecke.map((s) => s.innerHTML).join('')}</div></div>`
     }
   }
 }

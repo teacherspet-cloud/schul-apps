@@ -21,6 +21,7 @@ import type { Kurztest } from '../model/types'
 import { anredeBefundeBaustein } from '../../arbeitsblatt/didactics/anrede'
 import { checkIntegrity } from '../../arbeitsblatt/didactics/integrity'
 import { worksheetMetaForKurztest } from '../render/kurztestWorksheet'
+import { istNummeriert } from '../../arbeitsblatt/model/gestaltet'
 
 export type Schwere = 'hinweis' | 'warnung'
 
@@ -136,7 +137,12 @@ export function pruefeKurztest(test: Kurztest, varianteIndex = 0): Befund[] {
   // Operatoren
   for (const w of pruefeOperatoren(alsAufgaben(blocks, profil), profil)) {
     // „zu aufwendig" und „kein Operator der Landesliste" (bei Öffnungsklausel) sind Hinweise, keine Fehler
-    out.push({ bereich: 'Operatoren', schwere: w.art === 'aufwendig' || w.art === 'fremd' ? 'hinweis' : 'warnung', message: w.message, blockId: w.blockId.split(':')[0] })
+    out.push({
+      bereich: 'Operatoren',
+      schwere: w.art === 'aufwendig' || w.art === 'fremd' ? 'hinweis' : 'warnung',
+      message: w.message,
+      blockId: w.blockId.split(':')[0]
+    })
   }
 
   /*
@@ -146,7 +152,7 @@ export function pruefeKurztest(test: Kurztest, varianteIndex = 0): Befund[] {
   const blattMeta = worksheetMetaForKurztest(test)
   let nummer = 0
   for (const b of blocks) {
-    if (b.type === 'task') nummer++
+    if (istNummeriert(b)) nummer++
     for (const message of anredeBefundeBaustein(b, blattMeta, b.type === 'task' ? nummer : undefined)) {
       out.push({ bereich: 'Anrede', schwere: 'hinweis', message, blockId: b.id })
     }

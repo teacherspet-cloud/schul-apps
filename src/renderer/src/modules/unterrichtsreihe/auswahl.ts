@@ -17,6 +17,7 @@ import { BLOCK_LABELS } from '../arbeitsblatt/model/factory'
 import { aufgabenVerweise, verweiseUmschreiben } from '../arbeitsblatt/didactics/aufgabenVerweise'
 export { aufgabenVerweise, verweiseUmschreiben }
 import { describeBlock } from '../arbeitsblatt/generation/describe'
+import { istNummeriert } from '../arbeitsblatt/model/gestaltet'
 
 type Ki = <T>(req: StructuredRequest) => Promise<T>
 export type Auswahl = Record<string, 'frei' | 'aus'>
@@ -100,10 +101,11 @@ function zaehlung(bloecke: WsBlock[], a: Auswahl): { nummern: Map<number, number
   let alt = 0
   let neu = 0
   for (const b of bloecke) {
-    if (b.type !== 'task') continue
+    if (!istNummeriert(b)) continue
     alt++
     const weg = stufeVon(a, b.id) === 'aus'
     nummern.set(alt, weg ? null : ++neu)
+    if (b.type !== 'task') continue
     const karte = new Map<string, string>()
     let k = 0
     b.parts.forEach((p, i) => {
@@ -142,7 +144,7 @@ export function blattMitAuswahl(sheet: Sheet, a: Auswahl | undefined): Sheet {
   const neu: WsBlock[] = []
   let alt = 0
   for (const b of bloecke) {
-    const altNr = b.type === 'task' ? ++alt : 0
+    const altNr = istNummeriert(b) ? ++alt : 0
     const stufe = stufeVon(a, b.id)
     if (stufe === 'aus' || mitWeg.has(b.id)) continue
     const m = nummern.get(b.id)
@@ -195,12 +197,14 @@ export function auswahlWarnungen(sheet: Sheet, a: Auswahl | undefined): string[]
   const mitWeg = new Set(automatischAus(sheet, a))
   let nr = 0
   for (const b of sheet.blocks) {
-    if (b.type === 'task') nr++
+    if (istNummeriert(b)) nr++
     if (stufeVon(a, b.id) === 'aus' || mitWeg.has(b.id)) continue
     const weg = [...new Set(aufgabenVerweise(texteVon(b)).filter((n) => zaehl.get(n) === null))]
     if (weg.length)
       aus.push(
-        `${b.type === 'task' ? `Aufgabe ${nr}` : `„${BLOCK_LABELS[b.type] ?? b.type}"`} verweist auf die ausgeblendete Aufgabe ${weg.join(', ')} – dort steht „(entfällt)". Besser freiwillig statt ausgeblendet.`
+        `${b.type === 'task' ? `Aufgabe ${nr}` : `„${BLOCK_LABELS[b.type] ?? b.type}"`} verweist auf die ausgeblendete Aufgabe ${weg.join(
+          ', '
+        )} – dort steht „(entfällt)". Besser freiwillig statt ausgeblendet.`
       )
   }
   for (const id of automatischAus(sheet, a)) {

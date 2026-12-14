@@ -95,7 +95,16 @@ import { youtubeBild } from './services/video/ytBild'
 import { transkriptNeu, transkriptPruefen } from './services/video/transkript'
 import { ladeVideo } from './services/sources/video'
 import { deleteMaskottchen, deletePose, listMaskottchen, saveMaskottchen, savePose } from './services/storage/maskottchen'
-import { audioPath, bibliothekSuchen, bibliothekUebernehmen, elevenlabsKontingent, listVoices, previewVoice, readAudio, speak } from './services/audio/elevenlabs'
+import {
+  audioPath,
+  bibliothekSuchen,
+  bibliothekUebernehmen,
+  elevenlabsKontingent,
+  listVoices,
+  previewVoice,
+  readAudio,
+  speak
+} from './services/audio/elevenlabs'
 import { importiereAudio } from './services/audio/importAudio'
 import { deleteTextbook, getTextbook, listTextbooks, saveTextbooks } from './services/storage/textbooks'
 import { listeLehrwerkGrammatik, loescheLehrwerkGrammatik, speichereLehrwerkGrammatik } from './services/storage/lehrwerkGrammatik'
@@ -133,6 +142,7 @@ import { bestand, pruefeSicherung, sicherung, werkszustand, wiederherstellen } f
 import { ruhendZustand } from './services/storage/ruhend'
 import { raeumeHoertexteAuf, verwaisteHoertexte } from './services/storage/hoertexteAufraeumen'
 import { aufnahmeAusKorb, aufnahmeInKorb, hoertextListe, hoertextSetzen } from './services/storage/hoertextBestand'
+import { vorlageLoeschen, vorlagenListe, vorlageSpeichern } from './services/storage/bausteinVorlagen'
 import { eigeneHoertexte, eigenenHoertextKorb, eigenenHoertextSpeichern, eigenerHoertext } from './services/storage/eigeneHoertexte'
 import type { EigenerHoertext } from '@shared/hoertext'
 import { dateiLesen, dateiSpeichern, lernvideoHolen, lernvideoKorb, lernvideoListe, lernvideoSpeichern } from './services/storage/lernvideos'
@@ -339,10 +349,17 @@ export function registriereKanaele(handle: Handle, u: Umgebung): void {
     const { ai } = getSettings()
     // Zeitgrenze (27.10.2026, Befund: bei Gemini 3.6/3.7 drehte der Knopf endlos): 60 s, dann ein klarer Hinweis
     try {
-      await createProvider(provider).structured(PING, istKompatibel(provider) ? kompatibelModell(provider, ai) : ai.textModels[provider], undefined, AbortSignal.timeout(60_000))
+      await createProvider(provider).structured(
+        PING,
+        istKompatibel(provider) ? kompatibelModell(provider, ai) : ai.textModels[provider],
+        undefined,
+        AbortSignal.timeout(60_000)
+      )
     } catch (e) {
       if ((e as { name?: string })?.name === 'TimeoutError' || /timeout|abort/i.test(e instanceof Error ? e.message : String(e)))
-        throw new Error('Keine Antwort innerhalb von 60 Sekunden – dieses Modell antwortet derzeit nicht. Ein anderes Modell wählen (z. B. das empfohlene) oder später erneut testen.')
+        throw new Error(
+          'Keine Antwort innerhalb von 60 Sekunden – dieses Modell antwortet derzeit nicht. Ein anderes Modell wählen (z. B. das empfohlene) oder später erneut testen.'
+        )
       throw e
     }
     return models.length
@@ -402,7 +419,7 @@ export function registriereKanaele(handle: Handle, u: Umgebung): void {
     const anbieter = req.provider ?? getSettings().ai.textProvider
     // Sparsam (12.10.2026): kleine Aufgaben über das Abo mit dem sparsamsten Codex-Modell
     const gewuenscht =
-      req.model || (req.sparsam && anbieter === 'openai' && getSettings().ai.access.openai === 'subscription' ? (sparModellCodex() ?? model) : model)
+      req.model || (req.sparsam && anbieter === 'openai' && getSettings().ai.access.openai === 'subscription' ? sparModellCodex() ?? model : model)
     // Schlüssel der Schule (22.10.2026, KI-Sicherheitsprüfung M1): nur die vom Admin freigegebenen Modelle – sonst das Vorgabemodell
     const modell = erlaubteWahl({ anbieter, modell: gewuenscht }).modell
     // Auftragsart für den Verbrauch je Programm (09.10.2026)
@@ -410,27 +427,29 @@ export function registriereKanaele(handle: Handle, u: Umgebung): void {
     merkeVerbrauch(anbieter, modell, { anfragen: 1 }, auftragsArt)
     // Einmal wiederholen bei kaputter, abgeschnittener oder leerer Antwort und Serverfehlern (27.09.2026)
     // Anfragen von Lernenden in eigener Spur mit Wartefrist (22.10.2026)
-    return kiPlaetze.platz(
-      id,
-      (signal) =>
-        mitWiederholung(
-          req,
-          (r) => provider.structured(r, modell, onChunk, signal),
-          ({ art, meldung }) => {
-            if (signal.aborted) return
-            protokolliere('warnung', 'ki', `${req.schemaName ?? 'Anfrage'}: Wiederholung (${art}) – ${meldung}`)
-            merkeVerbrauch(anbieter, modell, { anfragen: 1, wiederholungen: 1 }, auftragsArt)
-          },
-          { signal }
-        ),
-      'text',
-      Boolean(req.vonLernenden)
-    ).catch((e: unknown) => {
-      // Erreichte Limits für den Verbrauch merken (09.10.2026) – Abbrüche nicht
-      const meldung = e instanceof Error ? e.message : String(e)
-      if (!istAbbruch(e) && istLimit(meldung)) merkeLimit(anbieter, meldung, auftragsArt)
-      throw e
-    })
+    return kiPlaetze
+      .platz(
+        id,
+        (signal) =>
+          mitWiederholung(
+            req,
+            (r) => provider.structured(r, modell, onChunk, signal),
+            ({ art, meldung }) => {
+              if (signal.aborted) return
+              protokolliere('warnung', 'ki', `${req.schemaName ?? 'Anfrage'}: Wiederholung (${art}) – ${meldung}`)
+              merkeVerbrauch(anbieter, modell, { anfragen: 1, wiederholungen: 1 }, auftragsArt)
+            },
+            { signal }
+          ),
+        'text',
+        Boolean(req.vonLernenden)
+      )
+      .catch((e: unknown) => {
+        // Erreichte Limits für den Verbrauch merken (09.10.2026) – Abbrüche nicht
+        const meldung = e instanceof Error ? e.message : String(e)
+        if (!istAbbruch(e) && istLimit(meldung)) merkeLimit(anbieter, meldung, auftragsArt)
+        throw e
+      })
   })
   handle('ai:cancel', (id: string) => {
     kiPlaetze.abbrechen(id)
@@ -456,11 +475,13 @@ export function registriereKanaele(handle: Handle, u: Umgebung): void {
   handle('ai:image', (prompt: string, id?: string) => {
     const anbieter = getSettings().ai.imageProvider
     merkeVerbrauch(anbieter, '', { bilder: 1 }, 'bild')
-    return kiPlaetze.platz(id, (signal) => generateImage(prompt, signal), 'bild').catch((e: unknown) => {
-      const meldung = e instanceof Error ? e.message : String(e)
-      if (!istAbbruch(e) && istLimit(meldung)) merkeLimit(anbieter, meldung, 'bild')
-      throw e
-    })
+    return kiPlaetze
+      .platz(id, (signal) => generateImage(prompt, signal), 'bild')
+      .catch((e: unknown) => {
+        const meldung = e instanceof Error ? e.message : String(e)
+        if (!istAbbruch(e) && istLimit(meldung)) merkeLimit(anbieter, meldung, 'bild')
+        throw e
+      })
   })
   // Server (22.10.2026): dazu der Stand des Monatsbudgets über den Schlüssel der Schule (Warnung ab 80 %)
   handle('verbrauch:get', () => {
@@ -537,6 +558,10 @@ export function registriereKanaele(handle: Handle, u: Umgebung): void {
   handle('papierkorb:list', () => korbListe())
   // Hörtext-App (10.12.2026): alle Hörtexte auflisten; Aufnahme in den Papierkorb (30 Tage) und zurück
   handle('hoertexte:liste', () => hoertextListe())
+  // Meine Bausteine (14.12.2026, „Eigener Baustein mit KI …" Etappe 3; storage/bausteinVorlagen.ts)
+  handle('bausteine:liste', () => vorlagenListe())
+  handle('bausteine:speichern', (v: unknown) => vorlageSpeichern(v))
+  handle('bausteine:loeschen', (id: string) => vorlageLoeschen(String(id)))
   // Eigene Hörtexte (12.12.2026): ohne Material, mit Fragen und Freigabe
   handle('hoertexte:eigene', () => eigeneHoertexte())
   handle('hoertexte:eigener', (id: string) => eigenerHoertext(String(id)))
@@ -552,7 +577,9 @@ export function registriereKanaele(handle: Handle, u: Umgebung): void {
   handle('lernvideos:transkript', (id: string) => transkriptNeu(String(id)))
   handle('lernvideos:yt-bild', (id: string) => youtubeBild(String(id)))
   handle('lernvideos:korb', (id: string, hinein: boolean) => lernvideoKorb(String(id), hinein !== false))
-  handle('lernvideos:datei', (id: string, daten: Uint8Array, mime: string, teil?: string) => dateiSpeichern(String(id), daten, String(mime), teil ? String(teil) : undefined))
+  handle('lernvideos:datei', (id: string, daten: Uint8Array, mime: string, teil?: string) =>
+    dateiSpeichern(String(id), daten, String(mime), teil ? String(teil) : undefined)
+  )
   handle('lernvideos:datei-lesen', (fileName: string) => dateiLesen(String(fileName)))
   // Adresse für Lernende (/v/<kennung>): nur der Server vergibt sie (server/lernvideos.ts) – am PC ohne Server keine
   handle('lernvideos:adresse', () => null)
@@ -561,7 +588,9 @@ export function registriereKanaele(handle: Handle, u: Umgebung): void {
   handle('lernvideos:sprecher-starten', (id: string, avatar: AvatarEintrag) => sprecherStarten(String(id), avatar))
   handle('lernvideos:sprecher-stand', (id: string) => sprecherStand(String(id)))
   handle('lernvideos:sprecher-entfernen', (id: string) => sprecherEntfernen(String(id)))
-  handle('lernvideos:clip', (id: string, szeneId: string, prompt: string, sekunden: number) => clipErzeugen(String(id), String(szeneId), String(prompt ?? ''), Number(sekunden)))
+  handle('lernvideos:clip', (id: string, szeneId: string, prompt: string, sekunden: number) =>
+    clipErzeugen(String(id), String(szeneId), String(prompt ?? ''), Number(sekunden))
+  )
   handle('lernvideos:clip-entfernen', (id: string, szeneId: string) => clipEntfernen(String(id), String(szeneId)))
   handle('hoertexte:aufnahme-aus-korb', (datei: string, offen: string[]) => aufnahmeAusKorb(String(datei), Array.isArray(offen) ? offen.map(String) : []))
   handle('papierkorb:wiederherstellen', (id: string) => korbWiederherstellen(String(id)))
@@ -597,7 +626,9 @@ export function registriereKanaele(handle: Handle, u: Umgebung): void {
   handle('themen:verschieben', (id: string, elternId: string | null) => themenBereichVerschieben(id, elternId))
   handle('themen:zuordnen', (eintraege: Record<string, Zuordnung | null>) => themenZuordnen(eintraege))
   // Verknüpfungen (09.12.2026, Explorer Etappe 4)
-  handle('themen:verknuepfen', (bereichId: string, schluessel: string[], an: boolean) => themenVerknuepfen(String(bereichId), Array.isArray(schluessel) ? schluessel.map(String) : [], an === true))
+  handle('themen:verknuepfen', (bereichId: string, schluessel: string[], an: boolean) =>
+    themenVerknuepfen(String(bereichId), Array.isArray(schluessel) ? schluessel.map(String) : [], an === true)
+  )
   handle('themen:uebernehmen', (vorschlaege: BereichsUebernahme[], automatik: string[]) => themenUebernehmen(vorschlaege, automatik))
   handle('themen:reihenfolge', (schluessel: string, liste: string[]) => themenReihenfolge(schluessel, liste))
   handle('themen:automatik', (fachId: string, an: boolean) => themenAutomatik(fachId, an))
@@ -648,10 +679,14 @@ export function registriereKanaele(handle: Handle, u: Umgebung): void {
    */
   // Wörter oder Anfragen mit Bedeutung und Wortart (21.10.2026, shared/medienBedeutung.ts)
   handle('medien:eintraege', (sprache: string, woerter: unknown[], stufe?: Bildstufe) =>
-    medienFuer(sprache, Array.isArray(woerter) ? (woerter.map((w) => (typeof w === 'string' ? w : alsAnfrage(w))).filter(Boolean) as (string | MedienAnfrage)[]) : [], {
-      mitBildern: true,
-      stufe: istStufe(stufe) ? stufe : 's2'
-    })
+    medienFuer(
+      sprache,
+      Array.isArray(woerter) ? (woerter.map((w) => (typeof w === 'string' ? w : alsAnfrage(w))).filter(Boolean) as (string | MedienAnfrage)[]) : [],
+      {
+        mitBildern: true,
+        stufe: istStufe(stufe) ? stufe : 's2'
+      }
+    )
   )
   handle('medien:datei', (datei: string) => medienDatei(String(datei)))
   handle('medien:stimmen', () => stimmenLesen())
@@ -666,9 +701,12 @@ export function registriereKanaele(handle: Handle, u: Umgebung): void {
       nurAdmin('Die Beispielbilder'), bildSetzen(sprache, wort, b, istStufe(stufe) ? stufe : 's2', sinnBereinigt(sinn))
     )
   )
-  handle('medien:bild-loeschen', (sprache: string, wort: string, stufe?: Bildstufe, sinn?: unknown) => (
-    nurAdmin('Die Beispielbilder'), bildLoeschen(sprache, wort, istStufe(stufe) ? stufe : 's2', sinnBereinigt(sinn))
-  ))
+  handle(
+    'medien:bild-loeschen',
+    (sprache: string, wort: string, stufe?: Bildstufe, sinn?: unknown) => (
+      nurAdmin('Die Beispielbilder'), bildLoeschen(sprache, wort, istStufe(stufe) ? stufe : 's2', sinnBereinigt(sinn))
+    )
+  )
   handle('medien:ohne-bild', (sprache: string, wort: string, stufe: Bildstufe, sinn?: unknown) => {
     nurAdmin('Die Beispielbilder')
     if (istStufe(stufe)) ohneBildMerken(sprache, wort, stufe, sinnBereinigt(sinn))
@@ -677,36 +715,69 @@ export function registriereKanaele(handle: Handle, u: Umgebung): void {
    * Bedeutungen der Bilder (21.10.2026, shared/medienBedeutung.ts): zuordnen (erster Schritt des Medienauftrags),
    * Ergebnis der KI festhalten, Synonyme zusammenführen und alte Bilder zuordnen (Admin-Knopf „Mehrdeutige Wörter klären").
    */
-  handle('medien:sinne-zuordnen', (sprache: string, anfragen: unknown[]) => (
-    nurAdmin('Die Beispielbilder'),
-    sinneZuordnen(String(sprache), (Array.isArray(anfragen) ? anfragen : []).map(alsAnfrage).filter((a): a is MedienAnfrage => Boolean(a)))
-  ))
-  handle('medien:sinn-festlegen', (sprache: string, wort: string, wortart: string, deutsch: string, ziel: string) => (
-    nurAdmin('Die Beispielbilder'), sinnFestlegen(String(sprache), String(wort), wortart === 'verb' ? 'verb' : 'andere', String(deutsch ?? '').slice(0, 300), String(ziel ?? 'neu'))
-  ))
+  handle(
+    'medien:sinne-zuordnen',
+    (sprache: string, anfragen: unknown[]) => (
+      nurAdmin('Die Beispielbilder'),
+      sinneZuordnen(
+        String(sprache),
+        (Array.isArray(anfragen) ? anfragen : []).map(alsAnfrage).filter((a): a is MedienAnfrage => Boolean(a))
+      )
+    )
+  )
+  handle(
+    'medien:sinn-festlegen',
+    (sprache: string, wort: string, wortart: string, deutsch: string, ziel: string) => (
+      nurAdmin('Die Beispielbilder'),
+      sinnFestlegen(String(sprache), String(wort), wortart === 'verb' ? 'verb' : 'andere', String(deutsch ?? '').slice(0, 300), String(ziel ?? 'neu'))
+    )
+  )
   handle('medien:sinn-stand', () => sinnStand())
-  handle('medien:sinne-zusammenfuehren', (schluessel: string, gruppen: string[][]) => (
-    nurAdmin('Die Beispielbilder'),
-    sinneZusammenfuehren(String(schluessel), (Array.isArray(gruppen) ? gruppen : []).map((g) => (Array.isArray(g) ? g.map(String) : [])))
-  ))
-  handle('medien:altbild-zuordnen', (schluessel: string, datei: string, id: string | null) => (
-    nurAdmin('Die Beispielbilder'), altbildZuordnen(String(schluessel), String(datei), id ? String(id) : null)
-  ))
+  handle(
+    'medien:sinne-zusammenfuehren',
+    (schluessel: string, gruppen: string[][]) => (
+      nurAdmin('Die Beispielbilder'),
+      sinneZusammenfuehren(
+        String(schluessel),
+        (Array.isArray(gruppen) ? gruppen : []).map((g) => (Array.isArray(g) ? g.map(String) : []))
+      )
+    )
+  )
+  handle(
+    'medien:altbild-zuordnen',
+    (schluessel: string, datei: string, id: string | null) => (
+      nurAdmin('Die Beispielbilder'), altbildZuordnen(String(schluessel), String(datei), id ? String(id) : null)
+    )
+  )
   // App „Mehrdeutig" (21.10.2026): Wörter aller Bücher klären – lesen und ändern nur Admins
-  handle('medien:mehrdeutig-liste', (o: Parameters<typeof mehrdeutigListe>[0]) => (nurAdmin('Die Bedeutungen'), mehrdeutigListe(o && typeof o === 'object' ? o : {})))
+  handle(
+    'medien:mehrdeutig-liste',
+    (o: Parameters<typeof mehrdeutigListe>[0]) => (nurAdmin('Die Bedeutungen'), mehrdeutigListe(o && typeof o === 'object' ? o : {}))
+  )
   handle('medien:wort-geklaert', (schluessel: string, an: boolean) => (nurAdmin('Die Bedeutungen'), wortGeklaert(String(schluessel), an !== false)))
-  handle('medien:sinn-geprueft', (schluessel: string, id: string, an: boolean) => (
-    nurAdmin('Die Beispielbilder'), sinnGeprueft(String(schluessel), String(id), an !== false)
-  ))
-  handle('medien:sinn-wortart', (schluessel: string, id: string, wortart: string) => (
-    nurAdmin('Die Beispielbilder'), sinnWortart(String(schluessel), String(id), wortart === 'verb' ? 'verb' : 'andere')
-  ))
-  handle('medien:sinn-bezeichnung', (schluessel: string, id: string, deutsch: string) => (
-    nurAdmin('Die Beispielbilder'), sinnBezeichnung(String(schluessel), String(id), String(deutsch ?? ''))
-  ))
-  handle('medien:variante-verschieben', (schluessel: string, uebersetzung: string, ziel: string, wortart?: string) => (
-    nurAdmin('Die Beispielbilder'), varianteVerschieben(String(schluessel), String(uebersetzung ?? ''), String(ziel ?? 'neu'), wortart === 'verb' ? 'verb' : 'andere')
-  ))
+  handle(
+    'medien:sinn-geprueft',
+    (schluessel: string, id: string, an: boolean) => (nurAdmin('Die Beispielbilder'), sinnGeprueft(String(schluessel), String(id), an !== false))
+  )
+  handle(
+    'medien:sinn-wortart',
+    (schluessel: string, id: string, wortart: string) => (
+      nurAdmin('Die Beispielbilder'), sinnWortart(String(schluessel), String(id), wortart === 'verb' ? 'verb' : 'andere')
+    )
+  )
+  handle(
+    'medien:sinn-bezeichnung',
+    (schluessel: string, id: string, deutsch: string) => (
+      nurAdmin('Die Beispielbilder'), sinnBezeichnung(String(schluessel), String(id), String(deutsch ?? ''))
+    )
+  )
+  handle(
+    'medien:variante-verschieben',
+    (schluessel: string, uebersetzung: string, ziel: string, wortart?: string) => (
+      nurAdmin('Die Beispielbilder'),
+      varianteVerschieben(String(schluessel), String(uebersetzung ?? ''), String(ziel ?? 'neu'), wortart === 'verb' ? 'verb' : 'andere')
+    )
+  )
   handle(
     'medien:ton-setzen',
     (sprache: string, wort: string, art: TonArt, t: Parameters<typeof tonSetzen>[3], lage?: Stimmlage) => (
@@ -727,13 +798,24 @@ export function registriereKanaele(handle: Handle, u: Umgebung): void {
     'medien:ton-pruefung',
     (sprache: string, wort: string, art: TonArt, lage: Stimmlage, satz: string | undefined, datei: string, p: TonPruefung) => (
       nurAdmin('Die Aussprache'),
-      tonPruefungSetzen(String(sprache), String(wort), art === 'satz' ? 'satz' : 'wort', lage === 'm' ? 'm' : 'w', satz ? String(satz) : undefined, String(datei), p)
+      tonPruefungSetzen(
+        String(sprache),
+        String(wort),
+        art === 'satz' ? 'satz' : 'wort',
+        lage === 'm' ? 'm' : 'w',
+        satz ? String(satz) : undefined,
+        String(datei),
+        p
+      )
     )
   )
   // Geschlechtsbezogene Beispielsätze (12.10.2026, shared/satzFassung.ts)
-  handle('medien:fassung-setzen', (sprache: string, wort: string, original: string, f: Partial<SatzFassung> | null) => (
-    nurAdmin('Die Beispielsätze'), fassungSetzen(String(sprache), String(wort), String(original), f && typeof f === 'object' ? f : null)
-  ))
+  handle(
+    'medien:fassung-setzen',
+    (sprache: string, wort: string, original: string, f: Partial<SatzFassung> | null) => (
+      nurAdmin('Die Beispielsätze'), fassungSetzen(String(sprache), String(wort), String(original), f && typeof f === 'object' ? f : null)
+    )
+  )
   handle('medien:admin', () => istAdmin())
 
   handle('audio:voices', () => listVoices())
@@ -894,8 +976,7 @@ function aiStatus(): AiStatus {
     textModel: ai.access[ai.textProvider] === 'subscription' ? ai.subscriptionModels[ai.textProvider] : ai.textModels[ai.textProvider],
     textAccess: ai.access[ai.textProvider],
     // Mit der Attrappe der Oberflächentests (nie im Betrieb) gilt die KI als eingerichtet
-    hasTextKey:
-      attrappeAktiv() || (ai.access[ai.textProvider] === 'subscription' ? ai.subscriptionAccepted[ai.textProvider] : hatApiZugang(ai.textProvider)),
+    hasTextKey: attrappeAktiv() || (ai.access[ai.textProvider] === 'subscription' ? ai.subscriptionAccepted[ai.textProvider] : hatApiZugang(ai.textProvider)),
     imageProvider: ai.imageProvider,
     imageModel,
     imageAccess,

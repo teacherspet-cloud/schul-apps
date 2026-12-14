@@ -392,6 +392,12 @@ export function buildApi(call: Call, extras: ApiExtras) {
     nachteilsausgleiche: dokumentAblage('nachteilsausgleiche'),
     /** Papierkorb (09.12.2026, Explorer Etappe 4): gelöschtes Material 30 Tage wiederherstellbar (main/services/storage/papierkorb.ts) */
     /** Hörtext-App (10.12.2026, shared/hoertextBestand.ts): alle Hörtexte; Aufnahme in den Papierkorb und zurück */
+    // Meine Bausteine (14.12.2026, shared/bausteinVorlagen.ts)
+    bausteine: {
+      liste: () => call<import('./bausteinVorlagen').BausteinVorlage[]>('bausteine:liste'),
+      speichern: (v: import('./bausteinVorlagen').BausteinVorlage) => call<import('./bausteinVorlagen').BausteinVorlage>('bausteine:speichern', v),
+      loeschen: (id: string) => call<boolean>('bausteine:loeschen', id)
+    },
     hoertexte: {
       liste: () => call<import('./hoertextBestand').HoertextEintrag[]>('hoertexte:liste'),
       /** Eigene Hörtexte ohne Material (12.12.2026, shared/hoertext.ts) */
@@ -417,7 +423,8 @@ export function buildApi(call: Call, extras: ApiExtras) {
       ytBild: (id: string) => call<string | null>('lernvideos:yt-bild', id),
       /** In den Papierkorb (hinein = true) oder zurück */
       korb: (id: string, hinein: boolean) => call<import('./lernvideo').Lernvideo>('lernvideos:korb', id, hinein),
-      datei: (id: string, daten: Uint8Array, mime: string, teil?: string) => call<{ fileName: string; bytes: number; mime: string }>('lernvideos:datei', id, daten, mime, teil),
+      datei: (id: string, daten: Uint8Array, mime: string, teil?: string) =>
+        call<{ fileName: string; bytes: number; mime: string }>('lernvideos:datei', id, daten, mime, teil),
       dateiLesen: (fileName: string) => call<Uint8Array | null>('lernvideos:datei-lesen', fileName),
       /** Adresse für Lernende (nur am Server, sonst null) */
       adresse: (id: string) => call<string | null>('lernvideos:adresse', id),

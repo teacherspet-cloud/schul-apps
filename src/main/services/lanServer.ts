@@ -195,6 +195,10 @@ export const ERLAUBTE_KANAELE: readonly string[] = [
   'hoertexte:setzen',
   'hoertexte:aufnahme-in-korb',
   'hoertexte:aufnahme-aus-korb',
+  // Meine Bausteine (14.12.2026)
+  'bausteine:liste',
+  'bausteine:speichern',
+  'bausteine:loeschen',
   // Lernvideo-App (10.12.2026)
   'lernvideos:liste',
   'hoertexte:eigene',

@@ -3,7 +3,7 @@
  * Klartext für KI-Zusammenhang und Prüfungen. Gemeinsam für Darstellung (render/baustein/gestaltet.tsx) und Word-Export.
  */
 import { newId } from '../../vokabeltest/model/random'
-import type { GestaltetBlock, GestaltetFeld, GestaltetFeldArt } from './types'
+import type { GestaltetBlock, GestaltetFeld, GestaltetFeldArt, WsBlock } from './types'
 
 export const FELD_ARTEN: GestaltetFeldArt[] = ['text', 'linien', 'kaestchen', 'luecke', 'bild', 'sprechblase', 'gitter', 'leer']
 export const MAX_SPALTEN = 6
@@ -179,6 +179,41 @@ export function wortgitterBauen(woerter: string[], zufall: () => number = Math.r
 }
 
 /** Zellen („zeile,spalte"), in denen die gesuchten Wörter stehen – für die Markierung im Lösungsblatt */
+/** Zellen je Wort (erste Fundstelle waagerecht oder senkrecht) – für die Auswertung im Onlinetest */
+export function gitterZellenJeWort(raster: string[][], woerter: string[]): Map<string, string[]> {
+  const aus = new Map<string, string[]>()
+  for (const w of woerter)
+    suche: for (let r = 0; r < raster.length; r++)
+      for (let c = 0; c < raster[r].length; c++)
+        for (const [dr, dc] of [
+          [0, 1],
+          [1, 0]
+        ]) {
+          if (![...w].every((b, i) => raster[r + dr * i]?.[c + dc * i] === b)) continue
+          aus.set(
+            w,
+            [...w].map((_, i) => `${r + dr * i},${c + dc * i}`)
+          )
+          break suche
+        }
+  return aus
+}
+
+/** Felder, die Lernende ausfüllen (Lücke, Linien, Kästchen, leere Sprechblase, Wortgitter) */
+export function ausfuellbar(f: GestaltetFeld): boolean {
+  if (f.art === 'luecke' || f.art === 'linien' || f.art === 'kaestchen' || f.art === 'gitter') return true
+  return f.art === 'sprechblase' && (!f.text.trim() || Boolean(f.loesung?.trim()))
+}
+
+/**
+ * Zählt der Baustein als nummerierte Aufgabe? Aufgaben immer, gestaltete Bausteine mit Feldern zum Ausfüllen auch
+ * (14.12.2026, Entscheidung der Lehrkraft: Nummer wie eine Aufgabe – damit das Schülerblatt sie auswertet). Domino,
+ * Karten und Bildvorlagen ohne Felder bleiben ohne Nummer.
+ */
+export function istNummeriert(b: WsBlock): boolean {
+  return b.type === 'task' || (b.type === 'gestaltet' && b.felder.some(ausfuellbar))
+}
+
 export function gitterTreffer(raster: string[][], woerter: string[]): Set<string> {
   const treffer = new Set<string>()
   const h = raster.length

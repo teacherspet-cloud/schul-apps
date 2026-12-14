@@ -25,7 +25,7 @@ import { uebernimmBlindprobe } from '../../../shared/verstehen/blindprobe'
 import { operatorformBefunde, operatorformenUmsetzen } from '../../../shared/operatorformen'
 import { anweisungenDeutsch } from '../../arbeitsblatt/didactics/anrede'
 import { AusgabeDialog, type AusgabeModus } from '../../../shared/components/LoesungsWahl'
-import { contextFor, pageInfoFor, SheetPages, useSheetLayouts } from '../../arbeitsblatt/render/SheetPages'
+import { contextFor, pageInfoFor, profileFromMeta, SheetPages, useSheetLayouts } from '../../arbeitsblatt/render/SheetPages'
 import { buildWorksheetHtml } from '../../arbeitsblatt/render/printHtml'
 import { useDruckFuerWachen } from '../../../shared/render/druckFuerWachen'
 import { BausteinRahmen } from '../../arbeitsblatt/render/BausteinRahmen'
@@ -35,6 +35,8 @@ import { testHeadBlock, testToWorksheet } from '../render/testWorksheet'
 import { KiMenue, VersionSwitcher } from '../../arbeitsblatt/steps/BlockRevision'
 import { BlockSettings } from '../../arbeitsblatt/steps/BlockSettings'
 import { EinfuegenUntermenue } from '../../arbeitsblatt/steps/EinfuegenMenue'
+import { useBausteinWerkzeuge } from '../../arbeitsblatt/steps/BausteinWerkzeuge'
+import type { EinfuegeStelleWahl } from '../../arbeitsblatt/steps/EigenerBausteinDialog'
 import LevelnMenue from '../../arbeitsblatt/steps/LevelnMenue'
 import WarningButton from '../../../shared/components/WarningButton'
 import { dupliziereBaustein, newBlock } from '../../arbeitsblatt/model/factory'
@@ -127,6 +129,17 @@ function TestEditorInhalt(): React.JSX.Element {
   const drucken = useRef<() => void>(() => undefined)
   useDruck('grammatiktest', test && ws ? () => drucken.current() : null)
   drucken.current = () => setAusgabe('print')
+  // Eigener Baustein mit KI, Einfüge-Baustein, Meine Bausteine (14.12.2026, Etappe 4) – mit Prüfungsregeln
+  const einfuegenRef = useRef<(neu: WsBlock[], st: EinfuegeStelleWahl) => void>(() => undefined)
+  const profilKi = useMemo(() => (ws ? profileFromMeta(ws.meta) : null), [ws])
+  const werkzeuge = useBausteinWerkzeuge({
+    ws,
+    sheet: ws ? ws.sheets[Math.min(fassung, ws.sheets.length - 1)] : null,
+    profile: profilKi,
+    programm: 'grammatiktest',
+    aktiv: Boolean(test && ws) && view !== 'key',
+    einfuegen: (neu, st) => einfuegenRef.current(neu, st)
+  })
   if (!test || !ws) return <Container py="xl">Kein Test geladen.</Container>
 
   const sheet = ws.sheets[Math.min(fassung, ws.sheets.length - 1)]
@@ -140,6 +153,7 @@ function TestEditorInhalt(): React.JSX.Element {
       const i = liste.findIndex((b) => b.id === id)
       if (i >= 0) fn(liste, i)
     })
+  einfuegenRef.current = (neu, st) => anDerStelle(st.nebenId, (liste, i) => void liste.splice(i + st.versatz, 0, ...neu))
   const eigeneBloecke = alleTestBloecke(test)
   const key = view === 'key'
   const points = testPoints(test)
@@ -237,10 +251,15 @@ function TestEditorInhalt(): React.JSX.Element {
             >
               Duplizieren
             </Menu.Item>
-            <EinfuegenUntermenue titel="Darüber einfügen" onWaehlen={(typ) => anDerStelle(block.id, (liste, i) => void liste.splice(i, 0, newBlock(typ)))} />
+            <EinfuegenUntermenue
+              titel="Darüber einfügen"
+              onWaehlen={(typ) => anDerStelle(block.id, (liste, i) => void liste.splice(i, 0, newBlock(typ)))}
+              {...werkzeuge.menue(block.id, 0)}
+            />
             <EinfuegenUntermenue
               titel="Darunter einfügen"
               onWaehlen={(typ) => anDerStelle(block.id, (liste, i) => void liste.splice(i + 1, 0, newBlock(typ)))}
+              {...werkzeuge.menue(block.id, 1)}
             />
             <Menu.Divider />
             <Menu.Item color="red" leftSection={<IconTrash size={14} />} onClick={() => anDerStelle(block.id, (liste, i) => void liste.splice(i, 1))}>
@@ -381,7 +400,7 @@ function TestEditorInhalt(): React.JSX.Element {
                   })
                 }
                 quelle={test}
-              kuerzungUebernehmen={(k) => update((x) => void Object.assign(x, wendeKuerzungAn({ ...x }, k)))}
+                kuerzungUebernehmen={(k) => update((x) => void Object.assign(x, wendeKuerzungAn({ ...x }, k)))}
               />
             )}
             {/* Als Onlinetest (05.10.2026): dieselbe Durchführung wie beim Vokabeltest */}
@@ -474,6 +493,7 @@ function TestEditorInhalt(): React.JSX.Element {
             </FitToWidth>
           </Stack>
           {measure}
+          {werkzeuge.dialoge}
           <AusgabeDialog
             modus={ausgabe}
             onClose={() => setAusgabe(null)}

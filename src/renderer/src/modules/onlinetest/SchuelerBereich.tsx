@@ -76,7 +76,9 @@ import {
   IconLogout,
   IconPlayerPlay,
   IconSettings,
-  IconX, IconUsers } from '@tabler/icons-react'
+  IconX,
+  IconUsers
+} from '@tabler/icons-react'
 import bildOnlinetest from '../../assets/programme/onlinetest.webp'
 import bildRueckmeldung from '../../assets/programme/rueckmeldung.webp'
 import bildArbeitsblatt from '../../assets/programme/arbeitsblatt.webp'
@@ -247,7 +249,9 @@ export default function SchuelerBereich(): React.JSX.Element {
   const telefon = useSchuelerTelefon()
   // Regal oder bisherige Liste (08.10.2026, Wahl der Lernenden in den Einstellungen)
   const regalAn = useDarstellung((s) => s.d.materialien) !== 'liste'
-  const fokus = Boolean(code || fbCode || blattCode || reiheCode || vokCode || gramCode || grammatik || blatt || vokWeg || vokabeln || spielCode || klassenCode || paId)
+  const fokus = Boolean(
+    code || fbCode || blattCode || reiheCode || vokCode || gramCode || grammatik || blatt || vokWeg || vokabeln || spielCode || klassenCode || paId
+  )
   const mitTabs = telefon && !gast && !fokus
   // Kopfzeile: Startseite erkennen; Gäste sehen, wo sie sind (vorher „Schul-Apps · Vokabeltraining")
   const aufStart = pfad === '/s/' || pfad === '/s'
@@ -539,14 +543,23 @@ function VokabelwegUmleitung({ wegKey }: { wegKey: string }): React.JSX.Element 
 function Startseite(): React.JSX.Element {
   const ich = window.__schulappsServer
   const [tests, setTests] = useState<
-    { code: string; titel: string; abgegeben: boolean; wartend: boolean; fach?: string; erstellt?: string; termin?: string; art?: string; thema?: string }[] | null
+    | { code: string; titel: string; abgegeben: boolean; wartend: boolean; fach?: string; erstellt?: string; termin?: string; art?: string; thema?: string }[]
+    | null
   >(null)
   const [ergebnisse, setErgebnisse] = useState<FruehereErgebnis[] | null>(null)
   const [aufgaben, setAufgaben] = useState<AufgabeMitFeedback[] | null>(null)
   const [blaetter, setBlaetter] = useState<BlattKurz[] | null>(null)
   const [reihen, setReihen] = useState<{ id: string; titel: string; fortschritt: number; fertig: boolean }[] | null>(null)
   const [vok, setVok] = useState<
-    { id: string; titel: string; fach?: string; erstellt?: string; alt?: boolean; uebersicht: { faellig: number; sicher: number; gesamt: number; heuteOffen?: number } }[] | null
+    | {
+        id: string
+        titel: string
+        fach?: string
+        erstellt?: string
+        alt?: boolean
+        uebersicht: { faellig: number; sicher: number; gesamt: number; heuteOffen?: number }
+      }[]
+    | null
   >(null)
   const [gram, setGram] = useState<{ id: string; titel: string; fach?: string; erstellt?: string }[] | null>(null)
   // Partnerarbeit Sprechen (24.10.2026): nur, solange eine läuft
@@ -671,11 +684,15 @@ function Startseite(): React.JSX.Element {
   // Das Wichtigste zuerst: ein laufender Test, dann die Reihe, dann Blätter und Aufgaben
   // Wohin „Jetzt üben" bei einem angekündigten Test führt: Vokabeln → Runde der Sprache, Grammatik → Fachordner
   const uebenZiel = (t: { fach?: string; art?: string }): { href: string; knopf: string } => {
-    const fach = t.fach ? (fachAusName(t.fach)?.label ?? t.fach) : ''
+    const fach = t.fach ? fachAusName(t.fach)?.label ?? t.fach : ''
     const gleich = (x?: string): boolean => Boolean(x && fach && (fachAusName(x)?.label ?? x) === fach)
     if (t.art === 'Vokabeltest') {
       const runde = (sprachen ?? []).find((x) => !x.nurKurse && gleich(x.fach))
-      if (runde) return { href: `/s/ordner/${encodeURIComponent(runde.fach)}?r=vok&uebung=${useDarstellung.getState().d.nurSchreiben ? 'schreiben' : 'runde'}`, knopf: 'Jetzt üben' }
+      if (runde)
+        return {
+          href: `/s/ordner/${encodeURIComponent(runde.fach)}?r=vok&uebung=${useDarstellung.getState().d.nurSchreiben ? 'schreiben' : 'runde'}`,
+          knopf: 'Jetzt üben'
+        }
       const kurs = faelligeVok.find((v) => gleich(v.fach)) ?? vok?.find((v) => !v.alt && gleich(v.fach))
       if (kurs) return { href: `/s/v/${kurs.id}`, knopf: 'Jetzt üben' }
     }
@@ -794,43 +811,43 @@ function Startseite(): React.JSX.Element {
       {/* „Als Nächstes" breit, daneben kompakt der Tipp (10.10.2026); am Telefon untereinander, „Als Nächstes" zuerst.
           Die Sprachkarten darunter sind entfallen – die Runde steht unter „Als Nächstes". */}
       {(naechstes || stand?.tipp) && (
-      <div className={`sa-start-paar${naechstes && stand?.tipp ? ' zwei' : ''}`} data-start-paar>
-      {naechstes && (
-        <Paper className="sa-naechstes" withBorder radius="xl" data-naechstes style={{ borderColor: `var(--mantine-color-${naechstes.farbe}-3)` }}>
-          <div className="sa-naechstes-reihe">
-            <Group gap="md" wrap="nowrap" style={{ minWidth: 0, flex: 1 }}>
-              <ThemeIcon size={52} radius="xl" color={naechstes.farbe} className="sa-puls">
-                <IconPlayerPlay size={26} />
-              </ThemeIcon>
-              <div style={{ minWidth: 0 }}>
-                <Text size="xs" tt="uppercase" fw={700} c={`${naechstes.farbe}.7`}>
-                  Als Nächstes
-                </Text>
-                <Text fw={700} size="lg" lineClamp={2}>
-                  {naechstes.titel}
-                </Text>
-                <Text size="sm" c="dimmed">
-                  {naechstes.text}
-                </Text>
+        <div className={`sa-start-paar${naechstes && stand?.tipp ? ' zwei' : ''}`} data-start-paar>
+          {naechstes && (
+            <Paper className="sa-naechstes" withBorder radius="xl" data-naechstes style={{ borderColor: `var(--mantine-color-${naechstes.farbe}-3)` }}>
+              <div className="sa-naechstes-reihe">
+                <Group gap="md" wrap="nowrap" style={{ minWidth: 0, flex: 1 }}>
+                  <ThemeIcon size={52} radius="xl" color={naechstes.farbe} className="sa-puls">
+                    <IconPlayerPlay size={26} />
+                  </ThemeIcon>
+                  <div style={{ minWidth: 0 }}>
+                    <Text size="xs" tt="uppercase" fw={700} c={`${naechstes.farbe}.7`}>
+                      Als Nächstes
+                    </Text>
+                    <Text fw={700} size="lg" lineClamp={2}>
+                      {naechstes.titel}
+                    </Text>
+                    <Text size="sm" c="dimmed">
+                      {naechstes.text}
+                    </Text>
+                  </div>
+                </Group>
+                <Button
+                  component="a"
+                  href={naechstes.href}
+                  color={naechstes.farbe}
+                  radius="xl"
+                  size="md"
+                  rightSection={<IconArrowRight size={16} />}
+                  className="sa-naechstes-knopf"
+                  data-naechstes-knopf
+                >
+                  {naechstes.knopf}
+                </Button>
               </div>
-            </Group>
-            <Button
-              component="a"
-              href={naechstes.href}
-              color={naechstes.farbe}
-              radius="xl"
-              size="md"
-              rightSection={<IconArrowRight size={16} />}
-              className="sa-naechstes-knopf"
-              data-naechstes-knopf
-            >
-              {naechstes.knopf}
-            </Button>
-          </div>
-        </Paper>
-      )}
-      {stand && <TippKarte stand={stand} gelesen={() => void senden('/s/api/lernstand/gelesen', {}).then(standLaden, () => undefined)} />}
-      </div>
+            </Paper>
+          )}
+          {stand && <TippKarte stand={stand} gelesen={() => void senden('/s/api/lernstand/gelesen', {}).then(standLaden, () => undefined)} />}
+        </div>
       )}
 
       {stand ? <Lernstand stand={stand} neueste={neueste} /> : standFehlt && <MeinLernraum neueste={neueste} />}
@@ -1129,7 +1146,13 @@ function BlaetterSeite(): React.JSX.Element {
 export function GrammatikStand({
   u
 }: {
-  u: { gesamt: number; sicher: number; heuteOffen?: number; unbearbeitet?: number; etappen?: { geschafft: number; gesamt: number; aktuell: { name: string; offen: number; gesamt: number } | null; offen: number } }
+  u: {
+    gesamt: number
+    sicher: number
+    heuteOffen?: number
+    unbearbeitet?: number
+    etappen?: { geschafft: number; gesamt: number; aktuell: { name: string; offen: number; gesamt: number } | null; offen: number }
+  }
 }): React.JSX.Element {
   const offen = u.unbearbeitet ?? 0
   const heute = u.heuteOffen ?? 0
@@ -1255,7 +1278,9 @@ function Beitritt({ code, art }: { code: string; art: keyof typeof BEITRITT }): 
     [code, w, hinein]
   )
   useEffect(() => {
-    void holen<{ id: string; titel: string; gaeste: boolean; dabei: boolean; geplantAb?: number; spitzname?: boolean }>(`${w.zugang}?code=${encodeURIComponent(code)}`).then(
+    void holen<{ id: string; titel: string; gaeste: boolean; dabei: boolean; geplantAb?: number; spitzname?: boolean }>(
+      `${w.zugang}?code=${encodeURIComponent(code)}`
+    ).then(
       (d) => {
         geplant.current = d.geplantAb ? { ab: d.geplantAb, titel: d.titel } : null
         if (d.dabei) return hinein(d.id)
@@ -1345,7 +1370,16 @@ function GastStart(): React.JSX.Element {
         id: string
         titel: string
         fach: string
-        uebersicht: { gesamt: number; neu: number; sicher: number; faellig: number; heuteGeuebt?: number; heuteOffen?: number; unbearbeitet?: number; etappen?: { geschafft: number; gesamt: number; aktuell: { name: string; offen: number; gesamt: number } | null; offen: number } }
+        uebersicht: {
+          gesamt: number
+          neu: number
+          sicher: number
+          faellig: number
+          heuteGeuebt?: number
+          heuteOffen?: number
+          unbearbeitet?: number
+          etappen?: { geschafft: number; gesamt: number; aktuell: { name: string; offen: number; gesamt: number } | null; offen: number }
+        }
         g?: boolean
       }[]
     | null
@@ -1654,7 +1688,9 @@ function NameEingeben({ code, fertig }: { code: string; fertig: () => void }): R
   }
   if (unbekannt) return <CodeUnbekannt />
   if (spitzname)
-    return <SpitznameEintritt art="Onlinetest" code={code} seite={`/s/t/${code}`} gast="/s/api/gast" weiter={(a) => (a ? fertig() : window.location.reload())} />
+    return (
+      <SpitznameEintritt art="Onlinetest" code={code} seite={`/s/t/${code}`} gast="/s/api/gast" weiter={(a) => (a ? fertig() : window.location.reload())} />
+    )
   return (
     <Card withBorder padding="lg">
       <Title order={3} mb={4}>
@@ -2023,7 +2059,9 @@ function TestAblauf({ code }: { code: string }): React.JSX.Element {
         {woerterbuchAuf && t.woerterbuecher?.length ? (
           <WoerterbuchFenster
             erlaubt={t.woerterbuecher}
-            pfad={(wb, q) => `/s/api/woerterbuch?id=${encodeURIComponent(t.id)}&geheim=${encodeURIComponent(t.geheim ?? '')}&wb=${wb}&q=${encodeURIComponent(q)}`}
+            pfad={(wb, q) =>
+              `/s/api/woerterbuch?id=${encodeURIComponent(t.id)}&geheim=${encodeURIComponent(t.geheim ?? '')}&wb=${wb}&q=${encodeURIComponent(q)}`
+            }
             schliessen={() => setWoerterbuchAuf(false)}
           />
         ) : null}
@@ -2060,19 +2098,20 @@ function TestAblauf({ code }: { code: string }): React.JSX.Element {
       )}
       {t.blatt && alsBlatt && <BlattKarte html={t.blatt} />}
       <Handschrift.Provider value={hand}>
-        {!(t.blatt && alsBlatt) && t.aufgaben.map((a, i) =>
-          a.art === 'material' ? (
-            <MaterialKarte key={a.id} html={a.html ?? ''} stil={t.stil ?? ''} nachweise={a.bildnachweise} />
-          ) : (
-            <AufgabeKarte
-              key={a.id}
-              nr={t.aufgaben.slice(0, i + 1).filter((x) => x.art !== 'material').length}
-              aufgabe={a}
-              antworten={antworten}
-              setze={setze}
-            />
-          )
-        )}
+        {!(t.blatt && alsBlatt) &&
+          t.aufgaben.map((a, i) =>
+            a.art === 'material' ? (
+              <MaterialKarte key={a.id} html={a.html ?? ''} stil={t.stil ?? ''} nachweise={a.bildnachweise} />
+            ) : (
+              <AufgabeKarte
+                key={a.id}
+                nr={t.aufgaben.slice(0, i + 1).filter((x) => x.art !== 'material').length}
+                aufgabe={a}
+                antworten={antworten}
+                setze={setze}
+              />
+            )
+          )}
       </Handschrift.Provider>
       {/* Bildnachweise des Tests (23.10.2026): kleiner Link am Fuß, klappt eine kurze Liste auf */}
       <BildNachweisListe eintraege={testBildNachweise(t.aufgaben)} />
@@ -2277,7 +2316,13 @@ function FeldEingabe({ feld, wert, setze }: { feld: Feld; wert: string; setze: (
                     const neu = new Set(an)
                     if (weg) neu.delete(o.wert)
                     else neu.add(o.wert)
-                    setze(feld.id, [...neu].map(Number).sort((x, y) => x - y).join(','))
+                    setze(
+                      feld.id,
+                      [...neu]
+                        .map(Number)
+                        .sort((x, y) => x - y)
+                        .join(',')
+                    )
                   }}
                   aria-pressed={weg}
                   data-wort={o.wert}
@@ -2297,6 +2342,57 @@ function FeldEingabe({ feld, wert, setze }: { feld: Feld; wert: string; setze: (
             )
           })}
         </div>
+      </div>
+    )
+  }
+  if (feld.art === 'gitter') {
+    // Wortgitter (14.12.2026): Buchstaben antippen = markieren, nochmals = zurück; Wert „r,c;r,c"
+    const an = new Set(wert ? wert.split(';') : [])
+    return (
+      <div data-gitter={feld.id} style={{ overflowX: 'auto' }}>
+        <table style={{ borderCollapse: 'collapse', margin: '4px 0' }}>
+          <tbody>
+            {(feld.raster ?? []).map((zeile, r) => (
+              <tr key={r}>
+                {[...zeile].map((b, c) => {
+                  const k = `${r},${c}`
+                  const markiert = an.has(k)
+                  return (
+                    <td key={c} style={{ padding: 1 }}>
+                      <UnstyledButton
+                        onClick={() => {
+                          const neu = new Set(an)
+                          if (markiert) neu.delete(k)
+                          else neu.add(k)
+                          setze(feld.id, [...neu].join(';'))
+                        }}
+                        aria-pressed={markiert}
+                        aria-label={`${b}, Zeile ${r + 1}, Spalte ${c + 1}`}
+                        data-zelle={k}
+                        style={{
+                          width: 32,
+                          height: 32,
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          fontWeight: 600,
+                          fontFamily: 'monospace',
+                          fontSize: 17,
+                          borderRadius: 6,
+                          border: '1px solid var(--mantine-color-default-border)',
+                          background: markiert ? 'var(--mantine-color-yellow-3)' : undefined,
+                          color: markiert ? '#000' : undefined
+                        }}
+                      >
+                        {b}
+                      </UnstyledButton>
+                    </td>
+                  )
+                })}
+              </tr>
+            ))}
+          </tbody>
+        </table>
       </div>
     )
   }
@@ -2797,64 +2893,64 @@ function FeedbackAufgabe({ id }: { id: string }): React.JSX.Element {
       escNurAnsicht
       onEnde={() => window.location.assign(window.__schulappsServer?.quelle !== 'gast' ? '/s/aufgaben' : '/s/')}
     >
-    <Stack>
-      {window.__schulappsServer?.quelle !== 'gast' && (
-        <Button variant="subtle" component="a" href="/s/aufgaben" w="fit-content" leftSection={<IconArrowLeft size={16} />} px={4}>
-          Rückmeldung
-        </Button>
-      )}
-      <Card withBorder padding="lg">
-        <Title order={3}>{a.titel}</Title>
-        <Text mt="xs" style={{ whiteSpace: 'pre-wrap' }}>
-          {a.aufgabe}
-        </Text>
-      </Card>
-      {(hilfe || a.fassungen.at(-1)?.krise) && <KrisenHilfe />}
-      {letzte?.bogen && (
+      <Stack>
+        {window.__schulappsServer?.quelle !== 'gast' && (
+          <Button variant="subtle" component="a" href="/s/aufgaben" w="fit-content" leftSection={<IconArrowLeft size={16} />} px={4}>
+            Rückmeldung
+          </Button>
+        )}
         <Card withBorder padding="lg">
-          <Title order={4} mb="xs">
-            Feedback zu Fassung {letzte.nr}
-          </Title>
-          <BogenAnsicht b={letzte.bogen} />
-        </Card>
-      )}
-      {a.offen === false ? (
-        <Card withBorder padding="lg" data-abgeschlossen>
-          <Title order={4} mb="xs">
-            Deine letzte Fassung
-          </Title>
-          <Text style={{ whiteSpace: 'pre-wrap' }}>{a.fassungen[a.fassungen.length - 1]?.text ?? '—'}</Text>
-          <Text size="sm" c="dimmed" mt="sm">
-            Diese Aufgabe ist abgeschlossen.
+          <Title order={3}>{a.titel}</Title>
+          <Text mt="xs" style={{ whiteSpace: 'pre-wrap' }}>
+            {a.aufgabe}
           </Text>
         </Card>
-      ) : (
-        <Card withBorder padding="lg">
-          <Title order={4} mb="xs">
-            {a.fassungen.length ? 'Überarbeiten' : 'Deine Lösung'}
-          </Title>
-          <Textarea autosize minRows={8} value={text} onChange={(e) => setText(e.currentTarget.value)} placeholder="Hier schreiben …" />
-          {fehler && (
-            <Alert color="red" mt="sm">
-              {fehler}
-            </Alert>
-          )}
-          <Group justify="space-between" mt="sm">
-            <Text size="sm" c="dimmed">
-              Noch {rest} von {a.runden} Feedback-Runden
+        {(hilfe || a.fassungen.at(-1)?.krise) && <KrisenHilfe />}
+        {letzte?.bogen && (
+          <Card withBorder padding="lg">
+            <Title order={4} mb="xs">
+              Feedback zu Fassung {letzte.nr}
+            </Title>
+            <BogenAnsicht b={letzte.bogen} />
+          </Card>
+        )}
+        {a.offen === false ? (
+          <Card withBorder padding="lg" data-abgeschlossen>
+            <Title order={4} mb="xs">
+              Deine letzte Fassung
+            </Title>
+            <Text style={{ whiteSpace: 'pre-wrap' }}>{a.fassungen[a.fassungen.length - 1]?.text ?? '—'}</Text>
+            <Text size="sm" c="dimmed" mt="sm">
+              Diese Aufgabe ist abgeschlossen.
             </Text>
-            <Button loading={laeuft} disabled={rest <= 0 || text.trim().length < 20} onClick={() => void einreichen()}>
-              Feedback anfordern
-            </Button>
-          </Group>
-          {laeuft && (
-            <Text size="sm" c="dimmed" mt="xs">
-              Das Feedback wird geschrieben – das dauert etwa eine Minute.
-            </Text>
-          )}
-        </Card>
-      )}
-    </Stack>
+          </Card>
+        ) : (
+          <Card withBorder padding="lg">
+            <Title order={4} mb="xs">
+              {a.fassungen.length ? 'Überarbeiten' : 'Deine Lösung'}
+            </Title>
+            <Textarea autosize minRows={8} value={text} onChange={(e) => setText(e.currentTarget.value)} placeholder="Hier schreiben …" />
+            {fehler && (
+              <Alert color="red" mt="sm">
+                {fehler}
+              </Alert>
+            )}
+            <Group justify="space-between" mt="sm">
+              <Text size="sm" c="dimmed">
+                Noch {rest} von {a.runden} Feedback-Runden
+              </Text>
+              <Button loading={laeuft} disabled={rest <= 0 || text.trim().length < 20} onClick={() => void einreichen()}>
+                Feedback anfordern
+              </Button>
+            </Group>
+            {laeuft && (
+              <Text size="sm" c="dimmed" mt="xs">
+                Das Feedback wird geschrieben – das dauert etwa eine Minute.
+              </Text>
+            )}
+          </Card>
+        )}
+      </Stack>
     </FokusRahmen>
   )
 }

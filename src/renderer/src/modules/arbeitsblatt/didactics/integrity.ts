@@ -13,6 +13,7 @@ import { DURING_ANSWER_KINDS, duringPolicy } from './videoTasks'
 import { verweiseUmschreiben } from './aufgabenVerweise'
 import { fehlenderAufgabeninhalt } from './antwortInhalt'
 import { feldLoesungText, zeigtLoesungImFeld } from '../model/loesungAnzeige'
+import { istNummeriert } from '../model/gestaltet'
 
 export interface IntegrityFinding {
   /** Baustein, der nachgebessert werden muss */
@@ -274,7 +275,8 @@ function kennungen(dokument: WsBlock[]): { nachKennung: Map<string, string>; nac
 export function loeseMaterialverweise<T extends WsBlock>(blocks: T[], dokument: WsBlock[] = blocks): T[] {
   const { nachKennung } = kennungen(dokument)
   if (!nachKennung.size) return blocks
-  const ersetze = (s: string): string => (s.includes('M{') ? s.replace(MATERIAL_VERWEIS, (ganz, kennung: string) => nachKennung.get(bereinigeKennung(kennung)) ?? ganz) : s)
+  const ersetze = (s: string): string =>
+    s.includes('M{') ? s.replace(MATERIAL_VERWEIS, (ganz, kennung: string) => nachKennung.get(bereinigeKennung(kennung)) ?? ganz) : s
   return gleichWennUnveraendert(blocks, ersetze)
 }
 
@@ -425,7 +427,10 @@ export function materialNummern(blocks: WsBlock[]): Map<string, string> {
 export function aufgabeOhneInhalt(block: WsBlock, dokument: WsBlock[]): string[] {
   if (block.type !== 'task') return []
   const material = verwieseneMaterialien(block, dokument, materialNummern(dokument))
-  return fehlenderAufgabeninhalt(block, material.some((m) => /_{3,}|\[\[/.test(JSON.stringify(m))))
+  return fehlenderAufgabeninhalt(
+    block,
+    material.some((m) => /_{3,}|\[\[/.test(JSON.stringify(m)))
+  )
 }
 
 /** Felder, die die Lernenden nicht sehen (Lösung, Prüfhinweise, Musterkonstruktion) */
@@ -474,10 +479,12 @@ export function checkIntegrity(sheet: Sheet, dokument: WsBlock[] = sheet.blocks)
         blockId: block.id,
         severity: 'hoch',
         message: ref.startsWith('M{')
-          ? `${block.type === 'task' ? 'Die Aufgabe' : 'Der Baustein'} verweist auf „${ref}“, aber kein Material trägt diese Kennung – die Kennung des gemeinten Materials verwenden.`
+          ? `${
+              block.type === 'task' ? 'Die Aufgabe' : 'Der Baustein'
+            } verweist auf „${ref}“, aber kein Material trägt diese Kennung – die Kennung des gemeinten Materials verwenden.`
           : present.size
-            ? `Die Aufgabe verweist auf „${ref}“, im Material gibt es aber nur ${[...present].sort(nachNummer).join(', ')}.`
-            : `Die Aufgabe verweist auf „${ref}“, es gibt aber kein Material so bezeichnet.`
+          ? `Die Aufgabe verweist auf „${ref}“, im Material gibt es aber nur ${[...present].sort(nachNummer).join(', ')}.`
+          : `Die Aufgabe verweist auf „${ref}“, es gibt aber kein Material so bezeichnet.`
       })
     }
 
@@ -492,8 +499,16 @@ export function checkIntegrity(sheet: Sheet, dokument: WsBlock[] = sheet.blocks)
     }
     // 3b. Leere Tabelle (25.10.2026, Befund „Kräfteverhältnis 1917/18": nur ein Titel, kein Kopf, keine Zeile) –
     // eine Ausfülltabelle hat wenigstens Spaltenköpfe (antworttabellen.ts wandelt sie vorher um)
-    if (block.type === 'table' && !(block.headers ?? []).some((h) => String(h ?? '').trim()) && !(block.rows ?? []).some((r) => r.some((z) => String(z ?? '').trim()))) {
-      findings.push({ blockId: block.id, severity: 'hoch', message: `Die Tabelle${block.title ? ` „${block.title}“` : ''} ist leer – weder Spaltenköpfe noch Zeilen.` })
+    if (
+      block.type === 'table' &&
+      !(block.headers ?? []).some((h) => String(h ?? '').trim()) &&
+      !(block.rows ?? []).some((r) => r.some((z) => String(z ?? '').trim()))
+    ) {
+      findings.push({
+        blockId: block.id,
+        severity: 'hoch',
+        message: `Die Tabelle${block.title ? ` „${block.title}“` : ''} ist leer – weder Spaltenköpfe noch Zeilen.`
+      })
     }
 
     // 3c. Aufgabe ohne ihre Items (18.11.2026, Befund 5b: „Complete the statements …" ohne einen einzigen Satz)
@@ -602,7 +617,9 @@ export function checkMaterialAbstand(sheet: Sheet, seiten: Map<string, BausteinS
   return fernesMaterial(sheet.blocks, seiten).map((f) => ({
     blockId: f.aufgabeId,
     severity: 'mittel' as const,
-    message: `Das Material ${f.nummer} steht auf Seite ${f.seite + 1}, die Aufgabe ${seiten.get(f.aufgabeId)!.erste - f.seite} Seiten später – die Aufgabe direkt hinter das Material rücken oder die Seite nennen.`
+    message: `Das Material ${f.nummer} steht auf Seite ${f.seite + 1}, die Aufgabe ${
+      seiten.get(f.aufgabeId)!.erste - f.seite
+    } Seiten später – die Aufgabe direkt hinter das Material rücken oder die Seite nennen.`
   }))
 }
 
@@ -661,7 +678,7 @@ export function aufgabenNaheAmMaterial(sheet: Sheet, seiten: Map<string, Baustei
   const nummern = materialNummern(sheet.blocks)
   const vorher = new Map<string, number>()
   let n = 0
-  for (const b of sheet.blocks) if (b.type === 'task') vorher.set(b.id, ++n)
+  for (const b of sheet.blocks) if (istNummeriert(b)) vorher.set(b.id, ++n)
   let blocks = [...sheet.blocks]
   const umgestellt: string[] = []
   for (const aufgabeId of [...new Set(fern.map((f) => f.aufgabeId))]) {
@@ -701,13 +718,15 @@ export function aufgabenNaheAmMaterial(sheet: Sheet, seiten: Map<string, Baustei
     const gruppe = blocks.slice(von, bis)
     const materialNr = nummern.get(blocks[m].id)
     blocks = [...blocks.slice(0, k), ...gruppe, ...blocks.slice(k, von), ...blocks.slice(bis)]
-    umgestellt.push(`Aufgabe ${nr} steht jetzt direkt hinter ${materialNr ?? 'ihrem Material'} – das Material lag ${seiten.get(task.id)!.erste - mat.letzte} Seiten davor.`)
+    umgestellt.push(
+      `Aufgabe ${nr} steht jetzt direkt hinter ${materialNr ?? 'ihrem Material'} – das Material lag ${seiten.get(task.id)!.erste - mat.letzte} Seiten davor.`
+    )
   }
   if (!umgestellt.length) return { sheet, umgestellt }
   // Verweise „Aufgabe 4" auf die neue Zählung
   const neu = new Map<number, number | null>()
   let k = 0
-  for (const b of blocks) if (b.type === 'task') neu.set(vorher.get(b.id)!, ++k)
+  for (const b of blocks) if (istNummeriert(b)) neu.set(vorher.get(b.id)!, ++k)
   if ([...neu].some(([a, b]) => a !== b)) blocks = blocks.map((b) => wandleTexte(b, (s) => verweiseUmschreiben(s, neu)) as WsBlock)
   return { sheet: { ...sheet, blocks }, umgestellt }
 }

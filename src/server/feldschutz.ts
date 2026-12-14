@@ -107,6 +107,8 @@ export const SENSIBEL: Record<string, string[]> = {
   bewertung_spur: ['ki_vorschlag', 'entscheidung'],
   // Datenpannen (22.10.2026, Prüfung des Schulträgers, datenpanne.ts): Beschreibung, Betroffene, Maßnahmen
   datenpannen: ['daten'],
+  // Bausteine der Fachschaft (14.12.2026): Inhalt und Name der teilenden Lehrkraft
+  fach_bausteine: ['daten', 'von'],
   // Geplante Tests in Fächern ohne Sprachkurs (02.11.2026, testplaene.ts): Thema, Buchseiten, gewähltes Material
   testplaene: ['daten'],
   // Klassenspiele (02.11.2026, klassenspiel.ts): Ergebnis und Fehler je Person (nur für die Lehrkraft), Klassenrekorde
@@ -192,7 +194,11 @@ export function von(wert: unknown): unknown {
  * vorhandene Prüfwerte ohne den Code umstellen (`codePruefwertAusAlt`, wartung.ts) und alle Zeilen haben eine Form.
  */
 export function codePruefwert(code: string): string {
-  return codePruefwertAusAlt(createHash('sha256').update(code.toUpperCase().replace(/[^A-Z0-9]/g, '')).digest('hex'))
+  return codePruefwertAusAlt(
+    createHash('sha256')
+      .update(code.toUpperCase().replace(/[^A-Z0-9]/g, ''))
+      .digest('hex')
+  )
 }
 
 /** Einen alten SHA-256-Prüfwert (64 Hexzeichen) in die neue Form bringen; alles andere bleibt */
@@ -340,7 +346,8 @@ export function schreibFehler(sql: string): string | null {
     }
     const werte = teile(s.slice(ins[0].length, ende - 1))
     if (werte.length !== spalten.length) return `${tabelle}: ${spalten.length} Spalten, ${werte.length} Werte`
-    for (let i = 0; i < spalten.length; i++) if (sensibel(spalten[i]) && !(werte[i] === '?' || istLiteral(werte[i]))) return `${tabelle}.${spalten[i]} = ${werte[i]}`
+    for (let i = 0; i < spalten.length; i++)
+      if (sensibel(spalten[i]) && !(werte[i] === '?' || istLiteral(werte[i]))) return `${tabelle}.${spalten[i]} = ${werte[i]}`
     const rest = s.slice(ende).trim()
     if (rest.startsWith(',')) return `${tabelle}: mehrere VALUES-Zeilen`
     const upd = /DO UPDATE SET (.*?)(?: WHERE .*)?$/i.exec(rest)

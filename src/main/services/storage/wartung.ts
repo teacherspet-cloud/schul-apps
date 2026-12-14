@@ -77,6 +77,8 @@ const MATERIAL = [
   // Lernvideos (10.12.2026): Drehbücher/Fragen und eigene bzw. NotebookLM-Videodateien
   'lernvideos',
   'lernvideo-medien',
+  // Meine Bausteine (14.12.2026): Vorlagen aus dem KI-Fenster und dem Einfüge-Baustein
+  'baustein-vorlagen',
   // Medienbank der Vokabeln: Beispielbilder und Aussprache (05.10.2026) – haben KI-Kontingent gekostet
   'medienbank'
 ]
@@ -141,7 +143,8 @@ export function bestand(): { ordner: string; eintraege: number }[] {
  */
 export function sicherung(opt: { klartext?: boolean } = {}): { name: string; daten: Uint8Array } {
   const { zustand, grund } = ruhendZustand()
-  if (zustand === 'gesperrt' && !opt.klartext) throw new Error(`Die Sicherung wird nur verschlüsselt angelegt – die Verschlüsselung ist gesperrt: ${grund ?? ''}`)
+  if (zustand === 'gesperrt' && !opt.klartext)
+    throw new Error(`Die Sicherung wird nur verschlüsselt angelegt – die Verschlüsselung ist gesperrt: ${grund ?? ''}`)
   const wurzel = userData()
   const inhalt: Record<string, unknown> = { version: 2, erstellt: new Date().toISOString() }
 

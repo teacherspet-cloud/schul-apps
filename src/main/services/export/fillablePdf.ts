@@ -68,8 +68,8 @@ export const MEASURE_SCRIPT = `(() => {
   const sel = {
     line: '.ws-line, .vt-line, .ws-label-line',
     check: '.ws-check:not(.ws-check-demo), .vt-checkbox',
-    gap: '.ws-gap, .vt-gap',
-    area: '.ws-space, .ws-workspace, .vt-space',
+    gap: '.ws-gap, .vt-gap, [data-feld-luecke]',
+    area: '.ws-space, .ws-workspace, .vt-space, [data-feld-flaeche]',
     box: '.ws-box, .vt-box, .ws-tf-cell'
   }
   seiten.forEach((seite, i) => {

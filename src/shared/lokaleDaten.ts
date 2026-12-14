@@ -198,6 +198,15 @@ export const DATEI_ABLAGEN: LokalerSpeicher[] = [
     quellen: ['src/main/services/storage/lernvideos.ts']
   },
   {
+    id: 'baustein-vorlagen',
+    art: 'ordner',
+    geraete: ['pc', 'ipad'],
+    personenbezug: 'keiner',
+    inhalt: 'Meine Bausteine: Vorlagen aus „Eigener Baustein mit KI" und dem Einfüge-Baustein (Inhalt, Wunsch, Fach, Jahrgang)',
+    schutz: 'Klartext',
+    quellen: ['src/main/services/storage/bausteinVorlagen.ts']
+  },
+  {
     id: 'hoertext-app',
     art: 'ordner',
     geraete: ['pc', 'ipad'],

@@ -8,7 +8,8 @@ import { setzeVersuchEin } from '../didactics/protokoll'
 import type { StructuredRequest } from '@shared/types'
 import { runLimited } from '../../../shared/async'
 import { arr, bool, enumOf, int, obj, str } from '../../../shared/aiSchema'
-import { FELD_ARTEN, gestaltetAus, MAX_FELDER } from '../model/gestaltet'
+import { FELD_ARTEN, gestaltetAus, istNummeriert, MAX_FELDER } from '../model/gestaltet'
+import type { VorlagenProgramm } from '@shared/bausteinVorlagen'
 import { plainText } from '../../../shared/richtext/parse'
 import { createRng, newId, randomSeed } from '../../vokabeltest/model/random'
 import {
@@ -530,7 +531,7 @@ export async function reviewSheet(
 function mitAnredePruefung(block: WsBlock, sheet: Sheet, meta: WorksheetMeta): WsBlock {
   let nummer = 0
   for (const b of sheet.blocks) {
-    if (b.type === 'task') nummer++
+    if (istNummeriert(b)) nummer++
     if (b.id === block.id) break
   }
   const befunde = anredeBefundeBaustein(block, meta, block.type === 'task' ? nummer : undefined)
@@ -727,6 +728,31 @@ export interface EigenerBausteinAuftrag {
   /** Nachbessern: der bisherige Vorschlag und was anders werden soll */
   vorher?: WsBlock[]
   aenderung?: string
+  /** Etappe 4: in Klassenarbeit, Lernzielkontrolle und Grammatiktest gelten Prüfungsregeln (Punkte, AFB, keine Hilfen) */
+  programm?: VorlagenProgramm
+}
+
+/** Bausteinarten, die in Prüfungen nicht vorkommen (Hilfen, Lernziele, Selbsteinschätzung, Maskottchen) */
+export const NICHT_IN_PRUEFUNG: WsBlockType[] = ['learningGoals', 'scaffold', 'selfCheck', 'illustration']
+const PRUEFUNG_NAME: Record<VorlagenProgramm, string> = {
+  arbeitsblatt: 'Arbeitsblatt',
+  klassenarbeit: 'Klassenarbeit',
+  lernzielkontrolle: 'Lernzielkontrolle',
+  grammatiktest: 'Grammatiktest'
+}
+export const istPruefung = (p?: VorlagenProgramm): boolean => Boolean(p && p !== 'arbeitsblatt')
+
+/** Prüfungsregeln für KI-Bausteine in Klassenarbeit, Lernzielkontrolle und Grammatiktest (Etappe 4, abgestimmt) */
+export function pruefungsRegel(p?: VorlagenProgramm): string {
+  if (!istPruefung(p)) return ''
+  return [
+    `PRÜFUNG (${PRUEFUNG_NAME[p!]}): Die Bausteine kommen in eine bewertete Arbeit.`,
+    '- Jede Aufgabe bekommt ganzzahlige Punkte (points ≥ 1, passend zum Umfang) und einen Anforderungsbereich (afb I/II/III) mit kurzer Begründung.',
+    '- Vollständiger Erwartungshorizont in solution (bei offenen Aufgaben die erwarteten Inhalte bzw. Kriterien, Teilpunkte nachvollziehbar).',
+    '- KEINE Tipps, Hilfekarten, Wortspeicher, Lernziele, Selbsteinschätzung oder Maskottchen; keine Lösungen oder Beispiele auf dem Schülerblatt.',
+    '- Operatoren fett und eindeutig; Arbeitsanweisungen knapp.',
+    '- Was bewertet wird, als Aufgabe (task) mit Punkten anlegen; der freie Baustein (frei) nur für Material, Karten oder Bildvorlagen.'
+  ].join('\n')
 }
 
 export interface EigenerBausteinErgebnis {
@@ -813,6 +839,7 @@ export async function eigenerBaustein(
         stelle > 0 && davor ? `Davor steht: ${describeBlock(davor)}` : 'Er steht am Anfang des Blattes.',
         danach ? `Danach folgt: ${describeBlock(danach)}` : 'Er steht am Ende des Blattes.',
         'Nichts wiederholen, was schon auf dem Blatt steht; zu Thema, Jahrgang und Niveau passend.',
+        pruefungsRegel(auftrag.programm),
         befund ? `PFLICHT – im vorigen Versuch fehlte: ${befund}` : '',
         levelInstruction(ws.meta, sheet.stars ?? null, profile),
         taskContext(ws.meta, profile),
@@ -831,9 +858,13 @@ export async function eigenerBaustein(
   const umsetzen = (data: any): { bloecke: WsBlock[]; befunde: string[] } => {
     const rng = createRng(randomSeed())
     const roh = (Array.isArray(data?.bausteine) ? data.bausteine : []).slice(0, EIGENER_MAX)
+    const pruefung = istPruefung(auftrag.programm)
     const neu: WsBlock[] = roh
-      .map((b: any) => ohnePunkte(convertBlock(b, rng, images, anredeFuerMeta(ws.meta))))
-      .filter((b: WsBlock | null): b is WsBlock => Boolean(b))
+      .map((b: any) => {
+        const c = convertBlock(b, rng, images, anredeFuerMeta(ws.meta))
+        return pruefung ? c : ohnePunkte(c)
+      })
+      .filter((b: WsBlock | null): b is WsBlock => Boolean(b) && !(pruefung && NICHT_IN_PRUEFUNG.includes(b!.type)))
       .map((b: WsBlock) => ({ ...b, id: newId(), stars: sheet.stars ?? b.stars }))
     // Freier Baustein (Etappe 2): an der gewünschten Stelle zwischen die übrigen
     const frei = Number(data?.frei?.position) >= 0 ? gestaltetAus(data.frei) : null
@@ -843,7 +874,8 @@ export async function eigenerBaustein(
     const verschluesselt = verschluesseleMaterialverweise(neu, umfeld)
     const sauber = toteVerweiseBereinigen({ ...sheet, blocks: verschluesselt }, umfeld).sheet.blocks
     const bloecke = sauber.map((b) => mitAnredePruefung(b, { ...sheet, blocks: umfeld }, ws.meta))
-    return { bloecke, befunde: bloecke.flatMap((b) => aufgabeOhneInhalt(b, umfeld)) }
+    const ohnePunkteBefund = pruefung && bloecke.some((b) => b.type === 'task' && !(b.points! > 0)) ? ['Jede Aufgabe braucht Punkte (points ≥ 1).'] : []
+    return { bloecke, befunde: [...bloecke.flatMap((b) => aufgabeOhneInhalt(b, umfeld)), ...ohnePunkteBefund] }
   }
   let { data } = await anfrage('')
   const rueckfragen: EigeneRueckfrage[] = darfFragen
@@ -1309,6 +1341,7 @@ export interface OptimierAuftrag {
   anweisung: string
   nebenId: string
   versatz: number
+  programm?: VorlagenProgramm
 }
 
 const OPTIMIER_SCHEMA = obj({
@@ -1358,6 +1391,7 @@ export async function eingefuegtOptimieren(
         ? `Bilder: Ein Bild bleibt erhalten, wenn ein Baustein type=image mit description = seiner Kennung (z. B. „B1") an der gewünschten Stelle steht; caption darf ergänzt werden. Keine neuen Bilder erfinden.`
         : '',
       'Was nicht verlangt ist, bleibt wie es ist – Wortlaut von Quellen und Texten nie verfälschen, nichts hinzuerfinden.',
+      pruefungsRegel(auftrag.programm),
       levelInstruction(ws.meta, sheet.stars ?? null, profile),
       taskContext(ws.meta, profile),
       stelle > 0 && sheet.blocks[stelle - 1] ? `Davor steht auf dem Blatt: ${describeBlock(sheet.blocks[stelle - 1])}` : '',
@@ -1386,7 +1420,8 @@ export async function eingefuegtOptimieren(
       continue
     }
     const b = convertBlock(roh, rng, [], anredeFuerMeta(ws.meta))
-    if (b) neu.push({ ...ohnePunkte(b), id: newId(), stars: sheet.stars ?? b.stars })
+    if (b && istPruefung(auftrag.programm) && NICHT_IN_PRUEFUNG.includes(b.type)) continue
+    if (b) neu.push({ ...(istPruefung(auftrag.programm) ? b : ohnePunkte(b)), id: newId(), stars: sheet.stars ?? b.stars })
   }
   // Tabellen, die unverändert zurückkamen, behalten ihre verbundenen Zellen
   for (const [n, b] of neu.entries()) {

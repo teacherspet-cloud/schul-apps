@@ -2,6 +2,8 @@ import { Alert, Badge, Button, Group, Modal, ScrollArea, Stack, Text, Textarea, 
 import { IconAlertTriangle, IconArrowBackUp, IconRefresh, IconSparkles } from '@tabler/icons-react'
 import { useEffect, useMemo, useState } from 'react'
 import ImagePicker from '../../../shared/components/ImagePicker'
+import { VorlageSpeichernKnopf } from './BausteinVorlagen'
+import type { VorlagenProgramm } from '@shared/bausteinVorlagen'
 import { notifyError } from '../../../shared/util'
 import type { LearnerProfile } from '../didactics/profile'
 import { browserWorksheetImageDeps } from '../generation/browserImages'
@@ -51,10 +53,16 @@ export function EigenerBausteinDialog({
   sheet,
   stelle,
   profile,
+  start,
+  programm = 'arbeitsblatt',
   onClose,
   onEinfuegen
 }: {
   opened: boolean
+  /** Etappe 4: Klassenarbeit, Lernzielkontrolle, Grammatiktest mit Prüfungsregeln */
+  programm?: VorlagenProgramm
+  /** „Für dieses Blatt neu erzeugen" aus „Meine Bausteine" (Etappe 3): Wunsch und Vorlage, gleich loslegen */
+  start?: { wunsch: string; vorlage: WsBlock[] } | null
   ws: Worksheet
   sheet: Sheet
   stelle: EinfuegeStelleWahl | null
@@ -77,16 +85,26 @@ export function EigenerBausteinDialog({
     setAntworten({})
     setErgebnis(null)
     setAenderung('')
+    if (start) {
+      setWunsch(start.wunsch)
+      void holen({
+        wunsch: start.wunsch,
+        vorher: start.vorlage,
+        aenderung:
+          'Diese Vorlage für dieses Blatt neu erzeugen: Art, Aufbau und Umfang beibehalten, Inhalte an Thema, Jahrgang und Niveau dieses Blattes anpassen.'
+      })
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [opened])
 
   const beispiele = useMemo(() => [...(JE_FACH.find(([re]) => re.test(ws.meta.subjectId))?.[1] ?? []), ...ALLGEMEIN].slice(0, 9), [ws.meta.subjectId])
   const stufe: 'wunsch' | 'fragen' | 'vorschau' = ergebnis?.bausteine.length ? 'vorschau' : fragen.length ? 'fragen' : 'wunsch'
 
-  const holen = async (extra: { antworten?: { frage: string; antwort: string }[]; vorher?: WsBlock[]; aenderung?: string }): Promise<void> => {
+  const holen = async (extra: { wunsch?: string; antworten?: { frage: string; antwort: string }[]; vorher?: WsBlock[]; aenderung?: string }): Promise<void> => {
     if (!stelle) return
     setLaeuft(true)
     try {
-      const e = await eigenerBaustein(ws, sheet, { wunsch, ...stelle, ...extra }, profile, window.api.ai.structured)
+      const e = await eigenerBaustein(ws, sheet, { ...stelle, ...extra, wunsch: extra.wunsch ?? wunsch, programm }, profile, window.api.ai.structured)
       if (e.rueckfragen.length) {
         setFragen(e.rueckfragen)
         setAntworten({})
@@ -335,6 +353,7 @@ export function EigenerBausteinDialog({
               </Button>
             </Group>
             <Group gap="xs">
+              <VorlageSpeichernKnopf bausteine={ergebnis.bausteine} wunsch={wunsch} ws={ws} programm={programm} />
               <Button variant="default" onClick={onClose}>
                 Abbrechen
               </Button>

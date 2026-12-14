@@ -89,6 +89,7 @@ import { EinfuegenUntermenue } from '../EinfuegenMenue'
 import { VerbEinfuegenDialog, verbenMoeglich } from '../VerbAufgabeKarte'
 import { EigenerBausteinDialog, type EinfuegeStelleWahl } from '../EigenerBausteinDialog'
 import { ausPasteEreignis, EinfuegeBausteinDialog } from '../EinfuegeBausteinDialog'
+import { BausteinVorlagenDialog } from '../BausteinVorlagen'
 import type { Zwischenablage } from '../../generation/einfuegen'
 import { AudioPanel } from '../AudioPanel'
 import { hoertextWunschAuftrag } from '../../hoertextAuftrag'
@@ -198,6 +199,9 @@ function EditorInhalt(): React.JSX.Element {
   const [eigenStelle, setEigenStelle] = useState<EinfuegeStelleWahl | null>(null)
   // Einfüge-Baustein (14.12.2026): Stelle und – bei Strg+V auf dem Blatt – schon gelesener Inhalt
   const [leerStelle, setLeerStelle] = useState<EinfuegeStelleWahl | null>(null)
+  // Meine Bausteine (Etappe 3): Auswahlfenster und „Für dieses Blatt neu erzeugen" (KI-Fenster mit Vorlage)
+  const [vorlagenStelle, setVorlagenStelle] = useState<EinfuegeStelleWahl | null>(null)
+  const [eigenStart, setEigenStart] = useState<{ wunsch: string; vorlage: WsBlock[] } | null>(null)
   const [leerInhalt, setLeerInhalt] = useState<Zwischenablage | null>(null)
   const letzterBaustein = useRef<string>('')
   useEffect(() => {
@@ -657,6 +661,7 @@ function EditorInhalt(): React.JSX.Element {
               onVerben={verbenMoeglich(ws.meta) ? () => setVerbStelle({ nebenId: block.id, versatz: 0 }) : undefined}
               onEigener={() => setEigenStelle({ nebenId: block.id, versatz: 0 })}
               onLeer={() => (setLeerInhalt(null), setLeerStelle({ nebenId: block.id, versatz: 0 }))}
+              onVorlagen={() => setVorlagenStelle({ nebenId: block.id, versatz: 0 })}
             />
             <EinfuegenUntermenue
               titel="Darunter einfügen"
@@ -664,6 +669,7 @@ function EditorInhalt(): React.JSX.Element {
               onVerben={verbenMoeglich(ws.meta) ? () => setVerbStelle({ nebenId: block.id, versatz: 1 }) : undefined}
               onEigener={() => setEigenStelle({ nebenId: block.id, versatz: 1 })}
               onLeer={() => (setLeerInhalt(null), setLeerStelle({ nebenId: block.id, versatz: 1 }))}
+              onVorlagen={() => setVorlagenStelle({ nebenId: block.id, versatz: 1 })}
             />
             {block.type === 'task' && block.example && (
               <Menu.Item leftSection={<IconNumber0Small size={16} />} onClick={() => updateBlock(sheet.id, block.id, (d) => delete (d as TaskBlock).example)}>
@@ -726,7 +732,8 @@ function EditorInhalt(): React.JSX.Element {
           sheet={sheet}
           stelle={eigenStelle}
           profile={profile}
-          onClose={() => setEigenStelle(null)}
+          start={eigenStart}
+          onClose={() => (setEigenStelle(null), setEigenStart(null))}
           onEinfuegen={(neu, st) =>
             update((d) => {
               const blocks = d.sheets.find((s) => s.id === sheet.id)?.blocks
@@ -756,6 +763,24 @@ function EditorInhalt(): React.JSX.Element {
           }
         />
       )}
+      <BausteinVorlagenDialog
+        opened={Boolean(vorlagenStelle)}
+        ws={{ ...ws, sheets: [sheet] }}
+        stelle={vorlagenStelle}
+        onClose={() => setVorlagenStelle(null)}
+        onEinfuegen={(neu, st) =>
+          update((d) => {
+            const blocks = d.sheets.find((s) => s.id === sheet.id)?.blocks
+            if (!blocks) return
+            const i = blocks.findIndex((b) => b.id === st.nebenId)
+            blocks.splice(i < 0 ? blocks.length : i + st.versatz, 0, ...neu)
+          })
+        }
+        onNeuErzeugen={(v, st) => {
+          setEigenStart({ wunsch: v.wunsch, vorlage: v.bausteine as WsBlock[] })
+          setEigenStelle(st)
+        }}
+      />
       {verbenMoeglich(ws.meta) && (
         <VerbEinfuegenDialog
           opened={Boolean(verbStelle)}

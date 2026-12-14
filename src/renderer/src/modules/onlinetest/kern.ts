@@ -22,7 +22,7 @@ import { abkuerzungAus, abkVergleich, auchRichtigAus, platzhalterNormal } from '
 import type { Block, Variant } from '../vokabeltest/model/types'
 
 /** `streichen` (02.11.2026): Wörter eines Satzes antippen und durchstreichen – Wert = Stellen der Wörter („4,5"), `optionen` = Wörter */
-export type FeldArt = 'text' | 'langtext' | 'auswahl' | 'wahr' | 'streichen'
+export type FeldArt = 'text' | 'langtext' | 'auswahl' | 'wahr' | 'streichen' | 'gitter'
 
 export interface Feld {
   id: string
@@ -35,6 +35,8 @@ export interface Feld {
   anfang?: string
   /** Länge des Worts (Kreuzworträtsel) */
   laenge?: number
+  /** Wortgitter (14.12.2026, gestalteter Baustein): Buchstabenzeilen; Antwort = angetippte Zellen „r,c;r,c" */
+  raster?: string[]
 }
 
 /** Eine Teilaufgabe, wie sie die Lernenden sehen */
@@ -85,6 +87,8 @@ export type Loesung =
   | { art: 'lehrkraft'; frage: string; erwartung?: string }
   /** Mindmap: jedes erwartete Wort (des Astes) zählt – sonst prüft die KI */
   | { art: 'menge'; werte: string[]; gruppe: string; frage: string }
+  /** Wortgitter (14.12.2026): das Wort gilt als gefunden, wenn alle seine Zellen markiert sind; `erwartung` = das Wort */
+  | { art: 'zellen'; zellen: string[]; erwartung: string }
 
 export interface Einheit {
   id: string
@@ -119,19 +123,21 @@ const ARTIKEL = /^(to|a|an|the|le|la|les|l'|l’|l‘|lʼ|un|une|des|el|los|las|
  * „rosā" = „rosa", 07.10.2026) – NICHT die Groß-/Kleinschreibung
  */
 export function normalisiere(s: string): string {
-  return String(s ?? '')
-    .normalize('NFD')
-    .replace(/[̄̆]/g, '')
-    .normalize('NFC')
-    // Alle Apostroph-Zeichen wie im Vokabeltrainer (08.10.2026)
-    .replace(APOSTROPHE, "'")
-    .replace(/[“”„«»]/g, '"')
-    .replace(/[‐-―]/g, '-')
-    .replace(/­/g, '')
-    .replace(/\s+/g, ' ')
-    .trim()
-    .replace(/[.!?;,]+$/, '')
-    .trim()
+  return (
+    String(s ?? '')
+      .normalize('NFD')
+      .replace(/[̄̆]/g, '')
+      .normalize('NFC')
+      // Alle Apostroph-Zeichen wie im Vokabeltrainer (08.10.2026)
+      .replace(APOSTROPHE, "'")
+      .replace(/[“”„«»]/g, '"')
+      .replace(/[‐-―]/g, '-')
+      .replace(/­/g, '')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .replace(/[.!?;,]+$/, '')
+      .trim()
+  )
 }
 
 /** Lösungsalternativen aus der Lösung („sth / something", „colour; color", „but (also)") */
@@ -241,7 +247,10 @@ export function onlineFassung(variante: Variant): OnlineFassung {
              * falsche Wort (auch mehrteilig, „take up") wird durchgestrichen, das richtige ins Feld geschrieben. Ein Punkt
              * für beides zusammen – wie auf dem Blatt („cross it out and write the correct word").
              */
-            const woerter = (x: string): string[] => String(x ?? '').split(/\s+/).filter(Boolean)
+            const woerter = (x: string): string[] =>
+              String(x ?? '')
+                .split(/\s+/)
+                .filter(Boolean)
             const vorW = woerter(s0.before)
             const falschW = woerter(it.hint ?? '')
             const alle = [...vorW, ...falschW, ...woerter(s0.after)]
@@ -261,7 +270,12 @@ export function onlineFassung(variante: Variant): OnlineFassung {
             a.eintraege.push({
               einheit: f,
               felder: [
-                { id: fx, art: 'streichen', beschriftung: 'Falsches Wort antippen (durchstreichen)', optionen: alle.map((w, i) => ({ wert: String(i), text: w })) },
+                {
+                  id: fx,
+                  art: 'streichen',
+                  beschriftung: 'Falsches Wort antippen (durchstreichen)',
+                  optionen: alle.map((w, i) => ({ wert: String(i), text: w }))
+                },
                 { id: f, art: 'text', beschriftung: 'richtiges Wort' }
               ]
             })
@@ -352,12 +366,18 @@ export function onlineFassung(variante: Variant): OnlineFassung {
             const satz = `${f}:satz`
             loesungen[f] = {
               art: 'ki',
-              frage: frage(it.prompt, 'TEIL 1 von 2 – nur die geprüfte Vokabel: Ist das gesuchte Wort richtig gewählt und richtig geschrieben? Fehler im übrigen Satz zählen hier nicht.'),
+              frage: frage(
+                it.prompt,
+                'TEIL 1 von 2 – nur die geprüfte Vokabel: Ist das gesuchte Wort richtig gewählt und richtig geschrieben? Fehler im übrigen Satz zählen hier nicht.'
+              ),
               erwartung: it.modelAnswer
             }
             loesungen[satz] = {
               art: 'ki',
-              frage: frage(it.prompt, 'TEIL 2 von 2 – der übrige Satz: Ist die Übersetzung abgesehen von der geprüften Vokabel sprachlich korrekt und vollständig?'),
+              frage: frage(
+                it.prompt,
+                'TEIL 2 von 2 – der übrige Satz: Ist die Übersetzung abgesehen von der geprüften Vokabel sprachlich korrekt und vollständig?'
+              ),
               erwartung: it.modelAnswer
             }
             einheit(f, [f], wort)
@@ -580,6 +600,10 @@ export type Bewertung = Record<string, EinheitBewertung>
 export function feldAutomatisch(l: Loesung, antwort: string, bereitsGezaehlt?: Set<string>): { ok: boolean | null; hinweis?: string } {
   const a = String(antwort ?? '')
   if (l.art === 'auswahl') return { ok: a === l.wert }
+  if (l.art === 'zellen') {
+    const an = new Set(a.split(';').filter(Boolean))
+    return { ok: l.zellen.length > 0 && l.zellen.every((z) => an.has(z)) }
+  }
   if (l.art === 'genau') {
     const v = vergleiche(a, l.werte, l.artikelFrei)
     if (v === 'nurGross') return { ok: false, hinweis: 'nur Groß-/Kleinschreibung abweichend – bitte prüfen' }
@@ -663,7 +687,11 @@ export function antwortAlsText(antwort: string | undefined, optionen?: { wert: s
   const a = String(antwort ?? '')
   if (!a) return ''
   // Durchgestrichene Wörter („4,5" → „take up", 02.11.2026)
-  if (optionen && /^\d+(,\d+)+$/.test(a)) return a.split(',').map((i) => optionen.find((o) => o.wert === i)?.text ?? i).join(' ')
+  if (optionen && /^\d+(,\d+)+$/.test(a))
+    return a
+      .split(',')
+      .map((i) => optionen.find((o) => o.wert === i)?.text ?? i)
+      .join(' ')
   return optionen?.find((o) => o.wert === a)?.text ?? a
 }
 
@@ -673,8 +701,12 @@ export function antwortAlsText(antwort: string | undefined, optionen?: { wert: s
  * bleibt auf beiden Seiten; Groß-/Kleinschreibung und Satzzeichen am Rand zählen beim Vergleich nicht.
  */
 export function falschesWortKern(falsch: string, richtig: string): { vorne: number; hinten: number; falsch: string; richtig: string } {
-  const f = String(falsch ?? '').split(/\s+/).filter(Boolean)
-  const r = String(richtig ?? '').split(/\s+/).filter(Boolean)
+  const f = String(falsch ?? '')
+    .split(/\s+/)
+    .filter(Boolean)
+  const r = String(richtig ?? '')
+    .split(/\s+/)
+    .filter(Boolean)
   const gleich = (a: string, b: string): boolean => normalisiere(a).replace(/[.,;:!?]+$/, '') === normalisiere(b).replace(/[.,;:!?]+$/, '')
   let vorne = 0
   while (vorne < f.length - 1 && vorne < r.length - 1 && gleich(f[vorne], r[vorne])) vorne++
@@ -696,6 +728,7 @@ export function loesungAlsText(l: Loesung | undefined, optionen?: { wert: string
   if (l.art === 'auswahl') return antwortAlsText(l.wert, optionen) || l.wert
   if (l.art === 'ki') return l.erwartung ? `z. B. ${l.erwartung}` : ''
   if (l.art === 'menge') return l.werte.join(', ')
+  if (l.art === 'zellen') return l.erwartung
   return l.erwartung ? `z. B. ${l.erwartung}` : ''
 }
 

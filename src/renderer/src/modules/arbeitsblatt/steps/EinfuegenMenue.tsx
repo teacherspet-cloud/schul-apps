@@ -1,5 +1,5 @@
 import { ActionIcon, Menu, Tooltip } from '@mantine/core'
-import { IconClipboard, IconPlus, IconRowInsertBottom, IconRowInsertTop, IconSparkles } from '@tabler/icons-react'
+import { IconBookmark, IconClipboard, IconPlus, IconRowInsertBottom, IconRowInsertTop, IconSparkles } from '@tabler/icons-react'
 import { EINFUEGBARE_LABELS } from '../model/factory'
 import type { WsBlockType } from '../model/types'
 
@@ -15,7 +15,8 @@ export function EinfuegenUntermenue({
   onWaehlen,
   onVerben,
   onEigener,
-  onLeer
+  onLeer,
+  onVorlagen
 }: {
   titel: 'Darüber einfügen' | 'Darunter einfügen'
   onWaehlen: (typ: WsBlockType) => void
@@ -25,6 +26,8 @@ export function EinfuegenUntermenue({
   onEigener?: () => void
   /** Einfüge-Baustein (14.12.2026): leerer Baustein, in den Material kopiert wird */
   onLeer?: () => void
+  /** Meine Bausteine (14.12.2026, Etappe 3): gespeicherte Vorlagen und die der Fachschaft */
+  onVorlagen?: () => void
 }): React.JSX.Element {
   return (
     <Menu.Sub position="left-start">
@@ -42,7 +45,12 @@ export function EinfuegenUntermenue({
             Leerer Baustein zum Einfügen …
           </Menu.Item>
         )}
-        {(onEigener || onLeer) && <Menu.Divider />}
+        {onVorlagen && (
+          <Menu.Item leftSection={<IconBookmark size={14} />} onClick={onVorlagen} data-menue-vorlagen>
+            Aus meinen Bausteinen …
+          </Menu.Item>
+        )}
+        {(onEigener || onLeer || onVorlagen) && <Menu.Divider />}
         {Object.entries(EINFUEGBARE_LABELS).map(([typ, label]) => (
           <Menu.Item key={typ} onClick={() => onWaehlen(typ as WsBlockType)}>
             {label}

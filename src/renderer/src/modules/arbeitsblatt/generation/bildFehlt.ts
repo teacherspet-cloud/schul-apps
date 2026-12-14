@@ -17,6 +17,7 @@
 import type { ImageBlock, Sheet, TaskBlock, Worksheet, WsBlock } from '../model/types'
 import { refOf, verschluesseleMaterialverweise, wandleTexte } from '../didactics/integrity'
 import { hilfenZuordnung, verweiseUmschreiben } from '../didactics/aufgabenVerweise'
+import { istNummeriert } from '../model/gestaltet'
 
 export const BILD_FEHLT = 'Bild fehlt – Aufgabe angepasst'
 
@@ -92,7 +93,7 @@ export function blattOhneFehlendeBilder(sheet: Sheet): { sheet: Sheet; bericht: 
   // Aufgabennummern VOR dem Herausnehmen (für Hilfen und Verweise „Aufgabe 4")
   const alteNummer = new Map<string, number>()
   let n = 0
-  for (const b of blocks) if (b.type === 'task') alteNummer.set(b.id, ++n)
+  for (const b of blocks) if (istNummeriert(b)) alteNummer.set(b.id, ++n)
   const hilfen = hilfenZuordnung({ blocks })
 
   const gestrichen = new Set<string>()
@@ -135,7 +136,9 @@ export function blattOhneFehlendeBilder(sheet: Sheet): { sheet: Sheet; bericht: 
         ? `${BILD_FEHLT}: ${ohne} Teilaufgabe(n) zum fehlenden Bild „${name}" entfernt – bitte prüfen oder ein Bild einfügen.`
         : `${BILD_FEHLT}: Verweis auf das fehlende Bild „${name}" entfernt – bitte prüfen oder ein Bild einfügen.`
       bericht.angepasst++
-      bericht.hinweise.push(`${BILD_FEHLT}: ${aufgabenName(b as TaskBlock, nr)} – ${ohne ? `${ohne} Teilaufgabe(n) entfernt` : 'Verweis entfernt'} (Bild „${name}").`)
+      bericht.hinweise.push(
+        `${BILD_FEHLT}: ${aufgabenName(b as TaskBlock, nr)} – ${ohne ? `${ohne} Teilaufgabe(n) entfernt` : 'Verweis entfernt'} (Bild „${name}").`
+      )
       return { ...sauber, parts: teile, warnings: [...(sauber.warnings ?? []), hinweis] }
     })
   }

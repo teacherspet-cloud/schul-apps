@@ -16,7 +16,8 @@ import { objekteSvg, type BlattObjekt } from '@shared/blattObjekte'
 import { fundstellen, ANMERKUNG_FARBE, type Anmerkung } from './blattKorrektur'
 
 /** Alle Eingabestellen eines Blatts (Reihenfolge = Index `el` der Felder) */
-export const FELDER = '.ws-line, .ws-label-line, .ws-check:not(.ws-check-demo), .ws-gap, .ws-space, .ws-workspace, .ws-box, .ws-tf-cell, .ws-cell-empty'
+export const FELDER =
+  '.ws-line, .ws-label-line, .ws-check:not(.ws-check-demo), .ws-gap, .ws-space, .ws-workspace, .ws-box, .ws-tf-cell, .ws-cell-empty, [data-feld-luecke], [data-feld-flaeche]'
 export const SCHRIFT = '"Segoe Print", "Comic Sans MS", system-ui, sans-serif'
 const BLAU = '#1d4ed8'
 
@@ -191,7 +192,9 @@ export async function druckfassung(
         if (!linie || z.ende <= z.start) return
         linie.style.position = 'relative'
         const span = klon.ownerDocument.createElement('span')
-        span.style.cssText = `position:absolute;left:3px;bottom:${Math.round(abstand * 0.14)}px;white-space:pre;color:${BLAU};font-family:${SCHRIFT};font-size:${schriftgroesse(abstand)}px;line-height:1.2`
+        span.style.cssText = `position:absolute;left:3px;bottom:${Math.round(
+          abstand * 0.14
+        )}px;white-space:pre;color:${BLAU};font-family:${SCHRIFT};font-size:${schriftgroesse(abstand)}px;line-height:1.2`
         span.appendChild(markiert(klon.ownerDocument, wert, z.start, z.ende, treffer))
         linie.appendChild(span)
       })
@@ -223,7 +226,9 @@ export async function druckfassung(
     const div = klon.ownerDocument.createElement('div')
     if (f.art === 'kreuz') {
       div.textContent = '✗'
-      div.style.cssText = `position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:${BLAU};font-weight:700;font-size:${Math.min(f.w, f.h) * 0.9}px;line-height:1`
+      div.style.cssText = `position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:${BLAU};font-weight:700;font-size:${
+        Math.min(f.w, f.h) * 0.9
+      }px;line-height:1`
     } else {
       div.textContent = wert
       const einzeilig = f.art === 'luecke' || f.art === 'zeilen' || f.art === 'text'

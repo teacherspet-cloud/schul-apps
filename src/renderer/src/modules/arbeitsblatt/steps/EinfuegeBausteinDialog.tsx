@@ -8,6 +8,8 @@ import { eingefuegtOptimieren, type OptimierZiel } from '../generation/generate'
 import { BLOCK_LABELS } from '../model/factory'
 import type { ImageBlock, Sheet, Worksheet, WsBlock } from '../model/types'
 import { BlattVorschau } from '../render/BlattVorschau'
+import { VorlageSpeichernKnopf } from './BausteinVorlagen'
+import type { VorlagenProgramm } from '@shared/bausteinVorlagen'
 import type { EinfuegeStelleWahl } from './EigenerBausteinDialog'
 
 /**
@@ -101,10 +103,13 @@ export function EinfuegeBausteinDialog({
   stelle,
   profile,
   vorgabe,
+  programm = 'arbeitsblatt',
   onClose,
   onEinfuegen
 }: {
   opened: boolean
+  /** Etappe 4: Prüfungsregeln beim Optimieren in Klassenarbeit, Lernzielkontrolle, Grammatiktest */
+  programm?: VorlagenProgramm
   ws: Worksheet
   sheet: Sheet
   stelle: EinfuegeStelleWahl | null
@@ -158,7 +163,13 @@ export function EinfuegeBausteinDialog({
     if (!bausteine || !stelle) return
     setLaeuft('ki')
     try {
-      const e = await eingefuegtOptimieren(ws, sheet, { bausteine, ziele, anweisung: extra ?? anweisung, ...stelle }, profile, window.api.ai.structured)
+      const e = await eingefuegtOptimieren(
+        ws,
+        sheet,
+        { bausteine, ziele, anweisung: extra ?? anweisung, ...stelle, programm },
+        profile,
+        window.api.ai.structured
+      )
       setBausteine(e.bausteine)
       setHinweis(e.hinweis)
       setAnweisung('')
@@ -346,6 +357,7 @@ export function EinfuegeBausteinDialog({
               )}
             </Group>
             <Group gap="xs">
+              <VorlageSpeichernKnopf bausteine={bausteine} wunsch="" ws={ws} programm={programm} />
               <Button
                 variant="light"
                 leftSection={<IconSparkles size={16} />}

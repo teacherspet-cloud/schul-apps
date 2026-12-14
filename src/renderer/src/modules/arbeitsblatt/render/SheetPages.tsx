@@ -10,7 +10,17 @@ import type { Sheet, TextBlock, Worksheet, WorksheetMeta, WsBlock } from '../mod
 import { BlockView, SeitenFussnoten } from './BlockView'
 import { subjectById } from '../model/subjects'
 import { contentInsets, PageFrame, PageInfo } from './PageFrame'
-import { bindeKurzeTabellen, bindeTextzeilen, MeasuredItem, notenHoehe, PagePlan, paginateDicht, PlacedItem, tabelleZusammenhalten, VERDICHTEN_BAUSTEIN } from './paginate'
+import {
+  bindeKurzeTabellen,
+  bindeTextzeilen,
+  MeasuredItem,
+  notenHoehe,
+  PagePlan,
+  paginateDicht,
+  PlacedItem,
+  tabelleZusammenhalten,
+  VERDICHTEN_BAUSTEIN
+} from './paginate'
 import { WsContext, WsContextValue, WsMode, isEditMode, isKeyMode } from './WsContext'
 import { DEFAULT_CITATION_STYLE, formatCitation } from '../../../shared/citation'
 import type { CitationStyle } from '@shared/types'
@@ -35,6 +45,7 @@ import { linieMmFuerMeta, schreibRegelFuerMeta } from '../didactics/schreibraum'
 // Ansichten vor dem Editor – etwa der Live-Vorschau einer entstehenden Klassenarbeit – völlig unformatiert.
 import './ws.css'
 import { ZEILE_STANDARD } from './satzmasse'
+import { istNummeriert } from '../model/gestaltet'
 
 export function profileFromMeta(meta: WorksheetMeta): LearnerProfile {
   return buildLearnerProfile(
@@ -114,7 +125,7 @@ export function zurAnzeige(sheet: Sheet): Sheet {
 export function taskNumbersFor(sheet: Sheet): Map<string, number> {
   const map = new Map<string, number>()
   let n = 0
-  for (const b of sheet.blocks) if (b.type === 'task') map.set(b.id, ++n)
+  for (const b of sheet.blocks) if (istNummeriert(b)) map.set(b.id, ++n)
   return map
 }
 
@@ -200,7 +211,7 @@ export function contextFor(ws: Worksheet, sheet: Sheet, mode: WsMode, extra: Par
       zielsprache: subjectById(ws.meta.subjectId).foreignLanguage,
       cefr: ws.meta.cefrLevel,
       anrede: anredeFuerMeta(ws.meta) === 'sie' ? 'sie' : 'du',
-      aufgabenSprache: anweisungenDeutsch(ws.meta) ? 'de' : (subjectById(ws.meta.subjectId).foreignLanguage ?? 'de')
+      aufgabenSprache: anweisungenDeutsch(ws.meta) ? 'de' : subjectById(ws.meta.subjectId).foreignLanguage ?? 'de'
     },
     blattBausteine: sheet.blocks,
     // Ablauf des Hörteils nach Land und Stufe (01.10.2026) – Bearbeitungszeit im Lehrkraft-Teil
@@ -430,39 +441,39 @@ export function SheetPages({
                     return <div key={`frei-${b.id}`}>{box}</div>
                   })}
                 <SeitenVerdichtung massstab={page.massstab}>
-                {page.items.map((placed) => {
-                  const block = byId.get(placed.id)
-                  if (!block) return null
-                  const side = placed.continued ? undefined : sides.get(placed.id)
-                  const content = (
-                    <>
-                      {side && (
-                        <div className={`ws-side-image ${side.at === 'left' ? 'ws-side-left' : ''}${side.quer ? ' ws-side-quer' : ''}`}>
-                          {/*
+                  {page.items.map((placed) => {
+                    const block = byId.get(placed.id)
+                    if (!block) return null
+                    const side = placed.continued ? undefined : sides.get(placed.id)
+                    const content = (
+                      <>
+                        {side && (
+                          <div className={`ws-side-image ${side.at === 'left' ? 'ws-side-left' : ''}${side.quer ? ' ws-side-quer' : ''}`}>
+                            {/*
                       Auch der seitlich stehende Baustein braucht seinen eigenen Griff – sonst
                       ließe sich ausgerechnet das Bild bzw. die Tabelle neben der Aufgabe als
                       Einziges nicht anfassen.
                     */}
-                          {wrapBlock ? wrapBlock(side.block, { id: side.block.id }, <BlockView block={side.block} />) : <BlockView block={side.block} />}
-                        </div>
-                      )}
-                      <BlockView block={block} placed={placed} />
-                    </>
-                  )
-                  // `data-fluss`: Stücke im Satz – Ziel beim Verschieben im Fluss (BausteinRahmen `imFluss`)
-                  return wrapBlock ? (
-                    <div key={`${placed.id}-${placed.from ?? 0}`} data-fluss={placed.id} data-fortsetzung={placed.continued ? '' : undefined}>
-                      {wrapBlock(block, placed, content)}
-                    </div>
-                  ) : (
-                    // Auch im Druck mit Kennung: der Onlinetest schneidet daraus das Material aus (onlinetest/kernBlatt.ts, 05.10.2026)
-                    <div key={`${placed.id}-${placed.from ?? 0}`} className="ws-flow" data-fluss={placed.id}>
-                      {content}
-                    </div>
-                  )
-                })}
-                {/* Fußnoten dieser Seite (Blattoptionen „Fußnoten", 01.10.2026) – nur die Anmerkungen der Wörter auf ihr */}
-                {context.anmerkungsArt === 'fussnoten' && <SeitenFussnoten gruppen={fussnotenDerSeite(page, byId)} />}
+                            {wrapBlock ? wrapBlock(side.block, { id: side.block.id }, <BlockView block={side.block} />) : <BlockView block={side.block} />}
+                          </div>
+                        )}
+                        <BlockView block={block} placed={placed} />
+                      </>
+                    )
+                    // `data-fluss`: Stücke im Satz – Ziel beim Verschieben im Fluss (BausteinRahmen `imFluss`)
+                    return wrapBlock ? (
+                      <div key={`${placed.id}-${placed.from ?? 0}`} data-fluss={placed.id} data-fortsetzung={placed.continued ? '' : undefined}>
+                        {wrapBlock(block, placed, content)}
+                      </div>
+                    ) : (
+                      // Auch im Druck mit Kennung: der Onlinetest schneidet daraus das Material aus (onlinetest/kernBlatt.ts, 05.10.2026)
+                      <div key={`${placed.id}-${placed.from ?? 0}`} className="ws-flow" data-fluss={placed.id}>
+                        {content}
+                      </div>
+                    )
+                  })}
+                  {/* Fußnoten dieser Seite (Blattoptionen „Fußnoten", 01.10.2026) – nur die Anmerkungen der Wörter auf ihr */}
+                  {context.anmerkungsArt === 'fussnoten' && <SeitenFussnoten gruppen={fussnotenDerSeite(page, byId)} />}
                 </SeitenVerdichtung>
               </WsContext.Provider>
             </PageFrame>
@@ -813,9 +824,9 @@ function linienAuffuellen(
       // Auf einem Folgestück zählt der Fortsetzungshinweis mit – sonst fällt die Auffüllung zu groß aus; der Fuß nur beim letzten Stück
       return (
         summe +
-        (von === 0 ? (m.headHeight ?? 0) : (m.continuedHead ?? 0)) +
+        (von === 0 ? m.headHeight ?? 0 : m.continuedHead ?? 0) +
         m.units.slice(von, bis).reduce((a, b) => a + b, 0) +
-        (bis >= m.units.length ? (m.footHeight ?? 0) : 0)
+        (bis >= m.units.length ? m.footHeight ?? 0 : 0)
       )
     }, 0)
     // Fußnoten unten auf dieser Seite (samt Linie) nehmen den Schreiblinien ebenfalls Platz
@@ -1290,13 +1301,13 @@ export function useSheetLayouts(ws: Worksheet | null, logo: string | null, schoo
              */
             unitLines:
               block?.type === 'text' && block.lineNumbers
-                ? (zeilen?.lines ??
+                ? zeilen?.lines ??
                   unitEls.map((u) => {
                     if (u.classList.contains('ws-glossary')) return 0
                     const zeile = parseFloat(getComputedStyle(u).lineHeight) || fontPx * 1.5
                     // Die Höhe des Absatzes selbst – `units` enthält den Abstand zum nächsten mit
                     return Math.max(1, Math.round(u.getBoundingClientRect().height / zeile))
-                  }))
+                  })
                 : undefined,
             /*
              * KEIN `keepTogether` mehr (01.10.2026). Bis dahin wanderte jeder teilbare Baustein,
@@ -1333,7 +1344,7 @@ export function useSheetLayouts(ws: Worksheet | null, logo: string | null, schoo
         linienHoehePx(ws.meta)
       )
       // Stücke der Materialtexte von Zeilen zurück auf Absätze – erst ganz zum Schluss, alles davor rechnet in Einheiten
-      next.set(k,aufTextAbsaetze(mitSpalten(plaene, spaltenJe, items), zeilenKarten))
+      next.set(k, aufTextAbsaetze(mitSpalten(plaene, spaltenJe, items), zeilenKarten))
     }
     setLayouts(next)
   }, [ws, variants, logo, schoolName, tick, abzug])

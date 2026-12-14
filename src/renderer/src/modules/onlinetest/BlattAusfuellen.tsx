@@ -37,7 +37,19 @@ import {
   Title,
   Tooltip
 } from '@mantine/core'
-import { IconArrowLeft, IconDownload, IconEye, IconHelp, IconLayoutSidebarRight, IconMessageCircle, IconMessageDots, IconPrinter, IconSend, IconShare, IconZoomIn } from '@tabler/icons-react'
+import {
+  IconArrowLeft,
+  IconDownload,
+  IconEye,
+  IconHelp,
+  IconLayoutSidebarRight,
+  IconMessageCircle,
+  IconMessageDots,
+  IconPrinter,
+  IconSend,
+  IconShare,
+  IconZoomIn
+} from '@tabler/icons-react'
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { notenvorschlag } from '@shared/diktat'
 import DiktatAbspieler, { diktatToeneAus } from './DiktatAbspieler'
@@ -426,17 +438,17 @@ function messen(doc: Document): { felder: Feld[]; seiten: Seite[]; aufgaben: Auf
       // Zuordnen und Ordnen: Buchstabe bzw. Nummer eintragen, nicht ankreuzen (08.10.2026)
       const zuordnen = el.matches('.ws-box') && Boolean(el.closest('.ws-match-box'))
       const ordnen = el.matches('.ws-box') && Boolean(el.closest('.ws-order-row'))
-      const art: BlattFeldArt = el.matches('.ws-gap')
+      const art: BlattFeldArt = el.matches('.ws-gap, [data-feld-luecke]')
         ? 'luecke'
         : zuordnen || ordnen
-          ? 'text'
-          : el.matches('.ws-check, .ws-tf-cell') || (el.matches('.ws-box') && b.width < 40 && b.height < 40)
-            ? 'kreuz'
-            : el.matches('.ws-space, .ws-workspace, .ws-cell-empty')
-              ? 'flaeche'
-              : el.matches('.ws-box')
-                ? 'text'
-                : 'zeilen'
+        ? 'text'
+        : el.matches('.ws-check, .ws-tf-cell') || (el.matches('.ws-box') && b.width < 40 && b.height < 40)
+        ? 'kreuz'
+        : el.matches('.ws-space, .ws-workspace, .ws-cell-empty, [data-feld-flaeche]')
+        ? 'flaeche'
+        : el.matches('.ws-box')
+        ? 'text'
+        : 'zeilen'
       const zeile = el.closest('li, tr, .ws-mc-option, .ws-tf-row, p') as HTMLElement | null
       const li = el.getAttribute('data-li')
       let bezug: string | undefined
@@ -452,7 +464,9 @@ function messen(doc: Document): { felder: Feld[]; seiten: Seite[]; aufgaben: Auf
         beschriftung = text(el.closest('.ws-order-row'))
       } else if (n > 0 && option) {
         const buchstabe = /^([a-z])\)/.exec(text(option.querySelector('.ws-mc-letter')))
-        const k = buchstabe ? buchstabe[1].charCodeAt(0) - 97 : [...(option.parentElement?.children ?? [])].filter((c) => c.matches('.ws-mc-option')).indexOf(option)
+        const k = buchstabe
+          ? buchstabe[1].charCodeAt(0) - 97
+          : [...(option.parentElement?.children ?? [])].filter((c) => c.matches('.ws-mc-option')).indexOf(option)
         bezug = `${teil}.mc.${k}`
         // Kästchen-Text für die KI (08.10.2026): Frage der Fragenreihe bzw. Teilaufgabe und die Möglichkeit wie auf dem Blatt
         const frage = text(option.closest('td')?.querySelector('.ws-mc-question'))
@@ -555,7 +569,17 @@ function messen(doc: Document): { felder: Feld[]; seiten: Seite[]; aufgaben: Auf
   // Bilder zum Vergrößern und Markieren (25.10.2026, shared/blattBilder.ts – dieselbe Auswahl wie am Server)
   const bilder: BildLage[] = blattBilder(doc).map((b, i) => {
     const r = b.el.getBoundingClientRect()
-    return { id: `b${i}`, seite: b.seite, x: r.left, y: r.top, w: r.width, h: r.height, src: b.el.currentSrc || b.el.src, natW: b.el.naturalWidth, natH: b.el.naturalHeight }
+    return {
+      id: `b${i}`,
+      seite: b.seite,
+      x: r.left,
+      y: r.top,
+      w: r.width,
+      h: r.height,
+      src: b.el.currentSrc || b.el.src,
+      natW: b.el.naturalWidth,
+      natH: b.el.naturalHeight
+    }
   })
   // Materialien mit Nummer (02.12.2026): Was in einer Zeichenfläche „M3" eingezeichnet wird, gehört zu der Aufgabe, die
   // auf M3 verweist – auch wenn die Fläche auf der nächsten Seite oder über der Aufgabe steht (aufgabePruefen)
@@ -571,7 +595,6 @@ function messen(doc: Document): { felder: Feld[]; seiten: Seite[]; aufgaben: Auf
   )
   return { felder: ohneDoppelte, seiten, aufgaben, bilder, materialien }
 }
-
 
 export default function BlattAusfuellen({ id }: { id: string }): React.JSX.Element {
   const [d, setD] = useState<BlattDaten | null | undefined>(undefined)
@@ -625,7 +648,14 @@ function AusfuellenInnen({ d, lehrkraft, probe }: { d: BlattDaten; lehrkraft?: {
   const imOrdner = Boolean(ordnerBlatt)
   // Zwei-Finger-Zoom und Zoom-Knöpfe am Handy/iPad (25.10.2026, Wunsch der Lehrkraft) – shared/touch/zoom.tsx
   const [tinte, setTinte] = useState<Record<string, string>>(d.tinte)
-  const [gemessen, setGemessen] = useState<{ felder: Feld[]; seiten: Seite[]; aufgaben: AufgabeInfo[]; bilder: BildLage[]; materialien?: MaterialLage[]; hoehe: number } | null>(null)
+  const [gemessen, setGemessen] = useState<{
+    felder: Feld[]
+    seiten: Seite[]
+    aufgaben: AufgabeInfo[]
+    bilder: BildLage[]
+    materialien?: MaterialLage[]
+    hoehe: number
+  } | null>(null)
   // Bild bildschirmfüllend mit Werkzeugen (25.10.2026): Nummer des geöffneten Bilds
   const [bildOffen, setBildOffen] = useState<number | null>(null)
   const [breite, setBreite] = useState(BREITE)
@@ -806,7 +836,7 @@ function AusfuellenInnen({ d, lehrkraft, probe }: { d: BlattDaten; lehrkraft?: {
 
   // Breite des Geräts → Maßstab
   useEffect(() => {
-    const el = ansicht === 'blatt' ? (messRahmen.current ?? rahmen.current) : rahmen.current
+    const el = ansicht === 'blatt' ? messRahmen.current ?? rahmen.current : rahmen.current
     if (!el) return
     const ro = new ResizeObserver(() => setBreite(el.clientWidth))
     ro.observe(el)
@@ -887,7 +917,8 @@ function AusfuellenInnen({ d, lehrkraft, probe }: { d: BlattDaten; lehrkraft?: {
   // Wörterbuch (27.11.2026): Buch-Knopf in der Werkzeugleiste, nur wenn die Lehrkraft eines freigeschaltet hat
   const [woerterbuchAuf, setWoerterbuchAuf] = useState(false)
   const woerterbuecher = d.einstellungen.woerterbuecher ?? []
-  const woerterbuchKnopf = woerterbuecher.length && !lehrkraft ? <WoerterbuchKnopf offen={woerterbuchAuf} umschalten={() => setWoerterbuchAuf((x) => !x)} /> : null
+  const woerterbuchKnopf =
+    woerterbuecher.length && !lehrkraft ? <WoerterbuchKnopf offen={woerterbuchAuf} umschalten={() => setWoerterbuchAuf((x) => !x)} /> : null
   const notizrandSchalter = (
     <Tooltip label={notizrandAn ? 'Notizrand ausblenden' : 'Notizrand neben dem Blatt einblenden'}>
       <ActionIcon
@@ -1146,7 +1177,10 @@ function AusfuellenInnen({ d, lehrkraft, probe }: { d: BlattDaten; lehrkraft?: {
       const dateiname = `${d.titel.replace(/[\\/:*?"<>|]+/g, '-')}.pdf`
       if (art === 'drucken') {
         const { druckeMitKnopf } = await import('../../shared/export/druckImDokument')
-        await druckeMitKnopf(blob.arrayBuffer().then((b) => new Uint8Array(b)), dateiname)
+        await druckeMitKnopf(
+          blob.arrayBuffer().then((b) => new Uint8Array(b)),
+          dateiname
+        )
         return
       }
       const url = URL.createObjectURL(blob)
@@ -1216,8 +1250,8 @@ function AusfuellenInnen({ d, lehrkraft, probe }: { d: BlattDaten; lehrkraft?: {
   // Ampel auch ohne „prüfen lassen", sobald es Hinweise vom Einreichen gibt (08.10.2026)
   const ampeln =
     d.einstellungen.aufgabenFeedback || Object.values(aufgabenFb).some((l) => l?.length)
-    ? Object.fromEntries(alleAufgaben.map((a) => [a.nr, ampelVon(aufgabenFb[String(a.nr)], frei.includes(a.nr))]))
-    : null
+      ? Object.fromEntries(alleAufgaben.map((a) => [a.nr, ampelVon(aufgabenFb[String(a.nr)], frei.includes(a.nr))]))
+      : null
   useEffect(() => {
     const doc = iframe.current?.contentDocument
     if (!doc || !gemessen) return
@@ -1240,429 +1274,451 @@ function AusfuellenInnen({ d, lehrkraft, probe }: { d: BlattDaten; lehrkraft?: {
         )
       }
     >
-    <Stack data-blatt-ausfuellen>
-      {/* Diktat (26.11.2026): Abspieler schwebt unten links – beim Schreiben bleibt er im Blick (nicht für die Lehrkraft) */}
-      {!lehrkraft && diktatToene.length > 0 && (
-        <div style={{ position: 'fixed', left: 16, bottom: 96, zIndex: 40, maxWidth: 'calc(100vw - 32px)', boxShadow: '0 4px 16px rgba(0,0,0,.18)', borderRadius: 8 }}>
-          <DiktatAbspieler ton={diktatToene[0]} />
-        </div>
-      )}
-      {/* Stift-Diagnose (26.10.2026): nur mit ?diagnose=stift in der Adresse */}
-      {stiftDiagnoseAktiv() && <StiftDiagnose />}
-      {lehrkraft ? (
-        <Button variant="subtle" w="fit-content" leftSection={<IconArrowLeft size={16} />} px={4} onClick={lehrkraft.zurueck} data-blatt-lehrkraft-zurueck>
-          {d.id === 'vorschau' ? 'Zurück zum Blatt' : 'Zur Übersicht'}
-        </Button>
-      ) : reiheId ? (
-        // Blatt einer Unterrichtsreihe (08.10.2026): zurück zur Reihe statt zur Liste der Arbeitsblätter
-        <Button variant="light" component="a" href={`/s/r/${reiheId}`} w="fit-content" leftSection={<IconArrowLeft size={16} />} data-zur-reihe>
-          Zur Unterrichtsreihe
-        </Button>
-      ) : imOrdner ? null : (
-        <Button variant="subtle" component="a" href="/s/blaetter" w="fit-content" leftSection={<IconArrowLeft size={16} />} px={4}>
-          Arbeitsblätter
-        </Button>
-      )}
-      <Group justify="space-between" align="end">
-        <div>
-          <Title order={3}>{d.titel}</Title>
-          <Text size="sm" c="dimmed">
-            {genutzt ? `${genutzt}× eingereicht` : 'noch nicht eingereicht'}
-            {d.runden > 1 ? ` · ${d.runden}× möglich` : ''}
-            {!d.offen ? ' · abgeschlossen' : ''}
-            {/* Speicherhinweis oben (03.11.2026): die Leiste unten steht jetzt erst am Blattende */}
-            {schreibbar ? ' · ✓ wird automatisch gespeichert' : ''}
-          </Text>
-        </div>
-        <Group gap={6}>
-          <Button
-            size="xs"
-            variant="default"
-            leftSection={<IconDownload size={14} />}
-            loading={pdfLaeuft === 'speichern'}
-            disabled={!gemessen}
-            onClick={() => void pdf('speichern')}
-            data-blatt-speichern
+      <Stack data-blatt-ausfuellen>
+        {/* Diktat (26.11.2026): Abspieler schwebt unten links – beim Schreiben bleibt er im Blick (nicht für die Lehrkraft) */}
+        {!lehrkraft && diktatToene.length > 0 && (
+          <div
+            style={{
+              position: 'fixed',
+              left: 16,
+              bottom: 96,
+              zIndex: 40,
+              maxWidth: 'calc(100vw - 32px)',
+              boxShadow: '0 4px 16px rgba(0,0,0,.18)',
+              borderRadius: 8
+            }}
           >
-            Speichern
+            <DiktatAbspieler ton={diktatToene[0]} />
+          </div>
+        )}
+        {/* Stift-Diagnose (26.10.2026): nur mit ?diagnose=stift in der Adresse */}
+        {stiftDiagnoseAktiv() && <StiftDiagnose />}
+        {lehrkraft ? (
+          <Button variant="subtle" w="fit-content" leftSection={<IconArrowLeft size={16} />} px={4} onClick={lehrkraft.zurueck} data-blatt-lehrkraft-zurueck>
+            {d.id === 'vorschau' ? 'Zurück zum Blatt' : 'Zur Übersicht'}
           </Button>
-          {kannTeilen && (
+        ) : reiheId ? (
+          // Blatt einer Unterrichtsreihe (08.10.2026): zurück zur Reihe statt zur Liste der Arbeitsblätter
+          <Button variant="light" component="a" href={`/s/r/${reiheId}`} w="fit-content" leftSection={<IconArrowLeft size={16} />} data-zur-reihe>
+            Zur Unterrichtsreihe
+          </Button>
+        ) : imOrdner ? null : (
+          <Button variant="subtle" component="a" href="/s/blaetter" w="fit-content" leftSection={<IconArrowLeft size={16} />} px={4}>
+            Arbeitsblätter
+          </Button>
+        )}
+        <Group justify="space-between" align="end">
+          <div>
+            <Title order={3}>{d.titel}</Title>
+            <Text size="sm" c="dimmed">
+              {genutzt ? `${genutzt}× eingereicht` : 'noch nicht eingereicht'}
+              {d.runden > 1 ? ` · ${d.runden}× möglich` : ''}
+              {!d.offen ? ' · abgeschlossen' : ''}
+              {/* Speicherhinweis oben (03.11.2026): die Leiste unten steht jetzt erst am Blattende */}
+              {schreibbar ? ' · ✓ wird automatisch gespeichert' : ''}
+            </Text>
+          </div>
+          <Group gap={6}>
             <Button
               size="xs"
               variant="default"
-              leftSection={<IconShare size={14} />}
-              loading={pdfLaeuft === 'teilen'}
+              leftSection={<IconDownload size={14} />}
+              loading={pdfLaeuft === 'speichern'}
               disabled={!gemessen}
-              onClick={() => void pdf('teilen')}
-              data-blatt-exportieren
+              onClick={() => void pdf('speichern')}
+              data-blatt-speichern
             >
-              Exportieren
+              Speichern
             </Button>
-          )}
-          <Button
-            size="xs"
-            variant="default"
-            leftSection={<IconPrinter size={14} />}
-            loading={pdfLaeuft === 'drucken'}
-            disabled={!gemessen}
-            onClick={() => void pdf('drucken')}
-            data-blatt-drucken
-          >
-            Drucken
-          </Button>
-          <SegmentedControl
-            size="xs"
-            value={ansicht}
-            onChange={(v) => setAnsicht(v as 'blatt' | 'liste')}
-            data={[
-              { value: 'blatt', label: 'Blatt' },
-              { value: 'liste', label: 'Liste' }
-            ]}
-            data-ansicht
-          />
-        </Group>
-      </Group>
-
-      {teilBereit && (
-        <Modal opened onClose={() => setTeilBereit(null)} title="PDF ist fertig" size="sm" centered>
-          <Stack gap="sm">
-            <Text size="sm">Das Blatt kann jetzt an eine andere App gegeben werden, z. B. OneNote oder GoodNotes.</Text>
-            <Button leftSection={<IconShare size={16} />} onClick={() => void teilen(teilBereit)} data-teilen-jetzt>
-              Exportieren
+            {kannTeilen && (
+              <Button
+                size="xs"
+                variant="default"
+                leftSection={<IconShare size={14} />}
+                loading={pdfLaeuft === 'teilen'}
+                disabled={!gemessen}
+                onClick={() => void pdf('teilen')}
+                data-blatt-exportieren
+              >
+                Exportieren
+              </Button>
+            )}
+            <Button
+              size="xs"
+              variant="default"
+              leftSection={<IconPrinter size={14} />}
+              loading={pdfLaeuft === 'drucken'}
+              disabled={!gemessen}
+              onClick={() => void pdf('drucken')}
+              data-blatt-drucken
+            >
+              Drucken
             </Button>
-          </Stack>
-        </Modal>
-      )}
-      {loesungen && (
-        <Text size="sm" c="dimmed" data-loesung-hinweis>
-          Die Lösung steht jetzt an jeder Aufgabe – über das Sprechblasen-Symbol neben der Aufgabe bzw. in der Liste.
-        </Text>
-      )}
-      {letzte?.bogen && (
-        <Card withBorder padding="lg" data-blatt-bogen>
-          <Title order={4} mb="xs">
-            Feedback zu{lehrkraft ? 'r' : ' deiner'} {letzte.nr}. Einreichung
-          </Title>
-          <BogenAnsicht b={letzte.bogen} />
-          {offen && (
-            <Text size="sm" c="dimmed" mt="sm">
-              Du kannst das Blatt überarbeiten und noch {d.runden - genutzt}× einreichen.
-            </Text>
-          )}
-        </Card>
-      )}
-      {abgabeErgebnis.length > 0 && (
-        <Card withBorder padding="md" data-abgabe-ergebnis>
-          <Title order={5} mb={4}>
-            Deine Aufgaben nach dem Einreichen
-          </Title>
-          <Text size="xs" c="dimmed" mb="xs">
-            ✓ und ✗ stehen an deinen Kästchen und Lücken, die Hinweise auch direkt an jeder Aufgabe.
-          </Text>
-          {/* Kennzeichnung (22.10.2026, Art. 50 KI-VO) */}
-          <div style={{ marginBottom: 8 }}>
-            <KiMarke />
-          </div>
-          <Stack gap={6}>
-            {abgabeErgebnis.map(({ nr, e }) => (
-              <Group key={nr} gap="xs" wrap="nowrap" align="start" data-abgabe-aufgabe={nr} data-einschaetzung={e.einschaetzung}>
-                <Badge
-                  variant="filled"
-                  color={e.einschaetzung === 'sicher' ? 'green' : e.einschaetzung === 'teilweise' ? 'yellow' : 'red'}
-                  style={{ flexShrink: 0 }}
-                >
-                  Aufgabe {nr}
-                </Badge>
-                <Text size="sm" style={{ minWidth: 0, overflowWrap: 'anywhere' }}>
-                  {e.text}
-                </Text>
-              </Group>
-            ))}
-          </Stack>
-        </Card>
-      )}
-      {hilfe && <KrisenHilfe />}
-      {pruefHinweis && <Alert color="orange">{pruefHinweis}</Alert>}
-      {reiheId && genutzt > 0 && <ReiheWeiterNachBlatt zid={reiheId} blattId={d.id} stand={genutzt} />}
-      {fassungen.at(-1)?.fehler && (
-        <Alert color="orange">{fassungen.at(-1)!.fehler} Deine Lehrkraft sieht dein Blatt trotzdem.</Alert>
-      )}
-
-      {ansicht === 'blatt' && schreibbar && werkzeugeDa && (
-        <Werkzeugleiste
-          rueckgaengig={rueckgaengig}
-          wiederherstellen={wiederherstellen}
-          kannRueckgaengig={zurueck.current.length > 0}
-          kannWiederherstellen={vor.current.length > 0}
-          zirkelCm={zirkelCm}
-          setZirkelCm={setZirkelCm}
-          form={form}
-          setForm={setForm}
-          nurZeichnen={!d.einstellungen.stift}
-          werkzeug={werkzeug}
-          setWerkzeug={werkzeugWaehlen}
-          stiftFarbe={stiftFarbe}
-          setStiftFarbe={setStiftFarbe}
-          markerFarbe={markerFarbe}
-          setMarkerFarbe={setMarkerFarbe}
-          vorgaben={vorgaben}
-          setVorgabe={setVorgabe}
-          rechts={
-            <Group gap={4} wrap="nowrap" className="zoom-in-leiste">
-              {woerterbuchKnopf}
-              {notizrandSchalter}
-              {zoomKnoepfe}
-            </Group>
-          }
-        />
-      )}
-      {/* Ohne Werkzeugleiste (eingereicht/gesperrt, nur Ansehen): die Zoom-Knöpfe in einer eigenen, mitlaufenden Zeile */}
-      {ansicht === 'blatt' && !(schreibbar && werkzeugeDa) && (
-        <Group justify="flex-end" className="zoom-in-leiste" style={{ position: 'sticky', top: 8, zIndex: 30 }}>
-          {woerterbuchKnopf}
-          {(schreibbar || randNotizenDa) && notizrandSchalter}
-          {zoomKnoepfe}
-        </Group>
-      )}
-      {/* Stift-Einträge gehen als Seitenbild an die KI – Namen in Bildern erkennt der Namensfilter nicht (22.10.2026) */}
-      {ansicht === 'blatt' && schreibbar && werkzeugeDa && (d.feedback || d.einstellungen.aufgabenFeedback) && (
-        <Text size="xs" c="dimmed" data-bild-hinweis>
-          Bitte keine Namen oder Gesichter fotografieren oder zeichnen – was du mit dem Stift einträgst, sieht die KI als Bild.
-        </Text>
-      )}
-
-      {/* In der Listenansicht bleibt das Blatt unsichtbar da – sonst ließen sich die Felder nicht messen */}
-      {/* Mit dem Finger: Zwei-Finger-Zoom und Zoom-Knöpfe, das Blatt rollt dann seitwärts; am PC unverändert */}
-      {!gemessen && ansicht === 'blatt' && (
-        <Group gap="xs" c="dimmed" data-blatt-laedt>
-          <Loader size="sm" />
-          <Text size="sm" c="dimmed">
-            Blatt wird aufgebaut …
-          </Text>
-        </Group>
-      )}
-      <div ref={messRahmen} style={{ width: '100%' }}>
-      <div ref={zoomFlaeche} className="zoom-flaeche blatt-zoom" style={{ overflowX: zoom > 1 ? 'auto' : undefined, touchAction: 'pan-x pan-y' }} data-gezoomt={zoom > 1 || undefined} data-blatt-zoom={zoom.toFixed(2)}>
-      <div
-        ref={rahmen}
-        style={ansicht === 'blatt' ? { width: '100%' } : { width: dokBreite, position: 'absolute', left: -20000, top: 0, visibility: 'hidden' }}
-        aria-hidden={ansicht !== 'blatt'}
-      >
-        <div
-          ref={zoomInhalt}
-          style={{
-            width: (dokBreite + (spalte ? SPALTE : 0) + randExtra) * eff,
-            height: (gemessen?.hoehe ?? 1123) * eff,
-            position: 'relative',
-            overflow: 'hidden',
-            margin: '0 auto'
-          }}
-          data-blatt-massstab={eff.toFixed(3)}
-        >
-          <div style={{ width: dokBreite, transform: `scale(${eff})`, transformOrigin: 'top left', position: 'absolute', left: 0, top: 0 }}>
-            <iframe
-              ref={iframe}
-              title={d.titel}
-              srcDoc={d.html}
-              sandbox="allow-same-origin"
-              onLoad={geladen}
-              style={{ width: dokBreite, height: 1123, border: 0, display: 'block', pointerEvents: 'none', background: '#fff' }}
+            <SegmentedControl
+              size="xs"
+              value={ansicht}
+              onChange={(v) => setAnsicht(v as 'blatt' | 'liste')}
+              data={[
+                { value: 'blatt', label: 'Blatt' },
+                { value: 'liste', label: 'Liste' }
+              ]}
+              data-ansicht
             />
-            {gemessen && (
-              <SichtKontext.Provider value={sicht}>
-              <Ebene
-                grossKlein={grossKlein}
-                breite={dokBreite}
-                felder={felderSichtbar}
-                ampeln={ampeln}
-                seiten={gemessen.seiten}
-                aufgaben={aufgaben}
-                antworten={antworten}
-                setze={setze}
-                gesperrt={!schreibbar}
-                werkzeug={schreibbar && werkzeugeDa ? werkzeug : 'tastatur'}
-                form={form}
-                stiftFarbe={stiftFarbe}
-                markerFarbe={markerFarbe}
-                vorgaben={vorgaben}
-                objekte={objekte}
-                setObjekte={setObjekte}
-                wachsen={wachsen}
-                anmerkungen={anmerkungen}
-                tinte={tinte}
-                setTinte={(s, url) => tinteAendern(String(s), url)}
-                rueckgaengig={rueckgaengig}
-                zirkelCm={zirkelCm}
-                setZirkelCm={setZirkelCm}
-                pruefen={schreibbar && d.einstellungen.aufgabenFeedback ? aufgabePruefen : undefined}
-                marken={marken}
-                pruefFehler={pruefFehler}
-                laeuft={laeuft}
-                fb={aufgabenFb}
-                loesungen={loesungen}
-                loesungenAuf={loesungenAuf}
-                anmelden={tinteAnmelden}
-                runden={d.einstellungen.aufgabenRunden}
-                hilfen={hilfen}
-                hilfeOeffnen={hilfeOeffnen}
-                bilder={gemessen.bilder}
-                bildOeffnen={setBildOffen}
-                bildMarkiert={(b, i) => Boolean(tinte[bildTinteSchluessel(b.id)]) || objekte.some((o) => o.s === BILD_SEITE + i)}
-              />
-              </SichtKontext.Provider>
+          </Group>
+        </Group>
+
+        {teilBereit && (
+          <Modal opened onClose={() => setTeilBereit(null)} title="PDF ist fertig" size="sm" centered>
+            <Stack gap="sm">
+              <Text size="sm">Das Blatt kann jetzt an eine andere App gegeben werden, z. B. OneNote oder GoodNotes.</Text>
+              <Button leftSection={<IconShare size={16} />} onClick={() => void teilen(teilBereit)} data-teilen-jetzt>
+                Exportieren
+              </Button>
+            </Stack>
+          </Modal>
+        )}
+        {loesungen && (
+          <Text size="sm" c="dimmed" data-loesung-hinweis>
+            Die Lösung steht jetzt an jeder Aufgabe – über das Sprechblasen-Symbol neben der Aufgabe bzw. in der Liste.
+          </Text>
+        )}
+        {letzte?.bogen && (
+          <Card withBorder padding="lg" data-blatt-bogen>
+            <Title order={4} mb="xs">
+              Feedback zu{lehrkraft ? 'r' : ' deiner'} {letzte.nr}. Einreichung
+            </Title>
+            <BogenAnsicht b={letzte.bogen} />
+            {offen && (
+              <Text size="sm" c="dimmed" mt="sm">
+                Du kannst das Blatt überarbeiten und noch {d.runden - genutzt}× einreichen.
+              </Text>
             )}
-            {gemessen &&
-              gemessen.seiten.map((s, i) =>
-                notizrandAn ? (
-                  <NotizStreifen
-                    key={`rand-${i}`}
-                    i={i}
-                    seite={s}
-                    x={dokBreite + RAND_ABSTAND}
-                    tinte={tinte[randTinteSchluessel(i)]}
-                    setTinte={tinteAendern}
-                    objekte={objekte}
-                    setObjekte={setObjekte}
-                    werkzeug={schreibbar && werkzeugeDa ? werkzeug : 'tastatur'}
-                    stiftFarbe={stiftFarbe}
-                    markerFarbe={markerFarbe}
-                    vorgaben={vorgaben}
-                    form={form}
-                    gesperrt={!schreibbar}
-                    anmelden={tinteAnmelden}
+          </Card>
+        )}
+        {abgabeErgebnis.length > 0 && (
+          <Card withBorder padding="md" data-abgabe-ergebnis>
+            <Title order={5} mb={4}>
+              Deine Aufgaben nach dem Einreichen
+            </Title>
+            <Text size="xs" c="dimmed" mb="xs">
+              ✓ und ✗ stehen an deinen Kästchen und Lücken, die Hinweise auch direkt an jeder Aufgabe.
+            </Text>
+            {/* Kennzeichnung (22.10.2026, Art. 50 KI-VO) */}
+            <div style={{ marginBottom: 8 }}>
+              <KiMarke />
+            </div>
+            <Stack gap={6}>
+              {abgabeErgebnis.map(({ nr, e }) => (
+                <Group key={nr} gap="xs" wrap="nowrap" align="start" data-abgabe-aufgabe={nr} data-einschaetzung={e.einschaetzung}>
+                  <Badge
+                    variant="filled"
+                    color={e.einschaetzung === 'sicher' ? 'green' : e.einschaetzung === 'teilweise' ? 'yellow' : 'red'}
+                    style={{ flexShrink: 0 }}
+                  >
+                    Aufgabe {nr}
+                  </Badge>
+                  <Text size="sm" style={{ minWidth: 0, overflowWrap: 'anywhere' }}>
+                    {e.text}
+                  </Text>
+                </Group>
+              ))}
+            </Stack>
+          </Card>
+        )}
+        {hilfe && <KrisenHilfe />}
+        {pruefHinweis && <Alert color="orange">{pruefHinweis}</Alert>}
+        {reiheId && genutzt > 0 && <ReiheWeiterNachBlatt zid={reiheId} blattId={d.id} stand={genutzt} />}
+        {fassungen.at(-1)?.fehler && <Alert color="orange">{fassungen.at(-1)!.fehler} Deine Lehrkraft sieht dein Blatt trotzdem.</Alert>}
+
+        {ansicht === 'blatt' && schreibbar && werkzeugeDa && (
+          <Werkzeugleiste
+            rueckgaengig={rueckgaengig}
+            wiederherstellen={wiederherstellen}
+            kannRueckgaengig={zurueck.current.length > 0}
+            kannWiederherstellen={vor.current.length > 0}
+            zirkelCm={zirkelCm}
+            setZirkelCm={setZirkelCm}
+            form={form}
+            setForm={setForm}
+            nurZeichnen={!d.einstellungen.stift}
+            werkzeug={werkzeug}
+            setWerkzeug={werkzeugWaehlen}
+            stiftFarbe={stiftFarbe}
+            setStiftFarbe={setStiftFarbe}
+            markerFarbe={markerFarbe}
+            setMarkerFarbe={setMarkerFarbe}
+            vorgaben={vorgaben}
+            setVorgabe={setVorgabe}
+            rechts={
+              <Group gap={4} wrap="nowrap" className="zoom-in-leiste">
+                {woerterbuchKnopf}
+                {notizrandSchalter}
+                {zoomKnoepfe}
+              </Group>
+            }
+          />
+        )}
+        {/* Ohne Werkzeugleiste (eingereicht/gesperrt, nur Ansehen): die Zoom-Knöpfe in einer eigenen, mitlaufenden Zeile */}
+        {ansicht === 'blatt' && !(schreibbar && werkzeugeDa) && (
+          <Group justify="flex-end" className="zoom-in-leiste" style={{ position: 'sticky', top: 8, zIndex: 30 }}>
+            {woerterbuchKnopf}
+            {(schreibbar || randNotizenDa) && notizrandSchalter}
+            {zoomKnoepfe}
+          </Group>
+        )}
+        {/* Stift-Einträge gehen als Seitenbild an die KI – Namen in Bildern erkennt der Namensfilter nicht (22.10.2026) */}
+        {ansicht === 'blatt' && schreibbar && werkzeugeDa && (d.feedback || d.einstellungen.aufgabenFeedback) && (
+          <Text size="xs" c="dimmed" data-bild-hinweis>
+            Bitte keine Namen oder Gesichter fotografieren oder zeichnen – was du mit dem Stift einträgst, sieht die KI als Bild.
+          </Text>
+        )}
+
+        {/* In der Listenansicht bleibt das Blatt unsichtbar da – sonst ließen sich die Felder nicht messen */}
+        {/* Mit dem Finger: Zwei-Finger-Zoom und Zoom-Knöpfe, das Blatt rollt dann seitwärts; am PC unverändert */}
+        {!gemessen && ansicht === 'blatt' && (
+          <Group gap="xs" c="dimmed" data-blatt-laedt>
+            <Loader size="sm" />
+            <Text size="sm" c="dimmed">
+              Blatt wird aufgebaut …
+            </Text>
+          </Group>
+        )}
+        <div ref={messRahmen} style={{ width: '100%' }}>
+          <div
+            ref={zoomFlaeche}
+            className="zoom-flaeche blatt-zoom"
+            style={{ overflowX: zoom > 1 ? 'auto' : undefined, touchAction: 'pan-x pan-y' }}
+            data-gezoomt={zoom > 1 || undefined}
+            data-blatt-zoom={zoom.toFixed(2)}
+          >
+            <div
+              ref={rahmen}
+              style={ansicht === 'blatt' ? { width: '100%' } : { width: dokBreite, position: 'absolute', left: -20000, top: 0, visibility: 'hidden' }}
+              aria-hidden={ansicht !== 'blatt'}
+            >
+              <div
+                ref={zoomInhalt}
+                style={{
+                  width: (dokBreite + (spalte ? SPALTE : 0) + randExtra) * eff,
+                  height: (gemessen?.hoehe ?? 1123) * eff,
+                  position: 'relative',
+                  overflow: 'hidden',
+                  margin: '0 auto'
+                }}
+                data-blatt-massstab={eff.toFixed(3)}
+              >
+                <div style={{ width: dokBreite, transform: `scale(${eff})`, transformOrigin: 'top left', position: 'absolute', left: 0, top: 0 }}>
+                  <iframe
+                    ref={iframe}
+                    title={d.titel}
+                    srcDoc={d.html}
+                    sandbox="allow-same-origin"
+                    onLoad={geladen}
+                    style={{ width: dokBreite, height: 1123, border: 0, display: 'block', pointerEvents: 'none', background: '#fff' }}
                   />
-                ) : (
-                  <NotizFaehnchen
-                    key={`fahne-${i}`}
-                    i={i}
-                    seite={s}
-                    x={s.x + s.w}
-                    tinte={tinte[randTinteSchluessel(i)]}
-                    objekte={objekte}
-                    einblenden={() => setze(NOTIZRAND_SCHLUESSEL, '1')}
-                  />
-                )
-              )}
-            {bildOffen !== null && gemessen?.bilder[bildOffen] && (
-              <BildVollbild
-                bild={gemessen.bilder[bildOffen]}
-                index={bildOffen}
-                tinte={tinte[bildTinteSchluessel(gemessen.bilder[bildOffen].id)]}
-                setTinte={(url) => tinteAendern(bildTinteSchluessel(gemessen.bilder[bildOffen].id), url)}
-                objekte={objekte}
-                setObjekte={setObjekte}
-                stiftFarbe={stiftFarbe}
-                setStiftFarbe={setStiftFarbe}
-                markerFarbe={markerFarbe}
-                setMarkerFarbe={setMarkerFarbe}
-                vorgaben={vorgaben}
-                setVorgabe={setVorgabe}
-                gesperrt={!schreibbar}
-                schliessen={() => setBildOffen(null)}
-                seite={(() => {
-                  // Einträge der Blattseite über dem Bild mit anzeigen (02.12.2026: Lineal/Zirkel in der Zeichenfläche)
-                  const b = gemessen.bilder[bildOffen]
-                  const s = gemessen.seiten[b.seite]
-                  return s ? { lage: { x: s.x, y: s.y, w: s.w, h: s.h }, objekte: objekte.filter((o) => o.s === b.seite), tinte: tinte[String(b.seite)] } : undefined
-                })()}
-              />
-            )}
-            {woerterbuchAuf && woerterbuecher.length > 0 && (
-              <WoerterbuchFenster
-                erlaubt={woerterbuecher}
-                pfad={(wb, q) => `/s/api/blatt/woerterbuch?id=${encodeURIComponent(d.id)}&wb=${wb}&q=${encodeURIComponent(q)}`}
-                schliessen={() => setWoerterbuchAuf(false)}
-              />
-            )}
-            {hilfeOffen.map(({ h, start }) => (
-              <HilfeFenster
-                key={h.nr}
-                h={h}
-                start={start}
-                offen={hilfen[String(h.nr)] ?? 0}
-                gezeigt={(k) => hilfeGezeigt(h.nr, k)}
-                schliessen={() => setHilfeOffen((l) => l.filter((x) => x.h.nr !== h.nr))}
-              />
-            ))}
+                  {gemessen && (
+                    <SichtKontext.Provider value={sicht}>
+                      <Ebene
+                        grossKlein={grossKlein}
+                        breite={dokBreite}
+                        felder={felderSichtbar}
+                        ampeln={ampeln}
+                        seiten={gemessen.seiten}
+                        aufgaben={aufgaben}
+                        antworten={antworten}
+                        setze={setze}
+                        gesperrt={!schreibbar}
+                        werkzeug={schreibbar && werkzeugeDa ? werkzeug : 'tastatur'}
+                        form={form}
+                        stiftFarbe={stiftFarbe}
+                        markerFarbe={markerFarbe}
+                        vorgaben={vorgaben}
+                        objekte={objekte}
+                        setObjekte={setObjekte}
+                        wachsen={wachsen}
+                        anmerkungen={anmerkungen}
+                        tinte={tinte}
+                        setTinte={(s, url) => tinteAendern(String(s), url)}
+                        rueckgaengig={rueckgaengig}
+                        zirkelCm={zirkelCm}
+                        setZirkelCm={setZirkelCm}
+                        pruefen={schreibbar && d.einstellungen.aufgabenFeedback ? aufgabePruefen : undefined}
+                        marken={marken}
+                        pruefFehler={pruefFehler}
+                        laeuft={laeuft}
+                        fb={aufgabenFb}
+                        loesungen={loesungen}
+                        loesungenAuf={loesungenAuf}
+                        anmelden={tinteAnmelden}
+                        runden={d.einstellungen.aufgabenRunden}
+                        hilfen={hilfen}
+                        hilfeOeffnen={hilfeOeffnen}
+                        bilder={gemessen.bilder}
+                        bildOeffnen={setBildOffen}
+                        bildMarkiert={(b, i) => Boolean(tinte[bildTinteSchluessel(b.id)]) || objekte.some((o) => o.s === BILD_SEITE + i)}
+                      />
+                    </SichtKontext.Provider>
+                  )}
+                  {gemessen &&
+                    gemessen.seiten.map((s, i) =>
+                      notizrandAn ? (
+                        <NotizStreifen
+                          key={`rand-${i}`}
+                          i={i}
+                          seite={s}
+                          x={dokBreite + RAND_ABSTAND}
+                          tinte={tinte[randTinteSchluessel(i)]}
+                          setTinte={tinteAendern}
+                          objekte={objekte}
+                          setObjekte={setObjekte}
+                          werkzeug={schreibbar && werkzeugeDa ? werkzeug : 'tastatur'}
+                          stiftFarbe={stiftFarbe}
+                          markerFarbe={markerFarbe}
+                          vorgaben={vorgaben}
+                          form={form}
+                          gesperrt={!schreibbar}
+                          anmelden={tinteAnmelden}
+                        />
+                      ) : (
+                        <NotizFaehnchen
+                          key={`fahne-${i}`}
+                          i={i}
+                          seite={s}
+                          x={s.x + s.w}
+                          tinte={tinte[randTinteSchluessel(i)]}
+                          objekte={objekte}
+                          einblenden={() => setze(NOTIZRAND_SCHLUESSEL, '1')}
+                        />
+                      )
+                    )}
+                  {bildOffen !== null && gemessen?.bilder[bildOffen] && (
+                    <BildVollbild
+                      bild={gemessen.bilder[bildOffen]}
+                      index={bildOffen}
+                      tinte={tinte[bildTinteSchluessel(gemessen.bilder[bildOffen].id)]}
+                      setTinte={(url) => tinteAendern(bildTinteSchluessel(gemessen.bilder[bildOffen].id), url)}
+                      objekte={objekte}
+                      setObjekte={setObjekte}
+                      stiftFarbe={stiftFarbe}
+                      setStiftFarbe={setStiftFarbe}
+                      markerFarbe={markerFarbe}
+                      setMarkerFarbe={setMarkerFarbe}
+                      vorgaben={vorgaben}
+                      setVorgabe={setVorgabe}
+                      gesperrt={!schreibbar}
+                      schliessen={() => setBildOffen(null)}
+                      seite={(() => {
+                        // Einträge der Blattseite über dem Bild mit anzeigen (02.12.2026: Lineal/Zirkel in der Zeichenfläche)
+                        const b = gemessen.bilder[bildOffen]
+                        const s = gemessen.seiten[b.seite]
+                        return s
+                          ? { lage: { x: s.x, y: s.y, w: s.w, h: s.h }, objekte: objekte.filter((o) => o.s === b.seite), tinte: tinte[String(b.seite)] }
+                          : undefined
+                      })()}
+                    />
+                  )}
+                  {woerterbuchAuf && woerterbuecher.length > 0 && (
+                    <WoerterbuchFenster
+                      erlaubt={woerterbuecher}
+                      pfad={(wb, q) => `/s/api/blatt/woerterbuch?id=${encodeURIComponent(d.id)}&wb=${wb}&q=${encodeURIComponent(q)}`}
+                      schliessen={() => setWoerterbuchAuf(false)}
+                    />
+                  )}
+                  {hilfeOffen.map(({ h, start }) => (
+                    <HilfeFenster
+                      key={h.nr}
+                      h={h}
+                      start={start}
+                      offen={hilfen[String(h.nr)] ?? 0}
+                      gezeigt={(k) => hilfeGezeigt(h.nr, k)}
+                      schliessen={() => setHilfeOffen((l) => l.filter((x) => x.h.nr !== h.nr))}
+                    />
+                  ))}
+                </div>
+              </div>
+            </div>
           </div>
         </div>
-      </div>
-      </div>
-      </div>
 
-      {ansicht === 'liste' && gemessen && (
-        <Liste
-          grossKlein={grossKlein}
-          felder={felderSichtbar}
-          aufgaben={aufgaben}
-          antworten={antworten}
-          setze={setze}
-          gesperrt={!schreibbar}
-          pruefen={schreibbar && d.einstellungen.aufgabenFeedback ? aufgabePruefen : undefined}
-          marken={marken}
-          laeuft={laeuft}
-          fb={aufgabenFb}
-          loesungen={loesungen}
-          loesungenAuf={loesungenAuf}
-          runden={d.einstellungen.aufgabenRunden}
-          tinte={Object.keys(tinte).length > 0}
-          hilfeOeffnen={hilfeOeffnen}
-          zumBlatt={(a) => {
-            setAnsicht('blatt')
-            // Nach dem Umschalten zur Aufgabe rollen (Lage im Blatt × Maßstab)
-            setTimeout(() => {
-              const r = rahmen.current?.getBoundingClientRect()
-              if (r) seiteRollenUm(r.top + a.y * eff - 80)
-            }, 120)
-          }}
-        />
-      )}
-      {!gemessen && (
-        <Center py="md">
-          <Loader size="sm" />
-        </Center>
-      )}
+        {ansicht === 'liste' && gemessen && (
+          <Liste
+            grossKlein={grossKlein}
+            felder={felderSichtbar}
+            aufgaben={aufgaben}
+            antworten={antworten}
+            setze={setze}
+            gesperrt={!schreibbar}
+            pruefen={schreibbar && d.einstellungen.aufgabenFeedback ? aufgabePruefen : undefined}
+            marken={marken}
+            laeuft={laeuft}
+            fb={aufgabenFb}
+            loesungen={loesungen}
+            loesungenAuf={loesungenAuf}
+            runden={d.einstellungen.aufgabenRunden}
+            tinte={Object.keys(tinte).length > 0}
+            hilfeOeffnen={hilfeOeffnen}
+            zumBlatt={(a) => {
+              setAnsicht('blatt')
+              // Nach dem Umschalten zur Aufgabe rollen (Lage im Blatt × Maßstab)
+              setTimeout(() => {
+                const r = rahmen.current?.getBoundingClientRect()
+                if (r) seiteRollenUm(r.top + a.y * eff - 80)
+              }, 120)
+            }}
+          />
+        )}
+        {!gemessen && (
+          <Center py="md">
+            <Loader size="sm" />
+          </Center>
+        )}
 
-      {/* Bildnachweise des Blatts (23.10.2026): kleiner Link, klappt die Liste der Schlussseite auf */}
-      <BildNachweisListe eintraege={blattNachweise} />
-      {meldung && <Alert color="red">{meldung}</Alert>}
-      {/*
-       * Leiste unten (26.10.2026, Wunsch der Lehrkraft): erst, wenn das Blatt steht (gemessen) – vorher stand „Einreichen"
-       * unter einem noch leeren Blatt. Schrittweise: solange eine Aufgabe das Weitere noch aufhält, heißt der Hauptknopf
-       * „Aufgabe N prüfen" (das ist der nächste Schritt), „Einreichen" erst, wenn alle Aufgaben offen sind. Sind die
-       * Einreichungen verbraucht, bleibt die Leiste als Hinweis: Weiterarbeiten geht, Einreichen nicht mehr.
-       */}
-      {schreibbar && gemessen && (offen || !lehrkraftSicht) && (
-        // Am Blattende (03.11.2026, Entscheidung der Lehrkraft): die Leiste schwebte dauerhaft über dem Blatt – jetzt fest
-        // darunter; nur „Aufgabe N prüfen" (schrittweise) bleibt mitlaufend, weil es der nächste Schritt mitten im Blatt ist
-        <Paper
-          withBorder
-          p="sm"
-          radius="md"
-          style={offen && Number.isFinite(bis) && d.einstellungen.aufgabenFeedback ? { position: 'sticky', bottom: 8, zIndex: 5 } : undefined}
-          data-blatt-leiste={offen ? (Number.isFinite(bis) ? 'pruefen' : 'einreichen') : 'verbraucht'}>
-          <Group justify="space-between">
-            <Text size="sm" c="dimmed">
-              {offen ? 'Wird automatisch gespeichert.' : `Alle ${d.runden} Einreichungen sind verbraucht – du kannst weiterarbeiten, es wird gespeichert.`}
-            </Text>
-            {offen && Number.isFinite(bis) && d.einstellungen.aufgabenFeedback ? (
-              <Button leftSection={<IconSend size={16} />} loading={laeuft === `a${bis}`} onClick={() => void aufgabePruefen(bis)} data-blatt-aufgabe-pruefen={bis}>
-                Aufgabe {bis} prüfen
-              </Button>
-            ) : offen ? (
-              <Button leftSection={<IconSend size={16} />} loading={laeuft === 'abgabe'} onClick={() => void einreichen()} data-blatt-einreichen>
-                Einreichen
-              </Button>
-            ) : null}
-          </Group>
-          {laeuft === 'abgabe' && d.feedback && (
-            <Text size="sm" c="dimmed" mt={4}>
-              Das Feedback wird geschrieben – das dauert etwa eine Minute.
-            </Text>
-          )}
-        </Paper>
-      )}
-    </Stack>
+        {/* Bildnachweise des Blatts (23.10.2026): kleiner Link, klappt die Liste der Schlussseite auf */}
+        <BildNachweisListe eintraege={blattNachweise} />
+        {meldung && <Alert color="red">{meldung}</Alert>}
+        {/*
+         * Leiste unten (26.10.2026, Wunsch der Lehrkraft): erst, wenn das Blatt steht (gemessen) – vorher stand „Einreichen"
+         * unter einem noch leeren Blatt. Schrittweise: solange eine Aufgabe das Weitere noch aufhält, heißt der Hauptknopf
+         * „Aufgabe N prüfen" (das ist der nächste Schritt), „Einreichen" erst, wenn alle Aufgaben offen sind. Sind die
+         * Einreichungen verbraucht, bleibt die Leiste als Hinweis: Weiterarbeiten geht, Einreichen nicht mehr.
+         */}
+        {schreibbar && gemessen && (offen || !lehrkraftSicht) && (
+          // Am Blattende (03.11.2026, Entscheidung der Lehrkraft): die Leiste schwebte dauerhaft über dem Blatt – jetzt fest
+          // darunter; nur „Aufgabe N prüfen" (schrittweise) bleibt mitlaufend, weil es der nächste Schritt mitten im Blatt ist
+          <Paper
+            withBorder
+            p="sm"
+            radius="md"
+            style={offen && Number.isFinite(bis) && d.einstellungen.aufgabenFeedback ? { position: 'sticky', bottom: 8, zIndex: 5 } : undefined}
+            data-blatt-leiste={offen ? (Number.isFinite(bis) ? 'pruefen' : 'einreichen') : 'verbraucht'}
+          >
+            <Group justify="space-between">
+              <Text size="sm" c="dimmed">
+                {offen ? 'Wird automatisch gespeichert.' : `Alle ${d.runden} Einreichungen sind verbraucht – du kannst weiterarbeiten, es wird gespeichert.`}
+              </Text>
+              {offen && Number.isFinite(bis) && d.einstellungen.aufgabenFeedback ? (
+                <Button
+                  leftSection={<IconSend size={16} />}
+                  loading={laeuft === `a${bis}`}
+                  onClick={() => void aufgabePruefen(bis)}
+                  data-blatt-aufgabe-pruefen={bis}
+                >
+                  Aufgabe {bis} prüfen
+                </Button>
+              ) : offen ? (
+                <Button leftSection={<IconSend size={16} />} loading={laeuft === 'abgabe'} onClick={() => void einreichen()} data-blatt-einreichen>
+                  Einreichen
+                </Button>
+              ) : null}
+            </Group>
+            {laeuft === 'abgabe' && d.feedback && (
+              <Text size="sm" c="dimmed" mt={4}>
+                Das Feedback wird geschrieben – das dauert etwa eine Minute.
+              </Text>
+            )}
+          </Paper>
+        )}
+      </Stack>
     </FokusRahmen>
   )
 }
@@ -1679,7 +1735,15 @@ function LoesungTeil({ nr, html, offenVorgabe = false }: { nr: number; html: str
   const [hoehe, setHoehe] = useState(140)
   return (
     <Stack gap={4}>
-      <Button size="xs" variant="light" color="green" w="fit-content" leftSection={<IconEye size={14} />} onClick={() => setOffen((o) => !o)} data-aufgabe-loesung={nr}>
+      <Button
+        size="xs"
+        variant="light"
+        color="green"
+        w="fit-content"
+        leftSection={<IconEye size={14} />}
+        onClick={() => setOffen((o) => !o)}
+        data-aufgabe-loesung={nr}
+      >
         {offen ? 'Lösung ausblenden' : `Lösung zu Aufgabe ${nr}`}
       </Button>
       {offen && (
@@ -1707,15 +1771,22 @@ function AufgabenFeedbackText({ liste }: { liste?: AufgabenFb[] }): React.JSX.El
   // Diktat (26.11.2026): ohne KI geprüft – keine KI-Marke; Notenvorschlag nur für die Lehrkraft
   if (l.diktat)
     return (
-      <Alert color={farbe} variant="light" p="xs" data-aufgaben-feedback data-diktat-feedback {...(l.abgabe ? { 'data-abgabe-feedback': l.einschaetzung } : {})}>
+      <Alert
+        color={farbe}
+        variant="light"
+        p="xs"
+        data-aufgaben-feedback
+        data-diktat-feedback
+        {...(l.abgabe ? { 'data-abgabe-feedback': l.einschaetzung } : {})}
+      >
         <Text size="xs" fw={700} c="dimmed">
           Diktat · nach dem Einreichen
         </Text>
         <Text size="sm">{l.text}</Text>
         {lehrkraft && (
           <Text size="xs" mt={4} data-diktat-note>
-            Notenvorschlag (nur für dich, Faustregel {l.diktat.sechsAbProzent} % = 6): {notenvorschlag(l.diktat.fehler, l.diktat.woerter, l.diktat.sechsAbProzent)} ·{' '}
-            {String(l.diktat.fehlerJe100).replace('.', ',')} Fehler je 100 Wörter
+            Notenvorschlag (nur für dich, Faustregel {l.diktat.sechsAbProzent} % = 6):{' '}
+            {notenvorschlag(l.diktat.fehler, l.diktat.woerter, l.diktat.sechsAbProzent)} · {String(l.diktat.fehlerJe100).replace('.', ',')} Fehler je 100 Wörter
           </Text>
         )}
       </Alert>
@@ -2026,7 +2097,14 @@ function Ebene(p: {
         const g = 16
         // Kästchen: links daneben (rechts steht der Text der Möglichkeit), Lücken und Felder: rechts am Ende
         const x = f.art === 'kreuz' ? f.x - g - 2 : f.x + f.w - g / 2
-        return <PruefZeichen key={`pm-${f.id}`} marke={m.m} stil={{ position: 'absolute', left: Math.max(0, x), top: f.y + f.h / 2 - g / 2, zIndex: 18 }} feld={f.id} />
+        return (
+          <PruefZeichen
+            key={`pm-${f.id}`}
+            marke={m.m}
+            stil={{ position: 'absolute', left: Math.max(0, x), top: f.y + f.h / 2 - g / 2, zIndex: 18 }}
+            feld={f.id}
+          />
+        )
       })}
       <Rand
         eintraege={p.anmerkungen
@@ -2109,7 +2187,11 @@ function Ebene(p: {
             const genutzt = p.hilfen?.[String(a.nr)] ?? 0
             return (
               <Mitlauf key={`hilfe-${a.nr}`} x={s.x + s.w - 46} von={a.y - 4} bis={aufgabeEnde(a, p.aufgaben, p.felder, s)} hoehe={38}>
-                <Tooltip label={`Hilfekarten zu Aufgabe ${a.nr} (${genutzt ? `${genutzt} von ${a.hilfe!.karten.length} geöffnet` : `${a.hilfe!.karten.length} Karten`})`}>
+                <Tooltip
+                  label={`Hilfekarten zu Aufgabe ${a.nr} (${
+                    genutzt ? `${genutzt} von ${a.hilfe!.karten.length} geöffnet` : `${a.hilfe!.karten.length} Karten`
+                  })`}
+                >
                   <ActionIcon
                     variant="filled"
                     color="yellow"
@@ -2154,7 +2236,13 @@ function Ebene(p: {
       {/* Ampel links neben der Aufgabe (05.10.2026): rot = noch nicht, gelb = teilweise, grün = treffend */}
       {p.ampeln &&
         p.aufgaben.map((a) => (
-          <AmpelZeichen key={`ampel-${a.nr}`} stand={p.ampeln![a.nr] ?? 'rot'} x={Math.max(0, a.x - (knopfDa(a.nr) ? knopfBreite + 8 : 4) - 16)} y={a.y - 1} nr={a.nr} />
+          <AmpelZeichen
+            key={`ampel-${a.nr}`}
+            stand={p.ampeln![a.nr] ?? 'rot'}
+            x={Math.max(0, a.x - (knopfDa(a.nr) ? knopfBreite + 8 : 4) - 16)}
+            y={a.y - 1}
+            nr={a.nr}
+          />
         ))}
       {/* Feedback bleibt sichtbar, auch nach der letzten Runde (08.10.2026) – „prüfen lassen" nur, solange es geht */}
       {p.aufgaben
@@ -2179,7 +2267,13 @@ function Ebene(p: {
                 </ActionIcon>
               </Tooltip>
               {offenesFb === a.nr && (
-                <Paper withBorder shadow="md" p="xs" w={p.loesungen?.[a.nr] ? 'min(560px, 80vw)' : 300} style={{ position: 'absolute', left: knopfBreite + 8, top: 0 }}>
+                <Paper
+                  withBorder
+                  shadow="md"
+                  p="xs"
+                  w={p.loesungen?.[a.nr] ? 'min(560px, 80vw)' : 300}
+                  style={{ position: 'absolute', left: knopfBreite + 8, top: 0 }}
+                >
                   <Stack gap={6}>
                     <AufgabenFeedbackText liste={liste} />
                     {p.loesungen?.[a.nr] && <LoesungTeil nr={a.nr} html={p.loesungen[a.nr]} offenVorgabe={p.loesungenAuf} />}
@@ -2249,7 +2343,9 @@ function Liste(p: {
         const rest = p.runden - pruefRunden(liste)
         const zeichen = (id: string): React.ReactNode => {
           const m = p.marken?.[id]
-          return markeGilt(m, p.antworten[id]) ? <PruefZeichen marke={m.m} feld={id} stil={{ display: 'inline-flex', marginLeft: 6, verticalAlign: 'middle' }} /> : null
+          return markeGilt(m, p.antworten[id]) ? (
+            <PruefZeichen marke={m.m} feld={id} stil={{ display: 'inline-flex', marginLeft: 6, verticalAlign: 'middle' }} />
+          ) : null
         }
         return (
           <Card key={g.nr} withBorder padding="md">
@@ -2441,7 +2537,8 @@ function lueckenGroesse(wert: string, f: { x: number; w: number }, schrift: numb
   // Breite bei Schriftmaßstab s
   const noetig = (s: number): number => (voll - LUECKE_POLSTER) * s + LUECKE_POLSTER
   // Passt es nicht einmal über dem Blatt: so klein wie nötig (bis 60 %), Feld so breit wie möglich
-  const knapp = (): React.CSSProperties => ueberBlatt(platz, Math.max(9, schrift * Math.max(LUECKE_MINDEST, (platz - LUECKE_POLSTER) / (voll - LUECKE_POLSTER))))
+  const knapp = (): React.CSSProperties =>
+    ueberBlatt(platz, Math.max(9, schrift * Math.max(LUECKE_MINDEST, (platz - LUECKE_POLSTER) / (voll - LUECKE_POLSTER))))
   if (fokus) return noetig(1) <= platz ? ueberBlatt(voll, schrift) : knapp()
   if (noetig(LUECKE_KLEINSTE) <= f.w) return { fontSize: Math.max(9, (schrift * (f.w - LUECKE_POLSTER)) / (voll - LUECKE_POLSTER)) }
   return noetig(LUECKE_KLEINSTE) <= platz ? ueberBlatt(noetig(LUECKE_KLEINSTE), Math.max(9, schrift * LUECKE_KLEINSTE)) : knapp()
@@ -2582,7 +2679,7 @@ export function materialSperren(doc: Document, bis: number): void {
       .slice(i + 1)
       .map((x) => eintraege.get(x)!.nr)
       .find((n) => n !== undefined)
-    const ab = nennen.length ? Math.min(...nennen) : (naechste ?? 1)
+    const ab = nennen.length ? Math.min(...nennen) : naechste ?? 1
     const zu = ab > bis
     for (const b of e.bloecke) {
       b.classList.toggle('sa-gesperrt', zu)

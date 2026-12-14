@@ -673,7 +673,7 @@ export async function blockInhalt(ctx: Ctx, block: WsBlock, numbers: Map<string,
     case 'illustration':
       return illustrationDocx(ctx, block.maskottchenId, block.pose, block.bubble, 24)
     case 'gestaltet':
-      return gestaltetDocx(ctx, block)
+      return gestaltetDocx(ctx, block, numbers.get(block.id))
     case 'protocol':
       return protokollDocx(ctx, block)
     case 'diktat': {
