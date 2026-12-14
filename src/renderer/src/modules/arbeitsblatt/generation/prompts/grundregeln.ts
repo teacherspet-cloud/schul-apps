@@ -111,7 +111,7 @@ export function systemPrompt(meta: WorksheetMeta, profile: LearnerProfile): stri
     '',
     'FORMAT:',
     '- Hervorhebungen nur mit **fett**. Keine Kursivschrift, keine Großbuchstaben-Blöcke.',
-    '- Mathematische Ausdrücke als LaTeX in $…$ (abgesetzt: $$…$$ in eigener Zeile), chemische Formeln mit \\ce{…} innerhalb von $…$.',
+    '- Mathematische Ausdrücke als LaTeX in $…$ (abgesetzt: $$…$$ in eigener Zeile), chemische Formeln mit \\ce{…} innerhalb von $…$. Einheiten und Währungszeichen in Formeln als Text: $6\\,\\text{€}$, $3\\,\\text{cm}$ – oder die Einheit hinter die Formel schreiben (6 €).',
     '- Aufzählungen mit „- " am Zeilenanfang; Absätze durch eine Leerzeile.',
     '- Lückentexte: jede Lücke als [[Lösung]].',
     LUECKEN_REGELN_DE,

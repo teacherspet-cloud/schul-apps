@@ -2,7 +2,7 @@
  * Verlorene Backslashes in Formeln (02.12.2026, Befund Mathe „Dreiecke sicher konstruieren": „a = 6, mathrmcm").
  */
 import { describe, expect, it } from 'vitest'
-import { euroAlsText, heileTex, texToSvg } from '../src/renderer/src/shared/richtext/math'
+import { zeichenAlsText, heileTex, texToSvg } from '../src/renderer/src/shared/richtext/math'
 
 describe('heileTex', () => {
   it('ergänzt fehlende Backslashes vor Befehlen', () => {
@@ -29,13 +29,24 @@ describe('heileTex', () => {
 
 describe('€ in Formeln (14.12.2026, Mathe-Blatt Proportionen)', () => {
   it('setzt € außerhalb von Text als Textzeichen', () => {
-    expect(euroAlsText('6\\,€')).toBe('6\\,\\text{€}')
-    expect(euroAlsText('6\\,\\mathrm{€}')).toBe('6\\,\\text{€}')
-    expect(euroAlsText('\\text{Preis in €}')).toBe('\\text{Preis in €}')
-    expect(euroAlsText('\\frac{12\\,€}{3}')).toBe('\\frac{12\\,\\text{€}}{3}')
+    expect(zeichenAlsText('6\\,€')).toBe('6\\,\\text{€}')
+    expect(zeichenAlsText('6\\,\\mathrm{€}')).toBe('6\\,\\text{€}')
+    expect(zeichenAlsText('\\text{Preis in €}')).toBe('\\text{Preis in €}')
+    expect(zeichenAlsText('\\frac{12\\,€}{3}')).toBe('\\frac{12\\,\\text{€}}{3}')
   })
   it('die Formel erscheint nicht mehr als roter Rohtext', () => {
     for (const t of ['6\\,€', '6\\,\\mathrm{€}', '6\\,€ \\cdot 2 = 12\\,€', '\\text{Preis: } 6\\,€', '6,mathrm{€}'])
       expect(texToSvg(t).svg).not.toContain('c62828')
+  })
+  it('kein Zeichen ohne Eintrag in der MathJax-Tabelle bringt den Formelsatz zum Absturz (Währungen, Lautschrift, Emojis)', () => {
+    for (const z of ['€', '₹', '₽', '₿', '₺', 'ə', 'ʃ', '␣', '🪙', '£', '¥', '°', 'ä', '≤', '×']) {
+      expect(texToSvg(`3\\,${z} + x`).svg, z).not.toContain('c62828')
+      expect(texToSvg(`\\mathbf{5\\,${z}}`).svg, z).not.toContain('c62828')
+    }
+  })
+  it('lässt Zeichen mit Tabelleneintrag und Textgruppen unverändert', () => {
+    expect(zeichenAlsText('6\\,£ \\le 7°')).toBe('6\\,£ \\le 7°')
+    expect(zeichenAlsText('\\text{a \\{ € \\}} + ₹')).toBe('\\text{a \\{ € \\}} + \\text{₹}')
+    expect(zeichenAlsText('\\mathbf{€}')).toBe('\\textbf{€}')
   })
 })

@@ -5,6 +5,7 @@ import 'mathjax-full/js/input/tex/ams/AmsConfiguration.js'
 import 'mathjax-full/js/input/tex/base/BaseConfiguration.js'
 import 'mathjax-full/js/input/tex/mhchem/MhchemConfiguration.js'
 import { TeX } from 'mathjax-full/js/input/tex.js'
+import { getRange } from 'mathjax-full/js/core/MmlTree/OperatorDictionary.js'
 import { mathjax } from 'mathjax-full/js/mathjax.js'
 import { SVG } from 'mathjax-full/js/output/svg.js'
 
@@ -55,24 +56,35 @@ export function heileTex(tex: string): string {
 }
 
 /*
- * Das €-Zeichen im Formelmodus bringt MathJax (SVG ohne Schriftdateien) zum Absturz – die ganze Formel erschien
- * dann rot als Rohtext (14.12.2026, Lösung „von $6\,€$ auf …" im Mathe-Blatt Proportionen). Alle anderen
- * Sonderzeichen (£, °, ä, ≤ …) gehen. Außerhalb von Textgruppen wird es daher als \text{€} gesetzt;
- * „\mathrm{€}" stürzt ebenso ab und wird zu \text{€}.
+ * Kernursache (14.12.2026, Lösung „von $6\,€$ auf …" im Mathe-Blatt Proportionen – die ganze Formel erschien rot als
+ * Rohtext): ein Fehler in MathJax 3.2.2. Für ein Zeichen im Formelmodus schlägt `Other()` (input/tex/base) die
+ * Zeichenklasse in der Operator-Tabelle nach (`getRange`) und liest danach `range[4]`, auch wenn es keinen Eintrag
+ * gibt → „Cannot read properties of null". Ohne Eintrag sind u. a. alle Währungszeichen U+20A0–20FF (€, ₹, ₽ …),
+ * Lautschrift (ə, ʃ …) und neuere Emojis; £, °, ä, ≤, × usw. haben einen und gehen. Mit der Auszeichnung
+ * (**fett**, *kursiv*, $…$) hat das nichts zu tun – sie trennt Formel und Text richtig.
+ * Abhilfe: Solche Zeichen werden außerhalb von Textgruppen als \text{…} gesetzt (dort prüft MathJax die Tabelle
+ * nicht); \mathrm{€} usw. stürzt ebenso ab und wird zu \text{€}.
  */
 const TEXT_BEFEHL = /^\\(?:text|textrm|textbf|textit|mbox)\s*\{/
-export function euroAlsText(tex: string): string {
-  if (!tex.includes('€')) return tex
-  const t = tex.replace(/\\mathrm\s*\{\s*€\s*\}/g, '\\text{€}')
+const ohneTabelle = (z: string): boolean => z.codePointAt(0)! > 0x7f && !getRange(z)
+const SCHRIFT_ALS_TEXT: Record<string, string> = { mathrm: 'text', mathbf: 'textbf', mathit: 'textit' }
+export function zeichenAlsText(tex: string): string {
+  const zeichen = Array.from(tex)
+  if (!zeichen.some(ohneTabelle)) return tex
+  const t = Array.from(
+    tex.replace(/\\(mathrm|mathbf|mathit)\s*\{([^{}\\]*)\}/g, (ganz, befehl: string, inhalt: string) =>
+      Array.from(inhalt).some(ohneTabelle) ? `\\${SCHRIFT_ALS_TEXT[befehl]}{${inhalt}}` : ganz
+    )
+  )
   let aus = ''
   let tiefe = 0 // Klammertiefe innerhalb einer Textgruppe (0 = Formelmodus)
   for (let i = 0; i < t.length; i++) {
     const z = t[i]
-    if (tiefe === 0) {
-      const m = TEXT_BEFEHL.exec(t.slice(i))
+    if (tiefe === 0 && z === '\\') {
+      const m = TEXT_BEFEHL.exec(t.slice(i, i + 12).join(''))
       if (m) {
         aus += m[0]
-        i += m[0].length - 1
+        i += Array.from(m[0]).length - 1
         tiefe = 1
         continue
       }
@@ -88,7 +100,7 @@ export function euroAlsText(tex: string): string {
       aus += z
       continue
     }
-    aus += z === '€' ? '\\text{€}' : z
+    aus += ohneTabelle(z) ? `\\text{${z}}` : z
   }
   return aus
 }
@@ -101,7 +113,7 @@ export function texToSvg(tex: string, display = false): MathSvg {
   let svg: string
   try {
     // Steuerzeichen (z. B. aus KI-Antworten) bringen MathJax zum Absturz
-    const clean = euroAlsText(heileTex(tex)).replace(/[\x00-\x08\x0b-\x1f]/g, '')
+    const clean = zeichenAlsText(heileTex(tex)).replace(/[\x00-\x08\x0b-\x1f]/g, '')
     svg = adaptor.innerHTML(doc.convert(clean, { display }))
   } catch {
     svg = errorSvg(tex)
