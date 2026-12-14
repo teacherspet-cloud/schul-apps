@@ -51,7 +51,7 @@ import { IllustrationDialog } from '../IllustrationDialog'
 import { hoerenIstPruefgegenstand } from '../../didactics/audioRules'
 import { plainText } from '../../../../shared/richtext/parse'
 import { estimateSeconds } from '../../generation/convert'
-import { BLOCK_LABELS, dupliziereBaustein, istLeer, newBlock } from '../../model/factory'
+import { dupliziereBaustein, EINFUEGBARE_LABELS, istLeer, newBlock } from '../../model/factory'
 import { anredeFuerMeta, anweisungenDeutsch } from '../../didactics/anrede'
 import type { DiktatBlock, SeitenVorschlag, TaskBlock, Worksheet, WsBlock, WsBlockType } from '../../model/types'
 import { serializeWorksheet, WORKSHEET_FILTER } from '../../project'
@@ -671,6 +671,8 @@ function EditorInhalt(): React.JSX.Element {
   const [pickerBlockId, pickerItemId] = picker ? picker.split('::') : []
   const imageBlock = pickerBlockId ? sheet.blocks.find((b) => b.id === pickerBlockId) : undefined
   const pickerItem = imageBlock?.type === 'image' && pickerItemId ? imageBlock.items?.find((it) => it.id === pickerItemId) : undefined
+  // Bildfeld des freien Bausteins (14.12.2026): Beschreibung der KI als Suchwort
+  const pickerFeld = imageBlock?.type === 'gestaltet' && pickerItemId ? imageBlock.felder.find((f) => f.id === pickerItemId) : undefined
 
   const illuBlock = illuBlockId ? sheet.blocks.find((b) => b.id === illuBlockId) : undefined
   return (
@@ -1015,7 +1017,7 @@ function EditorInhalt(): React.JSX.Element {
                 </Button>
               </Menu.Target>
               <Menu.Dropdown>
-                {Object.entries(BLOCK_LABELS).map(([type, label]) => (
+                {Object.entries(EINFUEGBARE_LABELS).map(([type, label]) => (
                   <Menu.Item
                     key={type}
                     onClick={() =>
@@ -1036,6 +1038,20 @@ function EditorInhalt(): React.JSX.Element {
         </Stack>
       </ScrollArea>
 
+      {imageBlock?.type === 'gestaltet' && pickerFeld && (
+        <ImagePicker
+          opened
+          keywords={[pickerFeld.bild?.beschreibung ?? '', ws.meta.topic].filter(Boolean)}
+          materialImages={ws.sources.filter((s) => s.kind === 'image' && s.pageImages[0]).map((s) => ({ name: s.fileName, dataUrl: s.pageImages[0] }))}
+          onClose={() => setPicker(null)}
+          onPick={(img) =>
+            updateBlock(sheet.id, imageBlock.id, (d) => {
+              const f = d.type === 'gestaltet' ? d.felder.find((x) => x.id === pickerItemId) : undefined
+              if (f) f.bild = { beschreibung: f.bild?.beschreibung ?? '', dataUrl: img.dataUrl, ...(img.credit ? { credit: img.credit } : {}) }
+            })
+          }
+        />
+      )}
       {imageBlock?.type === 'image' && (
         <ImagePicker
           opened

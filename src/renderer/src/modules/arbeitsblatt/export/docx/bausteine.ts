@@ -50,6 +50,7 @@ import { taskContent } from './aufgaben'
 import { diktatInhalt } from '../../didactics/diktat'
 import { notenvorschlag } from '@shared/diktat'
 import { protokollDocx } from './protokoll'
+import { gestaltetDocx } from './gestaltet'
 import { SATZ, ZEILENNUMMER_EINZUG_MM } from '../../render/satzmasse'
 import { lueckenStuecke } from '../../model/lueckenStuecke'
 import { bildBreiteProzent } from '../../render/imageLabelLayout'
@@ -658,6 +659,8 @@ export async function blockInhalt(ctx: Ctx, block: WsBlock, numbers: Map<string,
     }
     case 'illustration':
       return illustrationDocx(ctx, block.maskottchenId, block.pose, block.bubble, 24)
+    case 'gestaltet':
+      return gestaltetDocx(ctx, block)
     case 'protocol':
       return protokollDocx(ctx, block)
     case 'diktat': {

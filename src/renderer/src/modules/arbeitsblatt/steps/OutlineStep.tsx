@@ -25,7 +25,7 @@ import { notifyError } from '../../../shared/util'
 import { newId } from '../../vokabeltest/model/random'
 import { actualAfbMix } from '../didactics/checks'
 import { suggestOutlineItem } from '../generation/generate'
-import { BLOCK_LABELS } from '../model/factory'
+import { EINFUEGBARE_LABELS } from '../model/factory'
 import type { AnswerKind, OutlineItem, SocialForm, WsBlockType } from '../model/types'
 import { profileFromMeta } from '../render/SheetPages'
 import { aiCall, useArbeitsblatt } from '../store'
@@ -265,7 +265,7 @@ export default function OutlineStep(): React.JSX.Element {
                         size="xs"
                         w={200}
                         aria-label="Art des Bausteins"
-                        data={Object.entries(BLOCK_LABELS).map(([value, label]) => ({ value, label }))}
+                        data={Object.entries(EINFUEGBARE_LABELS).map(([value, label]) => ({ value, label }))}
                         value={it.type}
                         onChange={(v) => v && patchItem(i, { type: v as WsBlockType })}
                         allowDeselect={false}
@@ -437,7 +437,7 @@ export default function OutlineStep(): React.JSX.Element {
             </Button>
           </Menu.Target>
           <Menu.Dropdown>
-            {Object.entries(BLOCK_LABELS).map(([type, label]) => (
+            {Object.entries(EINFUEGBARE_LABELS).map(([type, label]) => (
               <Menu.Item key={type} onClick={() => setItems([...outline.items, neuerPunkt(type as WsBlockType)])}>
                 {label}
               </Menu.Item>

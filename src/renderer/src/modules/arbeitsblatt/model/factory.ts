@@ -84,6 +84,9 @@ export function newBlock(type: WsBlockType, anrede: Anrede = 'du', lerngruppe: {
       return { id, type, title: 'Das kann ich jetzt', statements: ['Ich kann …'], format: 'smileys' }
     case 'divider':
       return { id, type, title: 'Abschnitt' }
+    case 'gestaltet':
+      // Freier Baustein (14.12.2026): entsteht über „Eigener Baustein mit KI …"; von Hand ein leeres Zweierraster
+      return { id, type, title: '', anweisung: '', spalten: 2, felder: [{ id: newId(), art: 'text', text: '' }, { id: newId(), art: 'text', text: '' }] }
     case 'protocol':
       // Versuchsprotokoll (29.09.2026): Vorschlag nach Fach und Jahrgang (didactics/protokoll.ts)
       return { id, type, ...leeresProtokoll(lerngruppe) }
@@ -126,8 +129,12 @@ export const BLOCK_LABELS: Record<WsBlockType, string> = {
   divider: 'Abschnittsüberschrift',
   illustration: 'Illustration (Maskottchen)',
   protocol: 'Versuchsprotokoll / Protokoll',
-  diktat: 'Diktat (Deutsch)'
+  diktat: 'Diktat (Deutsch)',
+  gestaltet: 'Gestalteter Baustein (Raster)'
 }
+
+/** Arten, die sich über die Einfügen-Menüs leer einfügen lassen – der freie Baustein entsteht über „Eigener Baustein mit KI …" */
+export const EINFUEGBARE_LABELS = Object.fromEntries(Object.entries(BLOCK_LABELS).filter(([typ]) => typ !== 'gestaltet')) as Partial<Record<WsBlockType, string>>
 
 /**
  * Wörter, die `newBlock` als Platzhalter einsetzt. Sie stehen auf dem Blatt, sind aber kein

@@ -1,6 +1,6 @@
 import { ActionIcon, Menu, Tooltip } from '@mantine/core'
 import { IconPlus, IconRowInsertBottom, IconRowInsertTop, IconSparkles } from '@tabler/icons-react'
-import { BLOCK_LABELS } from '../model/factory'
+import { EINFUEGBARE_LABELS } from '../model/factory'
 import type { WsBlockType } from '../model/types'
 
 /**
@@ -37,7 +37,7 @@ export function EinfuegenUntermenue({
             <Menu.Divider />
           </>
         )}
-        {Object.entries(BLOCK_LABELS).map(([typ, label]) => (
+        {Object.entries(EINFUEGBARE_LABELS).map(([typ, label]) => (
           <Menu.Item key={typ} onClick={() => onWaehlen(typ as WsBlockType)}>
             {label}
           </Menu.Item>
@@ -74,7 +74,7 @@ export function EinfuegeStelle({ position, onWaehlen }: { position: number; onWa
         </Menu.Target>
         <Menu.Dropdown>
           <Menu.Label>Baustein an dieser Stelle einfügen</Menu.Label>
-          {Object.entries(BLOCK_LABELS).map(([typ, label]) => (
+          {Object.entries(EINFUEGBARE_LABELS).map(([typ, label]) => (
             <Menu.Item key={typ} onClick={() => onWaehlen(typ as WsBlockType)}>
               {label}
             </Menu.Item>

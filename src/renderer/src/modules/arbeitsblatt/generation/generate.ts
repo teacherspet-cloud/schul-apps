@@ -7,7 +7,8 @@ import { wunschAuftrag, type WunschArt } from '../../../shared/kiWunsch'
 import { setzeVersuchEin } from '../didactics/protokoll'
 import type { StructuredRequest } from '@shared/types'
 import { runLimited } from '../../../shared/async'
-import { arr, obj, str } from '../../../shared/aiSchema'
+import { arr, bool, enumOf, int, obj, str } from '../../../shared/aiSchema'
+import { FELD_ARTEN, gestaltetAus, MAX_FELDER } from '../model/gestaltet'
 import { plainText } from '../../../shared/richtext/parse'
 import { createRng, newId, randomSeed } from '../../vokabeltest/model/random'
 import {
@@ -741,7 +742,28 @@ const EIGENER_SCHEMA = obj({
     'höchstens 2; nur wenn der Wunsch ohne Klärung nicht gut umsetzbar ist – sonst leer'
   ),
   hinweis: str('ein kurzer Satz für die Lehrkraft: was entstanden ist; oder was mit den vorhandenen Bausteinarten nur angenähert werden konnte'),
-  bausteine: arr(FLAT_BLOCK, `1–${EIGENER_MAX} Bausteine in der Reihenfolge auf dem Blatt; leer, solange Rückfragen offen sind`)
+  bausteine: arr(FLAT_BLOCK, `0–${EIGENER_MAX} Bausteine in der Reihenfolge auf dem Blatt; leer, solange Rückfragen offen sind`),
+  frei: obj({
+    position: int('Stelle des gestalteten Bausteins zwischen den „bausteine" (0 = davor, 1 = nach dem ersten …); -1 = kein gestalteter Baustein'),
+    title: str('Überschrift (darf leer sein)'),
+    anweisung: str('Arbeitsanweisung über dem Raster, mit **Operator**'),
+    spalten: int('Spalten des Rasters, 1–6'),
+    karten: bool('true = gleich große Karten zum Ausschneiden mit gestrichelten Schneidelinien'),
+    felder: arr(
+      obj({
+        art: enumOf(FELD_ARTEN),
+        text: str('Inhalt des Feldes (Formatierung wie überall, Formeln in $…$); bei bild und gitter leer'),
+        loesung: str('Lösung für das Lösungsblatt; bei gitter: die versteckten Wörter, durch Komma getrennt (die App baut das Buchstabenraster)'),
+        breite: int('überspannte Spalten (1 = eine)'),
+        hoeheMm: int('Höhe in mm bei linien, kaestchen, bild, sprechblase, leer; sonst 0'),
+        rahmen: str('voll | gestrichelt | ohne'),
+        ausrichtung: str('links | mitte'),
+        betont: bool('leicht getönter Hintergrund, fett (Kopf einer Karte, START/ZIEL)'),
+        bild: str('nur bei art=bild: was das Bild zeigen soll (die Lehrkraft sucht oder erzeugt es danach)')
+      }),
+      `höchstens ${MAX_FELDER} Felder in Lesereihenfolge, zeilenweise`
+    )
+  })
 })
 
 /**
@@ -778,7 +800,11 @@ export async function eigenerBaustein(
               .join('\n')}\nDas soll anders werden (genau umsetzen, alles Übrige beibehalten): ${auftrag.aenderung?.trim() || 'verbessern'}`
           : '',
         `Setze den Wunsch mit den Bausteinarten des Schemas um (Feld „type"). Mehrere Bausteine zusammen sind erlaubt (höchstens ${EIGENER_MAX}), z. B. Merkkasten + Aufgabe mit Tabelle + Tipp. Jeder Baustein vollständig ausformuliert, mit allen Items, Lösungen und Erwartungen.`,
-        'Geht der Wunsch mit diesen Bausteinarten nur angenähert (z. B. Domino zum Ausschneiden, Wortgitter, Comic), dann baue die nächstliegende brauchbare Umsetzung (etwa Tabelle oder Zuordnung) und sage es in „hinweis" in einem Satz.',
+        [
+          'Braucht der Wunsch eine Gestaltung, die keine Bausteinart hat (Domino, Wortgitter, Comic, Bildkarten, Rollenkarten, Laufzettel, Lernlandkarte …), dann baue sie in „frei" als Raster aus Feldern (position ≥ 0); sonst position = -1 und felder leer. Arten der Felder: text, linien (Schreiblinien), kaestchen (Rechenkästchen), luecke (Text mit Lücke am Ende), bild (nur Beschreibung, KEIN Bild erfinden), sprechblase, gitter (Wortgitter), leer (freie Fläche).',
+          'Beispiele: Domino → karten=true, spalten=4, je Karte zwei Felder nebeneinander (links die Lösung der vorigen Karte, rechts die neue Aufgabe), erste Karte links „START“ (betont), letzte rechts „ZIEL“ (betont), die richtige Reihenfolge als loesung im ersten Feld; Karten gemischt. Wortgitter → ein Feld art=gitter mit breite=spalten und den Wörtern in loesung, dazu ein Textfeld mit der Wortliste oder Umschreibungen. Comic → je Bild ein Feld art=bild mit Beschreibung und darunter eine sprechblase (leer zum Ausfüllen oder mit Text). Bildkarten/Rollenkarten → karten=true, je Karte ein Feld (betont für Kopf).',
+          'Ein gestalteter Baustein kann allein stehen oder mit „bausteine" kombiniert werden (z. B. Merkkasten + Domino). Lösungen gehören in „loesung" der Felder.'
+        ].join('\n'),
         darfFragen
           ? 'Ist der Wunsch so unklar, dass ein guter Baustein nicht möglich ist, stelle stattdessen höchstens zwei kurze Rückfragen mit Antwortvorschlägen und lasse „bausteine" leer. Ist er klar genug, frage NICHT, sondern liefere die Bausteine.'
           : 'Keine Rückfragen mehr – „rueckfragen" bleibt leer; liefere die Bausteine.',
@@ -803,10 +829,14 @@ export async function eigenerBaustein(
   const umsetzen = (data: any): { bloecke: WsBlock[]; befunde: string[] } => {
     const rng = createRng(randomSeed())
     const roh = (Array.isArray(data?.bausteine) ? data.bausteine : []).slice(0, EIGENER_MAX)
-    const neu = roh
+    const neu: WsBlock[] = roh
       .map((b: any) => ohnePunkte(convertBlock(b, rng, images, anredeFuerMeta(ws.meta))))
       .filter((b: WsBlock | null): b is WsBlock => Boolean(b))
       .map((b: WsBlock) => ({ ...b, id: newId(), stars: sheet.stars ?? b.stars }))
+    // Freier Baustein (Etappe 2): an der gewünschten Stelle zwischen die übrigen
+    const frei = Number(data?.frei?.position) >= 0 ? gestaltetAus(data.frei) : null
+    if (frei) neu.splice(Math.min(neu.length, Math.max(0, Math.round(Number(data.frei.position)))), 0, { ...frei, stars: sheet.stars ?? undefined })
+    neu.splice(EIGENER_MAX)
     const umfeld = [...sheet.blocks.slice(0, stelle), ...neu, ...sheet.blocks.slice(stelle)]
     const verschluesselt = verschluesseleMaterialverweise(neu, umfeld)
     const sauber = toteVerweiseBereinigen({ ...sheet, blocks: verschluesselt }, umfeld).sheet.blocks

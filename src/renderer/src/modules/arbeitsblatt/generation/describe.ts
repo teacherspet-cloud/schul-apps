@@ -1,4 +1,5 @@
 import { plainText } from '../../../shared/richtext/parse'
+import { beschreibeGestaltet } from '../model/gestaltet'
 import { dauerAngabe, hoerzeit } from '../../../shared/verstehen/hoerzeit'
 import type { Answer, Sheet, WsBlock } from '../model/types'
 import { ohneFussnotenMarken } from '../didactics/anmerkungen'
@@ -105,6 +106,8 @@ export function describeBlockMit(b: WsBlock, wortzahl: boolean): string {
       return `Selbsteinschätzung: ${b.statements.join('; ')}`
     case 'divider':
       return `Abschnitt: ${b.title}`
+    case 'gestaltet':
+      return beschreibeGestaltet(b)
     case 'diktat':
       return `Diktat „${b.title}" (${b.form}${b.phaenomene.length ? `, Schwerpunkt ${b.phaenomene.join(', ')}` : ''}): ${b.text.replace(/\s*\/\s*/g, ' ')}${b.zielwoerter.length ? ` | Zielwörter: ${b.zielwoerter.join(', ')}` : ''}`
     case 'protocol':

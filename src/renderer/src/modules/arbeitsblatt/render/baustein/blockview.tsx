@@ -29,6 +29,7 @@ import { TaskView } from './aufgabe'
 import { stripMaterialNo, GalleryView } from './galerie'
 import { ProtokollView } from './protokoll'
 import { DiktatView } from './diktat'
+import { GestaltetView } from './gestaltet'
 import { EINSCHAETZUNG_KOPF, kopfSpracheVon, wortzahlText } from '../../../../shared/kopfSprache'
 import { anmerkungenVon, materialWortzahl, type Anmerkung } from '../../didactics/anmerkungen'
 import { fassungWechseln } from '../../didactics/textauswahl'
@@ -768,6 +769,8 @@ export function BlockInhalt({ block, placed }: { block: WsBlock; placed?: Placed
       return <ProtokollView block={block} placed={placed} />
     case 'diktat':
       return <DiktatView block={block} placed={placed} />
+    case 'gestaltet':
+      return <GestaltetView block={block} placed={placed} />
   }
 }
 

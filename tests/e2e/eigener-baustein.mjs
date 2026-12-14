@@ -46,6 +46,8 @@ const AUFGABE = (n) =>
     solution: '0,5; 0,25; 0,75'
   })
 
+// Seit Etappe 2 gehört „frei“ zum Schema – ohne das Feld fordert die App neu an
+const KEIN_FREI = { position: -1, title: '', anweisung: '', spalten: 1, karten: false, felder: [] }
 const attrappe = join(userData, 'ki-attrappe.json')
 const protokoll = join(userData, 'ki-protokoll.jsonl')
 writeFileSync(
@@ -56,9 +58,9 @@ writeFileSync(
     antworten: {
       eigener_baustein: {
         folge: [
-          { rueckfragen: [{ frage: 'Wie viele Karten?', optionen: ['8', '12', '16'] }], hinweis: '', bausteine: [] },
-          { rueckfragen: [], hinweis: 'Domino als Zuordnungsaufgabe angenähert.', bausteine: [MERKE, AUFGABE(12)] },
-          { rueckfragen: [], hinweis: '', bausteine: [MERKE, AUFGABE(8)] }
+          { rueckfragen: [{ frage: 'Wie viele Karten?', optionen: ['8', '12', '16'] }], hinweis: '', bausteine: [], frei: KEIN_FREI },
+          { rueckfragen: [], hinweis: 'Domino als Zuordnungsaufgabe angenähert.', bausteine: [MERKE, AUFGABE(12)], frei: KEIN_FREI },
+          { rueckfragen: [], hinweis: '', bausteine: [MERKE, AUFGABE(8)], frei: KEIN_FREI }
         ]
       }
     }

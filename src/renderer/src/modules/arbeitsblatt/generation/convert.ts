@@ -1,4 +1,5 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
+import { gestaltetAus } from '../model/gestaltet'
 import { lueckenAlsBeispiel } from '@shared/luecken'
 import { nichtImTextBereinigen } from '../didactics/nichtImText'
 import { tabelleZuGrossDaneben } from '../didactics/tabelleDaneben'
@@ -521,6 +522,11 @@ function convertBlockRoh(b: any, rng: Rng, images: { index: number; dataUrl: str
       }
     case 'divider':
       return { ...base, type, title: text(b.title) }
+    case 'gestaltet': {
+      // Freier Baustein (14.12.2026) – nur aus „Eigener Baustein mit KI …" (generate.ts, eigenerBaustein)
+      const g = gestaltetAus(b)
+      return g ? { ...g, ...base, type } : null
+    }
     case 'protocol':
       // Platzhalter: Die App setzt das Protokoll aus dem ausgearbeiteten Versuch ein (setzeVersuchEin)
       return { ...base, type, title: text(b.title) || 'Versuchsprotokoll', art: 'versuch', stufe: 'offen', stil: 'praesens', abschnitte: [] }

@@ -1,6 +1,7 @@
 import { Alert, Badge, Button, Group, Modal, ScrollArea, Stack, Text, Textarea, TextInput } from '@mantine/core'
 import { IconAlertTriangle, IconArrowBackUp, IconRefresh, IconSparkles } from '@tabler/icons-react'
 import { useEffect, useMemo, useState } from 'react'
+import ImagePicker from '../../../shared/components/ImagePicker'
 import { notifyError } from '../../../shared/util'
 import type { LearnerProfile } from '../didactics/profile'
 import { browserWorksheetImageDeps } from '../generation/browserImages'
@@ -112,6 +113,32 @@ export function EigenerBausteinDialog({
     () => (ergebnis?.bausteine.length ? { ...ws, sheets: [{ ...sheet, blocks: ergebnis.bausteine }] } : null),
     [ergebnis, ws, sheet]
   )
+  // Bildfelder des freien Bausteins (Etappe 2): Die KI beschreibt nur; suchen oder erzeugen erst auf Klick
+  const [bildWahl, setBildWahl] = useState<{ blockId: string; feldId: string } | null>(null)
+  const bildFelder = (ergebnis?.bausteine ?? []).flatMap((b) =>
+    b.type === 'gestaltet' ? b.felder.filter((f) => f.art === 'bild').map((f) => ({ blockId: b.id, feld: f })) : []
+  )
+  const gewaehltesFeld = bildFelder.find((x) => x.blockId === bildWahl?.blockId && x.feld.id === bildWahl?.feldId)?.feld
+  const bildSetzen = (img: { dataUrl: string; credit?: string }): void =>
+    setErgebnis((e) =>
+      e && bildWahl
+        ? {
+            ...e,
+            bausteine: e.bausteine.map((b) =>
+              b.type === 'gestaltet' && b.id === bildWahl.blockId
+                ? {
+                    ...b,
+                    felder: b.felder.map((f) =>
+                      f.id === bildWahl.feldId
+                        ? { ...f, bild: { beschreibung: f.bild?.beschreibung ?? '', dataUrl: img.dataUrl, ...(img.credit ? { credit: img.credit } : {}) } }
+                        : f
+                    )
+                  }
+                : b
+            )
+          }
+        : e
+    )
   const warnungen = (ergebnis?.bausteine ?? []).flatMap((b) =>
     (b.warnings ?? []).filter((w) => w.startsWith('[Prüfung]')).map((w) => w.replace('[Prüfung] ', ''))
   )
@@ -250,6 +277,27 @@ export function EigenerBausteinDialog({
               ))}
             </Alert>
           )}
+          {bildFelder.length > 0 && (
+            <Stack gap={4} data-eigen-bilder>
+              <Text size="sm" fw={600}>
+                Bilder ({bildFelder.filter((x) => x.feld.bild?.dataUrl).length} von {bildFelder.length})
+              </Text>
+              {bildFelder.map(({ blockId, feld }) => (
+                <Group key={feld.id} gap="xs" wrap="nowrap" justify="space-between">
+                  <Text size="sm" c={feld.bild?.dataUrl ? undefined : 'dimmed'} lineClamp={1}>
+                    {feld.bild?.dataUrl ? '✓ ' : ''}
+                    {feld.bild?.beschreibung}
+                  </Text>
+                  <Button size="compact-xs" variant="light" onClick={() => setBildWahl({ blockId, feldId: feld.id })} data-eigen-bild-waehlen>
+                    {feld.bild?.dataUrl ? 'Anderes Bild …' : 'Bild suchen oder erzeugen …'}
+                  </Button>
+                </Group>
+              ))}
+              <Text size="xs" c="dimmed">
+                Online-Suche ist kostenlos, ein KI-Bild kostet Bildkontingent. Offene Bilder lassen sich auch später auf dem Blatt wählen.
+              </Text>
+            </Stack>
+          )}
           <ScrollArea.Autosize mah="38vh" type="auto" data-eigen-vorschau>
             <BlattVorschau ws={vorschauBlatt} markiert={[]} nr={0} />
           </ScrollArea.Autosize>
@@ -303,6 +351,17 @@ export function EigenerBausteinDialog({
             </Group>
           </Group>
         </Stack>
+      )}
+      {gewaehltesFeld && (
+        <ImagePicker
+          opened
+          keywords={[gewaehltesFeld.bild?.beschreibung ?? '', ws.meta.topic].filter(Boolean)}
+          onClose={() => setBildWahl(null)}
+          onPick={(img) => {
+            bildSetzen(img)
+            setBildWahl(null)
+          }}
+        />
       )}
     </Modal>
   )

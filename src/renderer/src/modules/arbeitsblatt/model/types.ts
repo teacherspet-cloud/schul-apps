@@ -970,6 +970,45 @@ export interface DividerBlock extends BaseBlock {
   title: string
 }
 
+/**
+ * „Gestaltet" – der freie Baustein (14.12.2026, Etappe 2 von „Eigener Baustein mit KI …"): ein Raster aus Feldern für
+ * Wünsche, die keine der festen Arten abdeckt (Domino, Wortgitter, Comic, Laufzettel, Bildkarten …). Abgestimmt: Die KI
+ * beschreibt nur die Felder, die App zeichnet sie selbst – Druck, PDF, Word und iPad sehen gleich aus, jedes Feld ist von
+ * Hand bearbeitbar, Lösungen stehen je Feld. Bilder setzt die KI nur als Platzhalter mit Beschreibung; erst die Lehrkraft
+ * sucht oder erzeugt sie.
+ */
+export type GestaltetFeldArt = 'text' | 'linien' | 'kaestchen' | 'luecke' | 'bild' | 'sprechblase' | 'gitter' | 'leer'
+export interface GestaltetFeld {
+  id: string
+  art: GestaltetFeldArt
+  /** Text des Feldes (Formatierung wie überall); bei „gitter" eine Zeile je Rasterzeile, Buchstaben ohne Trenner */
+  text: string
+  /** Lösung dieses Feldes – nur auf dem Lösungsblatt (Lücke, Linien, Kästchen, Wortgitter: gesuchte Wörter) */
+  loesung?: string
+  /** Wie viele Spalten das Feld überspannt (1 = eine) */
+  breite?: number
+  /** Mindesthöhe in mm (Linien/Kästchen/Bild: Höhe der Fläche) */
+  hoeheMm?: number
+  rahmen?: 'voll' | 'gestrichelt' | 'ohne'
+  ausrichtung?: 'links' | 'mitte'
+  /** Hintergrund leicht getönt (Kopf einer Karte, Überschriftsfeld) */
+  betont?: boolean
+  /** Bild: Beschreibung für Suche bzw. Bild-KI; das Bild selbst erst nach Bestätigung durch die Lehrkraft */
+  bild?: { beschreibung: string; dataUrl?: string; fileName?: string; credit?: string }
+}
+export interface GestaltetBlock extends BaseBlock {
+  type: 'gestaltet'
+  /** Überschrift über dem Raster (darf leer sein) */
+  title: string
+  /** Arbeitsanweisung über dem Raster (z. B. „Schneide die Karten aus und lege die Kette.") */
+  anweisung: string
+  /** Spaltenzahl des Rasters (1–6) */
+  spalten: number
+  /** Gleich große Karten mit gestrichelten Schneidelinien (Domino, Bildkarten, Rollenkarten) */
+  karten?: boolean
+  felder: GestaltetFeld[]
+}
+
 /** Versuchsprotokoll und verwandte Protokolle (29.09.2026) – Inhalt in model/protokoll.ts */
 export interface ProtocolBlock extends BaseBlock, ProtokollInhalt {
   type: 'protocol'
@@ -1033,6 +1072,7 @@ export type WsBlock =
   | IllustrationBlock
   | ProtocolBlock
   | DiktatBlock
+  | GestaltetBlock
 
 export type WsBlockType = WsBlock['type']
 
