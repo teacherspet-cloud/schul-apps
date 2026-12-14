@@ -360,7 +360,18 @@ export interface ImageBlock extends BaseBlock {
 }
 
 export type AnswerKind =
-  'lines' | 'grid' | 'space' | 'none' | 'gapText' | 'matching' | 'multipleChoice' | 'trueFalse' | 'ordering' | 'tableFill' | 'labels' | 'diagram'
+  | 'lines'
+  | 'grid'
+  | 'space'
+  | 'none'
+  | 'gapText'
+  | 'matching'
+  | 'multipleChoice'
+  | 'trueFalse'
+  | 'ordering'
+  | 'tableFill'
+  | 'labels'
+  | 'diagram'
 
 /**
  * Diagramm-Antwortform (26.09.2026): eine Zeichenfläche mit Achsen als Antwortbereich einer
@@ -736,7 +747,10 @@ export interface AudioSpeaker {
  * das Schülerblatt nennt Textsorte, Sprecher, Anzahl der Durchgänge und optional einen QR-Code.
  */
 /** Was aus einem fertigen Hörtext in ein neues Arbeitsblatt übernommen wird (12.12.2026) */
-export type HoertextVorlage = Pick<AudioBlock, 'title' | 'textType' | 'transcript' | 'speakers' | 'plays' | 'beforeListening' | 'seconds' | 'audio' | 'url' | 'voiceSettings' | 'origin'>
+export type HoertextVorlage = Pick<
+  AudioBlock,
+  'title' | 'textType' | 'transcript' | 'speakers' | 'plays' | 'beforeListening' | 'seconds' | 'audio' | 'url' | 'voiceSettings' | 'origin'
+>
 
 export interface AudioBlock extends BaseBlock {
   type: 'audio'
@@ -891,6 +905,11 @@ export interface TableBlock extends BaseBlock {
   rowHeightsMm?: number[]
   headerHeightMm?: number
   widthPercent?: number
+  /**
+   * Verbundene Zellen (14.12.2026, Einfüge-Baustein): aus Word/Webseiten übernommen. `r` = Zeile im Tabellenkörper,
+   * -1 = Kopfzeile (dort nur waagerecht). Die überdeckten Zellen bleiben in `rows` leer stehen.
+   */
+  verbunden?: { r: number; c: number; zeilen: number; spalten: number }[]
 }
 
 export interface WorkspaceBlock extends BaseBlock {

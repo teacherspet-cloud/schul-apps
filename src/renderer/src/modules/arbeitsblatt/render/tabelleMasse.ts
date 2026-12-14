@@ -122,3 +122,20 @@ export function zugUebernehmen(d: HandMasse, z: Zug, zeilen: number): void {
     else delete d.rowHeightsMm
   }
 }
+
+/** Verbundene Zellen (14.12.2026): Anker-Zellen mit Ausdehnung und die von ihnen überdeckten Zellen („zeile,spalte", Kopf = -1) */
+export function verbundKarte(verbunden: { r: number; c: number; zeilen: number; spalten: number }[] | undefined): {
+  anker: Map<string, { zeilen: number; spalten: number }>
+  /** überdeckte Zelle → Zeile ihrer Anker-Zelle */
+  verdeckt: Map<string, number>
+} {
+  const anker = new Map<string, { zeilen: number; spalten: number }>()
+  const verdeckt = new Map<string, number>()
+  for (const v of verbunden ?? []) {
+    const zeilen = v.r < 0 ? 1 : Math.max(1, v.zeilen)
+    const spalten = Math.max(1, v.spalten)
+    anker.set(`${v.r},${v.c}`, { zeilen, spalten })
+    for (let i = 0; i < zeilen; i++) for (let j = 0; j < spalten; j++) if (i || j) verdeckt.set(`${v.r + i},${v.c + j}`, v.r)
+  }
+  return { anker, verdeckt }
+}

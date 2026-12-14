@@ -37,7 +37,7 @@ import { FIGUR_FARBE, konstruktionHoeheMm, konstruktionSkizze, mitKonstruktion }
 import { qrSvg } from '../../render/qr'
 import { justifyText } from '../../render/SheetPages'
 import { stripMaterialNo } from '../../render/BlockView'
-import { eigeneBreiten, spaltenBreiten } from '../../render/tabelleMasse'
+import { eigeneBreiten, spaltenBreiten, verbundKarte } from '../../render/tabelleMasse'
 import { svgAusDataUrl } from '../../render/schaltplanSvg'
 import { beschriftetesBildSvg } from '../../render/beschriftungSvg'
 import { imageSizeFromDataUrl } from '../../../../shared/imageSize'
@@ -277,11 +277,18 @@ export async function blockInhalt(ctx: Ctx, block: WsBlock, numbers: Map<string,
             suppressLineNumbers: true,
             alignment: AlignmentType.RIGHT,
             spacing: { before: 60 },
-            children: [run(`(${wortzahlText(woerter, wortzahlSprache(ctx.ws.meta, subjectById(ctx.ws.meta.subjectId).foreignLanguage))})`, { size: Math.round(ctx.size * SATZ.wortzahlSchrift), color: '555555' })]
+            children: [
+              run(`(${wortzahlText(woerter, wortzahlSprache(ctx.ws.meta, subjectById(ctx.ws.meta.subjectId).foreignLanguage))})`, {
+                size: Math.round(ctx.size * SATZ.wortzahlSchrift),
+                color: '555555'
+              })
+            ]
           })
         )
       if (block.source)
-        out.push(new Paragraph({ suppressLineNumbers: true, children: [run(`Quelle: ${ohneQuellenVorsatz(block.source)}`, { size: ctx.size - 6, color: '555555' })] }))
+        out.push(
+          new Paragraph({ suppressLineNumbers: true, children: [run(`Quelle: ${ohneQuellenVorsatz(block.source)}`, { size: ctx.size - 6, color: '555555' })] })
+        )
       out.push(spacer())
       return out
     }
@@ -415,13 +422,21 @@ export async function blockInhalt(ctx: Ctx, block: WsBlock, numbers: Map<string,
               children: [
                 run('• '),
                 ...(await richRun(ctx, item.text)),
-                ...(item.german && (ctx.phraseGerman || group.art === 'vokabeln') ? [run(' – ', { color: '666666' }), ...(await richRun(ctx, item.german, { color: '666666' }))] : [])
+                ...(item.german && (ctx.phraseGerman || group.art === 'vokabeln')
+                  ? [run(' – ', { color: '666666' }), ...(await richRun(ctx, item.german, { color: '666666' }))]
+                  : [])
               ]
             })
           )
           // Vokabelgruppe (Hörtext/Video): der Satz aus dem Text, kursiv darunter
           if (group.art === 'vokabeln' && item.kontext)
-            out.push(new Paragraph({ indent: { left: 280 }, spacing: { after: 40 }, children: [run(`„${item.kontext}“`, { italics: true, size: ctx.size - 3, color: '666666' })] }))
+            out.push(
+              new Paragraph({
+                indent: { left: 280 },
+                spacing: { after: 40 },
+                children: [run(`„${item.kontext}“`, { italics: true, size: ctx.size - 3, color: '666666' })]
+              })
+            )
         }
       }
       out.push(spacer())
@@ -500,7 +515,7 @@ export async function blockInhalt(ctx: Ctx, block: WsBlock, numbers: Map<string,
           Math.round((ctx.contentWidth * (block.widthPercent ?? 100)) / 100),
           block.colWidths?.length ? spaltenBreiten(block).map((w) => w / 100) : undefined,
           undefined,
-          { rowHeightsMm: block.rowHeightsMm, headerHeightMm: block.headerHeightMm }
+          { rowHeightsMm: block.rowHeightsMm, headerHeightMm: block.headerHeightMm, verbunden: block.verbunden }
         )
       )
       out.push(spacer())
@@ -514,8 +529,7 @@ export async function blockInhalt(ctx: Ctx, block: WsBlock, numbers: Map<string,
         // Linienabstand nach Jahrgang wie im Blatt (02.10.2026)
         const linie = linieMmFuerMeta(ctx.ws.meta)
         out.push(...writingLines(Math.max(1, Math.round(block.heightMm / linie)), 0, 0, linie))
-      }
-      else out.push(gridArea(ctx, block.heightMm, block.kind === 'grid'))
+      } else out.push(gridArea(ctx, block.heightMm, block.kind === 'grid'))
       out.push(spacer())
       return out
     }
@@ -641,8 +655,7 @@ export async function blockInhalt(ctx: Ctx, block: WsBlock, numbers: Map<string,
       if (key) return []
       // In der Sprache der Anweisungen wie am Bildschirm (12.11.2026)
       const sp = kopfSpracheVon(anweisungsSprache(ctx.ws.meta))
-      const heads =
-        block.format === 'kompetenzraster' ? [...EINSCHAETZUNG_KOPF[sp]] : block.format === 'ampel' ? [...AMPEL_KOPF[sp]] : ['🙂', '😐', '🙁']
+      const heads = block.format === 'kompetenzraster' ? [...EINSCHAETZUNG_KOPF[sp]] : block.format === 'ampel' ? [...AMPEL_KOPF[sp]] : ['🙂', '😐', '🙁']
       return [
         await gridTable(
           ctx,
@@ -670,7 +683,12 @@ export async function blockInhalt(ctx: Ctx, block: WsBlock, numbers: Map<string,
         return [
           new Paragraph({
             spacing: { after: 120 },
-            children: [run(`${block.title || 'Diktat'}: Vorlesetext, Ablauf und Notenvorschlag stehen auf den ersten Seiten dieser Datei.`, { size: ctx.size - 2, color: '555555' })]
+            children: [
+              run(`${block.title || 'Diktat'}: Vorlesetext, Ablauf und Notenvorschlag stehen auf den ersten Seiten dieser Datei.`, {
+                size: ctx.size - 2,
+                color: '555555'
+              })
+            ]
           })
         ]
       const teile = diktatInhalt(block, key, notenvorschlag)
@@ -686,7 +704,8 @@ export async function blockInhalt(ctx: Ctx, block: WsBlock, numbers: Map<string,
           t.punkte.forEach((p, k) => out.push(new Paragraph({ indent: { left: 280, hanging: 280 }, children: [run(`${k + 1}.	${p}`)] })))
         } else {
           out.push(new Paragraph({ keepNext: true, spacing: { before: 80 }, children: [run(`✂ ${t.titel}`, { bold: true })] }))
-          for (const [k, st] of t.streifen.entries()) out.push(boxTable(ctx, [new Paragraph({ children: [run(`${k + 1}  `, { bold: true, color: ctx.accent }), run(st)] })], { dashed: true }), spacer())
+          for (const [k, st] of t.streifen.entries())
+            out.push(boxTable(ctx, [new Paragraph({ children: [run(`${k + 1}  `, { bold: true, color: ctx.accent }), run(st)] })], { dashed: true }), spacer())
         }
       }
       return out
@@ -710,15 +729,17 @@ export async function gridTable(
   width: number,
   weights?: number[],
   solutionRows?: string[][],
-  masse?: { rowHeightsMm?: number[]; headerHeightMm?: number }
+  masse?: { rowHeightsMm?: number[]; headerHeightMm?: number; verbunden?: { r: number; c: number; zeilen: number; spalten: number }[] }
 ): Promise<Table> {
   const cols = Math.max(headers.length, ...rows.map((r) => r.length), 1)
   const ws = weights ?? Array(cols).fill(1 / cols)
   const border = { style: BorderStyle.SINGLE, size: 6, color: '444444' }
   const borders = { top: border, bottom: border, left: border, right: border }
-  const cell = async (text: string, c: number, head: boolean, solution?: string): Promise<TableCell> =>
+  const { anker, verdeckt } = verbundKarte(masse?.verbunden)
+  const cell = async (text: string, c: number, head: boolean, solution?: string, r = -1): Promise<TableCell> =>
     new TableCell({
-      width: { size: Math.round(width * ws[c]), type: WidthType.DXA },
+      width: { size: Math.round(width * ws.slice(c, c + (anker.get(`${r},${c}`)?.spalten ?? 1)).reduce((a, b) => a + b, 0)), type: WidthType.DXA },
+      ...(anker.get(`${r},${c}`) ? { columnSpan: anker.get(`${r},${c}`)!.spalten, rowSpan: anker.get(`${r},${c}`)!.zeilen } : {}),
       borders,
       margins: { left: 100, right: 100, top: 60, bottom: 60 },
       ...(head ? { shading: { type: ShadingType.CLEAR, color: 'auto', fill: tint(ctx.accent, 0.12) } } : {}),
@@ -727,8 +748,8 @@ export async function gridTable(
           children: text
             ? await richTextRuns(text, { size: ctx.size - 1, raster: ctx.deps.raster, run: head ? { bold: true } : {} })
             : solution && ctx.key
-              ? await richRun(ctx, solution, { color: RED, bold: true, size: ctx.size - 1 })
-              : [run(' ')]
+            ? await richRun(ctx, solution, { color: RED, bold: true, size: ctx.size - 1 })
+            : [run(' ')]
         })
       ]
     })
@@ -738,14 +759,18 @@ export async function gridTable(
       new TableRow({
         tableHeader: true,
         ...(masse?.headerHeightMm ? { height: { value: Math.round(masse.headerHeightMm * MM), rule: 'atLeast' } } : {}),
-        children: await Promise.all(headers.map((h, c) => cell(h, c, true)))
+        children: await Promise.all(headers.flatMap((h, c) => (verdeckt.has(`-1,${c}`) ? [] : [cell(h, c, true)])))
       })
     )
   for (let r = 0; r < rows.length; r++) {
     tableRows.push(
       new TableRow({
         height: { value: Math.max(420, Math.round((masse?.rowHeightsMm?.[r] ?? 0) * MM)), rule: 'atLeast' },
-        children: await Promise.all(Array.from({ length: cols }, (_, c) => cell(rows[r][c] ?? '', c, false, solutionRows?.[r]?.[c])))
+        children: await Promise.all(
+          Array.from({ length: cols }, (_, c) => c).flatMap((c) =>
+            verdeckt.has(`${r},${c}`) ? [] : [cell(rows[r][c] ?? '', c, false, solutionRows?.[r]?.[c], r)]
+          )
+        )
       })
     )
   }
@@ -802,7 +827,14 @@ async function konstruktionsBild(ctx: Ctx, k: Konstruktion, hoeheMm: number, kae
   const hoehe = Math.max(10, hoeheMm)
   const zeichnung = kaestchen
     ? mitKonstruktion(gridDrawing({ kind: 'karo', cellMm: 5, heightMm: hoehe, axes: defaultAxes('karo') } as GridBlock, breite), k)
-    : { svg: konstruktionSkizze(k, breite, hoehe).replace('>', `><rect x="0.2" y="0.2" width="${breite - 0.4}" height="${hoehe - 0.4}" fill="#ffffff" stroke="#999999" stroke-width="0.3"/>`), widthMm: breite, heightMm: hoehe }
+    : {
+        svg: konstruktionSkizze(k, breite, hoehe).replace(
+          '>',
+          `><rect x="0.2" y="0.2" width="${breite - 0.4}" height="${hoehe - 0.4}" fill="#ffffff" stroke="#999999" stroke-width="0.3"/>`
+        ),
+        widthMm: breite,
+        heightMm: hoehe
+      }
   const png = await ctx.deps.raster(zeichnung.svg, zeichnung.widthMm * PX_PER_MM, zeichnung.heightMm * PX_PER_MM)
   return new Paragraph({ indent: { left: indent }, children: [imageRun(png, zeichnung.widthMm * PX_MM, zeichnung.heightMm * PX_MM)] })
 }

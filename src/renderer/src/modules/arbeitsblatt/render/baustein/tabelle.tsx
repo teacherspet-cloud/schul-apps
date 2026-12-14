@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react'
+import { verbundKarte } from '../tabelleMasse'
 import { RichText } from '../../../../shared/richtext/RichText'
 import type { TableBlock } from '../../model/types'
 import type { PlacedItem } from '../paginate'
@@ -123,6 +124,7 @@ export function TabelleAnsicht({ block, placed }: { block: TableBlock; placed?: 
   const anmelden = (c: number, zeile: number | 'kopf'): ((el: HTMLElement | null) => void) =>
     zelleAnmelden({ c, zeile, spalten: breiten.length, breiten: mitMassen ? breiten : undefined, anwenden: angleichen })
 
+  const { anker, verdeckt } = verbundKarte(block.verbunden)
   return (
     <div className={`ws-block ws-table-block ${placed?.continued ? 'ws-continued' : ''}`}>
       {/* Folgestück: „M3 (Fortsetzung)" über der wiederholten Kopfzeile (01.10.2026) */}
@@ -147,36 +149,44 @@ export function TabelleAnsicht({ block, placed }: { block: TableBlock; placed?: 
         )}
         <thead data-head>
           <tr style={kopfHoehe ? { height: `${kopfHoehe}mm` } : undefined}>
-            {block.headers.map((h, c) => (
-              <th key={c}>
-                <Feld value={h} editable={schreiben} onChange={set((d, v) => (d.headers[c] = v))} />
-                {edit && (
-                  <>
-                    <span hidden ref={anmelden(c, 'kopf')} />
-                    {spaltenGriff(c)}
-                    <span className="ws-zeilen-griff" title="Zeilenhöhe ziehen" onPointerDown={(e) => ziehen(e, 'kopf', 0)} />
-                  </>
-                )}
-              </th>
-            ))}
+            {block.headers.map((h, c) =>
+              verdeckt.has(`-1,${c}`) ? null : (
+                <th key={c} colSpan={anker.get(`-1,${c}`)?.spalten}>
+                  <Feld value={h} editable={schreiben} onChange={set((d, v) => (d.headers[c] = v))} />
+                  {edit && (
+                    <>
+                      <span hidden ref={anmelden(c, 'kopf')} />
+                      {spaltenGriff(c)}
+                      <span className="ws-zeilen-griff" title="Zeilenhöhe ziehen" onPointerDown={(e) => ziehen(e, 'kopf', 0)} />
+                    </>
+                  )}
+                </th>
+              )
+            )}
           </tr>
         </thead>
         <tbody>
           {block.rows.slice(from, to).map((row, r) => (
             <tr key={from + r} data-unit style={hoehen[from + r] ? { height: `${hoehen[from + r]}mm` } : undefined}>
-              {row.map((cell, c) => (
-                <td key={c}>
-                  <RichText value={cell} inline editable={schreiben} onChange={set((d, v) => (d.rows[from + r][c] = v))} />
-                  {/* Spaltengriffe auch in den Zellen (02.10.2026): Tabellen ohne Kopfzeile hatten sonst keine, und auf dem iPad ist die ganze Linie leichter zu treffen */}
-                  {edit && (
-                    <>
-                      <span hidden ref={anmelden(c, from + r)} />
-                      {spaltenGriff(c)}
-                      <span className="ws-zeilen-griff" title="Zeilenhöhe ziehen" onPointerDown={(e) => ziehen(e, 'zeile', from + r)} />
-                    </>
-                  )}
-                </td>
-              ))}
+              {row.map((cell, c) =>
+                (verdeckt.get(`${from + r},${c}`) ?? -9) >= from ? null : (
+                  <td
+                    key={c}
+                    colSpan={anker.get(`${from + r},${c}`)?.spalten}
+                    rowSpan={anker.get(`${from + r},${c}`) ? Math.min(anker.get(`${from + r},${c}`)!.zeilen, to - from - r) : undefined}
+                  >
+                    <RichText value={cell} inline editable={schreiben} onChange={set((d, v) => (d.rows[from + r][c] = v))} />
+                    {/* Spaltengriffe auch in den Zellen (02.10.2026): Tabellen ohne Kopfzeile hatten sonst keine, und auf dem iPad ist die ganze Linie leichter zu treffen */}
+                    {edit && (
+                      <>
+                        <span hidden ref={anmelden(c, from + r)} />
+                        {spaltenGriff(c)}
+                        <span className="ws-zeilen-griff" title="Zeilenhöhe ziehen" onPointerDown={(e) => ziehen(e, 'zeile', from + r)} />
+                      </>
+                    )}
+                  </td>
+                )
+              )}
             </tr>
           ))}
         </tbody>

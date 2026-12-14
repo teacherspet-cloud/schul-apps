@@ -1,5 +1,5 @@
 import { ActionIcon, Menu, Tooltip } from '@mantine/core'
-import { IconPlus, IconRowInsertBottom, IconRowInsertTop, IconSparkles } from '@tabler/icons-react'
+import { IconClipboard, IconPlus, IconRowInsertBottom, IconRowInsertTop, IconSparkles } from '@tabler/icons-react'
 import { EINFUEGBARE_LABELS } from '../model/factory'
 import type { WsBlockType } from '../model/types'
 
@@ -14,7 +14,8 @@ export function EinfuegenUntermenue({
   titel,
   onWaehlen,
   onVerben,
-  onEigener
+  onEigener,
+  onLeer
 }: {
   titel: 'Darüber einfügen' | 'Darunter einfügen'
   onWaehlen: (typ: WsBlockType) => void
@@ -22,6 +23,8 @@ export function EinfuegenUntermenue({
   onVerben?: () => void
   /** „Eigener Baustein mit KI …" (14.12.2026): die Lehrkraft beschreibt frei, was sie braucht */
   onEigener?: () => void
+  /** Einfüge-Baustein (14.12.2026): leerer Baustein, in den Material kopiert wird */
+  onLeer?: () => void
 }): React.JSX.Element {
   return (
     <Menu.Sub position="left-start">
@@ -30,13 +33,16 @@ export function EinfuegenUntermenue({
       </Menu.Sub.Target>
       <Menu.Sub.Dropdown>
         {onEigener && (
-          <>
-            <Menu.Item leftSection={<IconSparkles size={14} />} onClick={onEigener} data-menue-eigener>
-              Eigener Baustein mit KI …
-            </Menu.Item>
-            <Menu.Divider />
-          </>
+          <Menu.Item leftSection={<IconSparkles size={14} />} onClick={onEigener} data-menue-eigener>
+            Eigener Baustein mit KI …
+          </Menu.Item>
         )}
+        {onLeer && (
+          <Menu.Item leftSection={<IconClipboard size={14} />} onClick={onLeer} data-menue-leer>
+            Leerer Baustein zum Einfügen …
+          </Menu.Item>
+        )}
+        {(onEigener || onLeer) && <Menu.Divider />}
         {Object.entries(EINFUEGBARE_LABELS).map(([typ, label]) => (
           <Menu.Item key={typ} onClick={() => onWaehlen(typ as WsBlockType)}>
             {label}

@@ -88,6 +88,8 @@ import type { WunschArt } from '../../../../shared/kiWunsch'
 import { EinfuegenUntermenue } from '../EinfuegenMenue'
 import { VerbEinfuegenDialog, verbenMoeglich } from '../VerbAufgabeKarte'
 import { EigenerBausteinDialog, type EinfuegeStelleWahl } from '../EigenerBausteinDialog'
+import { ausPasteEreignis, EinfuegeBausteinDialog } from '../EinfuegeBausteinDialog'
+import type { Zwischenablage } from '../../generation/einfuegen'
 import { AudioPanel } from '../AudioPanel'
 import { hoertextWunschAuftrag } from '../../hoertextAuftrag'
 import { BoardPanel } from '../BoardPanel'
@@ -194,6 +196,37 @@ function EditorInhalt(): React.JSX.Element {
   // Unregelmäßige Verben einfügen (30.09.2026): neben welchem Baustein, darüber (0) oder darunter (1)
   const [verbStelle, setVerbStelle] = useState<{ nebenId: string; versatz: 0 | 1 } | null>(null)
   const [eigenStelle, setEigenStelle] = useState<EinfuegeStelleWahl | null>(null)
+  // Einfüge-Baustein (14.12.2026): Stelle und – bei Strg+V auf dem Blatt – schon gelesener Inhalt
+  const [leerStelle, setLeerStelle] = useState<EinfuegeStelleWahl | null>(null)
+  const [leerInhalt, setLeerInhalt] = useState<Zwischenablage | null>(null)
+  const letzterBaustein = useRef<string>('')
+  useEffect(() => {
+    const merken = (e: PointerEvent): void => {
+      const id = (e.target as HTMLElement | null)?.closest?.('[data-baustein]')?.getAttribute('data-baustein')
+      if (id) letzterBaustein.current = id
+    }
+    // Strg+V ohne aktives Textfeld: Inhalt unter dem zuletzt angeklickten Baustein einfügen (über das Fenster)
+    const einfuegen = (e: ClipboardEvent): void => {
+      if (e.defaultPrevented || !e.clipboardData || view !== 'student') return
+      const aktiv = document.activeElement as HTMLElement | null
+      if (aktiv?.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"]), [role="textbox"]')) return
+      // Nur wenn kein Fenster sichtbar offen ist (geschlossene Fenster können als leere Hülle im Baum bleiben)
+      if ([...document.querySelectorAll('.mantine-Modal-content, .mantine-Drawer-content')].some((el) => el.getClientRects().length > 0)) return
+      const d = e.clipboardData
+      if (!d.getData('text/html') && !d.getData('text/plain').trim() && ![...d.items].some((it) => it.type.startsWith('image/'))) return
+      e.preventDefault()
+      void ausPasteEreignis(d).then((z) => {
+        setLeerInhalt(z)
+        setLeerStelle({ nebenId: letzterBaustein.current, versatz: 1 })
+      })
+    }
+    document.addEventListener('pointerdown', merken, true)
+    document.addEventListener('paste', einfuegen)
+    return () => {
+      document.removeEventListener('pointerdown', merken, true)
+      document.removeEventListener('paste', einfuegen)
+    }
+  }, [view])
 
   const sheet = ws?.sheets.find((s) => s.id === activeSheetId) ?? ws?.sheets[0]
   const profile = useMemo(() => (ws ? profileFromMeta(ws.meta) : null), [ws])
@@ -623,12 +656,14 @@ function EditorInhalt(): React.JSX.Element {
               onWaehlen={(typ) => einfuegen(block.id, 0, typ)}
               onVerben={verbenMoeglich(ws.meta) ? () => setVerbStelle({ nebenId: block.id, versatz: 0 }) : undefined}
               onEigener={() => setEigenStelle({ nebenId: block.id, versatz: 0 })}
+              onLeer={() => (setLeerInhalt(null), setLeerStelle({ nebenId: block.id, versatz: 0 }))}
             />
             <EinfuegenUntermenue
               titel="Darunter einfügen"
               onWaehlen={(typ) => einfuegen(block.id, 1, typ)}
               onVerben={verbenMoeglich(ws.meta) ? () => setVerbStelle({ nebenId: block.id, versatz: 1 }) : undefined}
               onEigener={() => setEigenStelle({ nebenId: block.id, versatz: 1 })}
+              onLeer={() => (setLeerInhalt(null), setLeerStelle({ nebenId: block.id, versatz: 1 }))}
             />
             {block.type === 'task' && block.example && (
               <Menu.Item leftSection={<IconNumber0Small size={16} />} onClick={() => updateBlock(sheet.id, block.id, (d) => delete (d as TaskBlock).example)}>
@@ -692,6 +727,25 @@ function EditorInhalt(): React.JSX.Element {
           stelle={eigenStelle}
           profile={profile}
           onClose={() => setEigenStelle(null)}
+          onEinfuegen={(neu, st) =>
+            update((d) => {
+              const blocks = d.sheets.find((s) => s.id === sheet.id)?.blocks
+              if (!blocks) return
+              const i = blocks.findIndex((b) => b.id === st.nebenId)
+              blocks.splice(i < 0 ? blocks.length : i + st.versatz, 0, ...neu)
+            })
+          }
+        />
+      )}
+      {profile && (
+        <EinfuegeBausteinDialog
+          opened={Boolean(leerStelle)}
+          ws={ws}
+          sheet={sheet}
+          stelle={leerStelle}
+          profile={profile}
+          vorgabe={leerInhalt}
+          onClose={() => (setLeerStelle(null), setLeerInhalt(null))}
           onEinfuegen={(neu, st) =>
             update((d) => {
               const blocks = d.sheets.find((s) => s.id === sheet.id)?.blocks

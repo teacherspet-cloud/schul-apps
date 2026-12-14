@@ -784,7 +784,10 @@ export function BlockSettings({
               <Text size="xs" data-testid="material-umfang">
                 Umfang: {wortzahl(ohneFussnotenMarken(block.body))} Wörter
                 {block.zuschnitt
-                  ? ` · Ziel ${block.zuschnitt.zielMin}–${block.zuschnitt.zielMax}, angestrebt etwa ${zielWortzahl({ min: block.zuschnitt.zielMin, max: block.zuschnitt.zielMax })} (${block.zuschnitt.zielGrund}) · Ausschnitt aus ${wortzahl(block.zuschnitt.original)} Wörtern des Originals`
+                  ? ` · Ziel ${block.zuschnitt.zielMin}–${block.zuschnitt.zielMax}, angestrebt etwa ${zielWortzahl({
+                      min: block.zuschnitt.zielMin,
+                      max: block.zuschnitt.zielMax
+                    })} (${block.zuschnitt.zielGrund}) · Ausschnitt aus ${wortzahl(block.zuschnitt.original)} Wörtern des Originals`
                   : ''}
               </Text>
               {block.zuschnitt && (
@@ -943,7 +946,11 @@ export function BlockSettings({
           )}
           {block.type === 'table' && (
             <Group grow>
-              <Button size="compact-xs" variant="light" onClick={() => update((d) => d.type === 'table' && d.rows.push(d.headers.map(() => '')))}>
+              <Button
+                size="compact-xs"
+                variant="light"
+                onClick={() => update((d) => d.type === 'table' && d.rows.push((d.headers.length ? d.headers : d.rows[0] ?? ['']).map(() => '')))}
+              >
                 + Zeile
               </Button>
               <Button
@@ -964,6 +971,11 @@ export function BlockSettings({
                 − Zeile
               </Button>
             </Group>
+          )}
+          {block.type === 'table' && Boolean(block.verbunden?.length) && (
+            <Button size="compact-xs" variant="subtle" onClick={() => update((d) => d.type === 'table' && delete d.verbunden)} data-verbund-trennen>
+              Verbundene Zellen trennen
+            </Button>
           )}
           {block.type === 'table' && (
             <Stack gap={2}>

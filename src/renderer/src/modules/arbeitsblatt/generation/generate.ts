@@ -37,6 +37,8 @@ import { lesbarkeitAngleichen } from './lesbarkeit'
 import type { LearnerProfile } from '../didactics/profile'
 import type {
   AudioBlock,
+  ImageBlock,
+  TableBlock,
   OriginalMaterialAblage,
   Outline,
   OutlineItem,
@@ -1293,4 +1295,112 @@ export function layoutBehalten(old: WsBlock, neu: WsBlock): { seitenFormat?: Sei
     ...(old.seitenFormatFest ? { seitenFormatFest: true } : {}),
     ...(old.pageBreakBefore ? { pageBreakBefore: true } : {})
   }
+}
+
+// ---------- Einfüge-Baustein: eingefügten Inhalt mit KI optimieren (14.12.2026) ----------
+
+export type OptimierZiel = 'aufgaben' | 'layout' | 'lerngruppe'
+export const OPTIMIER_MAX = 30
+
+export interface OptimierAuftrag {
+  bausteine: WsBlock[]
+  ziele: OptimierZiel[]
+  /** freie Anweisung der Lehrkraft */
+  anweisung: string
+  nebenId: string
+  versatz: number
+}
+
+const OPTIMIER_SCHEMA = obj({
+  hinweis: str('ein kurzer Satz für die Lehrkraft: was verändert wurde'),
+  bausteine: arr(FLAT_BLOCK, `alle Bausteine in der Reihenfolge auf dem Blatt (höchstens ${OPTIMIER_MAX})`)
+})
+
+const ZIEL_TEXT: Record<OptimierZiel, string> = {
+  aufgaben:
+    'AUFGABEN ERKENNEN: Arbeitsaufträge im Text (nummeriert, mit Operator, Fragen) werden eigene Aufgaben-Bausteine (type task) mit passendem Antwortbereich (Linien, Lückentext, Ankreuzen, Zuordnen, Tabelle ausfüllen …), Operator fett, vollständige Lösung bzw. Erwartung; Teilaufgaben a), b) als parts. Materialtexte bleiben Text-Bausteine.',
+  layout:
+    'LAYOUT AUFRÄUMEN: zerrissene Zeilen und Silbentrennungen aus PDF zusammenfügen, doppelte Leerzeilen, Seitenzahlen, Kopf- und Fußzeilen entfernen; Überschriften als Titel, Merksätze und Definitionen als Merkkasten (infoBox), Tabellen als Tabelle. Inhalt und Wortlaut sonst NICHT verändern.',
+  lerngruppe:
+    'AN DIE LERNGRUPPE ANPASSEN: Sprache, Satzlänge und Schwierigkeit an Jahrgang und Niveau angleichen, Anrede wie im Blatt (du/Sie), schwierige Wörter in glossary erklären. Fachlich nichts weglassen.'
+}
+
+/**
+ * Optimiert eingefügten Inhalt (Einfüge-Baustein) nach den gewählten Zielen und/oder einer freien Anweisung.
+ * Bilder kann die KI nicht zurückgeben: Sie stehen als Kennung „B1", „B2" … im Auftrag; ein Bild-Baustein mit dieser
+ * Kennung als description holt das Original zurück. Nicht genannte Bilder bleiben am Ende erhalten.
+ */
+export async function eingefuegtOptimieren(
+  ws: Worksheet,
+  sheet: Sheet,
+  auftrag: OptimierAuftrag,
+  profile: LearnerProfile,
+  ai: AiCall
+): Promise<{ hinweis: string; bausteine: WsBlock[] }> {
+  const i = sheet.blocks.findIndex((b) => b.id === auftrag.nebenId)
+  const stelle = i < 0 ? sheet.blocks.length : i + auftrag.versatz
+  profile = profilFuerStufe(profile, stufeFuer(ws.meta, sheet.stars ?? null))
+  const bilder = auftrag.bausteine.filter((b): b is ImageBlock => b.type === 'image')
+  const kennung = new Map(bilder.map((b, k) => [b.id, `B${k + 1}`]))
+  const vorher = auftrag.bausteine
+    .map((b, n) =>
+      b.type === 'image' ? `(${n + 1}) Bild [${kennung.get(b.id)}]${b.description ? `: ${b.description}` : ''}` : `(${n + 1}) ${describeBlock(b)}`
+    )
+    .join('\n')
+  const data = await ai<any>({
+    system: systemPrompt(ws.meta, profile),
+    user: [
+      'Die Lehrkraft hat Material in ihr Arbeitsblatt kopiert. Überarbeite es wie unten verlangt und gib ALLE Bausteine vollständig zurück (auch unveränderte).',
+      `Eingefügtes Material:\n${vorher}`,
+      ...auftrag.ziele.map((z) => ZIEL_TEXT[z]),
+      auftrag.anweisung.trim() ? `Wunsch der Lehrkraft (genau umsetzen): ${auftrag.anweisung.trim()}` : '',
+      bilder.length
+        ? `Bilder: Ein Bild bleibt erhalten, wenn ein Baustein type=image mit description = seiner Kennung (z. B. „B1") an der gewünschten Stelle steht; caption darf ergänzt werden. Keine neuen Bilder erfinden.`
+        : '',
+      'Was nicht verlangt ist, bleibt wie es ist – Wortlaut von Quellen und Texten nie verfälschen, nichts hinzuerfinden.',
+      levelInstruction(ws.meta, sheet.stars ?? null, profile),
+      taskContext(ws.meta, profile),
+      stelle > 0 && sheet.blocks[stelle - 1] ? `Davor steht auf dem Blatt: ${describeBlock(sheet.blocks[stelle - 1])}` : '',
+      'Für nicht benötigte Felder leere Werte verwenden.'
+    ]
+      .filter(Boolean)
+      .join('\n\n'),
+    schemaName: 'eingefuegt_optimieren',
+    schema: OPTIMIER_SCHEMA
+  })
+  const rng = createRng(randomSeed())
+  const nachKennung = new Map(bilder.map((b) => [kennung.get(b.id)!, b]))
+  const benutzt = new Set<string>()
+  const neu: WsBlock[] = []
+  for (const roh of (Array.isArray(data?.bausteine) ? data.bausteine : []).slice(0, OPTIMIER_MAX)) {
+    const k = String(roh?.description ?? roh?.title ?? '')
+      .trim()
+      .replace(/^\[|\]$/g, '')
+      .toUpperCase()
+    if (roh?.type === 'image') {
+      const original = nachKennung.get(k)
+      if (original && !benutzt.has(k)) {
+        benutzt.add(k)
+        neu.push({ ...original, ...(String(roh?.caption ?? '').trim() ? { caption: String(roh.caption).trim() } : {}) })
+      }
+      continue
+    }
+    const b = convertBlock(roh, rng, [], anredeFuerMeta(ws.meta))
+    if (b) neu.push({ ...ohnePunkte(b), id: newId(), stars: sheet.stars ?? b.stars })
+  }
+  // Tabellen, die unverändert zurückkamen, behalten ihre verbundenen Zellen
+  for (const [n, b] of neu.entries()) {
+    if (b.type !== 'table') continue
+    const alt = auftrag.bausteine.find((a): a is TableBlock => a.type === 'table' && Boolean(a.verbunden) && JSON.stringify(a.rows) === JSON.stringify(b.rows))
+    if (alt) neu[n] = { ...b, verbunden: alt.verbunden }
+  }
+  for (const b of bilder) if (!benutzt.has(kennung.get(b.id)!)) neu.push(b)
+  if (!neu.some((b) => b.type !== 'image')) throw new Error('Die KI hat keinen überarbeiteten Inhalt geliefert.')
+  const umfeld = [...sheet.blocks.slice(0, stelle), ...neu, ...sheet.blocks.slice(stelle)]
+  const bloecke = neu.map((b) => {
+    const geprueft = b.type === 'image' ? b : mitAnredePruefung(b, { ...sheet, blocks: umfeld }, ws.meta)
+    const befunde = aufgabeOhneInhalt(geprueft, umfeld)
+    return befunde.length ? { ...geprueft, warnings: [...(geprueft.warnings ?? []), ...befunde.map((m) => `[Prüfung] ${m}`)] } : geprueft
+  })
+  return { hinweis: String(data?.hinweis ?? '').trim(), bausteine: bloecke }
 }
