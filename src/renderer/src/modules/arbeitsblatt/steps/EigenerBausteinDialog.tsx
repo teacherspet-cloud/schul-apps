@@ -1,0 +1,309 @@
+import { Alert, Badge, Button, Group, Modal, ScrollArea, Stack, Text, Textarea, TextInput } from '@mantine/core'
+import { IconAlertTriangle, IconArrowBackUp, IconRefresh, IconSparkles } from '@tabler/icons-react'
+import { useEffect, useMemo, useState } from 'react'
+import { notifyError } from '../../../shared/util'
+import type { LearnerProfile } from '../didactics/profile'
+import { browserWorksheetImageDeps } from '../generation/browserImages'
+import { eigenerBaustein, type EigeneRueckfrage, type EigenerBausteinErgebnis } from '../generation/generate'
+import { browserSourceServices, completeOriginalSources } from '../generation/originalSources'
+import { completeWorksheetImages } from '../generation/worksheetImages'
+import { BLOCK_LABELS } from '../model/factory'
+import type { Sheet, Worksheet, WsBlock } from '../model/types'
+import { BlattVorschau } from '../render/BlattVorschau'
+
+/**
+ * „Eigener Baustein mit KI …" (Wunsch der Lehrkraft, 14.12.2026, Etappe 1): ein Fenster in drei Stufen.
+ * ① Wunsch (mit Beispiel-Chips) → ② höchstens zwei Rückfragen der KI, nur wenn nötig → ③ Vorschau wie gedruckt mit
+ * „Nachbessern". Erst „Einfügen" setzt die Bausteine aufs Blatt; „Abbrechen" verwirft den Vorschlag.
+ */
+export interface EinfuegeStelleWahl {
+  nebenId: string
+  versatz: 0 | 1
+}
+
+const ALLGEMEIN = [
+  'Zuordnung mit Linien',
+  'Fehlertext zum Verbessern',
+  'Stationskarte',
+  'Kreuzworträtsel',
+  'Ich-kann-Checkliste',
+  'Übersicht als Lernlandkarte'
+]
+const JE_FACH: [RegExp, string[]][] = [
+  [/mathe/i, ['Domino Bruch ↔ Dezimalzahl', 'Rechenpyramide', 'Zahlenmauer', 'Kopfrechen-Blitz mit 10 Aufgaben']],
+  [
+    /englisch|franz|spanisch|latein|italien|russisch|niederl/i,
+    ['Dialog mit Lücken', 'Wortschatz-Domino', 'Bildbeschreibung mit Satzanfängen', 'Rollenkarten für ein Gespräch']
+  ],
+  [/deutsch/i, ['Wortarten-Sortierkasten', 'Schreibplan mit Satzanfängen', 'Comic mit leeren Sprechblasen']],
+  [/bio|chemie|physik|nawi|sachunterricht/i, ['Beschriftung einer Abbildung', 'Versuchsskizze mit Fragen', 'Steckbrief']],
+  [
+    /geschichte|politik|erdkunde|geo|gesellschaft|religion|ethik|wirtschaft/i,
+    ['Zeitstrahl zum Ergänzen', 'Pro-und-Contra-Tabelle', 'Quellenarbeit in drei Schritten']
+  ]
+]
+const NACHBESSERN = ['einfacher', 'schwerer', 'kürzer', 'mehr Items', 'mehr Platz zum Schreiben', 'mit Beispiel']
+
+export function EigenerBausteinDialog({
+  opened,
+  ws,
+  sheet,
+  stelle,
+  profile,
+  onClose,
+  onEinfuegen
+}: {
+  opened: boolean
+  ws: Worksheet
+  sheet: Sheet
+  stelle: EinfuegeStelleWahl | null
+  profile: LearnerProfile
+  onClose: () => void
+  onEinfuegen: (bloecke: WsBlock[], stelle: EinfuegeStelleWahl) => void
+}): React.JSX.Element {
+  const [wunsch, setWunsch] = useState('')
+  const [fragen, setFragen] = useState<EigeneRueckfrage[]>([])
+  const [antworten, setAntworten] = useState<Record<number, string>>({})
+  const [ergebnis, setErgebnis] = useState<EigenerBausteinErgebnis | null>(null)
+  const [aenderung, setAenderung] = useState('')
+  const [laeuft, setLaeuft] = useState(false)
+
+  // Jedes Öffnen beginnt leer
+  useEffect(() => {
+    if (!opened) return
+    setWunsch('')
+    setFragen([])
+    setAntworten({})
+    setErgebnis(null)
+    setAenderung('')
+  }, [opened])
+
+  const beispiele = useMemo(() => [...(JE_FACH.find(([re]) => re.test(ws.meta.subjectId))?.[1] ?? []), ...ALLGEMEIN].slice(0, 9), [ws.meta.subjectId])
+  const stufe: 'wunsch' | 'fragen' | 'vorschau' = ergebnis?.bausteine.length ? 'vorschau' : fragen.length ? 'fragen' : 'wunsch'
+
+  const holen = async (extra: { antworten?: { frage: string; antwort: string }[]; vorher?: WsBlock[]; aenderung?: string }): Promise<void> => {
+    if (!stelle) return
+    setLaeuft(true)
+    try {
+      const e = await eigenerBaustein(ws, sheet, { wunsch, ...stelle, ...extra }, profile, window.api.ai.structured)
+      if (e.rueckfragen.length) {
+        setFragen(e.rueckfragen)
+        setAntworten({})
+        return
+      }
+      // Wie „Baustein füllen": Originalquellen und Bilder gleich vervollständigen, damit die Vorschau stimmt
+      await completeOriginalSources(e.bausteine, browserSourceServices()).catch(() => undefined)
+      if (e.bausteine.some((b) => b.type === 'image'))
+        await completeWorksheetImages(
+          e.bausteine,
+          { ...ws.meta, imageSource: ws.meta.imageSource === 'placeholder' ? 'auto' : ws.meta.imageSource },
+          await browserWorksheetImageDeps()
+        ).catch(() => undefined)
+      setErgebnis(e)
+      setAenderung('')
+    } catch (e) {
+      notifyError(e, 'Kein Vorschlag')
+    } finally {
+      setLaeuft(false)
+    }
+  }
+
+  const vorschauBlatt = useMemo<Worksheet | null>(
+    () => (ergebnis?.bausteine.length ? { ...ws, sheets: [{ ...sheet, blocks: ergebnis.bausteine }] } : null),
+    [ergebnis, ws, sheet]
+  )
+  const warnungen = (ergebnis?.bausteine ?? []).flatMap((b) =>
+    (b.warnings ?? []).filter((w) => w.startsWith('[Prüfung]')).map((w) => w.replace('[Prüfung] ', ''))
+  )
+
+  return (
+    <Modal
+      opened={opened}
+      onClose={onClose}
+      size={stufe === 'vorschau' ? 'xl' : 'lg'}
+      title={
+        <Group gap="xs">
+          <IconSparkles size={18} />
+          <Text fw={600}>Eigener Baustein mit KI</Text>
+          <Badge variant="light" size="sm">
+            {stelle?.versatz === 0 ? 'darüber' : 'darunter'}
+          </Badge>
+        </Group>
+      }
+      data-eigener-baustein
+      data-eigen-stufe={stufe}
+    >
+      {stufe === 'wunsch' && (
+        <Stack>
+          <Textarea
+            label="Was soll an dieser Stelle stehen?"
+            description="So genau wie möglich: Art, Umfang, Besonderheiten. Thema, Klasse und die Bausteine ringsum kennt die KI schon."
+            placeholder="z. B. Domino mit 12 Karten zum Ausschneiden: Bruch ↔ Dezimalzahl, mit Lösungsreihenfolge"
+            autosize
+            minRows={3}
+            maxRows={8}
+            value={wunsch}
+            onChange={(e) => setWunsch(e.currentTarget.value)}
+            data-autofocus
+            data-eigen-wunsch
+          />
+          <Group gap={6}>
+            {beispiele.map((b) => (
+              <Button
+                key={b}
+                size="compact-xs"
+                radius="xl"
+                variant="light"
+                onClick={() => setWunsch((w) => (w.trim() ? `${w.trim()}; ${b}` : b))}
+                data-eigen-beispiel={b}
+              >
+                {b}
+              </Button>
+            ))}
+          </Group>
+          <Text size="xs" c="dimmed">
+            Keine Namen von Lernenden eintragen.
+          </Text>
+          <Group justify="flex-end">
+            <Button variant="default" onClick={onClose}>
+              Abbrechen
+            </Button>
+            <Button leftSection={<IconSparkles size={16} />} loading={laeuft} disabled={wunsch.trim().length < 3} onClick={() => void holen({})} data-eigen-los>
+              Vorschlag erstellen
+            </Button>
+          </Group>
+        </Stack>
+      )}
+
+      {stufe === 'fragen' && (
+        <Stack>
+          <Text size="sm" c="dimmed">
+            Vorher kurz geklärt:
+          </Text>
+          {fragen.map((f, n) => (
+            <Stack key={n} gap={6} data-eigen-frage={n}>
+              <Text fw={600} size="sm">
+                {f.frage}
+              </Text>
+              <Group gap={6}>
+                {f.optionen.map((o) => (
+                  <Button
+                    key={o}
+                    size="compact-sm"
+                    radius="xl"
+                    variant={antworten[n] === o ? 'filled' : 'light'}
+                    onClick={() => setAntworten((a) => ({ ...a, [n]: o }))}
+                    data-eigen-option={o}
+                  >
+                    {o}
+                  </Button>
+                ))}
+              </Group>
+              <TextInput
+                size="xs"
+                placeholder="oder eigene Antwort"
+                value={f.optionen.includes(antworten[n] ?? '') ? '' : antworten[n] ?? ''}
+                onChange={(e) => setAntworten((a) => ({ ...a, [n]: e.currentTarget.value }))}
+              />
+            </Stack>
+          ))}
+          <Group justify="space-between">
+            <Button variant="subtle" leftSection={<IconArrowBackUp size={16} />} onClick={() => setFragen([])}>
+              Wunsch ändern
+            </Button>
+            <Button
+              leftSection={<IconSparkles size={16} />}
+              loading={laeuft}
+              onClick={() =>
+                void holen({
+                  antworten: fragen.map((f, n) => ({ frage: f.frage, antwort: antworten[n]?.trim() || 'egal – sinnvoll entscheiden' }))
+                })
+              }
+              data-eigen-antworten
+            >
+              Vorschlag erstellen
+            </Button>
+          </Group>
+        </Stack>
+      )}
+
+      {stufe === 'vorschau' && ergebnis && vorschauBlatt && (
+        <Stack>
+          <Group gap={6}>
+            {ergebnis.bausteine.map((b) => (
+              <Badge key={b.id} variant="light">
+                {BLOCK_LABELS[b.type]}
+              </Badge>
+            ))}
+          </Group>
+          {ergebnis.hinweis && (
+            <Alert variant="light" p="xs" data-eigen-hinweis>
+              <Text size="sm">{ergebnis.hinweis}</Text>
+            </Alert>
+          )}
+          {warnungen.length > 0 && (
+            <Alert variant="light" color="orange" p="xs" icon={<IconAlertTriangle size={16} />} data-eigen-warnung>
+              {warnungen.map((w) => (
+                <Text key={w} size="sm">
+                  {w}
+                </Text>
+              ))}
+            </Alert>
+          )}
+          <ScrollArea.Autosize mah="38vh" type="auto" data-eigen-vorschau>
+            <BlattVorschau ws={vorschauBlatt} markiert={[]} nr={0} />
+          </ScrollArea.Autosize>
+          <Textarea
+            label="Was soll anders werden?"
+            placeholder="z. B. nur 8 Karten, dafür größere Schrift"
+            autosize
+            minRows={1}
+            maxRows={4}
+            value={aenderung}
+            onChange={(e) => setAenderung(e.currentTarget.value)}
+            data-eigen-aenderung
+          />
+          <Group gap={6}>
+            {NACHBESSERN.map((n) => (
+              <Button key={n} size="compact-xs" radius="xl" variant="light" onClick={() => setAenderung((a) => (a.trim() ? `${a.trim()}, ${n}` : n))}>
+                {n}
+              </Button>
+            ))}
+          </Group>
+          <Group justify="space-between">
+            <Group gap="xs">
+              <Button variant="subtle" leftSection={<IconArrowBackUp size={16} />} onClick={() => (setErgebnis(null), setFragen([]))}>
+                Neu beginnen
+              </Button>
+              <Button
+                variant="light"
+                leftSection={<IconRefresh size={16} />}
+                loading={laeuft}
+                disabled={!aenderung.trim()}
+                onClick={() => void holen({ vorher: ergebnis.bausteine, aenderung })}
+                data-eigen-nachbessern
+              >
+                Nachbessern
+              </Button>
+            </Group>
+            <Group gap="xs">
+              <Button variant="default" onClick={onClose}>
+                Abbrechen
+              </Button>
+              <Button
+                disabled={laeuft}
+                onClick={() => {
+                  if (stelle) onEinfuegen(ergebnis.bausteine, stelle)
+                  onClose()
+                }}
+                data-eigen-einfuegen
+              >
+                Einfügen
+              </Button>
+            </Group>
+          </Group>
+        </Stack>
+      )}
+    </Modal>
+  )
+}

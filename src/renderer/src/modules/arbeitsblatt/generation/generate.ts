@@ -7,7 +7,7 @@ import { wunschAuftrag, type WunschArt } from '../../../shared/kiWunsch'
 import { setzeVersuchEin } from '../didactics/protokoll'
 import type { StructuredRequest } from '@shared/types'
 import { runLimited } from '../../../shared/async'
-import { obj, str } from '../../../shared/aiSchema'
+import { arr, obj, str } from '../../../shared/aiSchema'
 import { plainText } from '../../../shared/richtext/parse'
 import { createRng, newId, randomSeed } from '../../vokabeltest/model/random'
 import {
@@ -106,10 +106,12 @@ export async function generateOutline(
       originalSourceRules(meta, levels > 1 && meta.differentiation.mode === 'separate' ? (Math.min(3, levels) as Stars) : null, material),
       originalMaterialVorgabe(material),
       levels > 1 && meta.differentiation.mode === 'combined'
-        ? `Differenzierung auf einem Blatt mit ${levels} Niveaustufen: markiere Zusatzaufgaben mit stars 2 bzw. 3, Pflichtaufgaben mit 0. ${COMBINED_RULES.join(' ')}`
+        ? `Differenzierung auf einem Blatt mit ${levels} Niveaustufen: markiere Zusatzaufgaben mit stars 2 bzw. 3, Pflichtaufgaben mit 0. ${COMBINED_RULES.join(
+            ' '
+          )}`
         : levels > 1
-          ? `Es werden später ${levels} getrennte Niveaufassungen ausformuliert; plane die gemeinsame Grundstruktur (stars = 0).`
-          : '',
+        ? `Es werden später ${levels} getrennte Niveaufassungen ausformuliert; plane die gemeinsame Grundstruktur (stars = 0).`
+        : '',
       /*
        * Der Bauplan des Blattes. Was hier nicht steht, entsteht spaeter nicht: Beim
        * Ausformulieren gilt „Erzeuge KEINEN Baustein, der nicht in der Gliederung steht".
@@ -158,7 +160,9 @@ export function themenbereichVorgabe(fachId: string): string {
         .join(' › ')
     )
   if (!namen.length) return 'ÜBERTHEMA: Nenne in „ueberthema" die Unterrichtseinheit (2–5 Wörter, lehrplannah), unter der dieses Blatt steht.'
-  return `VORHANDENE THEMENBEREICHE DES FACHS: ${namen.join('; ')}. Nenne in „ueberthema" GENAU den Wortlaut des Bereichs (bei Unterbereichen nur den letzten Teil), zu dem dieses Blatt gehört; passt keiner, die Unterrichtseinheit (2–5 Wörter, lehrplannah).`
+  return `VORHANDENE THEMENBEREICHE DES FACHS: ${namen.join(
+    '; '
+  )}. Nenne in „ueberthema" GENAU den Wortlaut des Bereichs (bei Unterbereichen nur den letzten Teil), zu dem dieses Blatt gehört; passt keiner, die Unterrichtseinheit (2–5 Wörter, lehrplannah).`
 }
 
 /**
@@ -211,7 +215,9 @@ function outlineText(outline: Outline): string {
     'Gliederung:',
     ...filledOutlineItems(outline).map(
       (it, i) =>
-        `${i}. ${it.type}${it.stars ? ` ★${it.stars}` : ''}${it.type === 'task' ? ` [AFB ${it.afb ?? '?'}, ${it.operator}, ${it.socialForm}, Antwortform ${it.answerKind}]` : ''}: ${it.purpose}`
+        `${i}. ${it.type}${it.stars ? ` ★${it.stars}` : ''}${
+          it.type === 'task' ? ` [AFB ${it.afb ?? '?'}, ${it.operator}, ${it.socialForm}, Antwortform ${it.answerKind}]` : ''
+        }: ${it.purpose}`
     )
   ].join('\n')
 }
@@ -433,7 +439,17 @@ export async function repairSheet(
           const index = blocks2.findIndex((b) => b.id === blockId)
           if (index < 0) return
           try {
-            blocks2[index] = await regenerateBlock({ ...ws, sheets: [next] } as Worksheet, next, blockId, profile, ai, `PFLICHT: ${msgs.join(' ')}`, '', 'ueberarbeiten', false)
+            blocks2[index] = await regenerateBlock(
+              { ...ws, sheets: [next] } as Worksheet,
+              next,
+              blockId,
+              profile,
+              ai,
+              `PFLICHT: ${msgs.join(' ')}`,
+              '',
+              'ueberarbeiten',
+              false
+            )
           } catch {
             /* bleibt, wie es ist – der Befund wird unten vermerkt */
           }
@@ -462,7 +478,10 @@ export function mitBereinigtenVerweisen(sheet: Sheet, nur?: (b: WsBlock) => bool
   const { sheet: next, bereinigt } = toteVerweiseBereinigen(sheet, sheet.blocks, nur)
   if (!bereinigt.length || !next.blocks[0]) return next
   const [erster, ...rest] = next.blocks
-  return { ...next, blocks: [{ ...erster, warnings: [...(erster.warnings ?? []), `[Nachgebessert] Verweise ohne passendes Material: ${bereinigt.join('; ')}`] }, ...rest] }
+  return {
+    ...next,
+    blocks: [{ ...erster, warnings: [...(erster.warnings ?? []), `[Nachgebessert] Verweise ohne passendes Material: ${bereinigt.join('; ')}`] }, ...rest]
+  }
 }
 
 export async function reviewSheet(
@@ -579,10 +598,12 @@ async function regenerateBlockEinmal(
     system: systemPrompt(ws.meta, profile),
     user: [
       feedback && !instruction
-        ? `Überarbeite Baustein (${index + 1}) des folgenden Arbeitsblatts. Behalte Typ${old.type === 'task' ? ', Anforderungsbereich' : ''} und Zweck bei und passe ihn in den Zusammenhang ein.\nZu behebende Probleme: ${feedback}`
-        : `${wunschAuftrag(art, instruction, index + 1)}\nBehalte Typ${old.type === 'task' ? ', Anforderungsbereich' : ''} und Zweck bei und passe ihn in den Zusammenhang des folgenden Arbeitsblatts ein.${
-            feedback ? `\nZusätzlich zu beheben: ${feedback}` : ''
-          }`,
+        ? `Überarbeite Baustein (${index + 1}) des folgenden Arbeitsblatts. Behalte Typ${
+            old.type === 'task' ? ', Anforderungsbereich' : ''
+          } und Zweck bei und passe ihn in den Zusammenhang ein.\nZu behebende Probleme: ${feedback}`
+        : `${wunschAuftrag(art, instruction, index + 1)}\nBehalte Typ${
+            old.type === 'task' ? ', Anforderungsbereich' : ''
+          } und Zweck bei und passe ihn in den Zusammenhang des folgenden Arbeitsblatts ein.${feedback ? `\nZusätzlich zu beheben: ${feedback}` : ''}`,
       levelInstruction(ws.meta, sheet.stars ?? null, profile),
       taskContext(ws.meta, profile),
       originalSourceRules(ws.meta, sheet.stars ?? null),
@@ -647,7 +668,9 @@ export async function fuelleBaustein(
   const data = await ai<any>({
     system: systemPrompt(ws.meta, profile),
     user: [
-      `Fülle den noch leeren Baustein (${index + 1}) des folgenden Arbeitsblatts. Er hat den Typ „${old.type}" und ist eben erst eingefügt worden – es gibt noch keinen Inhalt, den du übernehmen müsstest.`,
+      `Fülle den noch leeren Baustein (${index + 1}) des folgenden Arbeitsblatts. Er hat den Typ „${
+        old.type
+      }" und ist eben erst eingefügt worden – es gibt noch keinen Inhalt, den du übernehmen müsstest.`,
       'Entscheide aus dem Zusammenhang, was an dieser Stelle gebraucht wird, und formuliere es vollständig aus. Der Baustein muss zu Thema, Jahrgang und den übrigen Bausteinen passen und darf nichts wiederholen, was schon auf dem Blatt steht.',
       wunsch ? `Vorgabe der Lehrkraft (genau umsetzen): ${wunsch}` : '',
       index > 0 ? `Davor steht: ${nachbar(index - 1)}` : 'Er steht am Anfang des Blattes.',
@@ -680,6 +703,150 @@ ${describeSheet(sheet)}`,
   // Erfundene Materialkennungen (02.12.2026): auflösen oder samt Wendung entfernen
   const [sauber] = toteVerweiseBereinigen({ ...sheet, blocks: [aufgeloest] }, umfeld).sheet.blocks
   return mitAnredePruefung(sauber, sheet, ws.meta)
+}
+
+// ---------- Eigener Baustein mit KI (14.12.2026) ----------
+
+/** Rückfrage der KI, bevor sie einen eigenen Baustein baut */
+export interface EigeneRueckfrage {
+  frage: string
+  optionen: string[]
+}
+
+export interface EigenerBausteinAuftrag {
+  /** Wunsch der Lehrkraft, z. B. „Domino mit 12 Karten: Bruch ↔ Dezimalzahl" */
+  wunsch: string
+  /** Neben welchem Baustein eingefügt wird und ob darüber (0) oder darunter (1) */
+  nebenId: string
+  versatz: 0 | 1
+  /** Beantwortete Rückfragen – danach fragt die KI nicht noch einmal */
+  antworten?: { frage: string; antwort: string }[]
+  /** Nachbessern: der bisherige Vorschlag und was anders werden soll */
+  vorher?: WsBlock[]
+  aenderung?: string
+}
+
+export interface EigenerBausteinErgebnis {
+  rueckfragen: EigeneRueckfrage[]
+  /** Kurzer Satz der KI: was entstanden ist bzw. was mit den vorhandenen Bausteinarten nicht ging */
+  hinweis: string
+  bausteine: WsBlock[]
+}
+
+export const EIGENER_MAX = 4
+
+const EIGENER_SCHEMA = obj({
+  rueckfragen: arr(
+    obj({ frage: str('kurze Rückfrage an die Lehrkraft'), optionen: arr(str(), '2–4 kurze Antwortvorschläge') }),
+    'höchstens 2; nur wenn der Wunsch ohne Klärung nicht gut umsetzbar ist – sonst leer'
+  ),
+  hinweis: str('ein kurzer Satz für die Lehrkraft: was entstanden ist; oder was mit den vorhandenen Bausteinarten nur angenähert werden konnte'),
+  bausteine: arr(FLAT_BLOCK, `1–${EIGENER_MAX} Bausteine in der Reihenfolge auf dem Blatt; leer, solange Rückfragen offen sind`)
+})
+
+/**
+ * „Eigener Baustein mit KI …" (Wunsch der Lehrkraft, 14.12.2026): Im Menü „Darüber/Darunter einfügen" beschreibt die
+ * Lehrkraft frei, was sie braucht. Die KI setzt es mit den vorhandenen Bausteinarten um (auch mehrere zusammen) –
+ * so bleiben Lösungsblatt, Word, Online-Bearbeitung und Prüfung erhalten. Ist der Wunsch unklar, stellt sie zuerst
+ * höchstens zwei Rückfragen (nur in der ersten Runde). Das Ergebnis ist ein Vorschlag: Eingefügt wird erst im Fenster.
+ */
+export async function eigenerBaustein(
+  ws: Worksheet,
+  sheet: Sheet,
+  auftrag: EigenerBausteinAuftrag,
+  profile: LearnerProfile,
+  ai: AiCall
+): Promise<EigenerBausteinErgebnis> {
+  const i = sheet.blocks.findIndex((b) => b.id === auftrag.nebenId)
+  const stelle = i < 0 ? sheet.blocks.length : i + auftrag.versatz
+  const davor = sheet.blocks[stelle - 1]
+  const danach = sheet.blocks[stelle]
+  const darfFragen = !auftrag.antworten?.length && !auftrag.vorher?.length
+  const images = embeddableImages(ws.sources)
+  profile = profilFuerStufe(profile, stufeFuer(ws.meta, sheet.stars ?? null))
+  const anfrage = async (befund: string): Promise<{ data: any }> => ({
+    data: await ai<any>({
+      system: systemPrompt(ws.meta, profile),
+      user: [
+        `Die Lehrkraft möchte an dieser Stelle des Arbeitsblatts einen eigenen Baustein. Ihr Wunsch (so genau wie möglich umsetzen): ${auftrag.wunsch.trim()}`,
+        auftrag.antworten?.length
+          ? `Antworten der Lehrkraft auf die Rückfragen:\n${auftrag.antworten.map((a) => `- ${a.frage} → ${a.antwort}`).join('\n')}`
+          : '',
+        auftrag.vorher?.length
+          ? `Bisheriger Vorschlag:\n${auftrag.vorher
+              .map((b, n) => `(${n + 1}) ${describeBlock(b)}`)
+              .join('\n')}\nDas soll anders werden (genau umsetzen, alles Übrige beibehalten): ${auftrag.aenderung?.trim() || 'verbessern'}`
+          : '',
+        `Setze den Wunsch mit den Bausteinarten des Schemas um (Feld „type"). Mehrere Bausteine zusammen sind erlaubt (höchstens ${EIGENER_MAX}), z. B. Merkkasten + Aufgabe mit Tabelle + Tipp. Jeder Baustein vollständig ausformuliert, mit allen Items, Lösungen und Erwartungen.`,
+        'Geht der Wunsch mit diesen Bausteinarten nur angenähert (z. B. Domino zum Ausschneiden, Wortgitter, Comic), dann baue die nächstliegende brauchbare Umsetzung (etwa Tabelle oder Zuordnung) und sage es in „hinweis" in einem Satz.',
+        darfFragen
+          ? 'Ist der Wunsch so unklar, dass ein guter Baustein nicht möglich ist, stelle stattdessen höchstens zwei kurze Rückfragen mit Antwortvorschlägen und lasse „bausteine" leer. Ist er klar genug, frage NICHT, sondern liefere die Bausteine.'
+          : 'Keine Rückfragen mehr – „rueckfragen" bleibt leer; liefere die Bausteine.',
+        stelle > 0 && davor ? `Davor steht: ${describeBlock(davor)}` : 'Er steht am Anfang des Blattes.',
+        danach ? `Danach folgt: ${describeBlock(danach)}` : 'Er steht am Ende des Blattes.',
+        'Nichts wiederholen, was schon auf dem Blatt steht; zu Thema, Jahrgang und Niveau passend.',
+        befund ? `PFLICHT – im vorigen Versuch fehlte: ${befund}` : '',
+        levelInstruction(ws.meta, sheet.stars ?? null, profile),
+        taskContext(ws.meta, profile),
+        originalSourceRules(ws.meta, sheet.stars ?? null, ws.originalMaterial),
+        `Gesamtes Arbeitsblatt:\n${describeSheet(sheet)}`,
+        'Für nicht benötigte Felder leere Werte verwenden.',
+        materialText(ws.sources)
+      ]
+        .filter(Boolean)
+        .join('\n\n'),
+      images: materialImages(ws.sources),
+      schemaName: 'eigener_baustein',
+      schema: EIGENER_SCHEMA
+    })
+  })
+  const umsetzen = (data: any): { bloecke: WsBlock[]; befunde: string[] } => {
+    const rng = createRng(randomSeed())
+    const roh = (Array.isArray(data?.bausteine) ? data.bausteine : []).slice(0, EIGENER_MAX)
+    const neu = roh
+      .map((b: any) => ohnePunkte(convertBlock(b, rng, images, anredeFuerMeta(ws.meta))))
+      .filter((b: WsBlock | null): b is WsBlock => Boolean(b))
+      .map((b: WsBlock) => ({ ...b, id: newId(), stars: sheet.stars ?? b.stars }))
+    const umfeld = [...sheet.blocks.slice(0, stelle), ...neu, ...sheet.blocks.slice(stelle)]
+    const verschluesselt = verschluesseleMaterialverweise(neu, umfeld)
+    const sauber = toteVerweiseBereinigen({ ...sheet, blocks: verschluesselt }, umfeld).sheet.blocks
+    const bloecke = sauber.map((b) => mitAnredePruefung(b, { ...sheet, blocks: umfeld }, ws.meta))
+    return { bloecke, befunde: bloecke.flatMap((b) => aufgabeOhneInhalt(b, umfeld)) }
+  }
+  let { data } = await anfrage('')
+  const rueckfragen: EigeneRueckfrage[] = darfFragen
+    ? (Array.isArray(data?.rueckfragen) ? data.rueckfragen : [])
+        .map((r: any) => ({
+          frage: String(r?.frage ?? '').trim(),
+          optionen: (Array.isArray(r?.optionen) ? r.optionen : [])
+            .map((o: unknown) => String(o).trim())
+            .filter(Boolean)
+            .slice(0, 4)
+        }))
+        .filter((r: EigeneRueckfrage) => r.frage)
+        .slice(0, 2)
+    : []
+  let { bloecke, befunde } = umsetzen(data)
+  if (rueckfragen.length && !bloecke.length) return { rueckfragen, hinweis: String(data?.hinweis ?? '').trim(), bausteine: [] }
+  // Leer oder Aufgabe ohne ihre Items: einmal mit dem Befund nachfordern (wie beim Neuerzeugen)
+  if (!bloecke.length || befunde.length) {
+    try {
+      const zweiter = (await anfrage(bloecke.length ? befunde.join(' ') : 'Es kam kein Baustein. Liefere mindestens einen vollständigen Baustein.')).data
+      const z = umsetzen(zweiter)
+      if (z.bloecke.length && z.befunde.length <= befunde.length) {
+        data = zweiter
+        ;({ bloecke, befunde } = z)
+      }
+    } catch {
+      // Der erste Vorschlag bleibt, mit Befund
+    }
+  }
+  if (!bloecke.length) throw new Error('Die KI hat keinen Baustein geliefert.')
+  bloecke = bloecke.map((b) => {
+    const eigene = aufgabeOhneInhalt(b, bloecke)
+    return eigene.length ? { ...b, warnings: [...(b.warnings ?? []), ...eigene.map((m) => `[Prüfung] ${m}`)] } : b
+  })
+  return { rueckfragen: [], hinweis: String(data?.hinweis ?? '').trim(), bausteine: bloecke }
 }
 
 // ---------- Gesamtablauf ----------
@@ -947,7 +1114,17 @@ export async function generateWorksheet(ws: Worksheet, profile: LearnerProfile, 
         await runLimited(
           [...byBlock.entries()].map(([num, msgs]) => async () => {
             try {
-              blocks[num - 1] = await regenerateBlock({ ...ws, sheets: [sheet] }, sheet, sheet.blocks[num - 1].id, profil, opts.ai, msgs.join(' '), '', 'ueberarbeiten', false)
+              blocks[num - 1] = await regenerateBlock(
+                { ...ws, sheets: [sheet] },
+                sheet,
+                sheet.blocks[num - 1].id,
+                profil,
+                opts.ai,
+                msgs.join(' '),
+                '',
+                'ueberarbeiten',
+                false
+              )
               zeige(i, { ...sheet, blocks: [...blocks] }, `Baustein ${num} verbessert`)
             } catch {
               blocks[num - 1] = { ...blocks[num - 1], warnings: [...(blocks[num - 1].warnings ?? []), ...msgs] }
@@ -1059,7 +1236,9 @@ export async function suggestOutlineItem(
       item.stars ? `- Niveaustufe: ${'*'.repeat(item.stars)}` : '',
       '',
       wunsch.trim()
-        ? `ÄNDERUNGSWUNSCH der Lehrkraft (genau umsetzen, alles andere möglichst beibehalten): ${wunsch.trim()}${item.purpose.trim() ? `\nBisherige Beschreibung: ${item.purpose.trim()}` : ''}`
+        ? `ÄNDERUNGSWUNSCH der Lehrkraft (genau umsetzen, alles andere möglichst beibehalten): ${wunsch.trim()}${
+            item.purpose.trim() ? `\nBisherige Beschreibung: ${item.purpose.trim()}` : ''
+          }`
         : '',
       'Antworte mit „purpose": ein bis zwei Sätze, WAS dieser Baustein enthält bzw. verlangt – so genau, dass sich daraus das Blatt ausformulieren lässt. Er darf nicht wiederholen, was die anderen Bausteine schon leisten.',
       item.type === 'task' && !item.operator ? 'Nenne in „operator" den passenden Operator; sonst lasse das Feld leer.' : 'Lasse „operator" leer.',
@@ -1078,7 +1257,7 @@ export async function suggestOutlineItem(
  * Lehrkraft gewählt immer, sonst nur, wenn die KI keins vorschlägt) und der erzwungene Seitenumbruch.
  */
 export function layoutBehalten(old: WsBlock, neu: WsBlock): { seitenFormat?: SeitenFormat; seitenFormatFest?: boolean; pageBreakBefore?: boolean } {
-  const format = old.seitenFormatFest ? old.seitenFormat : (neu.seitenFormat ?? old.seitenFormat)
+  const format = old.seitenFormatFest ? old.seitenFormat : neu.seitenFormat ?? old.seitenFormat
   return {
     ...(format ? { seitenFormat: format } : {}),
     ...(old.seitenFormatFest ? { seitenFormatFest: true } : {}),

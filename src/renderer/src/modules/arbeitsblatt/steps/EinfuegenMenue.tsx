@@ -1,5 +1,5 @@
 import { ActionIcon, Menu, Tooltip } from '@mantine/core'
-import { IconPlus, IconRowInsertBottom, IconRowInsertTop } from '@tabler/icons-react'
+import { IconPlus, IconRowInsertBottom, IconRowInsertTop, IconSparkles } from '@tabler/icons-react'
 import { BLOCK_LABELS } from '../model/factory'
 import type { WsBlockType } from '../model/types'
 
@@ -13,12 +13,15 @@ import type { WsBlockType } from '../model/types'
 export function EinfuegenUntermenue({
   titel,
   onWaehlen,
-  onVerben
+  onVerben,
+  onEigener
 }: {
   titel: 'Darüber einfügen' | 'Darunter einfügen'
   onWaehlen: (typ: WsBlockType) => void
   /** Sprachen mit Verbliste (30.09.2026): Aufgaben zu unregelmäßigen Verben an dieser Stelle */
   onVerben?: () => void
+  /** „Eigener Baustein mit KI …" (14.12.2026): die Lehrkraft beschreibt frei, was sie braucht */
+  onEigener?: () => void
 }): React.JSX.Element {
   return (
     <Menu.Sub position="left-start">
@@ -26,6 +29,14 @@ export function EinfuegenUntermenue({
         <Menu.Sub.Item leftSection={titel === 'Darüber einfügen' ? <IconRowInsertTop size={14} /> : <IconRowInsertBottom size={14} />}>{titel}</Menu.Sub.Item>
       </Menu.Sub.Target>
       <Menu.Sub.Dropdown>
+        {onEigener && (
+          <>
+            <Menu.Item leftSection={<IconSparkles size={14} />} onClick={onEigener} data-menue-eigener>
+              Eigener Baustein mit KI …
+            </Menu.Item>
+            <Menu.Divider />
+          </>
+        )}
         {Object.entries(BLOCK_LABELS).map(([typ, label]) => (
           <Menu.Item key={typ} onClick={() => onWaehlen(typ as WsBlockType)}>
             {label}

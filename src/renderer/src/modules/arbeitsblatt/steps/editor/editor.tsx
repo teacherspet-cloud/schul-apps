@@ -87,6 +87,7 @@ import { wunschKontextFuer } from '../../generation/wunsch'
 import type { WunschArt } from '../../../../shared/kiWunsch'
 import { EinfuegenUntermenue } from '../EinfuegenMenue'
 import { VerbEinfuegenDialog, verbenMoeglich } from '../VerbAufgabeKarte'
+import { EigenerBausteinDialog, type EinfuegeStelleWahl } from '../EigenerBausteinDialog'
 import { AudioPanel } from '../AudioPanel'
 import { hoertextWunschAuftrag } from '../../hoertextAuftrag'
 import { BoardPanel } from '../BoardPanel'
@@ -192,6 +193,7 @@ function EditorInhalt(): React.JSX.Element {
   const [illuBlockId, setIlluBlockId] = useState<string | null>(null)
   // Unregelmäßige Verben einfügen (30.09.2026): neben welchem Baustein, darüber (0) oder darunter (1)
   const [verbStelle, setVerbStelle] = useState<{ nebenId: string; versatz: 0 | 1 } | null>(null)
+  const [eigenStelle, setEigenStelle] = useState<EinfuegeStelleWahl | null>(null)
 
   const sheet = ws?.sheets.find((s) => s.id === activeSheetId) ?? ws?.sheets[0]
   const profile = useMemo(() => (ws ? profileFromMeta(ws.meta) : null), [ws])
@@ -296,22 +298,29 @@ function EditorInhalt(): React.JSX.Element {
     block.type === 'audio'
       ? hoertextWunschAuftrag(ws, docId, block.id, art, instruction, profile)
       : // Folgekette (26.11.2026): Aufgaben und Hilfen, die darauf aufbauen, ziehen automatisch mit
-        bausteinMitFolgeAuftrag(ws, docId, art === 'neu' ? 'Baustein neu erzeugen' : 'Baustein überarbeiten', block.id, async (w, k) => {
-          const blatt = w.sheets.find((s) => s.id === sheet.id) ?? sheet
-          const fresh = await regenerateBlock(w, blatt, block.id, profile, k.ai, '', instruction, art)
-          await completeOriginalSources([fresh], browserSourceServices())
-          // Neuer Bild-Entwurf: passendes Bild suchen (auch bei „selbst wählen“, weil die Lehrkraft den Entwurf ausdrücklich anfordert)
-          if (fresh.type === 'image')
-            await completeWorksheetImages(
-              [fresh],
-              {
-                ...w.meta,
-                imageSource: w.meta.imageSource === 'placeholder' ? 'auto' : w.meta.imageSource
-              },
-              await browserWorksheetImageDeps({ ai: k.ai, bild: k.bild })
-            )
-          return fresh
-        }, profile)
+        bausteinMitFolgeAuftrag(
+          ws,
+          docId,
+          art === 'neu' ? 'Baustein neu erzeugen' : 'Baustein überarbeiten',
+          block.id,
+          async (w, k) => {
+            const blatt = w.sheets.find((s) => s.id === sheet.id) ?? sheet
+            const fresh = await regenerateBlock(w, blatt, block.id, profile, k.ai, '', instruction, art)
+            await completeOriginalSources([fresh], browserSourceServices())
+            // Neuer Bild-Entwurf: passendes Bild suchen (auch bei „selbst wählen“, weil die Lehrkraft den Entwurf ausdrücklich anfordert)
+            if (fresh.type === 'image')
+              await completeWorksheetImages(
+                [fresh],
+                {
+                  ...w.meta,
+                  imageSource: w.meta.imageSource === 'placeholder' ? 'auto' : w.meta.imageSource
+                },
+                await browserWorksheetImageDeps({ ai: k.ai, bild: k.bild })
+              )
+            return fresh
+          },
+          profile
+        )
   /**
    * Vorschläge aus dem Hinweis zur Seitenzahl umsetzen (Paket 7; „Vorschlag der App umsetzen",
    * 30.09.2026). Lokale Vorschläge – Hilfen auf die Hilfekarten, Schreibraum und Bilder eine Stufe
@@ -482,173 +491,181 @@ function EditorInhalt(): React.JSX.Element {
 
   // Diktat ohne Schülerteil: kein leerer Rahmen im Blatt, nur die Randmarke (bearbeitet auf der Vorleseseite)
   const wrapBlock = (block: WsBlock, placed: PlacedItem, content: React.ReactNode): React.ReactNode =>
-    !key && diktatNurVorlesen(block) ? content : (
-    <BausteinRahmen
-      block={block}
-      placed={placed}
-      busy={busy.has(block.id)}
-      onUpdate={(fn, gruppe) => updateBlock(sheet.id, block.id, fn, gruppe)}
-      onMove={(richtung) => moveBlock(block.id, richtung)}
-      extras={
-        <>
-          {!key && block.warnings && block.warnings.length > 0 && (
-            <WarningButton
-              warnings={block.warnings}
-              onDismiss={() => updateBlock(sheet.id, block.id, (d) => (d.warnings = []))}
-              // Paket 12: „Mit KI beheben" – ein kleiner Auftrag, Ergebnis als ein Rückgängig-Schritt, danach neue Prüfung
-              onBeheben={(liste) =>
-                hinweiseBeheben(
-                  ws,
-                  docId,
-                  sheet.id,
-                  liste.map((text) => ({ text, blockId: block.id }))
+    !key && diktatNurVorlesen(block) ? (
+      content
+    ) : (
+      <BausteinRahmen
+        block={block}
+        placed={placed}
+        busy={busy.has(block.id)}
+        onUpdate={(fn, gruppe) => updateBlock(sheet.id, block.id, fn, gruppe)}
+        onMove={(richtung) => moveBlock(block.id, richtung)}
+        extras={
+          <>
+            {!key && block.warnings && block.warnings.length > 0 && (
+              <WarningButton
+                warnings={block.warnings}
+                onDismiss={() => updateBlock(sheet.id, block.id, (d) => (d.warnings = []))}
+                // Paket 12: „Mit KI beheben" – ein kleiner Auftrag, Ergebnis als ein Rückgängig-Schritt, danach neue Prüfung
+                onBeheben={(liste) =>
+                  hinweiseBeheben(
+                    ws,
+                    docId,
+                    sheet.id,
+                    liste.map((text) => ({ text, blockId: block.id }))
+                  )
+                }
+                laeuft={busy.has(block.id) || busy.has(`beheben-${sheet.id}`)}
+              />
+            )}
+            {!key && istLeer(block) && (
+              <Tooltip label="Von der KI füllen lassen – passend zu dieser Stelle im Blatt" position="left" multiline w={260}>
+                <ActionIcon
+                  className="editor-ai-fill"
+                  size="sm"
+                  variant="filled"
+                  color="grape"
+                  loading={busy.has(block.id)}
+                  aria-label="Baustein von der KI füllen lassen"
+                  onClick={() => fillBlock(block)}
+                >
+                  <IconWand size={14} />
+                </ActionIcon>
+              </Tooltip>
+            )}
+            {/*
+             * Zauberstab „Überarbeiten" und Kreis „Neu erzeugen" mit demselben Wunschfeld (30.09.2026),
+             * darunter die weiteren KI-Aktionen in EINEM beschrifteten Menü (Paket 6).
+             */}
+            <KiMenue
+              block={block}
+              busy={busy.has(block.id) || busy.has(`beispiel-${block.id}`) || busy.has(`loesung-${block.id}`)}
+              kontext={() => wunschKontextFuer(block, ws.meta, 'Arbeitsblatt')}
+              onWunsch={(art, wunsch) => reviseBlock(block, wunsch, art)}
+            >
+              {/* Leveln (Großprogramm 0.4, F1): leichter, anspruchsvoller, Einfache/Leichte Sprache, GER-Stufe, DaZ-Worterklärungen */}
+              <NurExperte>
+                <LevelnMenue block={block} meta={ws.meta} onRevise={(instruction) => reviseBlock(block, instruction)} />
+              </NurExperte>
+              {/*
+               * Gelöstes Beispiel (Punkt 0) – auf Knopfdruck von der KI. ÖSZ 2024 empfiehlt es für
+               * jede Aufgabenstellung; ob es hier trägt, entscheidet die Lehrkraft an der fertigen
+               * Aufgabe. Deshalb nachträglich und je Aufgabe; entfernen steht im „⋯“-Menü.
+               */}
+              {/* Bewertungsraster (Großprogramm 0.4, F2): als Tabelle hinter der Aufgabe, im Lösungsteil */}
+              <NurExperte>
+                {block.type === 'task' && (
+                  <Menu.Item leftSection={<IconTable size={14} />} onClick={() => rasterAuftrag(ws, docId, block, profile)} data-raster-erstellen>
+                    Bewertungsraster erstellen
+                  </Menu.Item>
+                )}
+              </NurExperte>
+              <NurExperte>
+                {block.type === 'task' && !block.example && (
+                  <Menu.Item leftSection={<IconCircleNumber0 size={14} />} onClick={() => addExample(block)}>
+                    Beispiellösung in Aufgabe hinzufügen
+                  </Menu.Item>
+                )}
+              </NurExperte>
+              {/* Platzhalter einer Zeitleiste: die App zeichnet sie aus der Beschreibung (generation/zeitleiste.ts) */}
+              {block.type === 'image' && !block.image && istZeitleiste(block) && (
+                <Menu.Item leftSection={<IconTimeline size={14} />} onClick={() => zeitleisteZeichnen(block)}>
+                  Als Zeitleiste zeichnen lassen
+                </Menu.Item>
+              )}
+              {/*
+               * Nur in der Lösungsansicht (26.09.2026): Dort fehlte im KI-Menü jeder Weg, eine
+               * Lösung erzeugen zu lassen. Erwartungshorizont + Musterlösung in Schülerform.
+               */}
+              {block.type === 'task' && key && (
+                <Menu.Item leftSection={<IconClipboardCheck size={14} />} onClick={() => addSolution(block)}>
+                  Lösung im Erwartungshorizont generieren
+                </Menu.Item>
+              )}
+              {/* Nach einer Handbearbeitung (26.11.2026): die Folgekette auf Knopfdruck nachziehen */}
+              {folgeBausteine(sheet.blocks, block.id).length > 0 && (
+                <Menu.Item
+                  leftSection={<IconArrowsRightDown size={14} />}
+                  onClick={() => folgeAnpassenAuftrag(ws, docId, block.id, profile)}
+                  data-folge-anpassen
+                >
+                  Darauf aufbauende Bausteine anpassen ({folgeBausteine(sheet.blocks, block.id).length})
+                </Menu.Item>
+              )}
+            </KiMenue>
+            <NurExperte>
+              <BlockSettings block={block} combined={combined} update={(fn, gruppe) => updateBlock(sheet.id, block.id, fn, gruppe)} />
+            </NurExperte>
+            {block.type === 'image' && (
+              <Tooltip label="Bild wählen" position="right">
+                <ActionIcon size="sm" variant="default" aria-label="Bild wählen" onClick={() => setPicker(block.id)}>
+                  <IconPhoto size={14} />
+                </ActionIcon>
+              </Tooltip>
+            )}
+          </>
+        }
+        menue={
+          <>
+            <Menu.Label>Baustein</Menu.Label>
+            <Menu.Item leftSection={<IconCopy size={14} />} onClick={() => duplizieren(block.id)}>
+              Duplizieren
+            </Menu.Item>
+            <NurExperte>
+              {block.type !== 'illustration' && (
+                <Menu.Item leftSection={<IconMoodSmile size={14} />} onClick={() => setIlluBlockId(block.id)}>
+                  {block.illustration ? 'Maskottchen ändern …' : 'Maskottchen anheften …'}
+                </Menu.Item>
+              )}
+            </NurExperte>
+            <EinfuegenUntermenue
+              titel="Darüber einfügen"
+              onWaehlen={(typ) => einfuegen(block.id, 0, typ)}
+              onVerben={verbenMoeglich(ws.meta) ? () => setVerbStelle({ nebenId: block.id, versatz: 0 }) : undefined}
+              onEigener={() => setEigenStelle({ nebenId: block.id, versatz: 0 })}
+            />
+            <EinfuegenUntermenue
+              titel="Darunter einfügen"
+              onWaehlen={(typ) => einfuegen(block.id, 1, typ)}
+              onVerben={verbenMoeglich(ws.meta) ? () => setVerbStelle({ nebenId: block.id, versatz: 1 }) : undefined}
+              onEigener={() => setEigenStelle({ nebenId: block.id, versatz: 1 })}
+            />
+            {block.type === 'task' && block.example && (
+              <Menu.Item leftSection={<IconNumber0Small size={16} />} onClick={() => updateBlock(sheet.id, block.id, (d) => delete (d as TaskBlock).example)}>
+                Beispiellösung aus Aufgabe entfernen
+              </Menu.Item>
+            )}
+            {/*
+             * Hörfassung: nur bei Textbausteinen und nur, wo Hören NICHT selbst geprüft wird.
+             * In den Sprachen wäre ein vorgelesener Lesetext widersinnig – dort ist der Text
+             * der Prüfgegenstand.
+             */}
+            <NurExperte>
+              {block.type === 'text' && !hoerenIstPruefgegenstand(ws.meta.subjectId) && (
+                <Menu.Item leftSection={<IconHeadphones size={14} />} onClick={() => addReadAloud(block)}>
+                  Hörfassung anlegen
+                </Menu.Item>
+              )}
+            </NurExperte>
+            <Menu.Divider />
+            <Menu.Item
+              color="red"
+              leftSection={<IconTrash size={14} />}
+              onClick={() =>
+                update(
+                  (d) => (d.sheets.find((s) => s.id === sheet.id)!.blocks = d.sheets.find((s) => s.id === sheet.id)!.blocks.filter((b) => b.id !== block.id))
                 )
               }
-              laeuft={busy.has(block.id) || busy.has(`beheben-${sheet.id}`)}
-            />
-          )}
-          {!key && istLeer(block) && (
-            <Tooltip label="Von der KI füllen lassen – passend zu dieser Stelle im Blatt" position="left" multiline w={260}>
-              <ActionIcon
-                className="editor-ai-fill"
-                size="sm"
-                variant="filled"
-                color="grape"
-                loading={busy.has(block.id)}
-                aria-label="Baustein von der KI füllen lassen"
-                onClick={() => fillBlock(block)}
-              >
-                <IconWand size={14} />
-              </ActionIcon>
-            </Tooltip>
-          )}
-          {/*
-           * Zauberstab „Überarbeiten" und Kreis „Neu erzeugen" mit demselben Wunschfeld (30.09.2026),
-           * darunter die weiteren KI-Aktionen in EINEM beschrifteten Menü (Paket 6).
-           */}
-          <KiMenue
-            block={block}
-            busy={busy.has(block.id) || busy.has(`beispiel-${block.id}`) || busy.has(`loesung-${block.id}`)}
-            kontext={() => wunschKontextFuer(block, ws.meta, 'Arbeitsblatt')}
-            onWunsch={(art, wunsch) => reviseBlock(block, wunsch, art)}
-          >
-            {/* Leveln (Großprogramm 0.4, F1): leichter, anspruchsvoller, Einfache/Leichte Sprache, GER-Stufe, DaZ-Worterklärungen */}
-            <NurExperte>
-              <LevelnMenue block={block} meta={ws.meta} onRevise={(instruction) => reviseBlock(block, instruction)} />
-            </NurExperte>
-            {/*
-             * Gelöstes Beispiel (Punkt 0) – auf Knopfdruck von der KI. ÖSZ 2024 empfiehlt es für
-             * jede Aufgabenstellung; ob es hier trägt, entscheidet die Lehrkraft an der fertigen
-             * Aufgabe. Deshalb nachträglich und je Aufgabe; entfernen steht im „⋯“-Menü.
-             */}
-            {/* Bewertungsraster (Großprogramm 0.4, F2): als Tabelle hinter der Aufgabe, im Lösungsteil */}
-            <NurExperte>
-              {block.type === 'task' && (
-                <Menu.Item leftSection={<IconTable size={14} />} onClick={() => rasterAuftrag(ws, docId, block, profile)} data-raster-erstellen>
-                  Bewertungsraster erstellen
-                </Menu.Item>
-              )}
-            </NurExperte>
-            <NurExperte>
-              {block.type === 'task' && !block.example && (
-                <Menu.Item leftSection={<IconCircleNumber0 size={14} />} onClick={() => addExample(block)}>
-                  Beispiellösung in Aufgabe hinzufügen
-                </Menu.Item>
-              )}
-            </NurExperte>
-            {/* Platzhalter einer Zeitleiste: die App zeichnet sie aus der Beschreibung (generation/zeitleiste.ts) */}
-            {block.type === 'image' && !block.image && istZeitleiste(block) && (
-              <Menu.Item leftSection={<IconTimeline size={14} />} onClick={() => zeitleisteZeichnen(block)}>
-                Als Zeitleiste zeichnen lassen
-              </Menu.Item>
-            )}
-            {/*
-             * Nur in der Lösungsansicht (26.09.2026): Dort fehlte im KI-Menü jeder Weg, eine
-             * Lösung erzeugen zu lassen. Erwartungshorizont + Musterlösung in Schülerform.
-             */}
-            {block.type === 'task' && key && (
-              <Menu.Item leftSection={<IconClipboardCheck size={14} />} onClick={() => addSolution(block)}>
-                Lösung im Erwartungshorizont generieren
-              </Menu.Item>
-            )}
-            {/* Nach einer Handbearbeitung (26.11.2026): die Folgekette auf Knopfdruck nachziehen */}
-            {folgeBausteine(sheet.blocks, block.id).length > 0 && (
-              <Menu.Item leftSection={<IconArrowsRightDown size={14} />} onClick={() => folgeAnpassenAuftrag(ws, docId, block.id, profile)} data-folge-anpassen>
-                Darauf aufbauende Bausteine anpassen ({folgeBausteine(sheet.blocks, block.id).length})
-              </Menu.Item>
-            )}
-          </KiMenue>
-          <NurExperte>
-            <BlockSettings block={block} combined={combined} update={(fn, gruppe) => updateBlock(sheet.id, block.id, fn, gruppe)} />
-          </NurExperte>
-          {block.type === 'image' && (
-            <Tooltip label="Bild wählen" position="right">
-              <ActionIcon size="sm" variant="default" aria-label="Bild wählen" onClick={() => setPicker(block.id)}>
-                <IconPhoto size={14} />
-              </ActionIcon>
-            </Tooltip>
-          )}
-        </>
-      }
-      menue={
-        <>
-          <Menu.Label>Baustein</Menu.Label>
-          <Menu.Item leftSection={<IconCopy size={14} />} onClick={() => duplizieren(block.id)}>
-            Duplizieren
-          </Menu.Item>
-          <NurExperte>
-            {block.type !== 'illustration' && (
-              <Menu.Item leftSection={<IconMoodSmile size={14} />} onClick={() => setIlluBlockId(block.id)}>
-                {block.illustration ? 'Maskottchen ändern …' : 'Maskottchen anheften …'}
-              </Menu.Item>
-            )}
-          </NurExperte>
-          <EinfuegenUntermenue
-            titel="Darüber einfügen"
-            onWaehlen={(typ) => einfuegen(block.id, 0, typ)}
-            onVerben={verbenMoeglich(ws.meta) ? () => setVerbStelle({ nebenId: block.id, versatz: 0 }) : undefined}
-          />
-          <EinfuegenUntermenue
-            titel="Darunter einfügen"
-            onWaehlen={(typ) => einfuegen(block.id, 1, typ)}
-            onVerben={verbenMoeglich(ws.meta) ? () => setVerbStelle({ nebenId: block.id, versatz: 1 }) : undefined}
-          />
-          {block.type === 'task' && block.example && (
-            <Menu.Item leftSection={<IconNumber0Small size={16} />} onClick={() => updateBlock(sheet.id, block.id, (d) => delete (d as TaskBlock).example)}>
-              Beispiellösung aus Aufgabe entfernen
+            >
+              Baustein löschen
             </Menu.Item>
-          )}
-          {/*
-           * Hörfassung: nur bei Textbausteinen und nur, wo Hören NICHT selbst geprüft wird.
-           * In den Sprachen wäre ein vorgelesener Lesetext widersinnig – dort ist der Text
-           * der Prüfgegenstand.
-           */}
-          <NurExperte>
-            {block.type === 'text' && !hoerenIstPruefgegenstand(ws.meta.subjectId) && (
-              <Menu.Item leftSection={<IconHeadphones size={14} />} onClick={() => addReadAloud(block)}>
-                Hörfassung anlegen
-              </Menu.Item>
-            )}
-          </NurExperte>
-          <Menu.Divider />
-          <Menu.Item
-            color="red"
-            leftSection={<IconTrash size={14} />}
-            onClick={() =>
-              update(
-                (d) => (d.sheets.find((s) => s.id === sheet.id)!.blocks = d.sheets.find((s) => s.id === sheet.id)!.blocks.filter((b) => b.id !== block.id))
-              )
-            }
-          >
-            Baustein löschen
-          </Menu.Item>
-        </>
-      }
-    >
-      {!placed.continued && !key && <VersionSwitcher block={block} onSwitch={(i) => replaceBlock(block.id, (current) => switchVersion(current, i))} />}
-      {content}
-    </BausteinRahmen>
-  )
+          </>
+        }
+      >
+        {!placed.continued && !key && <VersionSwitcher block={block} onSwitch={(i) => replaceBlock(block.id, (current) => switchVersion(current, i))} />}
+        {content}
+      </BausteinRahmen>
+    )
 
   // picker = Baustein-ID oder „Baustein-ID::Einzelbild-ID“ (Bildreihe)
   const [pickerBlockId, pickerItemId] = picker ? picker.split('::') : []
@@ -665,6 +682,24 @@ function EditorInhalt(): React.JSX.Element {
         wert={illuBlock?.illustration}
         onChange={(neu) => illuBlock && updateBlock(sheet.id, illuBlock.id, (d) => (neu ? (d.illustration = neu) : delete d.illustration))}
       />
+      {profile && (
+        <EigenerBausteinDialog
+          opened={Boolean(eigenStelle)}
+          ws={ws}
+          sheet={sheet}
+          stelle={eigenStelle}
+          profile={profile}
+          onClose={() => setEigenStelle(null)}
+          onEinfuegen={(neu, st) =>
+            update((d) => {
+              const blocks = d.sheets.find((s) => s.id === sheet.id)?.blocks
+              if (!blocks) return
+              const i = blocks.findIndex((b) => b.id === st.nebenId)
+              blocks.splice(i < 0 ? blocks.length : i + st.versatz, 0, ...neu)
+            })
+          }
+        />
+      )}
       {verbenMoeglich(ws.meta) && (
         <VerbEinfuegenDialog
           opened={Boolean(verbStelle)}
@@ -937,7 +972,11 @@ function EditorInhalt(): React.JSX.Element {
                   meta={ws.meta}
                   fontFamily={ws.design.page.fontFamily}
                   aendern={(id, fn) => updateBlock(sheet.id, id, (b) => fn(b as DiktatBlock))}
-                  entfernen={(id) => update((d) => void (d.sheets.find((s) => s.id === sheet.id)!.blocks = d.sheets.find((s) => s.id === sheet.id)!.blocks.filter((b) => b.id !== id)))}
+                  entfernen={(id) =>
+                    update(
+                      (d) => void (d.sheets.find((s) => s.id === sheet.id)!.blocks = d.sheets.find((s) => s.id === sheet.id)!.blocks.filter((b) => b.id !== id))
+                    )
+                  }
                 />
               )}
               <SheetPages
@@ -1071,12 +1110,24 @@ function EditorInhalt(): React.JSX.Element {
             const loesung =
               keyMode === 'separate'
                 ? {
-                    html: buildWorksheetHtml(ws, layouts, { sheetIds, includeKey: false, keyOnly: true, includeBoard: tafel.loesungsdatei, includeDiktat: true }, logo, schoolName),
+                    html: buildWorksheetHtml(
+                      ws,
+                      layouts,
+                      { sheetIds, includeKey: false, keyOnly: true, includeBoard: tafel.loesungsdatei, includeDiktat: true },
+                      logo,
+                      schoolName
+                    ),
                     titel: 'Lösungen'
                   }
                 : null
             setDruck({
-              html: buildWorksheetHtml(ws, layouts, { sheetIds, includeKey: keyMode === 'append', includeBoard: tafel.hauptdokument, includeDiktat: true }, logo, schoolName),
+              html: buildWorksheetHtml(
+                ws,
+                layouts,
+                { sheetIds, includeKey: keyMode === 'append', includeBoard: tafel.hauptdokument, includeDiktat: true },
+                logo,
+                schoolName
+              ),
               loesung
             })
             return
@@ -1115,7 +1166,8 @@ function EditorInhalt(): React.JSX.Element {
                 {
                   sheetIds,
                   includeKey: keyMode === 'append',
-                  includeBoard: tafel.hauptdokument, includeDiktat: true,
+                  includeBoard: tafel.hauptdokument,
+                  includeDiktat: true,
                   audioAttached: hoertexte.length > 0
                 },
                 logo,
@@ -1127,7 +1179,13 @@ function EditorInhalt(): React.JSX.Element {
             if (keyMode === 'separate')
               dateien.push({
                 name: `${baseName}${suffix} - Lösungen.pdf`,
-                html: buildWorksheetHtml(ws, layouts, { sheetIds, includeKey: false, keyOnly: true, includeBoard: tafel.loesungsdatei, includeDiktat: true }, logo, schoolName)
+                html: buildWorksheetHtml(
+                  ws,
+                  layouts,
+                  { sheetIds, includeKey: false, keyOnly: true, includeBoard: tafel.loesungsdatei, includeDiktat: true },
+                  logo,
+                  schoolName
+                )
               })
             if (tafel.eigeneDatei)
               dateien.push({
@@ -1167,14 +1225,16 @@ function EditorInhalt(): React.JSX.Element {
               dateien.push({
                 name: `${baseName}${suffix} - Lösungen.docx`,
                 filter: WORD_FILTER,
-                daten: () => buildWorksheetDocx(ws, { sheetIds, includeKey: false, keyOnly: true, includeBoard: tafel.loesungsdatei, includeDiktat: true }, deps),
+                daten: () =>
+                  buildWorksheetDocx(ws, { sheetIds, includeKey: false, keyOnly: true, includeBoard: tafel.loesungsdatei, includeDiktat: true }, deps),
                 seiten: wordSeitenQuelle(
                   ws,
                   layouts,
                   { sheetIds, includeKey: false, keyOnly: true, includeBoard: tafel.loesungsdatei, includeDiktat: true },
                   logo,
                   schoolName,
-                  (seiten) => buildWorksheetDocx(ws, { sheetIds, includeKey: false, keyOnly: true, includeBoard: tafel.loesungsdatei, includeDiktat: true, seiten }, deps)
+                  (seiten) =>
+                    buildWorksheetDocx(ws, { sheetIds, includeKey: false, keyOnly: true, includeBoard: tafel.loesungsdatei, includeDiktat: true, seiten }, deps)
                 )
               })
             if (tafel.eigeneDatei)
