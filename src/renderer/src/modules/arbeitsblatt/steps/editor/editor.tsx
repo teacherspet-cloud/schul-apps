@@ -87,10 +87,10 @@ import { wunschKontextFuer } from '../../generation/wunsch'
 import type { WunschArt } from '../../../../shared/kiWunsch'
 import { EinfuegenUntermenue } from '../EinfuegenMenue'
 import { VerbEinfuegenDialog, verbenMoeglich } from '../VerbAufgabeKarte'
-import { EigenerBausteinDialog, type EinfuegeStelleWahl } from '../EigenerBausteinDialog'
-import { ausPasteEreignis, EinfuegeBausteinDialog } from '../EinfuegeBausteinDialog'
-import { BausteinVorlagenDialog } from '../BausteinVorlagen'
-import type { Zwischenablage } from '../../generation/einfuegen'
+import { useBausteinWerkzeuge } from '../BausteinWerkzeuge'
+import { ersetzeBilder, NeongruenKnopf } from '../../../../shared/neongruen'
+import { neben, type BausteinZiel } from '../bausteinAuftrag'
+import { blattOffen, legeArbeitsblattAb } from '../../library'
 import { AudioPanel } from '../AudioPanel'
 import { hoertextWunschAuftrag } from '../../hoertextAuftrag'
 import { BoardPanel } from '../BoardPanel'
@@ -196,44 +196,44 @@ function EditorInhalt(): React.JSX.Element {
   const [illuBlockId, setIlluBlockId] = useState<string | null>(null)
   // Unregelmäßige Verben einfügen (30.09.2026): neben welchem Baustein, darüber (0) oder darunter (1)
   const [verbStelle, setVerbStelle] = useState<{ nebenId: string; versatz: 0 | 1 } | null>(null)
-  const [eigenStelle, setEigenStelle] = useState<EinfuegeStelleWahl | null>(null)
-  // Einfüge-Baustein (14.12.2026): Stelle und – bei Strg+V auf dem Blatt – schon gelesener Inhalt
-  const [leerStelle, setLeerStelle] = useState<EinfuegeStelleWahl | null>(null)
-  // Meine Bausteine (Etappe 3): Auswahlfenster und „Für dieses Blatt neu erzeugen" (KI-Fenster mit Vorlage)
-  const [vorlagenStelle, setVorlagenStelle] = useState<EinfuegeStelleWahl | null>(null)
-  const [eigenStart, setEigenStart] = useState<{ wunsch: string; vorlage: WsBlock[] } | null>(null)
-  const [leerInhalt, setLeerInhalt] = useState<Zwischenablage | null>(null)
-  const letzterBaustein = useRef<string>('')
-  useEffect(() => {
-    const merken = (e: PointerEvent): void => {
-      const id = (e.target as HTMLElement | null)?.closest?.('[data-baustein]')?.getAttribute('data-baustein')
-      if (id) letzterBaustein.current = id
-    }
-    // Strg+V ohne aktives Textfeld: Inhalt unter dem zuletzt angeklickten Baustein einfügen (über das Fenster)
-    const einfuegen = (e: ClipboardEvent): void => {
-      if (e.defaultPrevented || !e.clipboardData || view !== 'student') return
-      const aktiv = document.activeElement as HTMLElement | null
-      if (aktiv?.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"]), [role="textbox"]')) return
-      // Nur wenn kein Fenster sichtbar offen ist (geschlossene Fenster können als leere Hülle im Baum bleiben)
-      if ([...document.querySelectorAll('.mantine-Modal-content, .mantine-Drawer-content')].some((el) => el.getClientRects().length > 0)) return
-      const d = e.clipboardData
-      if (!d.getData('text/html') && !d.getData('text/plain').trim() && ![...d.items].some((it) => it.type.startsWith('image/'))) return
-      e.preventDefault()
-      void ausPasteEreignis(d).then((z) => {
-        setLeerInhalt(z)
-        setLeerStelle({ nebenId: letzterBaustein.current, versatz: 1 })
-      })
-    }
-    document.addEventListener('pointerdown', merken, true)
-    document.addEventListener('paste', einfuegen)
-    return () => {
-      document.removeEventListener('pointerdown', merken, true)
-      document.removeEventListener('paste', einfuegen)
-    }
-  }, [view])
 
   const sheet = ws?.sheets.find((s) => s.id === activeSheetId) ?? ws?.sheets[0]
   const profile = useMemo(() => (ws ? profileFromMeta(ws.meta) : null), [ws])
+  /*
+   * Eigener Baustein mit KI, Einfüge-Baustein (auch Strg+V ohne aktives Textfeld), Meine Bausteine, Als Vorlage speichern
+   * (14.12.2026) – gemeinsam mit Klassenarbeit, LZK und Grammatiktest. KI-Arbeit läuft als Auftrag im Hintergrund.
+   */
+  const werkzeugDocId = useArbeitsblatt.getState().docId
+  const werkzeuge = useBausteinWerkzeuge({
+    ws: ws ?? null,
+    sheet: sheet ?? null,
+    profile,
+    programm: 'arbeitsblatt',
+    aktiv: Boolean(ws) && view === 'student',
+    einfuegen: (neu, st) =>
+      update((d) => {
+        const blocks = d.sheets.find((x) => x.id === sheet?.id)?.blocks
+        if (blocks) neben([blocks], neu, st)
+      }),
+    ziel: ws
+      ? (() => {
+          const sheetId = sheet?.id
+          return {
+            moduleId: 'arbeitsblatt',
+            docId: werkzeugDocId,
+            titel: ws.meta.title.trim() || ws.meta.topic.trim() || 'Arbeitsblatt',
+            istOffen: () => blattOffen(werkzeugDocId),
+            bearbeiten: (fn) =>
+              legeArbeitsblattAb(werkzeugDocId, ws, (aktuell) => {
+                const k = structuredClone(aktuell)
+                const eigenes = k.sheets.find((x) => x.id === sheetId)
+                fn([...(eigenes ? [eigenes.blocks] : []), ...k.sheets.filter((x) => x !== eigenes).map((x) => x.blocks)])
+                return k
+              })
+          } satisfies BausteinZiel
+        })()
+      : null
+  })
   const key = view === 'key'
   const hasAudio = Boolean(ws?.sheets.some((s) => s.blocks.some((b) => b.type === 'audio')))
 
@@ -633,6 +633,8 @@ function EditorInhalt(): React.JSX.Element {
             <NurExperte>
               <BlockSettings block={block} combined={combined} update={(fn, gruppe) => updateBlock(sheet.id, block.id, fn, gruppe)} />
             </NurExperte>
+            {/* Neongrün-Reste in Bildern des Bausteins (14.12.2026) – nur sichtbar, wenn ein Bild Neongrün enthält */}
+            <NeongruenKnopf block={block} ersetzen={(neu) => updateBlock(sheet.id, block.id, (d) => ersetzeBilder(d, neu))} />
             {block.type === 'image' && (
               <Tooltip label="Bild wählen" position="right">
                 <ActionIcon size="sm" variant="default" aria-label="Bild wählen" onClick={() => setPicker(block.id)}>
@@ -648,6 +650,7 @@ function EditorInhalt(): React.JSX.Element {
             <Menu.Item leftSection={<IconCopy size={14} />} onClick={() => duplizieren(block.id)}>
               Duplizieren
             </Menu.Item>
+            {werkzeuge.vorlagePunkt(block)}
             <NurExperte>
               {block.type !== 'illustration' && (
                 <Menu.Item leftSection={<IconMoodSmile size={14} />} onClick={() => setIlluBlockId(block.id)}>
@@ -659,17 +662,13 @@ function EditorInhalt(): React.JSX.Element {
               titel="Darüber einfügen"
               onWaehlen={(typ) => einfuegen(block.id, 0, typ)}
               onVerben={verbenMoeglich(ws.meta) ? () => setVerbStelle({ nebenId: block.id, versatz: 0 }) : undefined}
-              onEigener={() => setEigenStelle({ nebenId: block.id, versatz: 0 })}
-              onLeer={() => (setLeerInhalt(null), setLeerStelle({ nebenId: block.id, versatz: 0 }))}
-              onVorlagen={() => setVorlagenStelle({ nebenId: block.id, versatz: 0 })}
+              {...werkzeuge.menue(block.id, 0)}
             />
             <EinfuegenUntermenue
               titel="Darunter einfügen"
               onWaehlen={(typ) => einfuegen(block.id, 1, typ)}
               onVerben={verbenMoeglich(ws.meta) ? () => setVerbStelle({ nebenId: block.id, versatz: 1 }) : undefined}
-              onEigener={() => setEigenStelle({ nebenId: block.id, versatz: 1 })}
-              onLeer={() => (setLeerInhalt(null), setLeerStelle({ nebenId: block.id, versatz: 1 }))}
-              onVorlagen={() => setVorlagenStelle({ nebenId: block.id, versatz: 1 })}
+              {...werkzeuge.menue(block.id, 1)}
             />
             {block.type === 'task' && block.example && (
               <Menu.Item leftSection={<IconNumber0Small size={16} />} onClick={() => updateBlock(sheet.id, block.id, (d) => delete (d as TaskBlock).example)}>
@@ -725,62 +724,7 @@ function EditorInhalt(): React.JSX.Element {
         wert={illuBlock?.illustration}
         onChange={(neu) => illuBlock && updateBlock(sheet.id, illuBlock.id, (d) => (neu ? (d.illustration = neu) : delete d.illustration))}
       />
-      {profile && (
-        <EigenerBausteinDialog
-          opened={Boolean(eigenStelle)}
-          ws={ws}
-          sheet={sheet}
-          stelle={eigenStelle}
-          profile={profile}
-          start={eigenStart}
-          onClose={() => (setEigenStelle(null), setEigenStart(null))}
-          onEinfuegen={(neu, st) =>
-            update((d) => {
-              const blocks = d.sheets.find((s) => s.id === sheet.id)?.blocks
-              if (!blocks) return
-              const i = blocks.findIndex((b) => b.id === st.nebenId)
-              blocks.splice(i < 0 ? blocks.length : i + st.versatz, 0, ...neu)
-            })
-          }
-        />
-      )}
-      {profile && (
-        <EinfuegeBausteinDialog
-          opened={Boolean(leerStelle)}
-          ws={ws}
-          sheet={sheet}
-          stelle={leerStelle}
-          profile={profile}
-          vorgabe={leerInhalt}
-          onClose={() => (setLeerStelle(null), setLeerInhalt(null))}
-          onEinfuegen={(neu, st) =>
-            update((d) => {
-              const blocks = d.sheets.find((s) => s.id === sheet.id)?.blocks
-              if (!blocks) return
-              const i = blocks.findIndex((b) => b.id === st.nebenId)
-              blocks.splice(i < 0 ? blocks.length : i + st.versatz, 0, ...neu)
-            })
-          }
-        />
-      )}
-      <BausteinVorlagenDialog
-        opened={Boolean(vorlagenStelle)}
-        ws={{ ...ws, sheets: [sheet] }}
-        stelle={vorlagenStelle}
-        onClose={() => setVorlagenStelle(null)}
-        onEinfuegen={(neu, st) =>
-          update((d) => {
-            const blocks = d.sheets.find((s) => s.id === sheet.id)?.blocks
-            if (!blocks) return
-            const i = blocks.findIndex((b) => b.id === st.nebenId)
-            blocks.splice(i < 0 ? blocks.length : i + st.versatz, 0, ...neu)
-          })
-        }
-        onNeuErzeugen={(v, st) => {
-          setEigenStart({ wunsch: v.wunsch, vorlage: v.bausteine as WsBlock[] })
-          setEigenStelle(st)
-        }}
-      />
+      {werkzeuge.dialoge}
       {verbenMoeglich(ws.meta) && (
         <VerbEinfuegenDialog
           opened={Boolean(verbStelle)}

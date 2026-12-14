@@ -34,7 +34,8 @@ import { dauerSchaetzung } from '../generation/generateKurztest'
 import { kurztestToWorksheet, kurztestToWorksheetAlle, schluesselHerkunft } from '../render/kurztestWorksheet'
 import { aiCall, useLernzielkontrolle } from '../store'
 import { KURZTEST_FILTER, serializeKurztest } from '../project'
-import { defaultKurztestName } from '../library'
+import { defaultKurztestName, kurztestOffen, legeKurztestAb } from '../library'
+import { type BausteinZiel } from '../../arbeitsblatt/steps/bausteinAuftrag'
 import EditorLeiste from '../../../shared/components/EditorLeiste'
 import { subjectById } from '../../arbeitsblatt/model/subjects'
 import BlattoptionenFelder, { wortzahlSchalter } from '../../../shared/components/BlattoptionenFelder'
@@ -58,6 +59,7 @@ import { KiMenue, VersionSwitcher } from '../../arbeitsblatt/steps/BlockRevision
 import { BlockSettings } from '../../arbeitsblatt/steps/BlockSettings'
 import { EinfuegenUntermenue } from '../../arbeitsblatt/steps/EinfuegenMenue'
 import { useBausteinWerkzeuge } from '../../arbeitsblatt/steps/BausteinWerkzeuge'
+import { ersetzeBilder, NeongruenKnopf } from '../../../shared/neongruen'
 import type { EinfuegeStelleWahl } from '../../arbeitsblatt/steps/EigenerBausteinDialog'
 import LevelnMenue from '../../arbeitsblatt/steps/LevelnMenue'
 import { dupliziereBaustein, newBlock } from '../../arbeitsblatt/model/factory'
@@ -203,7 +205,25 @@ function EditorInhalt(): React.JSX.Element {
     profile: profilKi,
     programm: 'lernzielkontrolle',
     aktiv: Boolean(test && ws) && !loesung,
-    einfuegen: (neu, st) => einfuegenRef.current(neu, st)
+    einfuegen: (neu, st) => einfuegenRef.current(neu, st),
+    ziel:
+      docId && test
+        ? (() => {
+            const v = variante
+            return {
+              moduleId: 'lernzielkontrolle',
+              docId,
+              titel: docName || defaultKurztestName(test),
+              istOffen: () => kurztestOffen(docId),
+              bearbeiten: (fn) =>
+                legeKurztestAb(docId, test, (aktuell) => {
+                  const k = structuredClone(aktuell)
+                  fn(k.varianten[v] ? [k.varianten[v].blocks] : k.varianten.map((x) => x.blocks))
+                  return k
+                })
+            } satisfies BausteinZiel
+          })()
+        : null
   })
   if (!test || !ws) return <Container py="xl">Keine Lernzielkontrolle geladen.</Container>
 
@@ -326,6 +346,15 @@ function EditorInhalt(): React.JSX.Element {
                   )}
                 </NurExperte>
               </KiMenue>
+              <NeongruenKnopf
+                block={block}
+                ersetzen={(neu) =>
+                  update((d) => {
+                    const b = d.varianten[variante]?.blocks.find((x) => x.id === block.id)
+                    if (b) ersetzeBilder(b, neu)
+                  })
+                }
+              />
               <NurExperte>
                 <BlockSettings
                   block={block}
@@ -351,6 +380,7 @@ function EditorInhalt(): React.JSX.Element {
               >
                 Duplizieren
               </Menu.Item>
+              {werkzeuge.vorlagePunkt(block)}
               <EinfuegenUntermenue
                 titel="Darüber einfügen"
                 onWaehlen={(typ) => anDerStelle(block.id, (liste, i) => void liste.splice(i, 0, newBlock(typ)))}

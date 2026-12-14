@@ -71,6 +71,8 @@ import type { WunschArt } from '../../../shared/kiWunsch'
 import { BlockSettings } from '../../arbeitsblatt/steps/BlockSettings'
 import { EinfuegenUntermenue } from '../../arbeitsblatt/steps/EinfuegenMenue'
 import { useBausteinWerkzeuge } from '../../arbeitsblatt/steps/BausteinWerkzeuge'
+import { ersetzeBilder, NeongruenKnopf } from '../../../shared/neongruen'
+import { type BausteinZiel } from '../../arbeitsblatt/steps/bausteinAuftrag'
 import WarningButton from '../../../shared/components/WarningButton'
 import { regenerateBlock } from '../../arbeitsblatt/generation/generate'
 import { folgeBausteine, folgeketteAnpassen, folgeMeldung, LEERE_FOLGE } from '../../arbeitsblatt/generation/folgekette'
@@ -490,7 +492,25 @@ function TasksInhalt({ exam }: { exam: Exam }): React.JSX.Element {
     profile: profilKi,
     programm: 'klassenarbeit',
     aktiv: hasContent && !loesung,
-    einfuegen: (neu, st) => aendereListe(st.nebenId, (liste, i) => void liste.splice(i < 0 ? liste.length : i + st.versatz, 0, ...neu))
+    einfuegen: (neu, st) => aendereListe(st.nebenId, (liste, i) => void liste.splice(i < 0 ? liste.length : i + st.versatz, 0, ...neu)),
+    // Hintergrund-Aufträge legen in DIESE Arbeit und die beim Start angezeigte Fassung – auch wenn inzwischen eine andere offen ist
+    ziel: docId
+      ? (() => {
+          const f = fassung
+          return {
+            moduleId: 'klassenarbeit',
+            docId,
+            titel,
+            istOffen: () => arbeitOffen(docId),
+            bearbeiten: (fn) =>
+              legeArbeitAb(docId, exam, (aktuell) => {
+                const k = structuredClone(aktuell)
+                fn(k.parts.map((p) => bloeckeDerFassung(p, f)))
+                return k
+              })
+          } satisfies BausteinZiel
+        })()
+      : null
   })
 
   /**
@@ -740,6 +760,7 @@ function TasksInhalt({ exam }: { exam: Exam }): React.JSX.Element {
                 </Menu.Item>
               )}
             </KiMenue>
+            <NeongruenKnopf block={block} ersetzen={(neu) => updateExam((d) => aendereBaustein(d, block.id, (b) => ersetzeBilder(b, neu)))} />
             <NurExperte>
               <BlockSettings block={block} combined={false} update={(fn, gruppe) => updateExam((d) => aendereBaustein(d, block.id, fn), gruppe)} />
             </NurExperte>
@@ -751,6 +772,7 @@ function TasksInhalt({ exam }: { exam: Exam }): React.JSX.Element {
             <Menu.Item leftSection={<IconCopy size={14} />} onClick={() => duplizieren(block.id)}>
               Duplizieren
             </Menu.Item>
+            {werkzeuge.vorlagePunkt(block)}
             <EinfuegenUntermenue titel="Darüber einfügen" onWaehlen={(typ) => einfuegen(block.id, 0, typ)} {...werkzeuge.menue(block.id, 0)} />
             <EinfuegenUntermenue titel="Darunter einfügen" onWaehlen={(typ) => einfuegen(block.id, 1, typ)} {...werkzeuge.menue(block.id, 1)} />
             <Menu.Divider />

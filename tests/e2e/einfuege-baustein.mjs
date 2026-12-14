@@ -149,18 +149,26 @@ try {
   pruefe((await v.locator('img').count()) >= 1, 'Vorschau: Bild übernommen')
   await page.screenshot({ path: join(out, '2-vorschau.png') })
 
-  // Optimieren
-  await page.locator('[data-einfuege-ziel="aufgaben"] input, input[data-einfuege-ziel="aufgaben"]').first().check()
-  await page.locator('[data-einfuege-ki]').click()
-  await page.locator('[data-einfuege-hinweis]').waitFor({ timeout: 10000 })
-  const z2 = await page.locator('[data-einfuege-zaehlung]').innerText()
-  pruefe(/aufgabe/i.test(z2) && /abbildung/i.test(z2), `Optimiert: ${z2.replace(/\n/g, ' · ')}`)
-  const anfrage = readFileSync(protokoll, 'utf8')
-  pruefe(/AUFGABEN ERKENNEN/.test(anfrage) && /Bild \[B1\]/.test(anfrage), 'KI-Auftrag mit Ziel und Bildkennung')
-  await page.screenshot({ path: join(out, '3-optimiert.png') })
-  await page.locator('[data-einfuege-original]').click()
+  // Vorschau nur mit den Bausteinen (14.12.2026): kein Kopf des Blattes, eigener Zoom
+  pruefe(
+    (await v.locator('.ws-header').evaluateAll((els) => els.filter((e) => e.getClientRects().length > 0).length)) === 0,
+    'Vorschau ohne Kopf des Arbeitsblatts'
+  )
+  const blattZoom = () =>
+    page.evaluate(() => [...document.querySelectorAll('[data-blatt-zoom]')].find((e) => !e.closest('[data-live-vorschau]'))?.getAttribute('data-blatt-zoom'))
+  const fensterZoom = () => v.locator('[data-blatt-zoom]').first().getAttribute('data-blatt-zoom')
+  const blattVorher = await blattZoom()
+  const fensterVorher = await fensterZoom()
+  const groesser = v.locator('[aria-label="Vergrößern"]').first()
+  pruefe((await groesser.count()) === 1, 'Vorschau hat eigene Zoom-Knöpfe')
+  await groesser.click().catch(() => undefined)
   await page.waitForTimeout(500)
-  pruefe(/tabelle/i.test(await page.locator('[data-einfuege-zaehlung]').innerText()), '„Original wiederherstellen" bringt die Tabelle zurück')
+  const blattNachher = await blattZoom()
+  const fensterNachher = await fensterZoom()
+  pruefe(
+    fensterNachher !== fensterVorher && blattNachher === blattVorher,
+    `+ im Fenster zoomt nur die Vorschau (Fenster ${fensterVorher} → ${fensterNachher}, Blatt ${blattVorher} → ${blattNachher})`
+  )
   const knopf = await page.locator('[data-einfuege-uebernehmen]').boundingBox()
   const hoehe = await page.evaluate(() => window.innerHeight)
   pruefe(Boolean(knopf) && knopf.y + knopf.height <= hoehe, '„Einfügen“ ist ohne Rollen zu sehen')
@@ -238,6 +246,50 @@ try {
     'Strg+V in einem Textfeld öffnet kein Fenster'
   )
   pruefe((await typen()).length === start.length + 5, 'Blatt hat genau die eingefügten Bausteine mehr')
+
+  // ③ Mit KI optimieren: läuft im Hintergrund, das Ergebnis kommt direkt aufs Blatt
+  const vorOpt = (await typen()).length
+  await page.mouse.click(box.x + 4, box.y + 4)
+  await page.evaluate(() => document.activeElement instanceof HTMLElement && document.activeElement.blur())
+  await page.evaluate((html) => {
+    const dt = new DataTransfer()
+    dt.setData('text/html', html)
+    dt.setData('text/plain', 'Die Hauptstädte Europas')
+    document.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }))
+  }, WORD)
+  await page.locator('[data-einfuege-vorschau]').waitFor({ timeout: 10000 })
+  await page.waitForTimeout(1000)
+  await page.locator('[data-einfuege-ziel="aufgaben"] input, input[data-einfuege-ziel="aufgaben"]').first().check()
+  await page.locator('[data-einfuege-ki]').click()
+  await page.waitForTimeout(500)
+  pruefe(
+    !(await page
+      .locator('[data-einfuege-vorschau]')
+      .isVisible()
+      .catch(() => false)),
+    'Optimieren: Fenster schließt, Auftrag läuft im Hintergrund'
+  )
+  await page.waitForFunction((n) => window.__selftest.worksheetJetzt().sheets[0].blocks.length > n, vorOpt, { timeout: 20000 }).catch(() => undefined)
+  const optimiert = await page.evaluate(() => window.__selftest.worksheetJetzt().sheets[0].blocks)
+  pruefe(
+    optimiert.length > vorOpt && optimiert.some((b) => b.type === 'task'),
+    `Optimiertes Material steht auf dem Blatt (${optimiert.map((b) => b.type).join(', ')})`
+  )
+  const anfrage = readFileSync(protokoll, 'utf8')
+  pruefe(/AUFGABEN ERKENNEN/.test(anfrage) && /Bild \[B1\]/.test(anfrage), 'KI-Auftrag mit Ziel und Bildkennung')
+  const bild = optimiert.find((b) =>
+    b.type === 'image' && b.description === 'B1' ? false : b.type === 'image' && optimiert.indexOf(b) > optimiert.findIndex((x) => x.id === 'm2')
+  )
+  pruefe(Boolean(bild?.image?.dataUrl), 'Bild bleibt beim Optimieren erhalten')
+  pruefe(
+    await page
+      .locator('[data-ki-rueckgaengig]')
+      .last()
+      .isVisible()
+      .catch(() => false),
+    'Hinweis mit „Rückgängig" erscheint'
+  )
+  await page.screenshot({ path: join(out, '6-optimiert.png') })
 } finally {
   await app.close()
   rmSync(userData, { recursive: true, force: true, maxRetries: 5, retryDelay: 500 })

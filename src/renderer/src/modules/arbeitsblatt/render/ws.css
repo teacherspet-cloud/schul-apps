@@ -3780,3 +3780,8 @@ html[data-griff-zug] * {
   font-size: 0.95em;
   cursor: pointer;
 }
+
+/* Bausteinvorschau im Fenster (14.12.2026): nur die Bausteine, ohne Kopf des Blattes */
+.ws-nur-bausteine .ws-header {
+  display: none;
+}

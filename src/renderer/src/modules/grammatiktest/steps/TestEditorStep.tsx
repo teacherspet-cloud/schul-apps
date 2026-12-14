@@ -36,6 +36,7 @@ import { KiMenue, VersionSwitcher } from '../../arbeitsblatt/steps/BlockRevision
 import { BlockSettings } from '../../arbeitsblatt/steps/BlockSettings'
 import { EinfuegenUntermenue } from '../../arbeitsblatt/steps/EinfuegenMenue'
 import { useBausteinWerkzeuge } from '../../arbeitsblatt/steps/BausteinWerkzeuge'
+import { ersetzeBilder, NeongruenKnopf } from '../../../shared/neongruen'
 import type { EinfuegeStelleWahl } from '../../arbeitsblatt/steps/EigenerBausteinDialog'
 import LevelnMenue from '../../arbeitsblatt/steps/LevelnMenue'
 import WarningButton from '../../../shared/components/WarningButton'
@@ -45,7 +46,8 @@ import { wunschKontextFuer } from '../../arbeitsblatt/generation/wunsch'
 import { alleFassungsListen, alleTestBloecke, fassungsListe, testFassungen, testPoints, testTaskCount } from '../model/types'
 import { aiCall, useGrammatiktest } from '../store'
 import { GRAMMATIKTEST_FILTER, serializeGrammarTest } from '../project'
-import { defaultTestName } from '../library'
+import { defaultTestName, legeTestAb, testOffen } from '../library'
+import { type BausteinZiel } from '../../arbeitsblatt/steps/bausteinAuftrag'
 import EditorLeiste from '../../../shared/components/EditorLeiste'
 import BlattoptionenFelder from '../../../shared/components/BlattoptionenFelder'
 import { anmerkungsArt, hatAnmerkungen } from '../../arbeitsblatt/didactics/anmerkungen'
@@ -138,7 +140,25 @@ function TestEditorInhalt(): React.JSX.Element {
     profile: profilKi,
     programm: 'grammatiktest',
     aktiv: Boolean(test && ws) && view !== 'key',
-    einfuegen: (neu, st) => einfuegenRef.current(neu, st)
+    einfuegen: (neu, st) => einfuegenRef.current(neu, st),
+    ziel:
+      docId && test && ws
+        ? (() => {
+            const f = Math.max(0, Math.min(fassung, ws.sheets.length - 1))
+            return {
+              moduleId: 'grammatiktest',
+              docId,
+              titel: docName || defaultTestName(test),
+              istOffen: () => testOffen(docId),
+              bearbeiten: (fn) =>
+                legeTestAb(docId, test, (aktuell) => {
+                  const k = structuredClone(aktuell)
+                  fn([fassungsListe(k, f)])
+                  return k
+                })
+            } satisfies BausteinZiel
+          })()
+        : null
   })
   if (!test || !ws) return <Container py="xl">Kein Test geladen.</Container>
 
@@ -226,6 +246,15 @@ function TestEditorInhalt(): React.JSX.Element {
                 )}
               </NurExperte>
             </KiMenue>
+            <NeongruenKnopf
+              block={block}
+              ersetzen={(neu) =>
+                update((d) => {
+                  const b = bloeckeVon(d).find((x) => x.id === block.id)
+                  if (b) ersetzeBilder(b, neu)
+                })
+              }
+            />
             <NurExperte>
               <BlockSettings
                 block={block}
@@ -251,6 +280,7 @@ function TestEditorInhalt(): React.JSX.Element {
             >
               Duplizieren
             </Menu.Item>
+            {werkzeuge.vorlagePunkt(block)}
             <EinfuegenUntermenue
               titel="Darüber einfügen"
               onWaehlen={(typ) => anDerStelle(block.id, (liste, i) => void liste.splice(i, 0, newBlock(typ)))}

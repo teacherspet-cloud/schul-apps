@@ -99,6 +99,11 @@ export type SeitenFormat = 'hoch' | 'quer'
 interface BaseBlock {
   id: string
   /**
+   * „Eigener Baustein mit KI …" (14.12.2026): Wunsch und Gruppe der Bausteine, die zusammen entstanden sind – für
+   * „Als Vorlage speichern …" am Baustein (die Vorlage nimmt alle Bausteine der Gruppe und den Wunsch mit).
+   */
+  kiWunsch?: { gruppe: string; wunsch: string }
+  /**
    * Feste Materialnummer (05.10.2026, Unterrichtsreihe): Blendet ein Schritt Materialien aus, behalten
    * die übrigen ihre Nummer aus dem Original – Aufgabentexte verweisen auf sie.
    */

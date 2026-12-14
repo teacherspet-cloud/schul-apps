@@ -137,7 +137,13 @@ try {
   await page.locator('[data-menue-eigener]').last().click()
   await page.locator('[data-eigen-wunsch]').fill('Lückensätze im simple past')
   await page.locator('[data-eigen-los]').click()
-  await page.locator('[data-eigen-vorschau]').waitFor({ timeout: 15000 })
+  // Hintergrund-Auftrag: Ergebnis kommt direkt in die Arbeit
+  await page
+    .waitForFunction(() => window.__selftest.examJetzt().parts.some((p) => p.blocks.some((b) => b.type === 'task' && /Complete/.test(b.instruction))), null, {
+      timeout: 20000
+    })
+    .catch(() => undefined)
+  await page.waitForTimeout(800)
   const anfrage = readFileSync(protokoll, 'utf8')
     .trim()
     .split('\n')
@@ -145,9 +151,6 @@ try {
     .filter((z) => /Lückensätze/.test(z.user))
     .pop()
   pruefe(Boolean(anfrage) && /PRÜFUNG \(Klassenarbeit\)/.test(anfrage.user) && /KEINE Tipps/.test(anfrage.user), 'KI-Auftrag trägt die Prüfungsregeln')
-  await page.screenshot({ path: join(out, '1-ka-vorschau.png') })
-  await page.locator('[data-eigen-einfuegen]').click()
-  await page.waitForTimeout(1200)
   const nachher = await blattText()
   pruefe(/Complete/.test(nachher) && !/Use the past form/.test(nachher), 'Aufgabe eingefügt, Tipp weggelassen')
   const punkte = await page.evaluate(() => {

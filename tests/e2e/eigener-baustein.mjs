@@ -139,70 +139,58 @@ try {
   await page.locator('[data-eigen-wunsch]').waitFor({ timeout: 5000 })
   pruefe((await page.locator('[data-eigen-beispiel]').count()) >= 4, 'Wunsch: Beispiel-Chips')
   await page.locator('[data-eigen-beispiel]').first().click()
-  const nachChip = await page.locator('[data-eigen-wunsch]').inputValue()
-  pruefe(nachChip.length > 3, `Ein Beispiel-Chip füllt den Wunsch (${nachChip})`)
+  pruefe((await page.locator('[data-eigen-wunsch]').inputValue()).length > 5, 'Beispiel-Chip füllt den Wunsch')
   await page.locator('[data-eigen-wunsch]').fill('Domino zum Ausschneiden: Bruch ↔ Dezimalzahl')
   await page.screenshot({ path: join(out, '2-wunsch.png') })
   await page.locator('[data-eigen-los]').click()
+  await page.waitForTimeout(500)
+  // Hintergrund: Fenster zu, Auftrag in der Leiste, Blatt bleibt bedienbar
+  pruefe(!(await fenster.isVisible().catch(() => false)), 'Fenster schließt sofort nach „Im Hintergrund erstellen"')
+  const leiste = ((await page.locator('body').innerText()) ?? '').replace(/\u00ad/g, '')
+  pruefe(/[0-9] läuft|Eigener Baustein/i.test(leiste), 'Auftrag erscheint in der Auftragsleiste')
+  const rahmen2 = page.locator('.ws-editor-pages .editor-block', { hasText: 'Merke A' }).last()
+  await rahmen2.hover()
+  pruefe(await rahmen2.isVisible(), 'Blatt bleibt während des Auftrags bedienbar')
 
-  // Rückfrage
+  // Rückfrage der KI als eigenes Fenster
   await page.locator('[data-eigen-frage="0"]').waitFor({ timeout: 15000 })
   pruefe(/Wie viele Karten/.test(await page.locator('[data-eigen-frage="0"]').innerText()), 'Rückfrage der KI erscheint mit Antwort-Chips')
-  await page.locator('[data-eigen-option="12"]').click()
   await page.screenshot({ path: join(out, '3-rueckfrage.png') })
+  await page.locator('[data-eigen-option="12"]').click()
   await page.locator('[data-eigen-antworten]').click()
 
-  // Vorschau
-  await page.locator('[data-eigen-vorschau]').waitFor({ timeout: 15000 })
-  await page
-    .waitForFunction(() => /12 Karten/.test((document.querySelector('[data-eigen-vorschau]')?.textContent ?? '').replace(/\u00ad/g, '')), null, {
-      timeout: 10000
-    })
-    .catch(() => undefined)
-  const vorschau = ((await page.locator('[data-eigen-vorschau]').textContent()) ?? '').replace(/\u00ad/g, '')
-  pruefe(/Bruch als Dezimalzahl/.test(vorschau) && /12 Karten/.test(vorschau), `Vorschau zeigt beide Bausteine wie gedruckt (${vorschau.slice(0, 160)})`)
-  pruefe(/angenähert/.test(await page.locator('[data-eigen-hinweis]').innerText()), 'Hinweis der KI steht über der Vorschau')
-  const a = anfragen()
-  pruefe(a.length === 2 && /Wie viele Karten\? → 12/.test(a[1].user) && /Domino/.test(a[1].user), 'Zweite Anfrage enthält Wunsch und Antwort')
-  pruefe(/Davor steht: .*Merke A/.test(a[0].user), 'Die KI kennt die Stelle (Baustein davor)')
-  await page.screenshot({ path: join(out, '4-vorschau.png') })
-  const knopf = await page.locator('[data-eigen-einfuegen]').boundingBox()
-  const hoehe = await page.evaluate(() => window.innerHeight)
-  pruefe(Boolean(knopf) && knopf.y + knopf.height <= hoehe, '„Einfügen“ ist ohne Rollen zu sehen')
-
-  // Nachbessern
-  await page.locator('[data-eigen-aenderung]').fill('nur 8 Karten')
-  await page.locator('[data-eigen-nachbessern]').click()
-  await page.waitForFunction(() => /8 Karten/.test((document.querySelector('[data-eigen-vorschau]')?.textContent ?? '').replace(/\u00ad/g, '')), null, {
-    timeout: 15000
-  })
-  const b = anfragen()
-  pruefe(
-    b.length === 3 && /Bisheriger Vorschlag/.test(b[2].user) && /nur 8 Karten/.test(b[2].user),
-    'Nachbessern schickt den bisherigen Vorschlag mit der Änderung'
-  )
-  pruefe((await reihenfolge()).join() === start.join(), 'Vor „Einfügen" bleibt das Blatt unverändert')
-
-  // Einfügen
-  await page.locator('[data-eigen-einfuegen]').click()
-  await page.waitForTimeout(1200)
-  pruefe(!(await fenster.isVisible().catch(() => false)), 'Fenster schließt nach „Einfügen"')
-  const jetzt = await reihenfolge()
+  // Ergebnis kommt direkt aufs Blatt
   const im = start.indexOf('m1:infoBox')
+  await page
+    .waitForFunction((n) => window.__selftest.worksheetJetzt().sheets[0].blocks.length === n, start.length + 2, { timeout: 20000 })
+    .catch(() => undefined)
+  const jetzt = await reihenfolge()
   pruefe(
     jetzt.length === start.length + 2 && jetzt[im + 1].endsWith(':infoBox') && jetzt[im + 2].endsWith(':task') && jetzt[im + 3] === 'a1:task',
     `Die zwei Bausteine stehen direkt unter dem Merkkasten (${jetzt.join(' | ')})`
   )
-  await page.screenshot({ path: join(out, '5-eingefuegt.png') })
-  await page.evaluate(() => document.activeElement instanceof HTMLElement && document.activeElement.blur())
+  const text = ((await page.locator('.ws-editor-pages').first().textContent()) ?? '').replace(/\u00ad/g, '')
+  pruefe(/Bruch als Dezimalzahl/.test(text) && /12 Karten/.test(text), 'Inhalt nach der Antwort steht auf dem Blatt')
+  const a = anfragen()
+  pruefe(a.length === 2 && /Wie viele Karten\? → 12/.test(a[1].user) && /Domino/.test(a[1].user), 'Zweite Anfrage enthält Wunsch und Antwort')
+  pruefe(/Davor steht: .*Merke A/.test(a[0].user), 'Die KI kennt die Stelle (Baustein davor)')
+  await page.screenshot({ path: join(out, '4-eingefuegt.png') })
+
+  // Rückgängig / Wiederherstellen im Hinweis
+  const zurueck = page.locator('[data-ki-rueckgaengig]').last()
+  await zurueck.waitFor({ timeout: 5000 }).catch(() => undefined)
+  pruefe(await zurueck.isVisible().catch(() => false), 'Hinweis mit „Rückgängig" erscheint')
+  await zurueck.click().catch(() => undefined)
+  await page.waitForTimeout(1200)
+  pruefe((await reihenfolge()).join() === start.join(), '„Rückgängig" nimmt den Baustein heraus')
+  await page.screenshot({ path: join(out, '5-rueckgaengig.png') })
   await page
-    .locator('.editor-canvas')
-    .first()
-    .click({ position: { x: 5, y: 5 } })
+    .locator('[data-ki-wiederherstellen]')
+    .last()
+    .click()
     .catch(() => undefined)
-  await page.keyboard.press('Control+z')
-  await page.waitForTimeout(800)
-  pruefe((await reihenfolge()).join() === start.join(), 'Strg+Z nimmt das Einfügen zurück')
+  await page.waitForTimeout(1200)
+  pruefe((await reihenfolge()).join() === jetzt.join(), '„Wiederherstellen" setzt ihn an dieselbe Stelle zurück')
 } finally {
   await app.close()
   rmSync(userData, { recursive: true, force: true, maxRetries: 5, retryDelay: 500 })

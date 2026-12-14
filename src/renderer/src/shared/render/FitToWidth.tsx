@@ -1,6 +1,6 @@
-import { useRef } from 'react'
+import { useRef, useState } from 'react'
 import { useTouch } from '../touch/touchModus'
-import { useBlattAnsicht } from '../touch/zoom'
+import { useBlattAnsicht, type BlattZoom } from '../touch/zoom'
 
 /** A4-Breite in Bildschirmpunkten (96 dpi) */
 const A4_PX = (210 * 96) / 25.4
@@ -30,7 +30,8 @@ export default function FitToWidth({
   widthPx = A4_PX,
   gutterPx = 24,
   minZoom = 0.5,
-  doppelseite = 'seiten'
+  doppelseite = 'seiten',
+  eigenerZoom = false
 }: {
   className?: string
   children: React.ReactNode
@@ -39,10 +40,16 @@ export default function FitToWidth({
   gutterPx?: number
   minZoom?: number
   doppelseite?: 'seiten' | 'breite' | false
+  /**
+   * Eigener Zoom statt des Programm-Zooms (14.12.2026, Befund der Lehrkraft: „+/− im Vorschaufenster zoomt auch das
+   * Arbeitsblatt") – für Vorschauen in Fenstern; beginnt mit „Breite einpassen".
+   */
+  eigenerZoom?: boolean
 }): React.JSX.Element {
   const outer = useRef<HTMLDivElement>(null)
   const inner = useRef<HTMLDivElement>(null)
   const touch = useTouch()
+  const [lokalerZoom, setLokalerZoom] = useState<BlattZoom>({ einpassen: true, z: 1, doppelseite: false })
   const { zoom, breiter, zustand, knoepfe } = useBlattAnsicht({
     flaeche: outer,
     inhalt: inner,
@@ -51,7 +58,10 @@ export default function FitToWidth({
     doppelNurBreite: doppelseite === 'breite',
     randPx: gutterPx,
     // Auf dem iPhone passt die Seite ganz auf den Bildschirm (bis 30 %)
-    minEinpassen: touch ? Math.min(minZoom, 0.3) : minZoom
+    minEinpassen: touch ? Math.min(minZoom, 0.3) : minZoom,
+    ...(eigenerZoom
+      ? { lokal: [lokalerZoom, (teil: Partial<BlattZoom>) => setLokalerZoom((z) => ({ ...z, ...teil }))] as [BlattZoom, (t: Partial<BlattZoom>) => void] }
+      : {})
   })
   const doppelt = doppelseite === 'seiten' && zustand.doppelseite
 

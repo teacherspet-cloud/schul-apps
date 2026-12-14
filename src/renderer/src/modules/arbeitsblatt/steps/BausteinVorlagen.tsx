@@ -43,23 +43,21 @@ export function alsKopie(bausteine: unknown[]): WsBlock[] {
   })
 }
 
-export function VorlageSpeichernKnopf({
-  bausteine,
-  wunsch,
-  ws,
-  programm = 'arbeitsblatt'
-}: {
+interface VorlageAngaben {
   bausteine: WsBlock[]
   wunsch: string
   ws: Worksheet
   programm?: VorlagenProgramm
-}): React.JSX.Element {
-  const vorschlag = (): string => {
-    const b = bausteine.find((x) => 'title' in x && typeof x.title === 'string' && x.title.trim()) as { title?: string } | undefined
-    return (b?.title || wunsch || BLOCK_LABELS[bausteine[0]?.type] || 'Baustein').replace(/\*/g, '').slice(0, 80)
-  }
-  const [offen, setOffen] = useState(false)
-  const [titel, setTitel] = useState('')
+}
+
+const vorschlagVon = (bausteine: WsBlock[], wunsch: string): string => {
+  const b = bausteine.find((x) => 'title' in x && typeof x.title === 'string' && x.title.trim()) as { title?: string } | undefined
+  return (b?.title || wunsch || BLOCK_LABELS[bausteine[0]?.type] || 'Baustein').replace(/\*/g, '').slice(0, 80)
+}
+
+/** Name, Fachschaft, Speichern – gemeinsam für den Knopf (Einfüge-Fenster) und das Fenster am Baustein */
+function VorlageFormular({ bausteine, wunsch, ws, programm = 'arbeitsblatt', onFertig }: VorlageAngaben & { onFertig: () => void }): React.JSX.Element {
+  const [titel, setTitel] = useState(() => vorschlagVon(bausteine, wunsch))
   const [teilen, setTeilen] = useState(false)
   const [laeuft, setLaeuft] = useState(false)
   const fach = fachVon(ws.meta.subjectId) ? ws.meta.subjectId : undefined
@@ -69,7 +67,7 @@ export function VorlageSpeichernKnopf({
       const jetzt = new Date().toISOString()
       const v: BausteinVorlage = {
         id: neueId(),
-        titel: titel.trim() || vorschlag(),
+        titel: titel.trim() || vorschlagVon(bausteine, wunsch),
         wunsch,
         bausteine,
         fach,
@@ -81,7 +79,7 @@ export function VorlageSpeichernKnopf({
       await window.api.bausteine.speichern(v)
       if (teilen && fach) await senden('/server/fach-bausteine/teilen', { vorlage: v })
       notifySuccess(teilen && fach ? 'In „Meine Bausteine" gespeichert und mit der Fachschaft geteilt.' : 'In „Meine Bausteine" gespeichert.')
-      setOffen(false)
+      onFertig()
     } catch (e) {
       notifyError(e, 'Nicht gespeichert')
     } finally {
@@ -89,42 +87,51 @@ export function VorlageSpeichernKnopf({
     }
   }
   return (
+    <Stack gap="xs">
+      <TextInput size="xs" label="Name der Vorlage" value={titel} onChange={(e) => setTitel(e.currentTarget.value)} data-vorlage-titel />
+      {imNetz() && fach && (
+        <Checkbox
+          size="xs"
+          label={`Auch mit der Fachschaft ${fachVon(fach)?.label ?? ''} teilen (mit Namen)`}
+          checked={teilen}
+          onChange={(e) => setTeilen(e.currentTarget.checked)}
+          data-vorlage-teilen
+        />
+      )}
+      <Text size="xs" c="dimmed">
+        {wunsch
+          ? `${bausteine.length} Baustein${bausteine.length === 1 ? '' : 'e'} samt Wunsch – später „So einfügen“ oder für ein anderes Blatt neu erzeugen.`
+          : `${bausteine.length} Baustein${bausteine.length === 1 ? '' : 'e'} – später „So einfügen“.`}
+      </Text>
+      <Button size="xs" loading={laeuft} onClick={() => void speichern()} data-vorlage-ok>
+        Speichern
+      </Button>
+    </Stack>
+  )
+}
+
+export function VorlageSpeichernKnopf(p: VorlageAngaben): React.JSX.Element {
+  const [offen, setOffen] = useState(false)
+  return (
     <Popover opened={offen} onChange={setOffen} position="top" withArrow shadow="md" withinPortal={false}>
       <Popover.Target>
-        <Button
-          variant="subtle"
-          leftSection={<IconBookmark size={16} />}
-          onClick={() => {
-            setTitel(vorschlag())
-            setTeilen(false)
-            setOffen((o) => !o)
-          }}
-          data-vorlage-speichern
-        >
+        <Button variant="subtle" leftSection={<IconBookmark size={16} />} onClick={() => setOffen((o) => !o)} data-vorlage-speichern>
           Als Vorlage speichern
         </Button>
       </Popover.Target>
       <Popover.Dropdown>
-        <Stack gap="xs" w={300}>
-          <TextInput size="xs" label="Name der Vorlage" value={titel} onChange={(e) => setTitel(e.currentTarget.value)} data-vorlage-titel />
-          {imNetz() && fach && (
-            <Checkbox
-              size="xs"
-              label={`Auch mit der Fachschaft ${fachVon(fach)?.label ?? ''} teilen (mit Namen)`}
-              checked={teilen}
-              onChange={(e) => setTeilen(e.currentTarget.checked)}
-              data-vorlage-teilen
-            />
-          )}
-          <Text size="xs" c="dimmed">
-            Gespeichert werden Inhalt und Wunsch – später „So einfügen“ oder für ein anderes Blatt neu erzeugen.
-          </Text>
-          <Button size="xs" loading={laeuft} onClick={() => void speichern()} data-vorlage-ok>
-            Speichern
-          </Button>
-        </Stack>
+        <div style={{ width: 300 }}>{offen && <VorlageFormular {...p} onFertig={() => setOffen(false)} />}</div>
       </Popover.Dropdown>
     </Popover>
+  )
+}
+
+/** „Als Vorlage speichern …" im ⋯-Menü eines Bausteins (14.12.2026): mit allen Bausteinen, die zusammen entstanden sind */
+export function VorlageSpeichernFenster({ angaben, onClose }: { angaben: VorlageAngaben | null; onClose: () => void }): React.JSX.Element {
+  return (
+    <Modal opened={Boolean(angaben)} onClose={onClose} size="sm" title={<Text fw={600}>Als Vorlage speichern</Text>} data-vorlage-fenster>
+      {angaben && <VorlageFormular {...angaben} onFertig={onClose} />}
+    </Modal>
   )
 }
 
@@ -318,7 +325,7 @@ export function BausteinVorlagenDialog({
             {auswahl && vorschau ? (
               <>
                 <ScrollArea.Autosize mah="40vh" type="auto" data-vorlagen-vorschau>
-                  <BlattVorschau ws={vorschau} markiert={[]} nr={0} />
+                  <BlattVorschau ws={vorschau} markiert={[]} nr={0} nurBausteine />
                 </ScrollArea.Autosize>
                 <Group justify="space-between" gap="xs">
                   <Group gap={4}>

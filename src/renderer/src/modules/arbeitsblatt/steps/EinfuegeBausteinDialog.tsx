@@ -2,9 +2,8 @@ import { Alert, Badge, Button, Checkbox, Group, Loader, Modal, ScrollArea, Stack
 import { IconAlertTriangle, IconArrowBackUp, IconClipboard, IconSparkles } from '@tabler/icons-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { notifyError } from '../../../shared/util'
-import type { LearnerProfile } from '../didactics/profile'
 import { zwischenablageZuBausteinen, type Zwischenablage } from '../generation/einfuegen'
-import { eingefuegtOptimieren, type OptimierZiel } from '../generation/generate'
+import type { OptimierZiel } from '../generation/generate'
 import { BLOCK_LABELS } from '../model/factory'
 import type { ImageBlock, Sheet, Worksheet, WsBlock } from '../model/types'
 import { BlattVorschau } from '../render/BlattVorschau'
@@ -101,11 +100,11 @@ export function EinfuegeBausteinDialog({
   ws,
   sheet,
   stelle,
-  profile,
   vorgabe,
   programm = 'arbeitsblatt',
   onClose,
-  onEinfuegen
+  onEinfuegen,
+  onOptimieren
 }: {
   opened: boolean
   /** Etappe 4: Prüfungsregeln beim Optimieren in Klassenarbeit, Lernzielkontrolle, Grammatiktest */
@@ -113,19 +112,19 @@ export function EinfuegeBausteinDialog({
   ws: Worksheet
   sheet: Sheet
   stelle: EinfuegeStelleWahl | null
-  profile: LearnerProfile
   /** schon eingefügter Inhalt (Strg+V direkt auf dem Blatt) */
   vorgabe?: Zwischenablage | null
   onClose: () => void
   onEinfuegen: (bloecke: WsBlock[], stelle: EinfuegeStelleWahl) => void
+  /** „Optimiert einfügen": Auftrag im Hintergrund (bausteinAuftrag.tsx), das Ergebnis kommt direkt aufs Blatt */
+  onOptimieren: (o: { bausteine: WsBlock[]; ziele: OptimierZiel[]; anweisung: string }, stelle: EinfuegeStelleWahl) => void
 }): React.JSX.Element {
-  const [original, setOriginal] = useState<WsBlock[] | null>(null)
   const [bausteine, setBausteine] = useState<WsBlock[] | null>(null)
   const [bildInfo, setBildInfo] = useState<{ web: number; fehlt: number }>({ web: 0, fehlt: 0 })
   const [ziele, setZiele] = useState<OptimierZiel[]>([])
   const [anweisung, setAnweisung] = useState('')
   const [hinweis, setHinweis] = useState('')
-  const [laeuft, setLaeuft] = useState<'' | 'lesen' | 'ki'>('')
+  const [laeuft, setLaeuft] = useState<'' | 'lesen'>('')
   const flaeche = useRef<HTMLDivElement>(null)
 
   const verarbeiten = async (z: Zwischenablage): Promise<void> => {
@@ -137,7 +136,6 @@ export function EinfuegeBausteinDialog({
         return
       }
       const g = await bilderLaden(e.bausteine, e.offeneBilder)
-      setOriginal(g.bausteine)
       setBausteine(g.bausteine)
       setBildInfo({ web: g.web, fehlt: g.fehlt })
       setHinweis('')
@@ -148,7 +146,6 @@ export function EinfuegeBausteinDialog({
 
   useEffect(() => {
     if (!opened) return
-    setOriginal(null)
     setBausteine(null)
     setZiele([])
     setAnweisung('')
@@ -159,25 +156,10 @@ export function EinfuegeBausteinDialog({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [opened, vorgabe])
 
-  const optimieren = async (extra?: string): Promise<void> => {
+  const optimieren = (): void => {
     if (!bausteine || !stelle) return
-    setLaeuft('ki')
-    try {
-      const e = await eingefuegtOptimieren(
-        ws,
-        sheet,
-        { bausteine, ziele, anweisung: extra ?? anweisung, ...stelle, programm },
-        profile,
-        window.api.ai.structured
-      )
-      setBausteine(e.bausteine)
-      setHinweis(e.hinweis)
-      setAnweisung('')
-    } catch (err) {
-      notifyError(err, 'Optimieren nicht möglich')
-    } finally {
-      setLaeuft('')
-    }
+    onOptimieren({ bausteine, ziele, anweisung: anweisung.trim() }, stelle)
+    onClose()
   }
 
   const vorschauBlatt = useMemo(() => (bausteine?.length ? { ...ws, sheets: [{ ...sheet, blocks: bausteine }] } : null), [bausteine, ws, sheet])
@@ -292,11 +274,11 @@ export function EinfuegeBausteinDialog({
             </Alert>
           )}
           <ScrollArea.Autosize mah="34vh" type="auto" data-einfuege-vorschau>
-            {vorschauBlatt && <BlattVorschau ws={vorschauBlatt} markiert={[]} nr={0} />}
+            {vorschauBlatt && <BlattVorschau ws={vorschauBlatt} markiert={[]} nr={0} nurBausteine />}
           </ScrollArea.Autosize>
           <Stack gap={6} data-einfuege-optimieren>
             <Text size="sm" fw={600}>
-              Mit KI optimieren (optional)
+              Mit KI optimieren (optional – läuft im Hintergrund, das Ergebnis kommt direkt aufs Blatt)
             </Text>
             <Group gap="md">
               {ZIELE.map((z) => (
@@ -328,7 +310,7 @@ export function EinfuegeBausteinDialog({
                   variant="light"
                   radius="xl"
                   disabled={Boolean(laeuft)}
-                  onClick={() => void optimieren(s)}
+                  onClick={() => setAnweisung((x) => (x.trim() ? `${x.trim()}; ${s}` : s))}
                   data-einfuege-schnell
                 >
                   {s}
@@ -344,29 +326,23 @@ export function EinfuegeBausteinDialog({
                 disabled={Boolean(laeuft)}
                 onClick={() => {
                   setBausteine(null)
-                  setOriginal(null)
                   setTimeout(() => flaeche.current?.focus(), 150)
                 }}
               >
                 Anderes einfügen
               </Button>
-              {original && bausteine !== original && (
-                <Button variant="subtle" disabled={Boolean(laeuft)} onClick={() => (setBausteine(original), setHinweis(''))} data-einfuege-original>
-                  Original wiederherstellen
-                </Button>
-              )}
             </Group>
             <Group gap="xs">
               <VorlageSpeichernKnopf bausteine={bausteine} wunsch="" ws={ws} programm={programm} />
               <Button
                 variant="light"
                 leftSection={<IconSparkles size={16} />}
-                loading={laeuft === 'ki'}
-                disabled={!ziele.length && !anweisung.trim()}
-                onClick={() => void optimieren()}
+                disabled={Boolean(laeuft) || (!ziele.length && !anweisung.trim())}
+                onClick={optimieren}
+                title="Läuft im Hintergrund (Auftragsleiste) – das Ergebnis erscheint direkt an dieser Stelle"
                 data-einfuege-ki
               >
-                Optimieren
+                Optimiert einfügen
               </Button>
               <Button
                 disabled={Boolean(laeuft)}

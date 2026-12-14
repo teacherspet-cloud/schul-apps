@@ -39,7 +39,8 @@ let freigestellt = false
  * Neongrün und werden gleich nach dem Zeichnen freigestellt. Blieb das einmal aus – etwa
  * weil das Fenster mitten im Speichern geschlossen wurde –, holt dieser stille Durchgang es
  * beim nächsten Start nach und schreibt nur die Bilder zurück, an denen er etwas geändert hat.
- * Einmal je Sitzung; bereits freigestellte Bilder erkennt die Prüfung am Rand und lässt sie in Ruhe.
+ * Einmal je Sitzung; bereits freigestellte Bilder werden mit Neongrün nachgekeyt (Schatten-/Saumreste, 14.12.2026) und
+ * nur zurückgeschrieben, wenn dabei sichtbar etwas verschwand.
  */
 async function stelleFrei(liste: MaskottchenInfo[]): Promise<void> {
   if (freigestellt || typeof document === 'undefined' || !window.api?.maskottchen?.pose) return
@@ -48,13 +49,13 @@ async function stelleFrei(liste: MaskottchenInfo[]): Promise<void> {
   for (const m of liste) {
     try {
       for (const [pose, bild] of Object.entries(m.posen)) {
-        const sauber = await cleanImageBackground(bild)
+        const sauber = await cleanImageBackground(bild, 1200, { nachkeyen: true })
         if (sauber.kind === 'none') continue
         await window.api.maskottchen.pose(m.id, pose, sauber.dataUrl)
         geaendert = true
       }
       if (m.vorlage) {
-        const sauber = await cleanImageBackground(m.vorlage)
+        const sauber = await cleanImageBackground(m.vorlage, 1200, { nachkeyen: true })
         if (sauber.kind !== 'none') {
           await window.api.maskottchen.save({ id: m.id, name: m.name, beschreibung: m.beschreibung, quelle: m.quelle, vorlage: sauber.dataUrl })
           geaendert = true

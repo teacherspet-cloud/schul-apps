@@ -26,7 +26,8 @@ export interface ChromaOptions {
   despill: number
 }
 
-export const CHROMA_DEFAULTS: ChromaOptions = { threshold: 42, feather: 14, despill: 0.9 }
+// Enges Abstandsfenster (14.12.2026): Schatten und Schein erfasst der Farbton-Test, Laubgrün (Abstand ~36) bleibt stehen
+export const CHROMA_DEFAULTS: ChromaOptions = { threshold: 26, feather: 10, despill: 0.9 }
 
 export type BackgroundKind = 'none' | 'checkerboard' | 'chroma'
 
@@ -97,6 +98,25 @@ export function detectBackground(d: PixelData): BackgroundInfo {
     // Blaue oder rote Flächen bleiben stehen, damit Fotos mit Himmel oder roter Wand nicht zerstört werden.
     const green = key[0] < 118 && key[1] < 118 && Math.hypot(key[0] - 128, key[1] - 128) > 30
     if (close / idx.length > 0.6 && green) return { kind: 'chroma', key }
+  }
+
+  // 1b) Figur reicht bis an den Bildrand (14.12.2026): Es genügt, wenn gut ein Drittel des Randes einheitliches Greenscreen-Grün ist
+  const gruen = idx.filter((i) => {
+    const [r, g, b] = px(i)
+    if (saturation(r, g, b) <= 60) return false
+    const [cb, cr] = toCbCr(r, g, b)
+    return cb < 118 && cr < 118 && Math.hypot(cb - 128, cr - 128) > 30
+  })
+  if (gruen.length / idx.length > 0.35) {
+    let cb = 0
+    let cr = 0
+    for (const i of gruen) {
+      const [a, b2] = toCbCr(...px(i))
+      cb += a
+      cr += b2
+    }
+    const key: [number, number] = [cb / gruen.length, cr / gruen.length]
+    if (gruen.filter((i) => chromaDistance(...px(i), key) < 30).length / gruen.length > 0.8) return { kind: 'chroma', key }
   }
 
   // 2) Schachbrettmuster: zwei helle, neutrale Töne, die sich regelmäßig abwechseln
@@ -197,41 +217,96 @@ export function removeCheckerboard(d: PixelData, tones: [number, number], radius
 }
 
 /**
- * Chromakey: Abstand in der Cb-Cr-Ebene bestimmt die Deckkraft, danach wird der Farbstich
- * (Spill) an den Kanten zurückgenommen.
+ * Chromakey in zwei Durchgängen.
+ *
+ * 1. Deckkraft: Abstand zur Schlüsselfarbe in der Cb-Cr-Ebene (weicher Übergang) – und zusätzlich (14.12.2026, Befund
+ *    „Neongrün nicht konsequent herausgekeyt") jeder Pixel mit dem FARBTON der Schlüsselfarbe: dunkle grüne Schatten und
+ *    hellgrüner Schein liegen in der Cb-Cr-Ebene auf derselben Linie wie das Neongrün, nur näher an bzw. weiter vom Grau.
+ *    Laubgrün oder reines Grün haben einen anderen Farbton (rund 20° daneben) und bleiben; sehr dunkle Umrisse haben fast
+ *    keine Farbe und bleiben ebenfalls.
+ * 2. Spill: An halbdurchsichtigen Pixeln und am Rand des Motivs (bis 2 Pixel neben freigestellten) wird der grüne
+ *    Überschuss ganz entfernt (Grün höchstens so stark wie Rot oder Blau); im Inneren des Motivs bleibt Grün unberührt.
+ *    Fast unsichtbare Reste (Deckkraft unter 16) werden ganz durchsichtig.
  */
 export function chromaKey(d: PixelData, key: [number, number], opts: ChromaOptions = CHROMA_DEFAULTS): number {
   const { threshold, feather, despill } = opts
   const low = Math.max(0, threshold - feather)
   const high = threshold + feather
+  const kx = key[0] - 128
+  const ky = key[1] - 128
+  const kLaenge = Math.hypot(kx, ky) || 1
+  const ux = kx / kLaenge
+  const uy = ky / kLaenge
+  const { width, height } = d
+  const n = width * height
+  // 0 = Motiv unberührt, 1 = (teilweise) freigestellt
+  const gekeyt = new Uint8Array(n)
   let keyed = 0
-  for (let i = 0; i < d.data.length; i += 4) {
+  for (let p = 0; p < n; p++) {
+    const i = p * 4
     const r = d.data[i]
     const g = d.data[i + 1]
     const b = d.data[i + 2]
-    const dist = chromaDistance(r, g, b, key)
-    if (dist <= low) {
-      d.data[i + 3] = 0
-      keyed++
-      continue
+    const [cb, cr] = toCbCr(r, g, b)
+    const dist = Math.hypot(cb - key[0], cr - key[1])
+    let staerke = dist <= low ? 1 : dist < high ? (high - dist) / (high - low) : 0
+    // Farbton der Schlüsselfarbe, egal wie hell oder dunkel
+    const vx = cb - 128
+    const vy = cr - 128
+    const entlang = vx * ux + vy * uy
+    if (entlang > 0 && staerke < 1) {
+      const winkel = (Math.atan2(Math.abs(vx * uy - vy * ux), entlang) * 180) / Math.PI
+      const ton = winkel <= 10 ? 1 : winkel < 16 ? (16 - winkel) / 6 : 0
+      const anteil = entlang / kLaenge
+      const farbe = anteil >= 0.35 ? 1 : anteil > 0.2 ? (anteil - 0.2) / 0.15 : 0
+      staerke = Math.max(staerke, ton * farbe)
     }
-    if (dist < high) {
-      d.data[i + 3] = Math.round(d.data[i + 3] * ((dist - low) / (high - low)))
-      keyed++
-    }
-    // Spill: überschüssiges Grün an halbtransparenten Rändern zurücknehmen
-    // Spill wird im Umfeld der Schlüsselfarbe zurückgenommen; klar andersfarbige Motivteile bleiben unberührt
-    if (d.data[i + 3] > 0 && dist < threshold * 2) {
-      const mix = (r + b) / 2
-      if (g > mix) d.data[i + 1] = Math.round(g - (g - mix) * despill)
+    if (staerke > 0) {
+      const vorher = d.data[i + 3]
+      const a = Math.round(vorher * (1 - staerke))
+      d.data[i + 3] = a < 16 ? 0 : a
+      gekeyt[p] = 1
+      // gezählt wird nur, was sichtbar anders wird (Nachkeyen: schon freigestellte Bilder melden 0)
+      if (d.data[i + 3] !== vorher) keyed++
     }
   }
+  // Spill: halbdurchsichtige Pixel und der Motivrand neben freigestellten Pixeln
+  for (let y = 0; y < height; y++)
+    for (let x = 0; x < width; x++) {
+      const p = y * width + x
+      const i = p * 4
+      if (d.data[i + 3] === 0) continue
+      const r = d.data[i]
+      const g = d.data[i + 1]
+      const b = d.data[i + 2]
+      if (g <= Math.max(r, b)) continue
+      let rand = gekeyt[p] === 1
+      for (let dy = -2; dy <= 2 && !rand; dy++)
+        for (let dx = -2; dx <= 2 && !rand; dx++) {
+          const xx = x + dx
+          const yy = y + dy
+          if (xx >= 0 && yy >= 0 && xx < width && yy < height && gekeyt[yy * width + xx] === 1) rand = true
+        }
+      if (!rand) continue
+      const mix = (r + b) / 2
+      d.data[i + 1] = Math.min(Math.max(r, b), Math.round(g - (g - mix) * despill))
+    }
   return keyed
 }
 
-/** Entfernt den erkannten Hintergrund. Liefert, was gemacht wurde. */
-export function cleanBackground(d: PixelData, options: Partial<ChromaOptions> = {}): BackgroundKind {
+/**
+ * Entfernt den erkannten Hintergrund. Liefert, was gemacht wurde.
+ *
+ * `nachkeyen` (14.12.2026): Für Bilder, die sicher auf KEY_GREEN entstanden sind (Maskottchen). Ist der Rand schon
+ * durchsichtig – das Bild wurde früher freigestellt, mit Resten von Schatten oder Saum –, wird mit KEY_GREEN noch einmal
+ * gekeyt; „chroma" nur, wenn dabei sichtbar etwas verschwand (mindestens 0,05 % der Pixel).
+ */
+export function cleanBackground(d: PixelData, options: Partial<ChromaOptions> & { nachkeyen?: boolean } = {}): BackgroundKind {
   const info = detectBackground(d)
+  if (info.kind === 'none' && options.nachkeyen && randDurchsichtig(d)) {
+    const n = chromaKey(d, toCbCr(...hexToRgb(KEY_GREEN)), { ...CHROMA_DEFAULTS, ...options })
+    return n > d.width * d.height * 0.0005 ? 'chroma' : 'none'
+  }
   if (info.kind === 'checkerboard' && info.tones) {
     removeCheckerboard(d, info.tones)
     return 'checkerboard'
@@ -243,8 +318,55 @@ export function cleanBackground(d: PixelData, options: Partial<ChromaOptions> = 
   return 'none'
 }
 
+/**
+ * Neongrün im Bild (14.12.2026, Knopf „Neongrün entfernen" an Bausteinen): sichtbare Pixel, die kräftig im Farbton des
+ * Greenscreen-Grüns liegen (±25° um KEY_GREEN in der Cb-Cr-Ebene, mindestens 60 % seiner Farbstärke, Grün ab 150). Liefert ihren
+ * Anteil an allen Pixeln und ihre mittlere Farbe als Schlüssel – so trifft das Entfernen auch ein etwas anderes Neongrün.
+ */
+export function neongruenImBild(d: PixelData): { anteil: number; key: [number, number] | null } {
+  const [kb, kr] = toCbCr(...hexToRgb(KEY_GREEN))
+  const kx = kb - 128
+  const ky = kr - 128
+  const kl = Math.hypot(kx, ky)
+  let n = 0
+  let sb = 0
+  let sr = 0
+  const pixel = d.width * d.height
+  for (let i = 0; i < d.data.length; i += 4) {
+    // Neongrün leuchtet: kräftiges Grün ab 150 (Laubgrün ~139 und dunkler bleibt außen vor)
+    if (d.data[i + 3] < 128 || d.data[i + 1] < 150) continue
+    const [cb, cr] = toCbCr(d.data[i], d.data[i + 1], d.data[i + 2])
+    const vx = cb - 128
+    const vy = cr - 128
+    const entlang = (vx * kx + vy * ky) / kl
+    if (entlang < 0.6 * kl) continue
+    const winkel = (Math.atan2(Math.abs(vx * ky - vy * kx) / kl, entlang) * 180) / Math.PI
+    if (winkel > 25) continue
+    n++
+    sb += cb
+    sr += cr
+  }
+  return { anteil: pixel ? n / pixel : 0, key: n ? [sb / n, sr / n] : null }
+}
+
+/** Neongrün entfernen, auch wenn der Rand nicht grün ist (Knopf an Bausteinen). Liefert, ob sich etwas änderte. */
+export function neongruenKeyen(d: PixelData): boolean {
+  const { anteil, key } = neongruenImBild(d)
+  if (!key || anteil < 0.002) return false
+  return chromaKey(d, key) > 0
+}
+
+function randDurchsichtig(d: PixelData): boolean {
+  const idx = borderIndices(d)
+  return idx.length > 0 && idx.filter((i) => d.data[i + 3] < 16).length / idx.length > 0.5
+}
+
 /** Bild laden, Hintergrund entfernen, als PNG zurückgeben (Browser). */
-export async function cleanImageBackground(dataUrl: string, maxSize = 1200): Promise<{ dataUrl: string; kind: BackgroundKind }> {
+export async function cleanImageBackground(
+  dataUrl: string,
+  maxSize = 1200,
+  optionen: { nachkeyen?: boolean } = {}
+): Promise<{ dataUrl: string; kind: BackgroundKind }> {
   const { loadImage } = await import('./util')
   try {
     const img = await loadImage(dataUrl)
@@ -258,7 +380,7 @@ export async function cleanImageBackground(dataUrl: string, maxSize = 1200): Pro
     const ctx = canvas.getContext('2d', { willReadFrequently: true })!
     ctx.drawImage(img, 0, 0, canvas.width, canvas.height)
     const pixels = ctx.getImageData(0, 0, canvas.width, canvas.height)
-    const kind = cleanBackground(pixels)
+    const kind = cleanBackground(pixels, optionen)
     if (kind === 'none') return { dataUrl, kind }
     ctx.putImageData(pixels, 0, 0)
     return { dataUrl: canvas.toDataURL('image/png'), kind }

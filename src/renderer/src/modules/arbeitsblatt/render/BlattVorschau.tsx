@@ -24,7 +24,21 @@ import type { PlacedItem } from './paginate'
  * reservierte Fläche (generation/generate.ts, `platzhalter`) auf dem Blatt; hier zeichnen sie
  * sich als grauer Kasten mit Bausteinart und Zweck.
  */
-export function BlattVorschau({ ws, markiert, nr }: { ws: Worksheet; markiert: string[]; nr: number }): React.JSX.Element {
+export function BlattVorschau({
+  ws,
+  markiert,
+  nr,
+  nurBausteine = false
+}: {
+  ws: Worksheet
+  markiert: string[]
+  nr: number
+  /**
+   * Vorschau einzelner Bausteine in einem Fenster (14.12.2026, Befund der Lehrkraft): ohne Kopf des Blattes (Titel, Name,
+   * Datum) und mit eigenem Zoom – sonst zoomte +/− im Fenster auch das Blatt dahinter.
+   */
+  nurBausteine?: boolean
+}): React.JSX.Element {
   const logo = useAppSettings((s) => s.logoDataUrl)
   const settings = useAppSettings((s) => s.settings)
   const { layouts, measure } = useSheetLayouts(ws, logo, settings.schoolName)
@@ -44,7 +58,7 @@ export function BlattVorschau({ ws, markiert, nr }: { ws: Worksheet; markiert: s
       </div>
     )
   return (
-    <div data-live-vorschau>
+    <div data-live-vorschau className={nurBausteine ? 'ws-nur-bausteine' : undefined}>
       {ws.sheets.map((sheet) => (
         <div key={sheet.id}>
           {ws.sheets.length > 1 && (
@@ -52,7 +66,7 @@ export function BlattVorschau({ ws, markiert, nr }: { ws: Worksheet; markiert: s
               {sheet.label}
             </Text>
           )}
-          <FitToWidth className="ws-editor-pages ws-live-pages">
+          <FitToWidth className="ws-editor-pages ws-live-pages" eigenerZoom={nurBausteine}>
             <SheetPages
               ws={ws}
               sheet={sheet}

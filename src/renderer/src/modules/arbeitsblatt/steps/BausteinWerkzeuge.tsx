@@ -1,16 +1,20 @@
+import { Menu } from '@mantine/core'
+import { IconBookmark } from '@tabler/icons-react'
 import { useEffect, useRef, useState } from 'react'
 import type { VorlagenProgramm } from '@shared/bausteinVorlagen'
 import type { LearnerProfile } from '../didactics/profile'
 import type { Zwischenablage } from '../generation/einfuegen'
 import type { Sheet, Worksheet, WsBlock } from '../model/types'
-import { BausteinVorlagenDialog } from './BausteinVorlagen'
+import { BausteinVorlagenDialog, VorlageSpeichernFenster } from './BausteinVorlagen'
 import { EigenerBausteinDialog, type EinfuegeStelleWahl } from './EigenerBausteinDialog'
 import { ausPasteEreignis, EinfuegeBausteinDialog } from './EinfuegeBausteinDialog'
+import { eigenerBausteinAuftrag, EigenRueckfrageFenster, optimierenAuftrag, vorlageGruppe, type BausteinZiel } from './bausteinAuftrag'
 
 /**
- * „Eigener Baustein mit KI …", „Leerer Baustein zum Einfügen …" und „Aus meinen Bausteinen …" für die Editoren von
- * Klassenarbeit, Lernzielkontrolle und Grammatiktest (14.12.2026, Etappe 4) – samt Strg+V auf dem Blatt.
- * `einfuegen` setzt die fertigen Bausteine neben den Anker (in die angezeigte Fassung des Teils).
+ * „Eigener Baustein mit KI …", „Leerer Baustein zum Einfügen …", „Aus meinen Bausteinen …" und „Als Vorlage speichern …"
+ * für die Editoren von Arbeitsblatt, Klassenarbeit, Lernzielkontrolle und Grammatiktest (14.12.2026) – samt Strg+V auf dem Blatt.
+ *  - `einfuegen`: sofort, ohne KI („So einfügen", Einfüge-Baustein ohne Optimieren) – ein Rückgängig-Schritt.
+ *  - `ziel`: wohin Hintergrund-Aufträge (KI-Baustein, Optimieren, Neu erzeugen) ihr Ergebnis legen.
  */
 export function useBausteinWerkzeuge({
   ws,
@@ -18,7 +22,8 @@ export function useBausteinWerkzeuge({
   profile,
   programm,
   aktiv,
-  einfuegen
+  einfuegen,
+  ziel
 }: {
   /** null, solange nichts geladen ist (der Hook steht vor dem frühen return der Editoren) */
   ws: Worksheet | null
@@ -28,15 +33,18 @@ export function useBausteinWerkzeuge({
   /** Strg+V nur, solange der Editor sichtbar ist und Inhalt hat */
   aktiv: boolean
   einfuegen: (neu: WsBlock[], stelle: EinfuegeStelleWahl) => void
+  ziel: BausteinZiel | null
 }): {
   menue: (blockId: string, versatz: 0 | 1) => { onEigener: () => void; onLeer: () => void; onVorlagen: () => void }
+  /** „Als Vorlage speichern …" fürs ⋯-Menü eines Bausteins */
+  vorlagePunkt: (block: WsBlock) => React.ReactNode
   dialoge: React.ReactNode
 } {
   const [eigen, setEigen] = useState<EinfuegeStelleWahl | null>(null)
-  const [eigenStart, setEigenStart] = useState<{ wunsch: string; vorlage: WsBlock[] } | null>(null)
   const [leer, setLeer] = useState<EinfuegeStelleWahl | null>(null)
   const [leerInhalt, setLeerInhalt] = useState<Zwischenablage | null>(null)
   const [vorlagen, setVorlagen] = useState<EinfuegeStelleWahl | null>(null)
+  const [speichern, setSpeichern] = useState<{ bausteine: WsBlock[]; wunsch: string } | null>(null)
   const letzter = useRef('')
   const ankerFallback = useRef('')
   ankerFallback.current = sheet?.blocks[sheet.blocks.length - 1]?.id ?? ''
@@ -69,10 +77,20 @@ export function useBausteinWerkzeuge({
   }, [aktiv])
 
   const menue = (blockId: string, versatz: 0 | 1): { onEigener: () => void; onLeer: () => void; onVorlagen: () => void } => ({
-    onEigener: () => (setEigenStart(null), setEigen({ nebenId: blockId, versatz })),
+    onEigener: () => setEigen({ nebenId: blockId, versatz }),
     onLeer: () => (setLeerInhalt(null), setLeer({ nebenId: blockId, versatz })),
     onVorlagen: () => setVorlagen({ nebenId: blockId, versatz })
   })
+
+  const vorlagePunkt = (block: WsBlock): React.ReactNode => (
+    <Menu.Item
+      leftSection={<IconBookmark size={14} />}
+      onClick={() => setSpeichern(vorlageGruppe(sheet?.blocks ?? [block], block))}
+      data-menue-vorlage-speichern
+    >
+      Als Vorlage speichern …
+    </Menu.Item>
+  )
 
   const dialoge =
     profile && ws && sheet ? (
@@ -80,24 +98,20 @@ export function useBausteinWerkzeuge({
         <EigenerBausteinDialog
           opened={Boolean(eigen)}
           ws={ws}
-          sheet={sheet}
           stelle={eigen}
-          profile={profile}
-          start={eigenStart}
-          programm={programm}
-          onClose={() => (setEigen(null), setEigenStart(null))}
-          onEinfuegen={einfuegen}
+          onClose={() => setEigen(null)}
+          onStarten={(wunsch, stelle) => ziel && eigenerBausteinAuftrag(ziel, { ws, sheet, profile, stelle, wunsch, programm })}
         />
         <EinfuegeBausteinDialog
           opened={Boolean(leer)}
           ws={ws}
           sheet={sheet}
           stelle={leer}
-          profile={profile}
           vorgabe={leerInhalt}
           programm={programm}
           onClose={() => (setLeer(null), setLeerInhalt(null))}
           onEinfuegen={einfuegen}
+          onOptimieren={(o, stelle) => ziel && optimierenAuftrag(ziel, { ws, sheet, profile, stelle, programm, ...o })}
         />
         <BausteinVorlagenDialog
           opened={Boolean(vorlagen)}
@@ -105,13 +119,25 @@ export function useBausteinWerkzeuge({
           stelle={vorlagen}
           onClose={() => setVorlagen(null)}
           onEinfuegen={einfuegen}
-          onNeuErzeugen={(v, st) => {
-            setEigenStart({ wunsch: v.wunsch, vorlage: v.bausteine as WsBlock[] })
-            setEigen(st)
-          }}
+          onNeuErzeugen={(v, stelle) =>
+            ziel &&
+            eigenerBausteinAuftrag(ziel, {
+              ws,
+              sheet,
+              profile,
+              stelle,
+              programm,
+              wunsch: v.wunsch,
+              vorher: v.bausteine as WsBlock[],
+              aenderung:
+                'Diese Vorlage für dieses Blatt neu erzeugen: Art, Aufbau und Umfang beibehalten, Inhalte an Thema, Jahrgang und Niveau dieses Blattes anpassen.'
+            })
+          }
         />
+        <VorlageSpeichernFenster angaben={speichern && { ...speichern, ws, programm }} onClose={() => setSpeichern(null)} />
+        <EigenRueckfrageFenster docId={ziel?.docId} />
       </>
     ) : null
 
-  return { menue, dialoge }
+  return { menue, vorlagePunkt, dialoge }
 }
