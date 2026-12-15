@@ -23,7 +23,7 @@ import { anredeText } from '../../../shared/anrede'
 import { anredeFuerMeta } from '../didactics/anrede'
 import { IconCopy, IconDownload, IconPlus, IconStar, IconTrash, IconUpload } from '@tabler/icons-react'
 import { useEffect, useMemo, useState } from 'react'
-import { DESIGN_FONTS, DesignTemplate, FooterSlot, normalizeDesign, presetDesigns } from '@shared/design'
+import { DESIGN_FONTS, DesignTemplate, FooterSlot, KOPF_STILE, KopfStil, normalizeDesign, presetDesigns } from '@shared/design'
 import { useAppSettings } from '../../../shared/settingsStore'
 import { notifyError, notifySuccess } from '../../../shared/util'
 import { newId } from '../../vokabeltest/model/random'
@@ -337,6 +337,15 @@ export default function DesignManager(): React.JSX.Element {
               </Group>
 
               <Divider label="Kopfbereich" labelPosition="left" />
+              {/* Stil des Kopfs auf Seite 1 (15.12.2026); „Klassisch" = Aufbau darunter, wie bisher */}
+              <Select
+                label="Stil"
+                description={KOPF_STILE.find((k) => k.value === (design.header.stil ?? 'band'))?.beschreibung}
+                data={KOPF_STILE.map((k) => ({ value: k.value, label: k.label }))}
+                value={design.header.stil ?? 'band'}
+                onChange={(v) => v && patch('header', { stil: v as KopfStil })}
+                allowDeselect={false}
+              />
               <Select
                 label="Aufbau"
                 data={[

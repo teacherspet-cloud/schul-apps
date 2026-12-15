@@ -28,7 +28,7 @@ import {
   IconTable
 } from '@tabler/icons-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import type { DesignTemplate } from '@shared/design'
+import { geltenderKopfStil, type DesignTemplate } from '@shared/design'
 import { WenigerSeitenKnopf } from '../../render/WenigerSeitenKnopf'
 import { bilderVerkleinern } from '../../didactics/seitenAnpassung'
 import { wendeKuerzungAn } from '../../generation/kuerzen'
@@ -65,6 +65,7 @@ import { DiktatEditorSeiten, diktateDerBlaetter, diktatNurVorlesen } from '../..
 import { deckblattVorschau } from '../../render/deckblattVorschau'
 import { deckblattBilder } from '../../render/deckblattBilder'
 import { DeckblattSeitenwahl, DeckblattWerkzeuge } from '../DeckblattWerkzeuge'
+import { EdukiFenster, edukiFreigeschaltet } from '../EdukiFenster'
 import EditorLeiste from '../../../../shared/components/EditorLeiste'
 import { subjectById } from '../../model/subjects'
 import BlattoptionenFelder, { wortzahlSchalter } from '../../../../shared/components/BlattoptionenFelder'
@@ -75,7 +76,15 @@ import { useThemenbereich } from '../../../../shared/themenbereiche'
 import { mitThemenbereich } from '../../../../shared/ueberthema'
 import '../../render/ws.css'
 import { aiCall, useArbeitsblatt } from '../../store'
-import { bausteinAuftrag, bausteinMitFolgeAuftrag, folgeAnpassenAuftrag, hinweiseBeheben, maskottchenZeichnen } from '../../auftraege'
+import {
+  bausteinAuftrag,
+  bausteinMitFolgeAuftrag,
+  deckblattBilderAuto,
+  folgeAnpassenAuftrag,
+  hinweiseBeheben,
+  maskottchenZeichnen,
+  themenbildZeichnen
+} from '../../auftraege'
 import { folgeBausteine } from '../../generation/folgekette'
 import { useLaufendeSchluessel } from '../../../../shared/auftraege'
 import { defaultWorksheetName, setPreviewLayouts } from '../../library'
@@ -144,6 +153,8 @@ function EditorInhalt(): React.JSX.Element {
   const ws = useMemo(() => (gespeichert ? mitThemenbereich(gespeichert, bereich?.name) : gespeichert), [gespeichert, bereich?.name])
   // Seitenwahl des Deckblatts: offen, und ggf. welche Seite ausgetauscht wird
   const [seitenwahl, setSeitenwahl] = useState<{ tausch: string | null } | null>(null)
+  // eduki (15.12.2026): nur freigeschaltete Konten
+  const [edukiOffen, setEdukiOffen] = useState(false)
   const citationStyle = useAppSettings((s) => s.settings.citationStyle)
   // Nur zum Neuzeichnen: pageInfoFor liest die Fachfarbe außerhalb von React (shared/fachfarben.ts)
   useAppSettings((s) => s.settings.fachfarben)
@@ -814,6 +825,27 @@ function EditorInhalt(): React.JSX.Element {
                 ? { werte: ws.meta, bereich: bereich?.name ?? '', onChange: (patch) => update((w) => Object.assign(w.meta, patch), 'ueberthema') }
                 : undefined
             }
+            kopf={{
+              stil: ws.meta.kopfStil,
+              vorlage: geltenderKopfStil(ws.design),
+              fachAus: Boolean(ws.meta.fachAus),
+              klasseAus: Boolean(ws.meta.klasseAus),
+              onChange: (patch) =>
+                update((w) => {
+                  if (patch.kopfStil !== undefined) {
+                    if (patch.kopfStil) w.meta.kopfStil = patch.kopfStil
+                    else delete w.meta.kopfStil
+                  }
+                  if (patch.fachAus !== undefined) {
+                    if (patch.fachAus) w.meta.fachAus = true
+                    else delete w.meta.fachAus
+                  }
+                  if (patch.klasseAus !== undefined) {
+                    if (patch.klasseAus) w.meta.klasseAus = true
+                    else delete w.meta.klasseAus
+                  }
+                })
+            }}
             vorKiTest={
               voll && (
                 <>
@@ -831,8 +863,32 @@ function EditorInhalt(): React.JSX.Element {
                     label="Deckblatt"
                     description="Ein Deckblatt als Seite 0 vor die Arbeitsblätter stellen – für Lehrkräfte, nicht für Lernende"
                     checked={Boolean(ws.meta.coverPage)}
-                    onChange={(e) => update((w) => (w.meta.coverPage = e.currentTarget.checked))}
+                    onChange={(e) => {
+                      const an = e.currentTarget.checked
+                      update((w) => (w.meta.coverPage = an))
+                      // Eingeschaltet: KI-Figur (und Themenbild) zeichnen, was noch fehlt (15.12.2026)
+                      if (an) deckblattBilderAuto({ ...ws, meta: { ...ws.meta, coverPage: true } }, docId)
+                    }}
                   />
+                  {edukiFreigeschaltet() && (
+                    <>
+                      <Button size="xs" variant="light" onClick={() => setEdukiOffen(true)} data-eduki-knopf>
+                        Für eduki vorbereiten …{ws.meta.eduki ? ' (eduki-Modus an)' : ''}
+                      </Button>
+                      <EdukiFenster
+                        ws={ws}
+                        offen={edukiOffen}
+                        onClose={() => setEdukiOffen(false)}
+                        update={(fn) => update(fn)}
+                        zumBaustein={(id) =>
+                          window.setTimeout(
+                            () => document.querySelector(`[data-baustein="${CSS.escape(id)}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'center' }),
+                            200
+                          )
+                        }
+                      />
+                    </>
+                  )}
                 </>
               )
             }
@@ -943,6 +999,7 @@ function EditorInhalt(): React.JSX.Element {
                 vorschau={deckblatt}
                 update={(fn) => update(fn)}
                 onZeichnen={() => maskottchenZeichnen(ws, docId)}
+                onThemenbild={() => themenbildZeichnen(ws, docId)}
                 onSeitenwahl={() => setSeitenwahl({ tausch: null })}
               />
               <FitToWidth className="ws-editor-pages" doppelseite="breite">

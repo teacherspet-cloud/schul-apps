@@ -2,7 +2,7 @@ import { useRef, useState } from "react";
 import { RichText } from "../../../shared/richtext/RichText";
 import { fachPfad, ueberthemaVon } from "../../../shared/ueberthema";
 import type { Worksheet, WorksheetMeta } from "../model/types";
-import { deckblattFarben, deckblattVariablen } from "./coverDesigns";
+import { deckblattFarben, deckblattKurztext, deckblattVariablen } from "./coverDesigns";
 import {
   aufsBlatt,
   geltendeAnordnung,
@@ -13,6 +13,7 @@ import {
   rahmenRaender,
   SEITE_B,
   SEITE_H,
+  STANDARD_KOPF,
   umriss,
   vorschauFlaeche,
   type DeckblattKarte,
@@ -57,7 +58,7 @@ export function deckblattLage(
     karten: geltendeAnordnung(
       seiten,
       layout,
-      vorschauFlaeche(meta.coverHead ?? "band"),
+      vorschauFlaeche(meta.coverHead ?? STANDARD_KOPF),
       rahmen,
       meta.coverArrangement
     ),
@@ -160,7 +161,8 @@ export function CoverPage({
   nurGrund?: boolean;
 }): React.JSX.Element {
   const d = deckblattFarben(ws.meta);
-  const kopf = ws.meta.coverHead ?? "band";
+  const kopf = ws.meta.coverHead ?? STANDARD_KOPF;
+  const neu = kopf === "verlag" || kopf === "magazin" || kopf === "themenbild";
   const bild = maskottchenBild(ws.meta, d.dark, d.mid);
   const editable = Boolean(onChange);
   const set = (fn: (m: Worksheet["meta"], v: string) => void) =>
@@ -169,7 +171,9 @@ export function CoverPage({
   // Überthema (Paket 11) – dargestellt wie in der Designvorlage gewählt
   const stil = ws.design.header.overTopicStyle ?? "path";
   const ueber = ueberthemaVon(ws.meta);
-  const fach = ws.meta.subjectLabel;
+  // Fach und Jahrgang lassen sich am Blatt abschalten (15.12.2026) – auch auf dem Deckblatt
+  const fach = ws.meta.fachAus ? "" : ws.meta.subjectLabel;
+  const klasse = ws.meta.grade && !ws.meta.klasseAus ? `Klasse ${ws.meta.grade}` : "";
   // „0 Aufgaben" auf einem Deckblatt wirkt wie ein Fehler – bei reinen Materialblättern entfällt die Angabe
   const aufgaben =
     ws.sheets[0]?.blocks.filter((b) => b.type === "task").length ?? 0;
@@ -179,7 +183,7 @@ export function CoverPage({
       : stil === "emphasis" && ueber
       ? ""
       : fach,
-    ws.meta.grade ? `Klasse ${ws.meta.grade}` : "",
+    klasse,
     levels > 1 ? `${levels} Niveaustufen` : "",
     aufgaben > 0
       ? `${aufgaben} ${aufgaben === 1 ? "Aufgabe" : "Aufgaben"}`
@@ -403,6 +407,29 @@ export function CoverPage({
           setAuswahl(null);
       }}
     >
+      {neu && (
+        <NeuerDeckblattKopf
+          ws={ws}
+          kopf={kopf}
+          titel={titel}
+          maskottchen={maskottchen}
+          fach={fach}
+          klasse={klasse}
+          ueber={ueber}
+          aufgaben={aufgaben}
+          kurztext={
+            <div className="ws-cover-blurb">
+              <RichText
+                value={deckblattKurztext(ws.meta)}
+                editable={editable}
+                placeholder="In einem Satz: worum geht es auf diesem Blatt?"
+                onChange={set((m, v) => (m.coverText = v))}
+              />
+            </div>
+          }
+        />
+      )}
+      {!neu && (<>
       <div className="ws-cover-top">
         {kopf === "titelbild" && (
           <div className="ws-cover-bildflaeche">{maskottchen}</div>
@@ -420,7 +447,7 @@ export function CoverPage({
 
       <div className="ws-cover-blurb">
         <RichText
-          value={ws.meta.coverText ?? ""}
+          value={deckblattKurztext(ws.meta)}
           editable={editable}
           placeholder="In einem Satz: worum geht es auf diesem Blatt?"
           onChange={set((m, v) => (m.coverText = v))}
@@ -441,6 +468,7 @@ export function CoverPage({
           <span className="ws-cover-badge">mit Hilfekarten</span>
         )}
       </div>
+      </>)}
 
       {vorschau && karten.length > 0 && (
         /*
@@ -548,5 +576,179 @@ export function CoverPage({
         </div>
       )}
     </div>
+  );
+}
+
+/** Merkmale des Materials für die neuen Deckblätter – „mit Lösungen", „mit Tafelbild" … */
+function merkmale(ws: Worksheet): string[] {
+  return [
+    ws.meta.answerKey ? "Lösungen" : "",
+    ws.meta.boardPlan ? "Tafelbild" : "",
+    ws.sheets.some((s) => s.blocks.some((b) => b.type === "audio")) ? "Hörtexte" : "",
+    ws.meta.helpCards !== false ? "Hilfekarten" : "",
+  ].filter(Boolean);
+}
+
+const Haken = (): React.JSX.Element => (
+  <svg className="ws-cover-haken" viewBox="0 0 24 24" aria-hidden="true">
+    <circle cx="12" cy="12" r="11" fill="currentColor" />
+    <path d="M7 12.5l3.2 3.2L17 9" stroke="#fff" strokeWidth="2.6" fill="none" strokeLinecap="round" strokeLinejoin="round" />
+  </svg>
+);
+
+/**
+ * Die neuen Deckblätter (15.12.2026, Entwürfe A–C, Entscheidung der Lehrkraft): Verlagscover, Magazin, Themenbild.
+ * Alle Flächen liegen in mm auf der Seite, damit die Seitenvorschauen (render/deckblatt.ts › vorschauFlaeche) genau
+ * dazwischen passen. Titel, Kurztext und Fakten tragen die bisherigen Klassen – der Word-Export vermisst sie und setzt
+ * sie als echten Text (deckblattBilder.tsx); Etiketten, Kacheln und Merkmale stehen dort im Hintergrundbild.
+ */
+function NeuerDeckblattKopf({
+  ws,
+  kopf,
+  titel,
+  maskottchen,
+  fach,
+  klasse,
+  ueber,
+  aufgaben,
+  kurztext,
+}: {
+  ws: Worksheet;
+  kopf: "verlag" | "magazin" | "themenbild";
+  titel: React.ReactNode;
+  maskottchen: React.ReactNode;
+  fach: string;
+  klasse: string;
+  ueber: string;
+  aufgaben: number;
+  kurztext: React.ReactNode;
+}): React.JSX.Element {
+  const m = ws.meta;
+  const minuten = m.coverZeit !== false && m.minutes > 0 ? m.minutes : 0;
+  const ger = m.cefrLevel ? String(m.cefrLevel) : "";
+  const levels = m.differentiation.levels;
+  const liste = merkmale(ws);
+  const kennzahlen = [
+    aufgaben > 0 ? { wert: String(aufgaben), text: aufgaben === 1 ? "Aufgabe" : "Aufgaben" } : null,
+    minuten ? { wert: String(minuten), text: "Minuten" } : null,
+    levels > 1 ? { wert: String(levels), text: "Niveaustufen" } : null,
+  ].filter((x): x is { wert: string; text: string } => Boolean(x));
+
+  if (kopf === "verlag") {
+    const kacheln = [
+      ...kennzahlen.map((k) => ({ ...k, akzent: false })),
+      ...liste.map((t) => ({ wert: "✓", text: `mit ${t}`, akzent: true })),
+    ].slice(0, 5);
+    return (
+      <>
+        <div className="ws-cover-a-grund" aria-hidden="true" />
+        <div className="ws-cover-a-streifen" aria-hidden="true" />
+        <div className="ws-cover-headline ws-cover-a-text">
+          {(fach || klasse || ger) && (
+            <div className="ws-cover-pills">
+              {fach && <span className="ws-cover-pill ws-cover-pill-akzent ws-cover-badge">{fach}</span>}
+              {klasse && <span className="ws-cover-pill ws-cover-badge">{klasse}</span>}
+              {ger && <span className="ws-cover-pill ws-cover-badge">{ger}</span>}
+            </div>
+          )}
+          {titel}
+          {ueber && (
+            <div className="ws-cover-facts" data-ueberthema={ueber}>
+              {ueber}
+            </div>
+          )}
+          {kurztext}
+        </div>
+        {maskottchen}
+        {kacheln.length > 0 && (
+          <div className="ws-cover-kacheln">
+            {kacheln.map((k) => (
+              <div key={k.text} className={`ws-cover-kachel ${k.akzent ? "ws-cover-kachel-akzent" : ""}`}>
+                <b>{k.wert}</b>
+                <span>{k.text}</span>
+              </div>
+            ))}
+          </div>
+        )}
+        <div className="ws-cover-a-fuss">
+          <span>{[fach, ueber].filter(Boolean).join(" › ")}</span>
+          <span>{m.schoolTypeName}</span>
+        </div>
+      </>
+    );
+  }
+
+  const merkmalTexte = [
+    [kennzahlen.map((k) => `${k.wert} ${k.text}`).join(" · ")].filter(Boolean),
+    liste.map((t) => `mit ${t}`),
+    kopf === "themenbild" ? [] : [ger].filter(Boolean),
+  ].flat();
+
+  if (kopf === "magazin") {
+    return (
+      <>
+        <div className="ws-cover-b-band" aria-hidden="true">
+          {fach && <span className="ws-cover-b-fach">{fach}</span>}
+        </div>
+        {klasse && (
+          <div className="ws-cover-b-zahl" aria-hidden="true">
+            {String(m.grade).padStart(2, "0")}
+          </div>
+        )}
+        <div className="ws-cover-headline ws-cover-b-text">
+          {(ueber || (!fach && klasse)) && (
+            <div className="ws-cover-facts" data-ueberthema={ueber || undefined}>
+              {[ueber, !fach ? klasse : ""].filter(Boolean).join(" · ")}
+            </div>
+          )}
+          {titel}
+          <div className="ws-cover-b-linie" aria-hidden="true" />
+          {kurztext}
+        </div>
+        {maskottchen}
+        {merkmalTexte.length > 0 && (
+          <div className="ws-cover-merkmale">
+            {merkmalTexte.map((t) => (
+              <span key={t}>
+                <Haken />
+                <span className="ws-cover-badge">{t}</span>
+              </span>
+            ))}
+          </div>
+        )}
+      </>
+    );
+  }
+
+  // Themenbild
+  return (
+    <>
+      <div
+        className={`ws-cover-c-bild ${m.coverThemaBild ? "" : "ws-cover-c-ohne"}`}
+        aria-hidden="true"
+        style={m.coverThemaBild ? { backgroundImage: `url("${m.coverThemaBild}")` } : undefined}
+      />
+      <div className="ws-cover-headline ws-cover-c-text">
+        {(fach || klasse || ueber) && (
+          <div className="ws-cover-pills">
+            {(fach || klasse) && <span className="ws-cover-pill ws-cover-pill-akzent ws-cover-badge">{[fach, klasse].filter(Boolean).join(" · ")}</span>}
+            {ueber && <span className="ws-cover-pill ws-cover-badge">{ueber}</span>}
+          </div>
+        )}
+        {titel}
+      </div>
+      {maskottchen}
+      <div className="ws-cover-c-unten">{kurztext}</div>
+      {merkmalTexte.length > 0 && (
+        <div className="ws-cover-merkmale ws-cover-chips">
+          {merkmalTexte.map((t) => (
+            <span key={t}>
+              <Haken />
+              <span className="ws-cover-badge">{t}</span>
+            </span>
+          ))}
+        </div>
+      )}
+    </>
   );
 }

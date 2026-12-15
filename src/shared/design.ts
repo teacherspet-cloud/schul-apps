@@ -3,6 +3,24 @@
 export type HeaderLayout = "logoLeft" | "logoRight" | "centered" | "colorBand";
 
 /**
+ * Gestaltung des Kopfes (15.12.2026, Entscheidung der Lehrkraft): vier neue Stile, „klassisch" ist der bisherige Kopf
+ * nach `layout`. Ohne Wahl gilt „band" – der neue Standard, auch für bestehende Vorlagen und Blätter.
+ */
+export type KopfStil = "klassisch" | "band" | "marke" | "reiter" | "klar";
+
+export const KOPF_STILE: { value: KopfStil; label: string; beschreibung: string }[] = [
+  { value: "band", label: "Band mit Akzent", beschreibung: "Verlauf in der Fachfarbe mit Akzentkante, Fach und Klasse als kleine Etiketten" },
+  { value: "marke", label: "Seitenmarke", beschreibung: "Weißer Kopf, Marke mit Fachkürzel und Jahrgang, Titel in der Fachfarbe" },
+  { value: "reiter", label: "Karteireiter", beschreibung: "Heller Kasten mit kräftiger Kante, Reiter in der Akzentfarbe" },
+  { value: "klar", label: "Klar und groß", beschreibung: "Nur Titel und zweifarbiger Balken – am wenigsten Tinte" },
+  { value: "klassisch", label: "Klassisch (bisher)", beschreibung: "Der bisherige Kopf nach der Anordnung der Vorlage" },
+];
+
+/** Kopf-Stil, der gilt: Wahl am Blatt vor Wahl der Vorlage, sonst „band" */
+export const geltenderKopfStil = (design: Pick<DesignTemplate, "header">, blatt?: KopfStil): KopfStil =>
+  blatt ?? design.header.stil ?? "band";
+
+/**
  * Druckränder (Recherche 09/2026): Drucker lassen je Kante ca. 4–5 mm unbedruckt; die Lochung nach ISO 838
  * reicht bis ca. 16,5 mm ins Blatt; DIN 5008 sieht links 25 mm für Lochung/Heftung vor.
  */
@@ -64,6 +82,8 @@ export interface DesignTemplate {
      * oder Überthema betont mit dem Fach klein darüber. Fehlt = Pfad.
      */
     overTopicStyle?: "path" | "split" | "emphasis";
+    /** Gestaltung des Kopfes (15.12.2026); fehlt = „band" */
+    stil?: KopfStil;
   };
   footer: {
     show: boolean;
@@ -250,6 +270,7 @@ export function presetDesigns(): DesignTemplate[] {
         layout: "centered",
         showLogo: false,
         followingPages: "none",
+        stil: "klar",
       },
       footer: { ...base.footer, left: "none", right: "none" },
       tasks: {
@@ -311,6 +332,7 @@ export function presetDesigns(): DesignTemplate[] {
         layout: "logoLeft",
         showSchoolName: false,
         followingPages: "none",
+        stil: "klar",
       },
       footer: {
         ...base.footer,
@@ -415,6 +437,7 @@ export function presetDesigns(): DesignTemplate[] {
         showSchoolName: false,
         showSubject: false,
         followingPages: "none",
+        stil: "klar",
       },
       footer: {
         ...base.footer,
@@ -464,6 +487,12 @@ export function presetDesigns(): DesignTemplate[] {
 }
 
 /** Ergänzt fehlende Felder (z. B. aus älteren Dateien) mit Standardwerten. */
+/** Stil der mitgelieferten Vorlage mit dieser Kennung (gespeicherte Kopien aus der Zeit vor den Kopf-Stilen) */
+function presetStil(id: string | undefined): KopfStil | undefined {
+  if (!id?.startsWith("preset-")) return undefined;
+  return presetDesigns().find((p) => p.id === id)?.header.stil;
+}
+
 export function normalizeDesign(
   d: Partial<DesignTemplate> & { id: string; name: string }
 ): DesignTemplate {
@@ -484,6 +513,8 @@ export function normalizeDesign(
       ...b.header,
       ...d.header,
       fields: { ...b.header.fields, ...d.header?.fields },
+      // Gespeicherte Kopien der mitgelieferten Vorlagen kennen den Stil noch nicht – sie bekommen den der Vorlage
+      stil: d.header?.stil ?? presetStil(d.id),
     },
     footer: { ...b.footer, ...d.footer },
     sidebar: { ...b.sidebar, ...d.sidebar },

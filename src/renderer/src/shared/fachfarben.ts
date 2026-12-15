@@ -424,6 +424,61 @@ export function aufhellen(hex: string, anteil: number): string {
   return `#${kanal(r)}${kanal(g)}${kanal(b)}`;
 }
 
+/** Mischt eine Farbe mit Schwarz (anteil 0 = unverändert, 1 = schwarz) – tiefer Ton für Verläufe */
+export function abdunkeln(hex: string, anteil: number): string {
+  const kanal = (c: number): string =>
+    Math.round(c * (1 - anteil))
+      .toString(16)
+      .padStart(2, "0");
+  const [r, g, b] = rgb(hex);
+  return `#${kanal(r)}${kanal(g)}${kanal(b)}`;
+}
+
+/** Farbton (0–360°) und Sättigung (0–1) nach HSL */
+function tonUndSaettigung(hex: string): { ton: number; saettigung: number } {
+  const [r, g, b] = rgb(hex).map((c) => c / 255);
+  const max = Math.max(r, g, b);
+  const min = Math.min(r, g, b);
+  const d = max - min;
+  const l = (max + min) / 2;
+  if (d === 0) return { ton: 0, saettigung: 0 };
+  const saettigung = d / (1 - Math.abs(2 * l - 1));
+  let ton = max === r ? ((g - b) / d) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  ton *= 60;
+  if (ton < 0) ton += 360;
+  return { ton, saettigung };
+}
+
+/**
+ * Akzentfarbe zur Fachfarbe (15.12.2026, Entscheidung der Lehrkraft „fest je Fachfarbe"): ein heller, warmer bzw.
+ * kontrastierender Ton für Streifen, Etiketten und Kanten – Blau → Koralle, Grün → Gold, Rot → Türkis, Violett →
+ * Gold, Orange/Braun/Gelb → Himmelblau, Grau → Koralle. Alle so hell, dass dunkle Schrift darauf gut lesbar ist
+ * (Kontrast zu #1b1b1b ≥ 7 : 1) und sie im S/W-Druck als helles Grau neben der dunklen Fachfarbe stehen.
+ */
+export function akzentFarbe(fach: string): string {
+  const KORALLE = "#ff7a59";
+  const GOLD = "#f5b83d";
+  const TUERKIS = "#3cc0b0";
+  const HIMMEL = "#5aaee8";
+  const { ton, saettigung } = tonUndSaettigung(fach);
+  if (saettigung < 0.15) return KORALLE;
+  if (ton < 20 || ton >= 330) return TUERKIS;
+  if (ton < 75) return HIMMEL;
+  if (ton < 170) return GOLD;
+  if (ton < 250) return KORALLE;
+  if (ton < 300) return GOLD;
+  return TUERKIS;
+}
+
+/** Akzent als Schriftfarbe auf Weiß: so weit abgedunkelt, dass er lesbar ist (Kontrast ≥ 4,5 : 1) */
+export function akzentSchrift(akzent: string): string {
+  for (let anteil = 0; anteil <= 0.8; anteil += 0.05) {
+    const f = abdunkeln(akzent, anteil);
+    if (kontrast(f, "#ffffff") >= 4.5) return f;
+  }
+  return abdunkeln(akzent, 0.8);
+}
+
 /**
  * Fachfarbe eines Materials, sofern sie gilt – sonst null (Vorlagenfarbe gewählt oder Fach
  * unbekannt). Für Stellen ohne Designvorlage: Deckblatt, Vokabeltest.

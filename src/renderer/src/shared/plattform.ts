@@ -98,6 +98,8 @@ export interface ServerIch {
   rechtliches?: boolean
   /** Anmeldung über IServ eingerichtet (03.11.2026): QR-Codes nur mit IServ-Konto, keine Gäste ohne Konto */
   iservAnmeldung?: boolean
+  /** eduki-Funktionen freigeschaltet (15.12.2026, server/eduki.ts) – mit Namensvorschlag für den Urhebervermerk */
+  eduki?: { vorschlag: string }
 }
 
 /** Beschriftung des QR-Code-Hakens beim Freigeben – mit IServ ohne „Gäste ohne Konto" (03.11.2026) */

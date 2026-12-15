@@ -12,7 +12,7 @@
  */
 import type { WorksheetMeta } from '../model/types'
 import { DECKBLATT_TIERE, type DeckblattTier } from './deckblatt'
-import { foxPlaceholder } from './coverDesigns'
+import { foxPlaceholder, tierMaskottchenPrompt } from './coverDesigns'
 
 const alsUrl = (svg: string): string => `data:image/svg+xml;base64,${btoa(unescape(encodeURIComponent(svg)))}`
 
@@ -134,16 +134,8 @@ export function maskottchenBild(meta: WorksheetMeta, dark: string, mid: string):
   }
 }
 
-/** Auftrag an die Bild-KI für ein anderes Tier – wie beim Fuchs Schmuck, kein Material */
+/** Auftrag an die Bild-KI für ein anderes Tier – wie beim Fuchs Schmuck, kein Material (Stil: coverDesigns.ts) */
 export function tierPrompt(tier: DeckblattTier, subject: string, topic: string): string {
   const wer = DECKBLATT_TIERE.find((t) => t.value === tier)?.prompt ?? 'ein freundliches Tier'
-  return [
-    `Maskottchen für ein Unterrichtsmaterial im Fach ${subject}: ${wer}, leicht vermenschlicht.`,
-    topic ? `Thema des Materials: ${topic}. Ein Gegenstand in der Hand darf dazu passen.` : '',
-    'Ganzfigur oder Brustbild, freundlich und ruhig, kindgerecht, ohne Text und ohne Schrift im Bild.',
-    'Klare Vektorgrafik-Anmutung mit wenigen Flächen, kräftigen Konturen und hellem, einfarbigem Hintergrund.',
-    'Keine realistische Fotografie, keine Gewalt, keine Marken, keine realen Personen.'
-  ]
-    .filter(Boolean)
-    .join(' ')
+  return tierMaskottchenPrompt(wer, subject, topic)
 }

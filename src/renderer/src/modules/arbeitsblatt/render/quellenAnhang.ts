@@ -11,8 +11,10 @@
  */
 import { kiVermerkText } from '@shared/kiKennzeichnung'
 import { plainText } from '../../../shared/richtext/parse'
-import type { Sheet, Worksheet } from '../model/types'
+import type { ImageRef, Sheet, Worksheet } from '../model/types'
 import { imageCredits } from './SheetPages'
+import { bilderIn } from './eduki'
+import { formatCitation } from '../../../shared/citation'
 
 export interface AnhangAbschnitt {
   titel: string
@@ -38,6 +40,29 @@ export function quellenAnhang(ws: Worksheet, sheet: Sheet, schulName: string, je
     }
   }
   for (const c of imageCredits(sheet)) if (!bilder.some((x) => x.label === c.label)) bilder.push({ label: c.label, text: c.credit })
+  // Vollständig (15.12.2026, eduki: jedes Bild braucht eine Angabe): Bilder in gestalteten, eingefügten und anderen Bausteinen
+  for (const b of sheet.blocks) {
+    if (b.type === 'image') continue
+    for (const img of bilderIn(b)) {
+      n++
+      bilder.push({ label: `Bild ${n}`, text: bildHerkunft(img) })
+    }
+  }
+  // Deckblatt: KI-Figur, eigenes Bild, Themenbild
+  if (ws.meta.coverPage) {
+    const m = ws.meta
+    const art = m.coverMascot ?? 'fuchs'
+    if ((art === 'fuchs' && m.coverImage) || (art === 'tier' && m.coverAnimalImage))
+      bilder.push({ label: 'Deckblatt – Maskottchen', text: 'KI-generiert (Bild-KI), von der Lehrkraft ausgewählt' })
+    else if (art === 'fuchs' || art === 'tier') bilder.push({ label: 'Deckblatt – Maskottchen', text: 'selbst erstellt (Zeichnung der App Schul-Apps)' })
+    if (art === 'bild' && m.coverOwnImage) bilder.push({ label: 'Deckblatt – Bild', text: 'eigenes Bild der Lehrkraft' })
+    if (m.coverHead === 'themenbild' && m.coverThemaBild) bilder.push({ label: 'Deckblatt – Themenbild', text: 'KI-generiert (Bild-KI), von der Lehrkraft ausgewählt' })
+  }
+  // Illustrationen (Maskottchen-Posen) und Piktogramme
+  if (sheet.blocks.some((b) => b.type === 'illustration' || ('illustration' in b && b.illustration)))
+    bilder.push({ label: 'Illustrationen', text: 'KI-generiert (Bild-KI), von der Lehrkraft ausgewählt' })
+  if (JSON.stringify(sheet.blocks).includes('"openmoji"'))
+    bilder.push({ label: 'Piktogramme', text: 'OpenMoji – the open-source emoji and icon project, https://openmoji.org, Lizenz CC BY-SA 4.0' })
   if (bilder.length) aus.push({ titel: 'Bilder', zeilen: bilder })
 
   // Texte (Materialien)
@@ -52,7 +77,12 @@ export function quellenAnhang(ws: Worksheet, sheet: Sheet, schulName: string, je
     const titel = plainText(b.title ?? '').trim()
     texte.push({
       label: `M${m}${titel ? ` – ${titel}` : ''}`,
-      text: [...teile, ...fund].length ? [teile.join(', '), fund.join('; ')].filter(Boolean).join(' – ') : 'Eigene Darstellung'
+      // Ohne Angabe (15.12.2026): mit KI entstandene Texte ehrlich so benennen, sonst „selbst erstellt" (eduki)
+      text: [...teile, ...fund].length
+        ? [teile.join(', '), fund.join('; ')].filter(Boolean).join(' – ')
+        : ws.meta.ki
+          ? 'Mit KI erstellt, redaktionell bearbeitet'
+          : 'Eigene Darstellung (selbst erstellt)'
     })
   }
   if (texte.length) aus.push({ titel: 'Texte', zeilen: texte })
@@ -87,7 +117,7 @@ export function quellenAnhang(ws: Worksheet, sheet: Sheet, schulName: string, je
       zeilen: [
         {
           label: schrift,
-          text: SYSTEM_SCHRIFTEN.test(schrift) ? 'Systemschrift (Microsoft/Betriebssystem)' : 'frei verwendbare Schrift (SIL Open Font License)'
+          text: schriftNachweis(schrift)
         }
       ]
     })
@@ -103,8 +133,25 @@ export function quellenAnhang(ws: Worksheet, sheet: Sheet, schulName: string, je
     ]
   })
 
-  // Nutzungshinweis – ohne Personennamen
+  // Nutzungshinweis – ohne Personennamen; im eduki-Modus mit dem Namen für Veröffentlichungen (15.12.2026)
   const jahr = jetzt.getFullYear()
+  const eduki = ws.meta.eduki
+  if (eduki) {
+    aus.push({
+      titel: 'Werkzeuge',
+      zeilen: [{ label: 'Schul-Apps', text: 'Gestaltung, Satz und Erstellung (mit KI-Unterstützung, von der Lehrkraft geprüft)' }]
+    })
+    aus.push({
+      titel: 'Nutzungshinweis',
+      zeilen: [
+        {
+          label: `© ${jahr}${eduki.autor.trim() ? ` ${eduki.autor.trim()}` : ''}`,
+          text: 'Alle Inhalte ohne andere Angabe sind selbst erstellt. Die Nutzung richtet sich nach den Nutzungsbedingungen von eduki: Vervielfältigung für den eigenen Unterricht ist erlaubt; Weitergabe an Dritte, Veröffentlichung im Internet und Weiterverkauf sind nicht gestattet. Urheber- und Quellenvermerke dürfen nicht entfernt werden. Fremdinhalte unterliegen den oben genannten Lizenzen.'
+        }
+      ]
+    })
+    return aus
+  }
   aus.push({
     titel: 'Nutzungshinweis',
     zeilen: [
@@ -115,4 +162,44 @@ export function quellenAnhang(ws: Worksheet, sheet: Sheet, schulName: string, je
     ]
   })
   return aus
+}
+
+/** Herkunft eines Bildes ohne Bildunterschrift (gestaltete und eingefügte Bausteine) */
+function bildHerkunft(img: ImageRef): string {
+  if (img.citation) return formatCitation(img.citation)
+  if (img.credit?.trim()) return img.credit.trim()
+  switch (img.source) {
+    case 'ai':
+      return 'KI-generiert (Bild-KI), von der Lehrkraft ausgewählt'
+    case 'own':
+      return 'eigenes Bild der Lehrkraft'
+    case 'openmoji':
+      return 'OpenMoji, https://openmoji.org, Lizenz CC BY-SA 4.0'
+    case 'clipart':
+      return 'Clipart (selbst erstellt)'
+    default:
+      return 'Herkunft nicht angegeben – bitte ergänzen'
+  }
+}
+
+/** Schriften mit Name, Lizenz und Link (eduki verlangt Name und Link der Schrift) */
+const FREIE_SCHRIFTEN: Record<string, string> = {
+  'source sans 3': 'https://fonts.google.com/specimen/Source+Sans+3',
+  'source sans pro': 'https://fonts.google.com/specimen/Source+Sans+3',
+  'open sans': 'https://fonts.google.com/specimen/Open+Sans',
+  'atkinson hyperlegible': 'https://brailleinstitute.org/freefont',
+  lexend: 'https://fonts.google.com/specimen/Lexend',
+  'andika': 'https://software.sil.org/andika/',
+  'opendyslexic': 'https://opendyslexic.org',
+  'nunito': 'https://fonts.google.com/specimen/Nunito',
+  'lato': 'https://fonts.google.com/specimen/Lato',
+  'merriweather': 'https://fonts.google.com/specimen/Merriweather',
+  'roboto': 'https://fonts.google.com/specimen/Roboto',
+  'inter': 'https://fonts.google.com/specimen/Inter'
+}
+function schriftNachweis(schrift: string): string {
+  if (SYSTEM_SCHRIFTEN.test(schrift))
+    return 'Systemschrift (Microsoft Windows/Office) – Nutzung in Dokumenten erlaubt, https://learn.microsoft.com/typography/fonts/font-faq'
+  const link = FREIE_SCHRIFTEN[schrift.toLowerCase()]
+  return `frei verwendbare Schrift (SIL Open Font License)${link ? `, ${link}` : ''}`
 }

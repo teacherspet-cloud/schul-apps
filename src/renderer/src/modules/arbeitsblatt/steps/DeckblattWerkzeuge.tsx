@@ -28,6 +28,7 @@ import {
   DECKBLATT_TIERE,
   geltenderRahmen,
   istQuer,
+  STANDARD_KOPF,
   type DeckblattKopf,
   type DeckblattLayout,
   type DeckblattMaskottchen,
@@ -47,6 +48,7 @@ export function DeckblattWerkzeuge({
   vorschau,
   update,
   onZeichnen,
+  onThemenbild,
   onSeitenwahl
 }: {
   ws: Worksheet
@@ -54,6 +56,8 @@ export function DeckblattWerkzeuge({
   update: (fn: (w: Worksheet) => void) => void
   /** Fuchs bzw. Tier von der KI neu zeichnen lassen (Hintergrund-Auftrag) */
   onZeichnen: () => void
+  /** Themenbild des Kopfs „Themenbild" von der KI zeichnen lassen (15.12.2026) */
+  onThemenbild: () => void
   onSeitenwahl: () => void
 }): React.JSX.Element {
   const m = ws.meta
@@ -86,7 +90,7 @@ export function DeckblattWerkzeuge({
           w={150}
           label="Kopf"
           data={DECKBLATT_KOEPFE}
-          value={m.coverHead ?? 'band'}
+          value={m.coverHead ?? STANDARD_KOPF}
           allowDeselect={false}
           onChange={(v) => v && update((w) => (w.meta.coverHead = v as DeckblattKopf))}
         />
@@ -170,6 +174,17 @@ export function DeckblattWerkzeuge({
             )}
           </FileButton>
         )}
+        {(m.coverHead ?? STANDARD_KOPF) === 'themenbild' && (
+          <Tooltip
+            label="Die Bild-KI zeichnet ein Titelbild zum Thema – im Hintergrund, mit Kontingent. Ohne Bild: Verlauf in der Fachfarbe."
+            multiline
+            w={260}
+          >
+            <Button size="xs" variant="light" leftSection={<IconSparkles size={14} />} onClick={onThemenbild}>
+              {m.coverThemaBild ? 'Themenbild neu (KI)' : 'Themenbild zeichnen (KI)'}
+            </Button>
+          </Tooltip>
+        )}
         <Button size="xs" variant="default" leftSection={<IconFiles size={14} />} onClick={onSeitenwahl}>
           Seiten ({karten.length}) …
         </Button>
@@ -184,6 +199,36 @@ export function DeckblattWerkzeuge({
             Anordnung zurücksetzen
           </Button>
         </Tooltip>
+      </Group>
+      {/* Angaben auf dem Deckblatt (15.12.2026): Zeit, Jahrgang und Fach lassen sich abschalten – Jahrgang und Fach auch im Kopf der Seiten */}
+      <Group gap="md" mt={8}>
+        <Checkbox
+          size="xs"
+          label="Zeitangabe"
+          checked={m.coverZeit !== false}
+          onChange={(e) => {
+            const an = e.currentTarget.checked
+            update((w) => (w.meta.coverZeit = an ? undefined : false))
+          }}
+        />
+        <Checkbox
+          size="xs"
+          label="Jahrgang (auch im Seitenkopf)"
+          checked={!m.klasseAus}
+          onChange={(e) => {
+            const an = e.currentTarget.checked
+            update((w) => (an ? delete w.meta.klasseAus : (w.meta.klasseAus = true)))
+          }}
+        />
+        <Checkbox
+          size="xs"
+          label="Fach (auch im Seitenkopf)"
+          checked={!m.fachAus}
+          onChange={(e) => {
+            const an = e.currentTarget.checked
+            update((w) => (an ? delete w.meta.fachAus : (w.meta.fachAus = true)))
+          }}
+        />
       </Group>
       <Text size="xs" c="dimmed" mt={6}>
         Seiten auf dem Deckblatt ziehen, am runden Griff drehen, an der Ecke vergrößern; ein Klick zeigt „Nach vorn", „Nach hinten", „Austauschen".

@@ -252,6 +252,8 @@ export interface AppSettings {
     abendrotVorgabe?: boolean
   }
   schoolName: string
+  /** Name für Veröffentlichungen (eduki-Modus, 15.12.2026) – z. B. der Name des eduki-Shops */
+  eduki?: { autor?: string }
   defaults: {
     stateId: string
     schoolTypeId: string

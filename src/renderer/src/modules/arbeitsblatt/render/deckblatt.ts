@@ -18,7 +18,10 @@
  */
 
 export type DeckblattLayout = 'faecher' | 'stapel' | 'treppe' | 'raster' | 'pinnwand'
-export type DeckblattKopf = 'band' | 'seite' | 'zentriert' | 'titelbild'
+export type DeckblattKopf = 'verlag' | 'magazin' | 'themenbild' | 'band' | 'seite' | 'zentriert' | 'titelbild'
+
+/** Kopf ohne eigene Wahl (15.12.2026, Entscheidung der Lehrkraft): das Verlagscover – auch für bestehende Blätter */
+export const STANDARD_KOPF: DeckblattKopf = 'verlag'
 export type DeckblattMaskottchen = 'fuchs' | 'tier' | 'fach' | 'bild' | 'keins'
 export type DeckblattTier = 'eule' | 'igel' | 'baer' | 'katze' | 'pinguin'
 export type DeckblattRahmen = 'schlicht' | 'polaroid'
@@ -47,6 +50,10 @@ export const DECKBLATT_LAYOUTS: { value: DeckblattLayout; label: string }[] = [
 ]
 
 export const DECKBLATT_KOEPFE: { value: DeckblattKopf; label: string }[] = [
+  // Neue Deckblätter (15.12.2026, Entwürfe A–C)
+  { value: 'verlag', label: 'Verlagscover' },
+  { value: 'magazin', label: 'Magazin' },
+  { value: 'themenbild', label: 'Themenbild (Bild-KI)' },
   { value: 'band', label: 'Farbband oben' },
   { value: 'seite', label: 'Seitliches Band' },
   { value: 'zentriert', label: 'Zentriert' },
@@ -89,8 +96,17 @@ export interface Flaeche {
  * (26.09.2026): Darüber stehen Kopf, Kurztext und Merkmale. Die Layouts setzen die Karten in
  * diese Fläche; frei gezogen darf eine Karte überallhin, solange sie auf dem Blatt bleibt.
  */
-export function vorschauFlaeche(kopf: DeckblattKopf = 'band'): Flaeche {
+export function vorschauFlaeche(kopf: DeckblattKopf = STANDARD_KOPF): Flaeche {
   switch (kopf) {
+    // Neue Deckblätter (15.12.2026): zwischen Kopf und Kacheln bzw. Merkmalsleiste
+    case 'verlag':
+      return { x0: 14, y0: 92, x1: 196, y1: 222 }
+    case 'magazin':
+      return { x0: 42, y0: 120, x1: 200, y1: 250 }
+    case 'themenbild':
+      return { x0: 12, y0: 150, x1: 198, y1: 270 }
+    case 'band':
+      return { x0: 12, y0: 118, x1: 198, y1: 287 }
     case 'seite':
       return { x0: 74, y0: 96, x1: 200, y1: 287 }
     case 'zentriert':

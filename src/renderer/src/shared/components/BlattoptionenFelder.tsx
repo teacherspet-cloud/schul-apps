@@ -1,5 +1,5 @@
 import { Checkbox, Select, Tooltip } from '@mantine/core'
-import type { DesignTemplate } from '@shared/design'
+import { KOPF_STILE, type DesignTemplate, type KopfStil } from '@shared/design'
 import { KI_VERMERK_STANDARD, type KiHerkunft, type KiVermerk } from '@shared/kiKennzeichnung'
 import { canaryNote, canaryWordFor, canaryWords } from '../aiCanary'
 import { kopfSpracheVon, wortzahlIstFremd, wortzahlText, wortzahlUmschaltbar } from '../kopfSprache'
@@ -64,6 +64,7 @@ export default function BlattoptionenFelder({
   fach,
   vorlagenfarbe,
   ueberthema,
+  kopf,
   vorKiTest,
   kiTest,
   kiVermerk
@@ -90,6 +91,17 @@ export default function BlattoptionenFelder({
   fach: string | undefined
   vorlagenfarbe?: Schalter
   ueberthema?: { werte: UeberthemaFelder; bereich: string; onChange: (patch: Pick<UeberthemaFelder, 'ueberthema' | 'ueberthemaAus'>) => void }
+  /**
+   * Kopf der Seiten (15.12.2026): Stil je Blatt (leer = wie Designvorlage) und die Angaben Fach/Jahrgang abschaltbar.
+   * `vorlage` = Stil der Designvorlage für die Beschriftung „Wie Designvorlage (…)".
+   */
+  kopf?: {
+    stil: KopfStil | undefined
+    vorlage: KopfStil
+    fachAus: boolean
+    klasseAus: boolean
+    onChange: (patch: { kopfStil?: KopfStil | null; fachAus?: boolean; klasseAus?: boolean }) => void
+  }
   vorKiTest?: React.ReactNode
   kiTest?: KiTestOption
   /** Sichtbarer KI-Vermerk (Großprogramm 0.4) – nur angeboten, wenn eine KI mitgewirkt hat */
@@ -170,7 +182,40 @@ export default function BlattoptionenFelder({
         />
       )}
       {vorlagenfarbe && <VorlagenfarbeSchalter fach={fach} checked={vorlagenfarbe.checked} onChange={vorlagenfarbe.onChange} />}
+      {kopf && (
+        <Select
+          size="sm"
+          label="Kopf der Seiten"
+          description="Gestaltung der Kopfzeile auf Seite 1 – Folgeseiten behalten ihre schmale Zeile"
+          data={[
+            { value: '', label: `Wie Designvorlage (${KOPF_STILE.find((s) => s.value === kopf.vorlage)?.label ?? kopf.vorlage})` },
+            ...KOPF_STILE.map((s) => ({ value: s.value, label: s.label }))
+          ]}
+          value={kopf.stil ?? ''}
+          allowDeselect={false}
+          onChange={(v) => kopf.onChange({ kopfStil: v ? (v as KopfStil) : null })}
+          data-testid="blattoption-kopfstil"
+        />
+      )}
       {ueberthema && <UeberthemaFeld werte={ueberthema.werte} bereich={ueberthema.bereich} onChange={ueberthema.onChange} />}
+      {kopf && (
+        <>
+          <Checkbox
+            size="sm"
+            label="Fach im Kopf"
+            description={'z. B. „Englisch“ im Kopf und auf dem Deckblatt'}
+            checked={!kopf.fachAus}
+            onChange={(e) => kopf.onChange({ fachAus: !e.currentTarget.checked })}
+          />
+          <Checkbox
+            size="sm"
+            label="Jahrgang im Kopf"
+            description={'z. B. „Klasse 9“ im Kopf und auf dem Deckblatt'}
+            checked={!kopf.klasseAus}
+            onChange={(e) => kopf.onChange({ klasseAus: !e.currentTarget.checked })}
+          />
+        </>
+      )}
       {vorKiTest}
       {kiTest && (
         <Tooltip
@@ -197,7 +242,9 @@ export default function BlattoptionenFelder({
         <Select
           size="sm"
           label="KI-Vermerk"
-          description={`Hinweis auf die KI-Unterstützung (${[kiVermerk.ki.anbieter, kiVermerk.ki.modell].filter(Boolean).join(' · ')}). In den Dateieigenschaften von Word und PDF steht er immer.`}
+          description={`Hinweis auf die KI-Unterstützung (${[kiVermerk.ki.anbieter, kiVermerk.ki.modell]
+            .filter(Boolean)
+            .join(' · ')}). In den Dateieigenschaften von Word und PDF steht er immer.`}
           data={[
             { value: 'loesung', label: 'Nur im Lösungsteil' },
             { value: 'ueberall', label: 'Auf jeder Seite' },

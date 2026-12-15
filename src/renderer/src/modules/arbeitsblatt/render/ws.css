@@ -3805,3 +3805,610 @@ html[data-griff-zug] * {
 .ws-nur-bausteine .ws-header {
   display: none;
 }
+
+/*
+ * ---------- Neue Köpfe (15.12.2026, Entwürfe 1–4, Entscheidung der Lehrkraft) ----------
+ * Farben als Variablen an der Seite (PageFrame › kopfFarben): --ws-accent (Fachfarbe), --ws-accent-tief,
+ * --ws-accent-hell, --ws-akzent (heller Akzent, dunkle Schrift darauf), --ws-akzent-schrift (Akzent als Schrift auf Weiß).
+ * Fach, Überthema und Klasse lassen sich am Blatt abschalten; dann fallen die Etiketten weg.
+ */
+.ws-kopf {
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
+}
+.ws-kopf-flaeche {
+  display: flex;
+  align-items: center;
+  gap: 4mm;
+}
+.ws-kopf .ws-field-inline {
+  flex: 0 0 40mm;
+}
+.ws-kopf-logo {
+  flex: none;
+  display: flex;
+}
+.ws-kopf-logo .ws-logo {
+  max-width: 38mm;
+}
+
+/* 1 · Band mit Akzent */
+.ws-kopf-band .ws-kopf-flaeche {
+  position: relative;
+  overflow: hidden;
+  color: #fff;
+  border-radius: 2.5mm;
+  padding: 3.2mm 5mm 4mm;
+  background-color: var(--ws-accent);
+  background-image:
+    radial-gradient(circle at 92% -30%, rgba(255, 255, 255, 0.1) 0 22mm, transparent 22.2mm),
+    var(--ws-accent-muster, linear-gradient(transparent, transparent)),
+    linear-gradient(115deg, var(--ws-accent-tief) 0%, var(--ws-accent) 70%);
+  background-size: auto, var(--ws-accent-muster-groesse, auto), auto;
+  box-shadow: inset 0 -1.3mm 0 var(--ws-akzent);
+}
+.ws-kopf-band .ws-title,
+.ws-kopf-band .ws-school,
+.ws-kopf-band .ws-level-mark,
+.ws-kopf-band .ws-sheetno {
+  color: #fff;
+}
+.ws-kopf-band .ws-school {
+  opacity: 0.85;
+}
+.ws-kopf-band .ws-sheetno > span:first-child:not(.ws-level-mark) {
+  border-color: rgba(255, 255, 255, 0.7);
+}
+.ws-kopf-band .ws-field-line {
+  border-bottom-color: rgba(255, 255, 255, 0.85);
+}
+.ws-kopf-zeile {
+  display: flex;
+  align-items: flex-end;
+  gap: 4mm;
+  margin-top: 1.8mm;
+}
+.ws-kopf-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1.5mm;
+  flex: 1;
+  min-width: 0;
+}
+.ws-kopf-pill {
+  font-size: 0.62em;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  line-height: 1.2;
+  padding: 0.8mm 2.4mm;
+  border-radius: 10mm;
+  background: rgba(255, 255, 255, 0.17);
+  color: #fff;
+}
+.ws-kopf-pill-akzent {
+  background: var(--ws-akzent);
+  color: #1b1b1b;
+}
+.ws-kopf-band .ws-kopf-logo {
+  background: #fff;
+  border-radius: 1.5mm;
+  padding: 1mm;
+}
+
+/* 2 · Seitenmarke */
+.ws-kopf-marke .ws-kopf-flaeche {
+  align-items: center;
+  padding-bottom: 2.5mm;
+  border-bottom: 0.5mm solid var(--ws-accent-hell);
+}
+.ws-kopf-markenfeld {
+  position: relative;
+  flex: none;
+  width: 16mm;
+  height: 16mm;
+  border-radius: 3.2mm;
+  display: grid;
+  place-items: center;
+  color: #fff;
+  background: linear-gradient(145deg, var(--ws-accent), var(--ws-accent-tief));
+}
+.ws-kopf-markenfeld b {
+  font-size: 1.35em;
+  font-weight: 800;
+  line-height: 1;
+}
+.ws-kopf-markenfeld span {
+  position: absolute;
+  right: -1.6mm;
+  bottom: -1.6mm;
+  min-width: 3.4mm;
+  text-align: center;
+  font-size: 0.6em;
+  font-weight: 800;
+  line-height: 1;
+  padding: 0.8mm 1.2mm;
+  border-radius: 10mm;
+  background: var(--ws-akzent);
+  color: #1b1b1b;
+  border: 0.5mm solid #fff;
+}
+.ws-kopf-marke .ws-title {
+  color: var(--ws-accent-tief);
+}
+.ws-kopf-linie {
+  width: 14mm;
+  height: 1mm;
+  border-radius: 0.5mm;
+  margin: 1.4mm 0 1mm;
+  background: var(--ws-akzent);
+}
+
+/* 3 · Karteireiter */
+.ws-kopf-reiter {
+  padding-top: 0;
+}
+.ws-kopf-reitertext {
+  display: inline-block;
+  font-size: 0.62em;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  line-height: 1.2;
+  padding: 1mm 3mm 1.3mm;
+  border-radius: 2mm 2mm 0 0;
+  background: var(--ws-akzent);
+  color: #1b1b1b;
+}
+.ws-kopf-reiter .ws-kopf-flaeche {
+  background: var(--ws-accent-hell);
+  border-left: 2mm solid var(--ws-accent);
+  border-radius: 0 2.5mm 2.5mm 2.5mm;
+  padding: 3mm 5mm;
+}
+.ws-kopf-ohne-reiter .ws-kopf-flaeche {
+  border-radius: 0 2.5mm 2.5mm 0;
+}
+.ws-kopf-reiter .ws-title {
+  color: var(--ws-accent-tief);
+}
+
+/* 4 · Klar und groß */
+.ws-kopf-klar .ws-title {
+  font-size: 1.75em;
+  font-weight: 800;
+}
+.ws-kopf-klar .ws-subject {
+  color: #555;
+}
+.ws-kopf-balken {
+  display: flex;
+  height: 1.5mm;
+  margin-top: 2mm;
+  border-radius: 0.75mm;
+  overflow: hidden;
+}
+.ws-kopf-balken span:first-child {
+  flex: 1;
+  background: var(--ws-accent);
+}
+.ws-kopf-balken span:last-child {
+  width: 22mm;
+  background: var(--ws-akzent);
+}
+
+/*
+ * ---------- Neue Deckblätter (15.12.2026, Entwürfe A–C, Entscheidung der Lehrkraft) ----------
+ * Alles absolut in mm auf der A4-Seite – die Seitenvorschauen liegen in der Fläche aus render/deckblatt.ts ›
+ * vorschauFlaeche dazwischen. Farben: --cover-dark/-mid/-light/-tief, --cover-akzent (hell, dunkle Schrift darauf),
+ * --cover-akzent-schrift (Akzent als Schrift auf Weiß).
+ */
+.ws-cover-kopf-verlag,
+.ws-cover-kopf-magazin,
+.ws-cover-kopf-themenbild {
+  position: relative;
+  overflow: hidden;
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
+}
+.ws-cover-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2mm;
+  margin-bottom: 4mm;
+}
+.ws-cover-pill {
+  font-size: 8.5pt;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  line-height: 1.2;
+  padding: 1.2mm 3mm;
+  border-radius: 10mm;
+  color: #fff;
+  background: rgba(255, 255, 255, 0.15);
+  border: 0.25mm solid rgba(255, 255, 255, 0.35);
+}
+.ws-cover-pill-akzent {
+  background: var(--cover-akzent);
+  border-color: var(--cover-akzent);
+  color: #1b1b1b;
+}
+.ws-cover-haken {
+  width: 4.5mm;
+  height: 4.5mm;
+  flex: none;
+}
+.ws-cover-kopf-verlag .ws-cover-thumb,
+.ws-cover-kopf-magazin .ws-cover-thumb,
+.ws-cover-kopf-themenbild .ws-cover-thumb {
+  border-color: transparent;
+  box-shadow: 0 2.5mm 6mm rgba(10, 20, 40, 0.28), 0 0.5mm 1.5mm rgba(10, 20, 40, 0.18);
+}
+.ws-cover-kopf-verlag .ws-cover-fox,
+.ws-cover-kopf-magazin .ws-cover-fox,
+.ws-cover-kopf-themenbild .ws-cover-fox {
+  position: absolute;
+  z-index: 3;
+}
+.ws-cover-kopf-verlag .ws-cover-blurb,
+.ws-cover-kopf-magazin .ws-cover-blurb,
+.ws-cover-kopf-themenbild .ws-cover-blurb {
+  padding: 0;
+}
+
+/* A · Verlagscover */
+.ws-cover-kopf-verlag {
+  background: #f6f3ee;
+}
+.ws-cover-a-grund {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 120mm;
+  background-color: var(--cover-dark);
+  background-image:
+    radial-gradient(circle at 86% 14%, rgba(255, 255, 255, 0.14) 0 30mm, transparent 30.3mm),
+    radial-gradient(circle at 86% 14%, rgba(255, 255, 255, 0.07) 0 50mm, transparent 50.3mm),
+    var(--cover-muster, linear-gradient(transparent, transparent)),
+    linear-gradient(150deg, var(--cover-tief) 0%, var(--cover-dark) 60%, var(--cover-dark) 100%);
+  background-size: auto, auto, var(--cover-muster-groesse, auto), auto;
+  clip-path: polygon(0 0, 100% 0, 100% 78%, 0 100%);
+}
+.ws-cover-a-streifen {
+  position: absolute;
+  left: -12mm;
+  width: 234mm;
+  top: 103mm;
+  height: 5mm;
+  background: var(--cover-akzent);
+  transform: rotate(-7.06deg);
+  box-shadow: 0 0 0 1.6mm rgba(255, 255, 255, 0.35);
+}
+.ws-cover-a-text {
+  position: absolute;
+  left: 16mm;
+  top: 16mm;
+  width: 120mm;
+  color: #fff;
+  z-index: 2;
+}
+.ws-cover-kopf-verlag .ws-cover-title,
+.ws-cover-kopf-magazin .ws-cover-title,
+.ws-cover-kopf-themenbild .ws-cover-title,
+.ws-cover-kopf-verlag .ws-cover-title *,
+.ws-cover-kopf-magazin .ws-cover-title *,
+.ws-cover-kopf-themenbild .ws-cover-title * {
+  /* Auch keine weichen Trennstellen der Silbentrennung: Titel brechen nur zwischen Wörtern */
+  hyphens: none !important;
+  -webkit-hyphens: none !important;
+  text-wrap: balance;
+}
+.ws-cover-kopf-verlag .ws-cover-title {
+  font-size: 30pt;
+  font-weight: 800;
+  line-height: 1.05;
+  letter-spacing: -0.01em;
+}
+.ws-cover-kopf-verlag .ws-cover-facts {
+  margin-top: 4mm;
+  font-size: 12pt;
+  opacity: 0.92;
+}
+.ws-cover-kopf-verlag .ws-cover-blurb {
+  margin-top: 2.5mm;
+  color: rgba(255, 255, 255, 0.88);
+  font-size: 11.5pt;
+  line-height: 1.35;
+}
+.ws-cover-kopf-verlag .ws-cover-fox {
+  right: 14mm;
+  top: 16mm;
+  width: 50mm;
+  height: 50mm;
+  box-shadow: 0 0 0 2.5mm rgba(255, 255, 255, 0.18), 0 4mm 10mm rgba(0, 0, 0, 0.3);
+}
+.ws-cover-kacheln {
+  position: absolute;
+  left: 16mm;
+  right: 16mm;
+  bottom: 26mm;
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  gap: 3.5mm;
+  z-index: 30;
+}
+.ws-cover-kachel {
+  background: #fff;
+  border-radius: 3mm;
+  border-top: 1.2mm solid var(--cover-dark);
+  padding: 3mm 3.5mm;
+  box-shadow: 0 1mm 3.5mm rgba(15, 42, 85, 0.12);
+}
+.ws-cover-kachel b {
+  display: block;
+  font-size: 19pt;
+  font-weight: 800;
+  line-height: 1.1;
+  color: var(--cover-tief);
+}
+.ws-cover-kachel span {
+  font-size: 9.5pt;
+  color: #4a5568;
+}
+.ws-cover-kachel-akzent {
+  border-top-color: var(--cover-akzent);
+}
+.ws-cover-kachel-akzent b {
+  color: var(--cover-akzent-schrift);
+}
+.ws-cover-a-fuss {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 14mm;
+  padding: 0 16mm;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: var(--cover-tief);
+  color: rgba(255, 255, 255, 0.82);
+  font-size: 10pt;
+  z-index: 30;
+}
+
+/* B · Magazin */
+.ws-cover-kopf-magazin {
+  background: #fbfaf7;
+}
+.ws-cover-b-band {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 30mm;
+  background-color: var(--cover-dark);
+  background-image: var(--cover-muster, linear-gradient(transparent, transparent)), linear-gradient(180deg, var(--cover-dark), var(--cover-tief));
+  background-size: var(--cover-muster-groesse, auto), auto;
+}
+.ws-cover-b-band::before,
+.ws-cover-b-band::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 4mm;
+  left: 3.5mm;
+  background: repeating-linear-gradient(180deg, transparent 0 3.5mm, rgba(255, 255, 255, 0.22) 3.5mm 6.5mm);
+}
+.ws-cover-b-band::after {
+  left: auto;
+  right: 3.5mm;
+}
+.ws-cover-b-fach {
+  position: absolute;
+  left: 50%;
+  bottom: 22mm;
+  transform: translateX(-50%) rotate(180deg);
+  writing-mode: vertical-rl;
+  white-space: nowrap;
+  color: #fff;
+  font-size: 20pt;
+  font-weight: 800;
+  letter-spacing: 0.3em;
+  text-transform: uppercase;
+}
+.ws-cover-b-zahl {
+  position: absolute;
+  right: 10mm;
+  bottom: 24mm;
+  font-size: 150pt;
+  font-weight: 900;
+  line-height: 1;
+  letter-spacing: -0.04em;
+  color: transparent;
+  -webkit-text-stroke: 0.8mm var(--cover-mid);
+}
+.ws-cover-b-text {
+  position: absolute;
+  left: 42mm;
+  top: 22mm;
+  width: 116mm;
+  z-index: 2;
+}
+.ws-cover-kopf-magazin .ws-cover-facts {
+  margin: 0 0 3mm;
+  font-size: 10pt;
+  font-weight: 700;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--cover-akzent-schrift);
+  opacity: 1;
+}
+.ws-cover-kopf-magazin .ws-cover-title {
+  font-family: Georgia, 'Times New Roman', serif;
+  font-size: 32pt;
+  font-weight: 800;
+  line-height: 1.05;
+  color: var(--cover-tief);
+}
+.ws-cover-b-linie {
+  width: 22mm;
+  height: 1.6mm;
+  border-radius: 1mm;
+  background: var(--cover-akzent);
+  margin: 5mm 0 4mm;
+}
+.ws-cover-kopf-magazin .ws-cover-blurb {
+  width: 104mm;
+  font-size: 12pt;
+  line-height: 1.4;
+  color: #3d4756;
+}
+.ws-cover-kopf-magazin .ws-cover-fox {
+  right: 12mm;
+  top: 76mm;
+  width: 40mm;
+  height: 40mm;
+  border: 0.8mm solid var(--cover-dark);
+}
+.ws-cover-merkmale {
+  position: absolute;
+  left: 42mm;
+  right: 12mm;
+  bottom: 12mm;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3mm 6mm;
+  padding-top: 4mm;
+  border-top: 0.4mm solid #d5dbe4;
+  font-size: 11pt;
+  color: #1f2a3a;
+  z-index: 30;
+}
+.ws-cover-merkmale > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 1.8mm;
+}
+.ws-cover-merkmale .ws-cover-haken {
+  color: var(--cover-akzent-schrift);
+}
+
+/* C · Themenbild */
+.ws-cover-kopf-themenbild {
+  background: #f4f6fa;
+}
+.ws-cover-c-bild {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 122mm;
+  background-size: cover;
+  background-position: center;
+}
+/* Eingefärbt in der Fachfarbe, unten dunkel für den Titel */
+.ws-cover-c-bild::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: var(--cover-dark);
+  mix-blend-mode: multiply;
+  opacity: 0.35;
+}
+.ws-cover-c-bild::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, transparent 35%, var(--cover-tief) 100%);
+}
+.ws-cover-c-ohne {
+  background-color: var(--cover-dark);
+  background-image:
+    radial-gradient(ellipse 70% 55% at 75% 10%, rgba(255, 255, 255, 0.16), transparent 70%),
+    var(--cover-muster, linear-gradient(transparent, transparent)),
+    linear-gradient(180deg, var(--cover-tief) 0%, var(--cover-dark) 100%);
+  background-size: auto, var(--cover-muster-groesse, auto), auto;
+}
+.ws-cover-c-ohne::before {
+  display: none;
+}
+.ws-cover-c-text {
+  position: absolute;
+  left: 16mm;
+  right: 64mm;
+  bottom: 181mm;
+  color: #fff;
+  z-index: 2;
+}
+.ws-cover-kopf-themenbild .ws-cover-pill-akzent {
+  border-radius: 1.5mm;
+}
+.ws-cover-kopf-themenbild .ws-cover-pill:not(.ws-cover-pill-akzent) {
+  border-radius: 1.5mm;
+}
+.ws-cover-kopf-themenbild .ws-cover-title {
+  font-size: 28pt;
+  font-weight: 800;
+  line-height: 1.06;
+  text-shadow: 0 0.6mm 4mm rgba(0, 0, 0, 0.4);
+}
+.ws-cover-kopf-themenbild .ws-cover-fox {
+  right: 14mm;
+  top: 99mm;
+  width: 42mm;
+  height: 42mm;
+  border: 1.4mm solid var(--cover-akzent);
+  box-shadow: 0 3mm 8mm rgba(0, 0, 0, 0.25);
+}
+.ws-cover-c-unten {
+  position: absolute;
+  left: 16mm;
+  top: 128mm;
+  width: 124mm;
+}
+.ws-cover-c-unten .ws-cover-blurb {
+  font-size: 12.5pt;
+  line-height: 1.4;
+  color: #2d3748;
+}
+.ws-cover-chips {
+  left: 16mm;
+  right: 16mm;
+  bottom: 10mm;
+  border-top: 0;
+  padding-top: 0;
+  gap: 2.5mm;
+}
+.ws-cover-chips > span {
+  padding: 1.8mm 3.5mm;
+  border-radius: 2mm;
+  background: #fff;
+  border: 0.35mm solid var(--cover-mid);
+  color: var(--cover-tief);
+  font-weight: 600;
+  font-size: 10.5pt;
+}
+.ws-cover-chips .ws-cover-haken {
+  color: var(--cover-dark);
+}
+
+
+/* Neue Deckblätter: die Seitenkarten liegen über den Flächen des Kopfs – ziehen, drehen, wählen bleibt möglich */
+.ws-cover-kopf-verlag .ws-cover-previews,
+.ws-cover-kopf-magazin .ws-cover-previews,
+.ws-cover-kopf-themenbild .ws-cover-previews {
+  z-index: 20;
+}
+/* Merkmale als echter Word-Text (Klasse ws-cover-badge), aber ohne das Aussehen der alten Kennzeichen */
+.ws-cover-merkmale .ws-cover-badge {
+  background: none;
+  padding: 0;
+  border-radius: 0;
+  font-size: inherit;
+  color: inherit;
+}

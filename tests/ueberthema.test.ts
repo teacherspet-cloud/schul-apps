@@ -94,7 +94,8 @@ function blatt(design: DesignTemplate, meta: Partial<Worksheet['meta']> = {}): W
 
 const mitStil = (stil: 'path' | 'split' | 'emphasis', layout: DesignTemplate['header']['layout'] = 'logoLeft'): DesignTemplate => {
   const d = presetDesigns()[0]
-  return { ...d, header: { ...d.header, layout, overTopicStyle: stil } }
+  // Die drei Darstellungen gehören zum klassischen Kopf (neue Köpfe seit 15.12.2026)
+  return { ...d, header: { ...d.header, layout, overTopicStyle: stil, stil: 'klassisch' } }
 }
 
 const kopf = (ws: Worksheet, seite = 1): string =>
@@ -147,9 +148,9 @@ describe('Überthema im Kopf des Arbeitsblatts', () => {
   })
 
   it('Deckblatt-Kopf trägt das Überthema', () => {
-    const html = renderToStaticMarkup(createElement(CoverPage, { ws: blatt(mitStil('path'), { themenbereich: 'Ökologie', coverPage: true }) }))
+    const html = renderToStaticMarkup(createElement(CoverPage, { ws: blatt(mitStil('path'), { themenbereich: 'Ökologie', coverPage: true, coverHead: 'band' }) }))
     expect(html).toContain('Biologie › Ökologie')
-    const betont = renderToStaticMarkup(createElement(CoverPage, { ws: blatt(mitStil('emphasis'), { themenbereich: 'Ökologie' }) }))
+    const betont = renderToStaticMarkup(createElement(CoverPage, { ws: blatt(mitStil('emphasis'), { themenbereich: 'Ökologie', coverHead: 'band' }) }))
     expect(betont).toContain('ws-cover-kicker-thema">Ökologie')
   })
 
@@ -170,7 +171,9 @@ describe('Überthema im Kopf des Arbeitsblatts', () => {
 })
 
 describe('Überthema in den übrigen Programmen', () => {
-  const kopfVon = (ws: Worksheet): string => kopf(mitThemenbereich(ws, 'Potenzen'))
+  // Pfad „Fach › Überthema“ im klassischen Kopf (die neuen Köpfe zeigen Fach und Überthema als Etiketten)
+  const klassisch = (ws: Worksheet): Worksheet => ({ ...ws, design: { ...ws.design, header: { ...ws.design.header, stil: 'klassisch' } } })
+  const kopfVon = (ws: Worksheet): string => kopf(klassisch(mitThemenbereich(ws, 'Potenzen')))
 
   it('Lernzielkontrolle, Grammatiktest und Klassenarbeit reichen Eintrag und Schalter durch', () => {
     const lzk = emptyKurztest('NI', 'gymnasium', 'Gymnasium')
@@ -182,7 +185,7 @@ describe('Überthema in den übrigen Programmen', () => {
 
     const gt = newTest(presetDesigns()[0], 'NI', 'gymnasium', 'Gymnasium')
     gt.meta.ueberthema = 'Tenses'
-    expect(kopf(testToWorksheet(gt))).toContain('English › Tenses')
+    expect(kopf(klassisch(testToWorksheet(gt)))).toContain('English › Tenses')
 
     const exam: Exam = {
       version: 1,

@@ -31,8 +31,8 @@ describe('Deckblatt', () => {
     expect(fox.startsWith('data:image/svg+xml;base64,')).toBe(true)
     const svg = Buffer.from(fox.split(',')[1], 'base64').toString('utf8')
     expect(svg).toContain('<svg')
-    // Die Farben der gewählten Gebung tauchen darin auf
-    expect(svg).toContain('#2f528f')
+    // Der helle Ton der gewählten Gebung liegt als Grund dahinter (Fuchs in eigenen Farben, 15.12.2026)
+    expect(svg).toContain('#b4c7e7')
   })
 
   it('beschreibt den Fuchs so, dass kein Material daraus wird', () => {

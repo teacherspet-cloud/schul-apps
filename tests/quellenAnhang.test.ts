@@ -36,7 +36,7 @@ describe('Quellenanhang', () => {
     expect(texte[0].label).toBe('M1 – Tagebuch aus dem Stellungskrieg')
     expect(texte[0].text).toContain('Louis Barthas, Tagebuch, 1916')
     expect(texte[0].text).toContain('Les carnets de guerre')
-    expect(texte[1].text).toBe('Eigene Darstellung')
+    expect(texte[1].text).toBe('Eigene Darstellung (selbst erstellt)')
     expect(a.find((x) => x.titel === 'Nutzungshinweis')!.zeilen[0].label).toBe('© 2026 Gymnasium Musterstadt')
   })
   it('Druck: Seite nur mit der Option', () => {

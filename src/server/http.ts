@@ -21,6 +21,7 @@ import { codeBremseAnfrage } from './codeBremse'
 import { codeMitSpitzname, rueckkehrRoute, spitznamenRoute } from './spitzname'
 import { darstellungPruefen } from './darstellungFelder'
 import { fachobmannFaecher } from './fachobleute'
+import { edukiFuer } from './eduki'
 import { appsFuer } from './appFreigaben'
 import { kanalErlaubt, routeErlaubt } from '@shared/appFreigaben'
 import { auszeichnungenVon } from './achievementsDaten'
@@ -843,6 +844,8 @@ export function starteServer(opts: ServerOptionen): Promise<Server> {
             ...(sitzung.nutzer.rolle !== 'schueler' && !inVorschau ? { fachobmann: fachobmannFaecher(sitzung.nutzer.id) } : {}),
             // App-Freigaben (23.10.2026, appFreigaben.ts): die Apps dieser Lehrkraft (Admins: keine Angabe = alle)
             ...(sitzung.nutzer.rolle === 'lehrkraft' && !inVorschau ? { apps: appsFuer(sitzung.nutzer) ?? undefined } : {}),
+            // eduki-Funktionen nur für freigeschaltete Konten (15.12.2026, eduki.ts)
+            ...(sitzung.nutzer.rolle !== 'schueler' && !inVorschau && edukiFuer(sitzung.nutzer.id) ? { eduki: edukiFuer(sitzung.nutzer.id) } : {}),
             ...(inVorschau ? { vorschau: true } : {})
           }
         : { angemeldet: false, adresse: opts.adresse, rechtliches: rechtlichesBereit() }

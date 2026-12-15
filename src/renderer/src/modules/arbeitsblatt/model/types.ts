@@ -1,7 +1,7 @@
 import type { InterkulturSetup } from '../didactics/interkulturalitaet'
 import type { UhrStil } from '@shared/uhrBilder'
 import type { ProtokollInhalt, VersuchSetup } from './protokoll'
-import type { DesignTemplate } from '@shared/design'
+import type { DesignTemplate, KopfStil } from '@shared/design'
 import type { AiProviderId, CefrLevel, TtsSettings } from '@shared/types'
 import type { SourceCitation } from '../../../shared/citation'
 import type { KopfSprache } from '../../../shared/kopfSprache'
@@ -1253,6 +1253,18 @@ export interface WorksheetMeta {
   coverPages?: string[]
   /** Von Hand angepasste Lage je Seite; fehlt = aus dem Start-Layout berechnet */
   coverArrangement?: DeckblattKarte[]
+  /** Zeitangabe („45 Minuten") auf dem Deckblatt; fehlt = an (15.12.2026) */
+  coverZeit?: boolean
+  /** Themenbild des Deckblatts „Themenbild" (Bild-KI, data:-URL); fehlt = gezeichneter Grund in der Fachfarbe */
+  coverThemaBild?: string
+  /** Gestaltung des Kopfes nur für dieses Blatt; fehlt = wie die Designvorlage (15.12.2026) */
+  kopfStil?: KopfStil
+  /**
+   * Fach und Jahrgang in Kopf und Deckblatt abschalten (15.12.2026, Wunsch der Lehrkraft) – wie `ueberthemaAus`.
+   * Fehlt = anzeigen.
+   */
+  fachAus?: boolean
+  klasseAus?: boolean
   /**
    * Überthema im Kopf (Paket 11, shared/ueberthema.ts): von Hand eingetragen, abgeschaltet und
    * – nur zum Anzeigen – der Name des Themenbereichs.
@@ -1485,6 +1497,11 @@ export interface WorksheetMeta {
   anmerkungen?: 'fussnoten' | 'endnoten'
   /** Quellenanhang „Quellen und Urheberrecht" als letzte Seite (05.10.2026, render/quellenAnhang.ts) */
   quellenanhang?: boolean
+  /**
+   * eduki-Modus (15.12.2026, nur freigeschaltete Konten – render/eduki.ts): ohne Schulname und Logo, Quellenverzeichnis
+   * mit Urhebervermerk `autor` und Nutzungshinweis nach den eduki-Bedingungen statt „nicht kommerziell".
+   */
+  eduki?: { autor: string }
   /**
    * Illustrationen (Maskottchen) auf diesem Blatt (26.09.2026): `an` ausdrücklich gewählt,
    * sonst nach dem Jahrgang (Einstellung „bis Klasse"); `maskottchenId` = Figur, sonst Standard.

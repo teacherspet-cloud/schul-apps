@@ -12,6 +12,9 @@
  * ausgelesen (dunkel #2F528F, mittel #B4C7E7, hell #DAE3F3).
  */
 import {
+  abdunkeln,
+  akzentFarbe,
+  akzentSchrift,
   aufhellen,
   fachMuster,
   geltendeFachfarbe,
@@ -38,6 +41,10 @@ export interface CoverDesign {
 
 /** CSS-Variablen der Deckblattfarben – mit dem Muster des Fachs im Kopfbereich (CoverPage, Deckblattbilder) */
 export const deckblattVariablen = (d: CoverDesign): Record<string, string> => ({
+  // Neue Deckblätter (15.12.2026): tiefer Ton für Verläufe, Akzentfarbe zur Farbe (shared/fachfarben.ts › akzentFarbe)
+  "--cover-tief": abdunkeln(d.dark, 0.42),
+  "--cover-akzent": akzentFarbe(d.dark),
+  "--cover-akzent-schrift": akzentSchrift(akzentFarbe(d.dark)),
   "--cover-dark": d.dark,
   "--cover-mid": d.mid,
   "--cover-light": d.light,
@@ -147,19 +154,47 @@ export function deckblattFarben(meta: {
  * Bewusst eine schlichte Zeichnung: Sie druckt sauber und kostet kein Kontingent.
  */
 export function foxPlaceholder(dark: string, mid: string): string {
+  // Neu gezeichnet (15.12.2026, Befund „grobe Platzhalterzeichnung"): Fuchs in seinen eigenen Farben auf hellem Grund
+  void dark;
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" width="120" height="120">
-  <circle cx="60" cy="60" r="58" fill="${mid}" opacity="0.5"/>
-  <path d="M26 44 L34 18 L52 34 Z" fill="${dark}"/>
-  <path d="M94 44 L86 18 L68 34 Z" fill="${dark}"/>
-  <path d="M60 30c20 0 34 16 34 34 0 18-15 30-34 30S26 82 26 64c0-18 14-34 34-34z" fill="${dark}"/>
-  <path d="M60 58c12 0 20 9 20 20 0 10-9 16-20 16s-20-6-20-16c0-11 8-20 20-20z" fill="#ffffff" opacity="0.92"/>
-  <circle cx="48" cy="60" r="4.5" fill="#1d2b3a"/>
-  <circle cx="72" cy="60" r="4.5" fill="#1d2b3a"/>
-  <path d="M60 76c-4 0-7 3-7 6s3 5 7 5 7-2 7-5-3-6-7-6z" fill="#1d2b3a"/>
-  <path d="M60 87v7" stroke="#1d2b3a" stroke-width="2.5" stroke-linecap="round"/>
+  <circle cx="60" cy="60" r="58" fill="${mid}" opacity="0.35"/>
+  <path d="M22 52 L30 14 L56 40 Z" fill="#e8743b"/><path d="M98 52 L90 14 L64 40 Z" fill="#e8743b"/>
+  <path d="M29 47 L33 25 L47 39 Z" fill="#2b2b2b"/><path d="M91 47 L87 25 L73 39 Z" fill="#2b2b2b"/>
+  <path d="M60 33c24 0 40 16 40 36 0 8-4 14-10 18L60 106 30 87c-6-4-10-10-10-18 0-20 16-36 40-36z" fill="#f08a4b"/>
+  <path d="M60 64c11 0 23 7 31 23L60 106 29 87c8-16 20-23 31-23z" fill="#fff6ee"/>
+  <circle cx="45" cy="64" r="5.2" fill="#1d2b3a"/><circle cx="75" cy="64" r="5.2" fill="#1d2b3a"/>
+  <circle cx="46.8" cy="62.3" r="1.7" fill="#fff"/><circle cx="76.8" cy="62.3" r="1.7" fill="#fff"/>
+  <path d="M53.5 90c0-3.4 3-5.4 6.5-5.4s6.5 2 6.5 5.4-3 4.6-6.5 4.6-6.5-1.2-6.5-4.6z" fill="#1d2b3a"/>
+  <path d="M60 95v4" stroke="#1d2b3a" stroke-width="2" stroke-linecap="round"/>
 </svg>`;
   return `data:image/svg+xml;base64,${btoa(unescape(encodeURIComponent(svg)))}`;
 }
+
+/**
+ * Kurztext des Deckblatts: der eigene, sonst das Lernziel des Blattes (15.12.2026 – vorher blieb die Fläche leer, wenn
+ * niemand einen Satz eintrug). Ein ausdrücklich geleerter Text (leere Zeichenkette) bleibt leer.
+ */
+export function deckblattKurztext(meta: { coverText?: string; learningGoals?: string }): string {
+  if (meta.coverText !== undefined) return meta.coverText;
+  const ziel = (meta.learningGoals ?? "").split(/\n|;/)[0]?.trim() ?? "";
+  if (!ziel) return "";
+  const satz = ziel.charAt(0).toUpperCase() + ziel.slice(1);
+  return /[.!?]$/.test(satz) ? satz : `${satz}.`;
+}
+
+/** Bildstil der KI-Maskottchen (15.12.2026): einheitlich flach, mit Gegenstand zum Thema, auf Neongrün zum Freistellen */
+const MASKOTTCHEN_STIL = [
+  "Stil: moderne, flache Vektor-Illustration wie in einem hochwertigen Schulbuch-Verlagskatalog – klare Formen, weiche Schattierung in wenigen Tönen, keine dicken schwarzen Konturen.",
+  "Freundlicher, aufgeweckter Gesichtsausdruck, Brustbild leicht schräg, mittig, mit etwas Rand.",
+  "Hintergrund vollflächig reines Neongrün (#00FF00) ohne Verlauf und ohne Schatten – er wird danach entfernt. Kein Grün an der Figur.",
+  "Bild ohne Text, ohne Buchstaben, ohne Zahlen, ohne Logos und Marken, keine realen Personen.",
+].join(" ");
+
+/** Gegenstand in der Hand: passend zum Thema, aber ohne Fachliches zu behaupten */
+const gegenstand = (subject: string, topic: string): string =>
+  topic
+    ? `Die Figur hält einen einfachen Gegenstand, der sofort an das Thema „${topic}" (Fach ${subject}) denken lässt – z. B. eine Filmklappe bei Filmthemen, ein Mikroskop bei Zellen, eine Landkarte bei Erdkunde.`
+    : `Die Figur hält einen einfachen Gegenstand, der zum Fach ${subject} passt.`;
 
 /**
  * Auftrag für das KI-Bild.
@@ -168,13 +203,27 @@ export function foxPlaceholder(dark: string, mid: string): string {
  */
 export function foxPrompt(subject: string, topic: string): string {
   return [
-    `Eine freundliche, anthropomorphe Fuchsfigur als Maskottchen für ein Unterrichtsmaterial im Fach ${subject}.`,
-    topic
-      ? `Thema des Materials: ${topic}. Kleidung und ein Gegenstand in der Hand dürfen dazu passen.`
-      : "",
-    "Ganzfigur oder Brustbild, freundlich und ruhig, kindgerecht, ohne Text und ohne Schrift im Bild.",
-    "Klare Vektorgrafik-Anmutung mit wenigen Flächen, kräftigen Konturen und hellem, einfarbigem Hintergrund.",
-    "Keine realistische Fotografie, keine Gewalt, keine Marken, keine realen Personen.",
+    `Maskottchen für das Deckblatt eines Unterrichtsmaterials: ein freundlicher, leicht vermenschlichter Fuchs in natürlichen Fuchsfarben (Orange, Weiß, dunkle Ohrspitzen).`,
+    gegenstand(subject, topic),
+    MASKOTTCHEN_STIL,
+  ].join(" ");
+}
+
+/** Wie `foxPrompt`, für ein anderes Tier (render/maskottchen.ts › tierPrompt) */
+export function tierMaskottchenPrompt(wer: string, subject: string, topic: string): string {
+  return [`Maskottchen für das Deckblatt eines Unterrichtsmaterials: ${wer}, leicht vermenschlicht, in natürlichen Farben.`, gegenstand(subject, topic), MASKOTTCHEN_STIL].join(" ");
+}
+
+/**
+ * Themenbild des Deckblatts „Themenbild" (15.12.2026): eine stimmungsvolle Szene zum Thema als breiter Bildstreifen,
+ * ohne Text – die App färbt es in der Fachfarbe ein und setzt den Titel darauf.
+ */
+export function themenbildPrompt(subject: string, topic: string, title: string): string {
+  return [
+    `Breites Titelbild (Querformat 16:9) für das Deckblatt eines Unterrichtsmaterials im Fach ${subject}: „${title || topic}".`,
+    topic ? `Thema: ${topic}. Zeige eine stimmungsvolle, sofort verständliche Szene oder Gegenstände zum Thema.` : "",
+    "Hochwertige, ruhige Illustration im Stil eines Verlagscovers, weiche Lichtstimmung, eher dunkle untere Bildhälfte (dort steht später der Titel).",
+    "Ohne Text, Buchstaben, Logos und Marken; keine erkennbaren realen Personen, keine Filmplakate oder Szenen aus echten Filmen.",
   ]
     .filter(Boolean)
     .join(" ");

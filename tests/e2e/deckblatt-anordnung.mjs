@@ -101,7 +101,9 @@ try {
   // ---- 1) Ziehen, Drehen, Strg+Z ----
   console.log('\nZiehen und Drehen')
   const k0 = start[0]
-  await page.locator(DECKBLATT).first().scrollIntoViewIfNeeded()
+  // Die erste Karte selbst ins Bild holen (bei 150 % Zoom liegt sie unter dem Fensterrand)
+  await page.locator(`${DECKBLATT} .ws-cover-thumb`).first().evaluate((e) => e.scrollIntoView({ block: 'center' }))
+  await page.waitForTimeout(400)
   const vorZug = (await karten())[0]
   await page.mouse.move(vorZug.x, vorZug.y)
   await page.mouse.down()
@@ -186,7 +188,10 @@ try {
     ['seite', 'Seitliches Band'],
     ['zentriert', 'Zentriert'],
     ['titelbild', 'Großes Titelbild'],
-    ['band', 'Farbband oben']
+    ['band', 'Farbband oben'],
+    ['magazin', 'Magazin'],
+    ['themenbild', 'Themenbild (Bild-KI)'],
+    ['verlag', 'Verlagscover']
   ]) {
     await waehle('Kopf', name)
     const cls = await page.locator(DECKBLATT).first().getAttribute('class')
@@ -276,7 +281,8 @@ try {
     `Word: Titel als echter Text gemessen (${titel ? `${titel.x.toFixed(1)}/${titel.y.toFixed(1)} mm, ${titel.pt} pt, #${titel.farbe}` : 'fehlt'})`
   )
   pruefe(
-    word.texte.some((t) => t.art === 'fakten') && word.texte.some((t) => t.art === 'kennzeichen'),
+    // Verlagscover (15.12.2026): Fach und Klasse als Etiketten – mindestens zwei Kennzeichen statt der Faktenzeile
+    (word.texte.some((t) => t.art === 'fakten') || word.texte.filter((t) => t.art === 'kennzeichen').length >= 2) && word.texte.some((t) => t.art === 'kennzeichen'),
     `Word: Fakten-Zeile und Kennzeichen als Text (${word.texte.map((t) => t.art).join(', ')})`
   )
 } finally {

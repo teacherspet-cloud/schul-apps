@@ -23,7 +23,7 @@ import {
 } from "docx";
 import { SEITE, dateInTitleRow } from "../../render/PageFrame";
 import { kiVermerkText, vermerkSichtbar } from "@shared/kiKennzeichnung";
-import { PRINT_MARGINS } from "@shared/design";
+import { PRINT_MARGINS, geltenderKopfStil, type KopfStil } from "@shared/design";
 import {
   dataUrlBytes,
   imageRun,
@@ -39,6 +39,9 @@ import {
 } from "../../../../shared/richtext/docx";
 import {
   footerSlotText,
+  kopfEtiketten,
+  kopfKlasse,
+  markenKuerzel,
   kompaktVorTitel,
   kopfTitel,
   kopfUeberthema,
@@ -47,8 +50,79 @@ import {
   sidebarText,
 } from "../../render/PageFrame";
 import { Child, EMU_MM, Ctx } from "./grundlagen";
-import { musterWordSchattierung } from "../../../../shared/fachfarben";
+import { abdunkeln, akzentFarbe, akzentSchrift, aufhellen, musterWordSchattierung } from "../../../../shared/fachfarben";
+import { fachPfad } from "../../../../shared/ueberthema";
 import { unterLinie } from "../../../../shared/export/docxKit";
+
+/** Zeile „Name / Klasse / Datum" unter dem Kopf – klassischer und neue Köpfe (15.12.2026) */
+function felderTabelle(ctx: Ctx, datumUnten: boolean): Table | null {
+  const h = ctx.info.design.header;
+  const labels = pageLabels(ctx.info);
+  if (ctx.key || !(h.fields.name || h.fields.class || h.fields.date) || datumUnten) return null;
+    const fields: [string, number][] = [];
+  if (h.fields.name) fields.push([labels.name, 5]);
+  if (h.fields.class) fields.push([labels.class, 2]);
+  if (h.fields.date) fields.push([labels.date, 2.5]);
+  const total = fields.reduce((s, [, w]) => s + w, 0);
+  const cells: TableCell[] = [];
+  const spalten: number[] = [];
+  // Nur das Datum: schmales Feld rechts statt einer Zeile über die ganze Breite
+  const dateOnly = fields.length === 1 && h.fields.date;
+  if (dateOnly) {
+    spalten.push(Math.round(ctx.contentWidth * 0.75));
+    cells.push(
+      new TableCell({
+        width: {
+          size: Math.round(ctx.contentWidth * 0.75),
+          type: WidthType.DXA,
+        },
+        borders: NO_BORDERS,
+        children: [new Paragraph("")],
+      })
+    );
+  }
+  // Breite der Beschriftung nach ihrer Länge (≈ 0,6 Schriftgrad je Zeichen + Luft) – „Klasse:" brach sonst mitten im Wort um
+  const beschriftung = (label: string): number =>
+    Math.round(label.length * (ctx.size - 2) * 6.5 + 160);
+  for (const [label, weight] of fields) {
+    const width = dateOnly
+      ? Math.round(ctx.contentWidth * 0.25)
+      : Math.round((ctx.contentWidth * weight) / total);
+    const lw = Math.min(Math.round(width * 0.6), beschriftung(label));
+    spalten.push(lw, width - lw);
+    cells.push(
+      new TableCell({
+        width: { size: lw, type: WidthType.DXA },
+        borders: NO_BORDERS,
+        verticalAlign: VerticalAlign.BOTTOM,
+        children: [
+          new Paragraph({ children: [run(label, { size: ctx.size - 2 })] }),
+        ],
+      }),
+      new TableCell({
+        width: { size: width - lw, type: WidthType.DXA },
+        borders: {
+          ...NO_BORDERS,
+          bottom: { style: BorderStyle.SINGLE, size: 6, color: "000000" },
+        },
+        children: [new Paragraph("")],
+      })
+    );
+  }
+  return (
+    new Table({
+      width: { size: ctx.contentWidth, type: WidthType.DXA },
+      columnWidths: spalten,
+      layout: TableLayoutType.FIXED,
+      rows: [
+        new TableRow({
+          height: { value: 460, rule: "atLeast" },
+          children: cells,
+        }),
+      ],
+    })
+  );
+}
 
 // ---------- Kopf und Fuß ----------
 
@@ -213,6 +287,15 @@ export async function headerFor(
     return new Header({ children: ausgeglichen(children, ctx, versatz) });
   }
 
+  // Neue Köpfe (15.12.2026) – wie die Vorschau (render/PageFrame.tsx › NeuerKopf)
+  const neu = geltenderKopfStil(d, ctx.ws.meta.kopfStil);
+  if (neu !== "klassisch") {
+    children.push(...(await neuerKopfWord(ctx, neu, title, sidebar)));
+    const felder = felderTabelle(ctx, dateInTitleRow(ctx.info));
+    if (felder) children.push(felder);
+    return new Header({ children: ausgeglichen(children, ctx, versatz) });
+  }
+
   const white = h.layout === "colorBand";
   const color = white ? "FFFFFF" : undefined;
   const align = h.layout === "centered" ? AlignmentType.CENTER : undefined;
@@ -245,7 +328,7 @@ export async function headerFor(
   // In der Sprache des Blattes (Englischarbeit: „Class 13") – wie die Vorschau
   const subjectLine = [
     u.fachZeile,
-    ctx.ws.meta.grade ? labels.grade(ctx.ws.meta.grade) : "",
+    kopfKlasse(ctx.info),
     h.customText,
   ]
     .filter(Boolean)
@@ -511,75 +594,8 @@ export async function headerFor(
       );
   }
 
-  if (
-    !ctx.key &&
-    (h.fields.name || h.fields.class || h.fields.date) &&
-    !datumUnten
-  ) {
-    const fields: [string, number][] = [];
-    if (h.fields.name) fields.push([labels.name, 5]);
-    if (h.fields.class) fields.push([labels.class, 2]);
-    if (h.fields.date) fields.push([labels.date, 2.5]);
-    const total = fields.reduce((s, [, w]) => s + w, 0);
-    const cells: TableCell[] = [];
-    const spalten: number[] = [];
-    // Nur das Datum: schmales Feld rechts statt einer Zeile über die ganze Breite
-    const dateOnly = fields.length === 1 && h.fields.date;
-    if (dateOnly) {
-      spalten.push(Math.round(ctx.contentWidth * 0.75));
-      cells.push(
-        new TableCell({
-          width: {
-            size: Math.round(ctx.contentWidth * 0.75),
-            type: WidthType.DXA,
-          },
-          borders: NO_BORDERS,
-          children: [new Paragraph("")],
-        })
-      );
-    }
-    // Breite der Beschriftung nach ihrer Länge (≈ 0,6 Schriftgrad je Zeichen + Luft) – „Klasse:" brach sonst mitten im Wort um
-    const beschriftung = (label: string): number =>
-      Math.round(label.length * (ctx.size - 2) * 6.5 + 160);
-    for (const [label, weight] of fields) {
-      const width = dateOnly
-        ? Math.round(ctx.contentWidth * 0.25)
-        : Math.round((ctx.contentWidth * weight) / total);
-      const lw = Math.min(Math.round(width * 0.6), beschriftung(label));
-      spalten.push(lw, width - lw);
-      cells.push(
-        new TableCell({
-          width: { size: lw, type: WidthType.DXA },
-          borders: NO_BORDERS,
-          verticalAlign: VerticalAlign.BOTTOM,
-          children: [
-            new Paragraph({ children: [run(label, { size: ctx.size - 2 })] }),
-          ],
-        }),
-        new TableCell({
-          width: { size: width - lw, type: WidthType.DXA },
-          borders: {
-            ...NO_BORDERS,
-            bottom: { style: BorderStyle.SINGLE, size: 6, color: "000000" },
-          },
-          children: [new Paragraph("")],
-        })
-      );
-    }
-    children.push(
-      new Table({
-        width: { size: ctx.contentWidth, type: WidthType.DXA },
-        columnWidths: spalten,
-        layout: TableLayoutType.FIXED,
-        rows: [
-          new TableRow({
-            height: { value: 460, rule: "atLeast" },
-            children: cells,
-          }),
-        ],
-      })
-    );
-  }
+  const felder = felderTabelle(ctx, datumUnten);
+  if (felder) children.push(felder);
   // Seitenleiste als verankertes Bild im ersten Absatz
   if (sidebar)
     children.unshift(
@@ -714,3 +730,214 @@ export const richRun = (
     raster: ctx.deps.raster,
     run: opts,
   });
+
+const ohneRaute = (hex: string): string => hex.replace("#", "").toUpperCase();
+
+/**
+ * Die neuen Köpfe in Word (15.12.2026): dieselben vier Stile wie die Vorschau, aus Tabellen mit Schattierung gebaut
+ * (Word kennt keine Verläufe – das Band ist einfarbig in der tiefen Fachfarbe). Etiketten, Kürzel und Farben kommen
+ * aus denselben Funktionen wie in der Vorschau (kopfEtiketten, markenKuerzel, akzentFarbe).
+ */
+async function neuerKopfWord(
+  ctx: Ctx,
+  stil: Exclude<KopfStil, "klassisch">,
+  title: string,
+  sidebar: ImageRun | null
+): Promise<Child[]> {
+  const info = ctx.info;
+  const h = info.design.header;
+  const e = kopfEtiketten(info);
+  const fach = "#" + ohneRaute(ctx.accent);
+  const tief = ohneRaute(abdunkeln(fach, 0.38));
+  const hell = ohneRaute(aufhellen(fach, 0.88));
+  const akzent = ohneRaute(akzentFarbe(fach));
+  const akzentText = ohneRaute(akzentSchrift(akzentFarbe(fach)));
+  const labels = pageLabels(info);
+  const logo = h.showLogo ? await logoRun(ctx, Math.min(h.logoHeightMm, 13)) : null;
+  const datum = dateInTitleRow(info);
+  const breite = ctx.contentWidth;
+  const klein = ctx.size - 4;
+  const zelle = (w: number, kinder: Paragraph[], extra: Record<string, unknown> = {}) =>
+    new TableCell({
+      width: { size: w, type: WidthType.DXA },
+      borders: NO_BORDERS,
+      verticalAlign: VerticalAlign.CENTER,
+      margins: { left: 120, right: 120, top: 80, bottom: 80 },
+      children: kinder,
+      ...extra,
+    });
+  const tabelle = (spalten: number[], zellen: TableCell[]) =>
+    new Table({
+      width: { size: breite, type: WidthType.DXA },
+      columnWidths: spalten,
+      layout: TableLayoutType.FIXED,
+      borders: { ...NO_BORDERS, insideHorizontal: NO_BORDERS.top, insideVertical: NO_BORDERS.top },
+      rows: [new TableRow({ children: zellen })],
+    });
+  const schule = (farbe: string): Paragraph[] =>
+    h.showSchoolName && info.schoolName ? [new Paragraph({ children: [run(info.schoolName, { size: ctx.size - 5, color: farbe })] })] : [];
+  const titel = async (farbe: string | undefined, faktor = 1.55): Promise<Paragraph[]> =>
+    h.showTitle ? [new Paragraph({ children: await richRun(ctx, title, { bold: true, size: Math.round(ctx.size * faktor), color: farbe }) })] : [];
+  const datumRuns = (farbe: string): ParagraphChild[] => [
+    run(`${labels.date} `, { size: klein, color: farbe }),
+    new TextRun({ text: "\u00A0".repeat(18), size: klein, underline: { type: UnderlineType.SINGLE, color: farbe } }),
+  ];
+  const badgeText = [h.showSheetNumber && info.meta.sheetNumber ? `AB ${info.meta.sheetNumber}` : "", info.levelMark ?? ""].filter(Boolean).join("  ");
+  const vorne: ParagraphChild[] = sidebar ? [sidebar] : [];
+  const logoW = logo ? Math.round(20 * MM) : 0;
+  const datumW = datum ? Math.round(44 * MM) : 0;
+  const aus: Child[] = [];
+
+  if (stil === "band") {
+    const etiketten: ParagraphChild[] = [];
+    const etikett = (text: string, hervor = false) => {
+      if (!text) return;
+      if (etiketten.length) etiketten.push(run("   "));
+      etiketten.push(
+        new TextRun({
+          text: `\u00A0${text}\u00A0`,
+          allCaps: true,
+          bold: true,
+          size: ctx.size - 7,
+          color: hervor ? "1B1B1B" : "FFFFFF",
+          shading: { type: "clear", color: "auto", fill: hervor ? akzent : ohneRaute(abdunkeln(fach, 0.15)) },
+        })
+      );
+    };
+    etikett(e.fach, true);
+    etikett(e.ueber);
+    etikett(e.klasse);
+    etikett(h.customText ?? "");
+    const textW = breite - logoW - datumW;
+    const schatten = { shading: { type: "clear" as const, color: "auto", fill: tief } };
+    const zellen = [
+      zelle(textW, [...schule("DDE6F0"), ...(await titel("FFFFFF")), ...(etiketten.length ? [new Paragraph({ spacing: { before: 60 }, children: etiketten })] : [])], schatten),
+    ];
+    if (datum) zellen.push(zelle(datumW, [new Paragraph({ alignment: AlignmentType.RIGHT, children: datumRuns("FFFFFF") })], { ...schatten, verticalAlign: VerticalAlign.BOTTOM }));
+    if (logo) zellen.push(zelle(logoW, [new Paragraph({ alignment: AlignmentType.RIGHT, children: [logo] })], schatten));
+    if (vorne.length) aus.push(new Paragraph({ children: vorne }));
+    aus.push(tabelle([textW, ...(datum ? [datumW] : []), ...(logo ? [logoW] : [])], zellen));
+    // Akzentkante unter dem Band
+    aus.push(new Paragraph({ border: unterLinie({ style: BorderStyle.SINGLE, size: 24, color: akzent, space: 0 }), spacing: { after: 80 }, children: [] }));
+    if (badgeText) aus.push(new Paragraph({ alignment: AlignmentType.RIGHT, children: [run(badgeText, { bold: true, size: klein })] }));
+    return aus;
+  }
+
+  if (stil === "marke") {
+    const kuerzel = e.fach ? markenKuerzel(info) : "";
+    const jahrgang = e.klasse ? String(info.meta.grade) : "";
+    const markeW = kuerzel || jahrgang ? Math.round(19 * MM) : 0;
+    const unter = [fachPfad("", e.ueber), h.customText].filter(Boolean).join(" · ");
+    const textW = breite - markeW - logoW - datumW - (markeW ? Math.round(4 * MM) : 0);
+    const zellen: TableCell[] = [];
+    const spalten: number[] = [];
+    if (markeW) {
+      zellen.push(
+        zelle(
+          markeW,
+          [
+            new Paragraph({
+              alignment: AlignmentType.CENTER,
+              children: [
+                run(kuerzel || jahrgang, { bold: true, size: Math.round(ctx.size * 1.7), color: "FFFFFF" }),
+                ...(kuerzel && jahrgang ? [run(` ${jahrgang}`, { bold: true, size: ctx.size - 4, color: akzent })] : []),
+              ],
+            }),
+          ],
+          { shading: { type: "clear", color: "auto", fill: tief } }
+        ),
+        zelle(Math.round(4 * MM), [new Paragraph("")])
+      );
+      spalten.push(markeW, Math.round(4 * MM));
+    }
+    zellen.push(
+      zelle(textW, [
+        ...schule("555555"),
+        ...(await titel(tief)),
+        new Paragraph({ children: [new TextRun({ text: "\u00A0".repeat(14), size: 6, shading: { type: "clear", color: "auto", fill: akzent } })] }),
+        ...(unter ? [new Paragraph({ children: [run(unter, { size: klein, color: "555555" })] })] : []),
+      ])
+    );
+    spalten.push(textW);
+    if (datum) {
+      zellen.push(zelle(datumW, [new Paragraph({ alignment: AlignmentType.RIGHT, children: datumRuns("444444") })], { verticalAlign: VerticalAlign.BOTTOM }));
+      spalten.push(datumW);
+    }
+    if (logo) {
+      zellen.push(zelle(logoW, [new Paragraph({ alignment: AlignmentType.RIGHT, children: [logo] })]));
+      spalten.push(logoW);
+    }
+    if (vorne.length) aus.push(new Paragraph({ children: vorne }));
+    aus.push(tabelle(spalten, zellen));
+    aus.push(new Paragraph({ border: unterLinie({ style: BorderStyle.SINGLE, size: 6, color: hell, space: 1 }), spacing: { after: 80 }, children: badgeText ? [run(badgeText, { bold: true, size: klein })] : [] }));
+    return aus;
+  }
+
+  if (stil === "reiter") {
+    const reiter = [e.fach, e.ueber, e.klasse].filter(Boolean).join(" · ");
+    if (vorne.length || reiter)
+      aus.push(
+        new Paragraph({
+          children: [
+            ...vorne,
+            ...(reiter
+              ? [new TextRun({ text: `\u00A0\u00A0${reiter}\u00A0\u00A0`, allCaps: true, bold: true, size: ctx.size - 7, color: "1B1B1B", shading: { type: "clear", color: "auto", fill: akzent } })]
+              : []),
+          ],
+        })
+      );
+    const textW = breite - logoW - datumW;
+    const schatten = { shading: { type: "clear" as const, color: "auto", fill: hell } };
+    const zellen: TableCell[] = [];
+    const spalten: number[] = [];
+    if (logo) {
+      zellen.push(zelle(logoW, [new Paragraph({ children: [logo] })], schatten));
+      spalten.push(logoW);
+    }
+    zellen.push(
+      zelle(
+        textW,
+        [...schule("555555"), ...(await titel(tief)), ...(h.customText ? [new Paragraph({ children: [run(h.customText, { size: klein, color: "555555" })] })] : [])],
+        { ...schatten, borders: { ...NO_BORDERS, left: { style: BorderStyle.SINGLE, size: 36, color: tief } } }
+      )
+    );
+    spalten.push(textW);
+    if (datum) {
+      zellen.push(zelle(datumW, [new Paragraph({ alignment: AlignmentType.RIGHT, children: datumRuns("444444") })], schatten));
+      spalten.push(datumW);
+    }
+    if (logo) {
+      // Logo steht links: Reihenfolge wie in der Vorschau
+    }
+    aus.push(tabelle(spalten, zellen));
+    aus.push(new Paragraph({ spacing: { after: 80 }, children: badgeText ? [run(badgeText, { bold: true, size: klein })] : [] }));
+    return aus;
+  }
+
+  // klar
+  const unterzeile = [[fachPfad(e.fach, e.ueber), h.customText].filter(Boolean).join(" · "), e.klasse].filter(Boolean).join(" · ");
+  const textW = breite - logoW - datumW;
+  const zellen: TableCell[] = [];
+  const spalten: number[] = [];
+  if (logo) {
+    zellen.push(zelle(logoW, [new Paragraph({ children: [logo] })]));
+    spalten.push(logoW);
+  }
+  zellen.push(
+    zelle(textW, [
+      ...schule("555555"),
+      ...(await titel(undefined, 1.75)),
+      ...(unterzeile ? [new Paragraph({ children: [run(unterzeile, { size: klein, color: "555555" })] })] : []),
+    ])
+  );
+  spalten.push(textW);
+  if (datum) {
+    zellen.push(zelle(datumW, [new Paragraph({ alignment: AlignmentType.RIGHT, children: datumRuns("444444") })], { verticalAlign: VerticalAlign.BOTTOM }));
+    spalten.push(datumW);
+  }
+  if (vorne.length) aus.push(new Paragraph({ children: vorne }));
+  aus.push(tabelle(spalten, zellen));
+  aus.push(new Paragraph({ border: unterLinie({ style: BorderStyle.SINGLE, size: 24, color: ohneRaute(fach), space: 1 }), spacing: { after: 80 }, children: badgeText ? [run(badgeText, { bold: true, size: klein })] : [] }));
+  void akzentText;
+  return aus;
+}

@@ -2,7 +2,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import type { CitationStyle } from "@shared/types";
 import type { Worksheet } from "../model/types";
 import { CoverPage, DeckblattKarteInhalt, deckblattLage } from "./CoverPage";
-import { deckblattFarben, deckblattVariablen } from "./coverDesigns";
+import { deckblattFarben, deckblattKurztext, deckblattVariablen } from "./coverDesigns";
 import { istQuer, kartenMasse } from "./deckblatt";
 import { deckblattVorschau } from "./deckblattVorschau";
 import type { PagePlan } from "./paginate";
@@ -340,7 +340,7 @@ async function vermesseTexte(
       "ueberthema",
       eins(".ws-cover-ueberthema")?.textContent ?? ""
     );
-    miss(eins(".ws-cover-blurb"), "kurztext", ws.meta.coverText ?? "", true);
+    miss(eins(".ws-cover-blurb"), "kurztext", deckblattKurztext(ws.meta), true);
     for (const b of seite.querySelectorAll<HTMLElement>(".ws-cover-badge"))
       miss(b, "kennzeichen", b.textContent ?? "", false, true);
     return out;

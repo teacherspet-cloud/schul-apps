@@ -1,11 +1,11 @@
-import { DesignTemplate, FooterSlot, PRINT_MARGINS } from '@shared/design'
+import { DesignTemplate, FooterSlot, PRINT_MARGINS, geltenderKopfStil, type KopfStil } from '@shared/design'
 import type { WorksheetMeta } from '../model/types'
 import { kiVermerkText, vermerkSichtbar } from '@shared/kiKennzeichnung'
 import type { CitationStyle } from '@shared/types'
 import { CANARY_STYLE } from '../../../shared/aiCanary'
 import { RichText } from '../../../shared/richtext/RichText'
 import { fachPfad, ueberthemaVon, type UeberthemaStil } from '../../../shared/ueberthema'
-import { musterEbene, musterGroesse, musterHintergrund } from '../../../shared/fachfarben'
+import { abdunkeln, akzentFarbe, akzentSchrift, aufhellen, fachKuerzel, musterEbene, musterGroesse, musterHintergrund } from '../../../shared/fachfarben'
 import { KOPF_LABELS, SEITE, type KopfLabels, type KopfSprache } from '../../../shared/kopfSprache'
 import { linieMmFuerMeta } from '../didactics/schreibraum'
 
@@ -51,7 +51,8 @@ export interface KopfUeberthema {
 
 export function kopfUeberthema(info: PageInfo): KopfUeberthema {
   const stil = info.design.header.overTopicStyle ?? 'path'
-  const fach = info.design.header.showSubject ? info.meta.subjectLabel : ''
+  // „Fach abschalten" am Blatt (15.12.2026) wirkt wie „Fach nicht zeigen" in der Vorlage
+  const fach = info.design.header.showSubject && !info.meta.fachAus ? info.meta.subjectLabel : ''
   const ueber = ueberthemaVon(info.meta)
   if (!ueber || stil === 'path') return { stil, ueber, fachZeile: fachPfad(fach, ueber), block: null }
   if (stil === 'split') return { stil, ueber, fachZeile: fach, block: { fach: '', thema: ueber } }
@@ -61,7 +62,7 @@ export function kopfUeberthema(info: PageInfo): KopfUeberthema {
 /** Text vor dem Titel im kompakten Kopf: Fach bzw. „Fach › Überthema" (Pfad) */
 export function kompaktVorTitel(info: PageInfo): string {
   const u = kopfUeberthema(info)
-  const fach = u.stil === 'path' ? u.fachZeile : info.design.header.showSubject ? info.meta.subjectLabel : ''
+  const fach = u.stil === 'path' ? u.fachZeile : info.design.header.showSubject && !info.meta.fachAus ? info.meta.subjectLabel : ''
   return fach ? `${fach} · ` : ''
 }
 
@@ -197,11 +198,174 @@ function UeberthemaBlock({ u }: { u: KopfUeberthema }): React.JSX.Element | null
   )
 }
 
+/** „Klasse 9" in der Sprache des Kopfes – leer ohne Jahrgang oder wenn am Blatt abgeschaltet (15.12.2026) */
+export const kopfKlasse = (info: PageInfo): string => (info.meta.grade && !info.meta.klasseAus ? pageLabels(info).grade(info.meta.grade) : '')
+
+/**
+ * Farben der neuen Köpfe (15.12.2026): Fachfarbe der Vorlage, ein tiefer Ton für Verläufe, ein heller für Flächen und
+ * die Akzentfarbe zur Fachfarbe (shared/fachfarben.ts › akzentFarbe) – als CSS-Variablen an der Seite (ws.css).
+ */
+export function kopfFarben(accent: string): Record<string, string> {
+  const akzent = akzentFarbe(accent)
+  return {
+    '--ws-accent-tief': abdunkeln(accent, 0.38),
+    '--ws-accent-hell': aufhellen(accent, 0.88),
+    '--ws-akzent': akzent,
+    '--ws-akzent-schrift': akzentSchrift(akzent)
+  }
+}
+
+/** Was in den neuen Köpfen als Etikett steht: Fach, Überthema, Klasse (jeweils abschaltbar) */
+export function kopfEtiketten(info: PageInfo): { fach: string; ueber: string; klasse: string } {
+  return {
+    fach: info.design.header.showSubject && !info.meta.fachAus ? info.meta.subjectLabel : '',
+    ueber: ueberthemaVon(info.meta),
+    klasse: kopfKlasse(info)
+  }
+}
+
+/** Buchstaben der Seitenmarke: Fachkürzel (E, Bio …), sonst der Anfang des Fachs */
+export function markenKuerzel(info: PageInfo): string {
+  const k = fachKuerzel(info.meta.subjectId) ?? info.meta.subjectLabel?.trim().slice(0, 1) ?? ''
+  return k.length > 3 ? k.slice(0, 3) : k
+}
+
+/**
+ * Die neuen Köpfe (15.12.2026, Entwürfe 1–4, Entscheidung der Lehrkraft): Band mit Akzent, Seitenmarke, Karteireiter,
+ * Klar und groß. Logo und Schulname stehen in jedem Stil mit; Name/Klasse/Datum wie bisher darunter bzw. das Datum
+ * allein rechts in der Titelzeile. Der Word-Export baut dieselben Stile nach (export/docx/kopf.ts › neuerKopfWord).
+ */
+function NeuerKopf({ info, stil }: { info: PageInfo; stil: Exclude<KopfStil, 'klassisch'> }): React.JSX.Element {
+  const h = info.design.header
+  const title = kopfTitel(info.meta, info.isKey)
+  const e = kopfEtiketten(info)
+  const datum = dateInTitleRow(info) ? <DateField info={info} /> : null
+  const logo = info.logo && h.showLogo ? (
+    <div className="ws-kopf-logo">
+      <Logo info={info} heightMm={Math.min(h.logoHeightMm, stil === 'band' ? 13 : 15)} />
+    </div>
+  ) : null
+  const schule = h.showSchoolName && info.schoolName ? <div className="ws-school">{info.schoolName}</div> : null
+  const titel = h.showTitle ? (
+    <div className="ws-title">
+      <RichText value={title} inline editable={Boolean(info.onTitle) && !info.isKey} onChange={info.onTitle} />
+    </div>
+  ) : null
+  const badge =
+    (h.showSheetNumber && info.meta.sheetNumber) || info.levelMark ? (
+      <div className="ws-sheetno">
+        {h.showSheetNumber && info.meta.sheetNumber && <span>AB {info.meta.sheetNumber}</span>}
+        {info.levelMark && <span className="ws-level-mark">{info.levelMark}</span>}
+      </div>
+    ) : null
+  const pfad = [fachPfad(e.fach, e.ueber), h.customText].filter(Boolean).join(' · ')
+
+  if (stil === 'band') {
+    const pills = [
+      e.fach && <span key="f" className="ws-kopf-pill ws-kopf-pill-akzent">{e.fach}</span>,
+      e.ueber && <span key="u" className="ws-kopf-pill" data-ueberthema={e.ueber}>{e.ueber}</span>,
+      e.klasse && <span key="k" className="ws-kopf-pill">{e.klasse}</span>,
+      h.customText && <span key="c" className="ws-kopf-pill">{h.customText}</span>
+    ].filter(Boolean)
+    return (
+      <header className="ws-header ws-kopf ws-kopf-band" data-kopf-stil="band">
+        <div className="ws-kopf-flaeche">
+          <div className="ws-head-text">
+            {schule}
+            {titel}
+            {(pills.length > 0 || datum) && (
+              <div className="ws-kopf-zeile">
+                <div className="ws-kopf-pills">{pills}</div>
+                {datum}
+              </div>
+            )}
+          </div>
+          {badge}
+          {logo}
+        </div>
+        <Fields info={info} />
+      </header>
+    )
+  }
+  if (stil === 'marke') {
+    const kuerzel = e.fach ? markenKuerzel(info) : ''
+    const jahrgang = e.klasse ? String(info.meta.grade) : ''
+    const unter = [fachPfad('', e.ueber), h.customText].filter(Boolean).join(' · ')
+    return (
+      <header className="ws-header ws-kopf ws-kopf-marke" data-kopf-stil="marke">
+        <div className="ws-kopf-flaeche">
+          {(kuerzel || jahrgang) && (
+            <div className="ws-kopf-markenfeld" aria-label={[e.fach, e.klasse].filter(Boolean).join(', ')}>
+              <b>{kuerzel || jahrgang}</b>
+              {kuerzel && jahrgang && <span>{jahrgang}</span>}
+            </div>
+          )}
+          <div className="ws-head-text">
+            {schule}
+            {titel}
+            <div className="ws-kopf-linie" />
+            {unter && <div className="ws-subject" data-ueberthema={e.ueber || undefined}>{unter}</div>}
+          </div>
+          {badge}
+          {datum}
+          {logo}
+        </div>
+        <Fields info={info} />
+      </header>
+    )
+  }
+  if (stil === 'reiter') {
+    const reiter = [e.fach, e.ueber, e.klasse].filter(Boolean).join(' · ')
+    return (
+      <header className={`ws-header ws-kopf ws-kopf-reiter ${reiter ? '' : 'ws-kopf-ohne-reiter'}`} data-kopf-stil="reiter">
+        {reiter && (
+          <span className="ws-kopf-reitertext" data-ueberthema={e.ueber || undefined}>
+            {reiter}
+          </span>
+        )}
+        <div className="ws-kopf-flaeche">
+          {logo}
+          <div className="ws-head-text">
+            {schule}
+            {titel}
+            {h.customText && <div className="ws-subject">{h.customText}</div>}
+          </div>
+          {badge}
+          {datum}
+        </div>
+        <Fields info={info} />
+      </header>
+    )
+  }
+  const unterzeile = [pfad, e.klasse].filter(Boolean).join(' · ')
+  return (
+    <header className="ws-header ws-kopf ws-kopf-klar" data-kopf-stil="klar">
+      <div className="ws-kopf-flaeche">
+        {logo}
+        <div className="ws-head-text">
+          {schule}
+          {titel}
+          {unterzeile && <div className="ws-subject" data-ueberthema={e.ueber || undefined}>{unterzeile}</div>}
+        </div>
+        {badge}
+        {datum}
+      </div>
+      <div className="ws-kopf-balken" aria-hidden="true">
+        <span />
+        <span />
+      </div>
+      <Fields info={info} />
+    </header>
+  )
+}
+
 function FullHeader({ info }: { info: PageInfo }): React.JSX.Element {
   const h = info.design.header
   const title = kopfTitel(info.meta, info.isKey)
   const u = kopfUeberthema(info)
-  const subjectLine = [u.fachZeile, info.meta.grade ? pageLabels(info).grade(info.meta.grade) : ''].filter(Boolean).join(' · ')
+  const subjectLine = [u.fachZeile, kopfKlasse(info)].filter(Boolean).join(' · ')
+  const neu = geltenderKopfStil(info.design, info.meta.kopfStil)
+  if (neu !== 'klassisch') return <NeuerKopf info={info} stil={neu} />
   /*
    * Nur das Datum: Es steht rechts in der Zeile UNTER dem Titel (Fach · Klasse), nicht als eigene Spalte
    * neben ihm (05.10.2026, Befund der Lehrkraft) – sonst hielt die Spalte auch ohne Sternchen/AB-Nummer
@@ -341,6 +505,8 @@ export function PageFrame({
     fontSize: `${info.fontPt}pt`,
     lineHeight: info.lineHeight,
     ['--ws-accent' as string]: d.page.accentColor,
+    // Neue Köpfe (15.12.2026): tiefer und heller Ton der Fachfarbe, Akzentfarbe dazu
+    ...kopfFarben(d.page.accentColor),
     // Abstand zwischen Bausteinen: eine Leerzeile mit einfachem Zeilenabstand der Blattschrift (05.10.2026, ws.css .ws-block)
     ['--ws-leerzeile' as string]: `${(info.fontPt * 1.2).toFixed(2)}pt`,
     // Schreiblinien nach Jahrgang (02.10.2026, didactics/schreibraum.ts) – SheetPages rechnet mit derselben Zahl

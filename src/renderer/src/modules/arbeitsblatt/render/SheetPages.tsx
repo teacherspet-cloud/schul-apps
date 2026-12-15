@@ -70,7 +70,8 @@ export function pageInfoFor(ws: Worksheet, sheet: Sheet, logo: string | null, sc
   const auto = ws.design.page.autoFontSize
   // Der Schalter am Blatt hat Vorrang vor der Vorgabe aus den Einstellungen und gilt
   // unabhängig von der Designvorlage.
-  const school = ws.meta.showSchool !== false
+  // eduki-Modus (15.12.2026): verkauftes Material trägt weder Schulname noch Logo
+  const school = ws.meta.showSchool !== false && !ws.meta.eduki
   // Die Fachfarbe ersetzt die Akzentfarbe der Vorlage (Paket 10a) – hier für Vorschau, Druck und Word zugleich
   const design = druckDesign(ws)
   return {

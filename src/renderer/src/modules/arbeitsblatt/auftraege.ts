@@ -32,7 +32,9 @@ import { newBlock } from './model/factory'
 import { rasterAlsTabelle, rasterAnfrage, rasterAus } from '../../shared/bewertung/raster'
 import { profileFromMeta } from './render/SheetPages'
 import type { AuftragsKontext } from '../../shared/auftraege'
-import { foxPrompt } from './render/coverDesigns'
+import { foxPrompt, themenbildPrompt } from './render/coverDesigns'
+import { STANDARD_KOPF } from './render/deckblatt'
+import { cleanImageBackground } from '../../shared/imageCleanup'
 import { tierPrompt } from './render/maskottchen'
 import { pruefeBlattNeu } from './generation/generate'
 import { repariereBausteine } from './generation/reparatur'
@@ -220,7 +222,10 @@ export function erstelleDirekt(worksheet: Worksheet, docId: string, optionen: { 
     istOffen: () => blattOffen(docId),
     fehlerTitel: 'Arbeitsblatt konnte nicht erstellt werden',
     arbeit: async (ws, k) => ausformulieren(mitPlan(ws, await planen(ws, k)), k, optionen),
-    ablegen: (result, ws) => legeArbeitsblattAb(docId, ws, () => result, 2)
+    ablegen: async (result, ws) => {
+      await legeArbeitsblattAb(docId, ws, () => result, 2)
+      deckblattBilderAuto(result, docId)
+    }
   })
 }
 
@@ -283,7 +288,10 @@ export function formuliereAus(worksheet: Worksheet, docId: string, optionen: { r
      * erzeugt, und während des Laufs war das Blatt gesperrt. Ist es offen, geht es als ein
      * Rückgängig-Schritt hinein.
      */
-    ablegen: (result, ws) => legeArbeitsblattAb(docId, ws, () => result, 2)
+    ablegen: async (result, ws) => {
+      await legeArbeitsblattAb(docId, ws, () => result, 2)
+      deckblattBilderAuto(result, docId)
+    }
   })
 }
 
@@ -469,9 +477,15 @@ export function maskottchenZeichnen(worksheet: Worksheet, docId: string): void {
     sperrt: false,
     schluessel: 'deckblatt-maskottchen',
     fehlerTitel: 'Das Bild konnte nicht erzeugt werden',
-    arbeit: (ws, k) => {
+    arbeit: async (ws, k) => {
       k.melde('Die Bild-KI zeichnet das Maskottchen …')
-      return k.bild(tier ? tierPrompt(welches, ws.meta.subjectLabel, ws.meta.topic) : foxPrompt(ws.meta.subjectLabel, ws.meta.topic))
+      const roh = await k.bild(tier ? tierPrompt(welches, ws.meta.subjectLabel, ws.meta.topic) : foxPrompt(ws.meta.subjectLabel, ws.meta.topic))
+      // Neongrüner Grund (15.12.2026) → freigestellt; misslingt das, bleibt das Bild, wie es kam
+      try {
+        return (await cleanImageBackground(roh, 800)).dataUrl
+      } catch {
+        return roh
+      }
     },
     abschluss: () => 'Fertig – auf dem Deckblatt übernommen',
     ablegen: (bild, ws) =>
@@ -481,6 +495,45 @@ export function maskottchenZeichnen(worksheet: Worksheet, docId: string): void {
         meta: tier ? { ...aktuell.meta, coverAnimal: welches, coverAnimalImage: bild } : { ...aktuell.meta, coverImage: bild }
       }))
   })
+}
+
+/**
+ * Themenbild des Deckblatts „Themenbild" (15.12.2026): eine Szene zum Thema, im Hintergrund erzeugt, mit Kontingent.
+ * Ohne Bild zeigt das Deckblatt einen Verlauf in der Fachfarbe.
+ */
+export function themenbildZeichnen(worksheet: Worksheet, docId: string): void {
+  void starteAuftrag({
+    moduleId: 'arbeitsblatt',
+    docId,
+    titel: titelVon(worksheet),
+    art: 'Deckblatt-Themenbild zeichnen',
+    eingabe: worksheet,
+    fortsetzen: { art: 'arbeitsblatt.themenbild', args: [worksheet, docId] },
+    istOffen: () => blattOffen(docId),
+    sperrt: false,
+    schluessel: 'deckblatt-themenbild',
+    fehlerTitel: 'Das Themenbild konnte nicht erzeugt werden',
+    arbeit: (ws, k) => {
+      k.melde('Die Bild-KI zeichnet das Themenbild …')
+      return k.bild(themenbildPrompt(ws.meta.subjectLabel, ws.meta.topic, ws.meta.title))
+    },
+    abschluss: () => 'Fertig – auf dem Deckblatt übernommen',
+    ablegen: (bild, ws) => legeArbeitsblattAb(docId, ws, (aktuell) => ({ ...aktuell, meta: { ...aktuell.meta, coverThemaBild: bild } }))
+  })
+}
+
+/**
+ * KI-Bilder des Deckblatts automatisch (15.12.2026, Entscheidung der Lehrkraft): nach dem Erstellen eines Blattes mit
+ * Deckblatt und beim Einschalten des Deckblatts – nur, was noch fehlt (Figur, beim Kopf „Themenbild" auch das Bild).
+ * Nicht beim bloßen Öffnen: bestehende Blätter kosten so kein Kontingent. Ohne Kontingent bleibt die Zeichnung.
+ */
+export function deckblattBilderAuto(ws: Worksheet, docId: string): void {
+  const m = ws.meta
+  if (!m.coverPage) return
+  const art = m.coverMascot ?? 'fuchs'
+  if (art === 'fuchs' && !m.coverImage) maskottchenZeichnen(ws, docId)
+  if (art === 'tier' && !m.coverAnimalImage) maskottchenZeichnen(ws, docId)
+  if ((m.coverHead ?? STANDARD_KOPF) === 'themenbild' && !m.coverThemaBild) themenbildZeichnen(ws, docId)
 }
 
 /** Ein Hinweis, der behoben werden soll – mit dem Baustein, an dem er hängt (fehlt bei Hinweisen zum ganzen Blatt) */
@@ -649,4 +702,5 @@ registriereFortsetzung('arbeitsblatt.planeNeu', planeNeu)
 registriereFortsetzung('arbeitsblatt.formuliereAus', formuliereAus)
 registriereFortsetzung('arbeitsblatt.erstelleDirekt', erstelleDirekt)
 registriereFortsetzung('arbeitsblatt.maskottchen', maskottchenZeichnen)
+registriereFortsetzung('arbeitsblatt.themenbild', themenbildZeichnen)
 registriereFortsetzung('arbeitsblatt.versuch', versuchAuftrag)
