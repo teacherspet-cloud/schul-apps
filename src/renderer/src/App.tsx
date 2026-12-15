@@ -1,4 +1,4 @@
-import { ProgrammInfo } from './shared/components/AppKopf'
+import { ProgrammInfo, useKopfWeg } from './shared/components/AppKopf'
 import { fachVorgabenLaden } from './shared/fachvorgaben'
 import { ActionIcon, Anchor, AppShell, Button, Center, Indicator, Loader, Tooltip, UnstyledButton } from '@mantine/core'
 import { appFreigegeben, aufServer, hatClient, nurPcNetz, serverIch } from './shared/plattform'
@@ -172,6 +172,11 @@ export default function App(): React.JSX.Element {
   const schmalesFenster = useMediaQuery('(max-width: 700px)') ?? false
   const kopfSchmal = telefon || schmalesFenster
   useKopfDatenAktuell()
+  // Leiste „Schul-Apps" beim Scrollen weg (15.12.2026, AppKopf.tsx useKopfWeg); ein anderes Programm zeigt sie wieder
+  const kopfWeg = useKopfWeg((s) => s.weg)
+  useEffect(() => {
+    useKopfWeg.getState().zuruecksetzen()
+  }, [active])
   const leisteBreite = ohneLeiste ? 0 : breit ? 232 : 76
   const navDaten: NavigationsDaten = { programme: sichtbar, active, laufpunkte, oeffnen: oeffneProgramm }
   useEffect(() => {
@@ -298,7 +303,7 @@ export default function App(): React.JSX.Element {
 
   return (
     <AppShell
-      header={rahmen ? { height: kopfSchmal ? KOPF_HOEHE_TELEFON : KOPF_HOEHE } : undefined}
+      header={rahmen ? { height: kopfSchmal ? KOPF_HOEHE_TELEFON : KOPF_HOEHE, collapsed: kopfWeg && !kopfSchmal } : undefined}
       navbar={ohneLeiste ? undefined : { width: leisteBreite, breakpoint: 0 }}
       padding={0}
       className="app-rahmen"

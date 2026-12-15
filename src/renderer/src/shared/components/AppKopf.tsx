@@ -16,6 +16,7 @@
 import { DokumentSuche } from './AppSuche'
 import { ActionIcon, Badge, Button, Drawer, Group, Paper, Popover, Stack, Text, Title, Tooltip, UnstyledButton } from '@mantine/core'
 import { useMediaQuery } from '@mantine/hooks'
+import { create } from 'zustand'
 import { IconChevronDown, IconChevronUp, IconDotsVertical, IconFolder, IconInfoCircle, IconPlus, IconSearch, IconX } from '@tabler/icons-react'
 import { useTelefon, useTouch } from '../touch/touchModus'
 import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react'
@@ -342,6 +343,20 @@ export function AppKopf({
  */
 const ENG = '(max-width: 1180px), (max-height: 800px)'
 
+/**
+ * Kopf beim Scrollen ganz weg (15.12.2026, Befund iPad mini: Kopf, Programmkarte und Werkzeugzeile nahmen quer 41 % der
+ * Höhe ein; Entscheidung der Lehrkraft „Beim Scrollen ausblenden"): Ist der enge Kopf des sichtbaren Programms
+ * geschrumpft, verschwinden die Programmkarte UND die Leiste „Schul-Apps" (App.tsx, header.collapsed) – stehen bleibt die
+ * Werkzeugzeile des Programms. Hochwischen holt beides zurück, ebenso der Wechsel in ein anderes Programm.
+ */
+export const useKopfWeg = create<{ weg: boolean; runde: number; setzen: (weg: boolean) => void; zuruecksetzen: () => void }>((set) => ({
+  weg: false,
+  // Programmwechsel: jeder Kopf wieder ganz (auch der eines Programms, das beim Verlassen geschrumpft war)
+  runde: 0,
+  setzen: (weg) => set({ weg }),
+  zuruecksetzen: () => set((s) => ({ weg: false, runde: s.runde + 1 }))
+}))
+
 function useKopfEng(): boolean {
   const touch = useTouch()
   const klein = useMediaQuery(ENG) ?? false
@@ -374,7 +389,13 @@ function useSchrumpfen(kopf: React.RefObject<HTMLElement | null>): [boolean, (g:
       if (!k || !k.offsetParent) return
       const ziel = e.target === document ? document.scrollingElement : e.target
       if (!(ziel instanceof HTMLElement) || k.contains(ziel) || ziel.closest('[role="dialog"]')) return
-      if (ziel.clientHeight < window.innerHeight * 0.4) return
+      /*
+       * Kleine Bereiche zählen nicht – außer der Bereich reicht bis an den unteren Rand: Das ist die Arbeitsfläche des
+       * Programms, auch wenn der Kopf darüber sie gerade auf weniger als 40 % drückt (15.12.2026, iPad mini quer mit
+       * Tastatur: das Blatt war 111 Punkte hoch, der Kopf schrumpfte nie).
+       */
+      const r = ziel.getBoundingClientRect()
+      if (ziel.clientHeight < window.innerHeight * 0.4 && !(ziel.clientHeight >= 80 && r.bottom >= window.innerHeight - 4)) return
       const y = ziel.scrollTop
       const d = y - (stand.get(ziel) ?? y)
       stand.set(ziel, y)
@@ -419,6 +440,18 @@ function EngerKopf({
 }): React.JSX.Element {
   const kopf = useRef<HTMLDivElement>(null)
   const [geschrumpft, setGeschrumpft] = useSchrumpfen(kopf)
+  // Nur der sichtbare Kopf bestimmt, ob die Leiste „Schul-Apps" weg ist; ausgeblendete Programme behalten ihren Stand
+  useEffect(() => {
+    if (kopf.current?.offsetParent) useKopfWeg.getState().setzen(geschrumpft)
+  }, [geschrumpft])
+  // Zurückgesetzt (Programmwechsel): auch dieser Kopf wieder ganz
+  const runde = useKopfWeg((s) => s.runde)
+  useEffect(() => {
+    if (runde) setGeschrumpft(false)
+    // nur beim Zurücksetzen – setGeschrumpft ist je Darstellung neu
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [runde])
+  useEffect(() => () => useKopfWeg.getState().setzen(false), [])
   const [sucheOffen, setSucheOffen] = useState(false)
   const sucheZeile = useRef<HTMLDivElement>(null)
   // Die aufgeklappte Suche gleich zum Tippen bereit

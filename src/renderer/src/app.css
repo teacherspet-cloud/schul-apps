@@ -1498,6 +1498,20 @@ button.app-kopf-eng-name {
 .app-kopf-eng[data-geschrumpft] [data-zweizeilig] .mantine-Stepper-stepBody {
   display: none;
 }
+/*
+ * Beim Scrollen ganz weg (15.12.2026, Befund iPad mini, Entscheidung „Beim Scrollen ausblenden"): Die geschrumpfte Karte
+ * klappt auf null zusammen, die Leiste „Schul-Apps" fährt hinaus (App.tsx). Nicht `display: none` – der Kopf horcht weiter
+ * auf das Scrollen (useSchrumpfen prüft offsetParent) und kommt beim Hochwischen zurück.
+ */
+.app-kopf-eng[data-geschrumpft] {
+  height: 0;
+  min-height: 0;
+  padding: 0 !important;
+  margin-block: 0 !important;
+  border-width: 0;
+  overflow: hidden;
+  visibility: hidden;
+}
 
 /* Freigegebene Blätter (06.10.2026): der Titel ist ein Knopf zum Öffnen */
 .freigabe-titel {

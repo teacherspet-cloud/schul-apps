@@ -75,10 +75,11 @@ export function sichtfeld(el: HTMLElement, rand = 8): Kasten {
 export function leisteAusrichten(leiste: HTMLElement, baustein: HTMLElement, seite: HTMLElement | null): void {
   leiste.style.top = ''
   leiste.style.right = ''
-  const cs = getComputedStyle(leiste)
+  leiste.removeAttribute('data-zweispaltig')
+  let cs = getComputedStyle(leiste)
   // Telefon: die Leiste steht fest unten (touch.css) – nichts zu rücken
   if (cs.position === 'fixed') return
-  const lr = leiste.getBoundingClientRect()
+  let lr = leiste.getBoundingClientRect()
   if (!lr.width || !leiste.offsetWidth) return
   const faktor = lr.width / leiste.offsetWidth
   const br = baustein.getBoundingClientRect()
@@ -86,6 +87,17 @@ export function leisteAusrichten(leiste: HTMLElement, baustein: HTMLElement, sei
   if (seite) {
     const sr = seite.getBoundingClientRect()
     feld = { ...feld, top: Math.max(feld.top, sr.top + 8), bottom: Math.min(feld.bottom, sr.bottom - 8) }
+  }
+  /*
+   * Zu hoch für den sichtbaren Bereich (15.12.2026, Befund iPad mini quer: bis zu zehn fingergroße Knöpfe, rund 520 Punkte,
+   * das Ende verschwand unter dem Bildschirmrand; Entscheidung der Lehrkraft „Zweispaltig"): dieselben Knöpfe in zwei
+   * Spalten (editor.css), halbe Höhe. Maßstab ist das Feld, in das die Leiste gerückt wird (sichtbarer Bereich, auf der
+   * Seite begrenzt – die Seite schneidet oben und unten ab).
+   */
+  if (lr.height > feld.bottom - feld.top) {
+    leiste.setAttribute('data-zweispaltig', '')
+    cs = getComputedStyle(leiste)
+    lr = leiste.getBoundingClientRect()
   }
   const erst = leistenVersatz(lr, feld, br)
   // Die Zoom-Knöpfe schweben unten rechts über dem Blatt: dort rückt die Leiste darüber

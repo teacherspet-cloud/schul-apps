@@ -191,6 +191,21 @@
 }
 
 /*
+ * Zweispaltig (15.12.2026, Befund iPad mini): Ist die Leiste höher als der sichtbare Bereich, setzt leistenLage.ts dieses
+ * Merkmal – dieselben Knöpfe stehen dann zu zweit nebeneinander, die Leiste ist halb so hoch.
+ */
+.editor-block-toolbar[data-zweispaltig] {
+  display: grid;
+  grid-template-columns: repeat(2, max-content);
+  --leiste-rechts: -72px;
+}
+@media (pointer: coarse) {
+  .editor-block-toolbar[data-zweispaltig] {
+    --leiste-rechts: -104px;
+  }
+}
+
+/*
  * Der Bausteinrahmen zieht sich normalerweise 4 mm nach links und rechts heraus, damit sein
  * gestrichelter Rand den Text nicht berührt. NEBEN einem Bild oder einer Tabelle darf er das
  * nicht: Dort ragte der Baustein sonst über den bedruckbaren Bereich hinaus.

@@ -185,6 +185,8 @@ async function befundeIpad(h) {
   const block = page.locator(`${editor} .editor-block`).filter({ visible: true }).nth(2)
   const antippen = async () => {
     await block.scrollIntoViewIfNeeded()
+    // Beim Rollen fährt der Kopf hinaus (15.12.2026, useKopfWeg) – erst nach dem Zusammenklappen messen
+    await page.waitForTimeout(600)
     const bb = await block.boundingBox()
     await page.touchscreen.tap(bb.x + 4, bb.y + Math.min(bb.height / 2, 16))
     await page.waitForTimeout(500)
@@ -285,7 +287,10 @@ async function befundeIpad(h) {
   await page.waitForTimeout(400)
 
   // ---------- 14. Zahlenfeld leeren
-  await sichtbar('.module-container:not([hidden]) .mantine-Stepper-step').tap()
+  // Nach dem Rollen ist der Kopf samt Schritten weg (15.12.2026) – die Werkzeugzeile führt zurück
+  const schritt = page.locator('.module-container:not([hidden]) .mantine-Stepper-step').filter({ visible: true })
+  if (await schritt.count()) await schritt.first().tap()
+  else await sichtbar('.module-container:not([hidden]) button:has-text("Thema & Lerngruppe")').tap()
   await page.waitForTimeout(800)
   const zeit = page.locator('.module-container:not([hidden])').getByLabel('Bearbeitungszeit (Min.)').filter({ visible: true }).first()
   await zeit.scrollIntoViewIfNeeded()
