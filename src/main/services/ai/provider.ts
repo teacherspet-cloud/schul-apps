@@ -46,7 +46,8 @@ export interface AiProvider {
    */
   structured<T = unknown>(req: StructuredRequest, model: string, onChunk?: ChunkListener, signal?: AbortSignal): Promise<T>
   /** Liefert ein Bild als data:-URL; nicht jeder Anbieter kann Bilder erzeugen. */
-  generateImage?(prompt: string, model: string, signal?: AbortSignal): Promise<string>
+  /** `referenz` (15.12.2026): Vorlagenbild als data:-Adresse – die Figur darauf soll gleich bleiben (nicht jedes Modell kann das) */
+  generateImage?(prompt: string, model: string, signal?: AbortSignal, referenz?: string): Promise<string>
   /**
    * Sucht im offenen Netz nach Fundstellen. Nicht jeder Anbieter kann das.
    *

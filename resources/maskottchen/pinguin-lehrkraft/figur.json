@@ -1,0 +1,10 @@
+{
+  "id": "pinguin-lehrkraft",
+  "name": "Pinguin (Lehrer)",
+  "beschreibung": "Ein Pinguin als Lehrer: schwarz-weißes Gefieder, orangefarbener Schnabel und Füße. Runde Brille, dunkelrote Strickweste über weißem Hemd, blaue Krawatte. Hält ein aufgeschlagenes Buch.",
+  "quelle": "ki",
+  "angelegt": "2026-12-15T00:00:15.000Z",
+  "mitgeliefert": true,
+  "tier": "pinguin",
+  "rolle": "lehrkraft"
+}

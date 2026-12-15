@@ -1,4 +1,4 @@
-import OpenAI from 'openai'
+import OpenAI, { toFile } from 'openai'
 import { merkeVerbrauch } from './verbrauch'
 import { abrufe } from '../images/politeFetch'
 import { StructuredRequest } from '@shared/types'
@@ -85,9 +85,16 @@ export class OpenAiProvider implements AiProvider {
     }
   }
 
-  async generateImage(prompt: string, model: string, signal?: AbortSignal): Promise<string> {
+  async generateImage(prompt: string, model: string, signal?: AbortSignal, referenz?: string): Promise<string> {
     try {
-      const res = await this.client.images.generate({ model, prompt, size: '1024x1024', n: 1 }, { signal })
+      // Mit Vorlage (15.12.2026): Bildbearbeitung mit dem Referenzbild – nur gpt-image-Modelle, DALL·E zeichnet ohne
+      const mitVorlage = referenz && !model.startsWith('dall-e')
+      const res = mitVorlage
+        ? await this.client.images.edit(
+            { model, prompt, size: '1024x1024', n: 1, image: await toFile(Buffer.from(referenz.split(',')[1] ?? '', 'base64'), 'vorlage.png', { type: 'image/png' }) },
+            { signal }
+          )
+        : await this.client.images.generate({ model, prompt, size: '1024x1024', n: 1 }, { signal })
       const b64 = res.data?.[0]?.b64_json
       if (b64) return `data:image/png;base64,${b64}`
       const url = res.data?.[0]?.url

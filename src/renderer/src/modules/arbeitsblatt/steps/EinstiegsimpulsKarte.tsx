@@ -5,7 +5,7 @@ import { dataUrlBytes } from '../../../shared/export/docxKit'
 import { speichereAusgabe } from '../../../shared/export/ausgabe'
 import ImagePicker from '../../../shared/components/ImagePicker'
 import KiWunschKnoepfe from '../../../shared/components/KiWunschKnoepfe'
-import { browserImageServices, imageGenerationAvailable, imageSize, sourceSearchVariants, type PickedImage } from '../../../shared/images'
+import { browserImageServices, generateAiImage, imageGenerationAvailable, imageSize, sourceSearchVariants, type PickedImage } from '../../../shared/images'
 import type { WunschArt } from '../../../shared/kiWunsch'
 import { bildKennzeichnung, IMPULS_ARTEN, impulsHinweise, lizenzHinweis, type Einstiegsimpuls } from '../../../shared/stundenverlauf/einstiegsimpuls'
 import { beschaffeImpulsBild, type ImpulsBildDeps, type ImpulsBildModus } from '../../../shared/stundenverlauf/impulsBild'
@@ -20,7 +20,8 @@ export async function impulsBildDeps(thema = ''): Promise<ImpulsBildDeps> {
   return {
     ai: aiCall,
     services: browserImageServices(thema),
-    generateImage: kannBilder ? (prompt) => window.api.ai.image(prompt) : undefined,
+    // Freigestellt wie alle KI-Bilder des Blatts (15.12.2026: kam roh, der neongrüne Grund blieb stehen)
+    generateImage: kannBilder ? async (prompt) => (await generateAiImage(prompt, 1024)).dataUrl : undefined,
     variants: sourceSearchVariants,
     format: async (d) => {
       const s = await imageSize(d)

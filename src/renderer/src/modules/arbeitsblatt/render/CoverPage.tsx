@@ -20,7 +20,7 @@ import {
   type DeckblattRahmen,
   type SeitenKandidat,
 } from "./deckblatt";
-import { maskottchenBild } from "./maskottchen";
+import { deckblattFigur, maskottchenBild } from "./maskottchen";
 
 /**
  * Deckblatt als Seite 0 vor den Arbeitsblättern.
@@ -379,8 +379,10 @@ export function CoverPage({
         {ueber}
       </div>
     ) : null;
+  // Vorlage der Figur (Ganzfigur, 15.12.2026): Ausschnitt oben – Gesicht und Oberkörper statt Bauchmitte
+  const ganzfigur = Boolean(bild && deckblattFigur(ws.meta)?.vorlage === bild);
   const maskottchen = bild ? (
-    <div className="ws-cover-fox">
+    <div className={`ws-cover-fox${ganzfigur ? " ws-cover-fox-ganz" : ""}`}>
       <img src={bild} alt="" aria-hidden="true" />
     </div>
   ) : null;

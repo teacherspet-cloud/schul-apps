@@ -161,6 +161,8 @@ function zeichenOben(feld: HTMLTextAreaElement, index: number): number {
 /** Markierung im Blatt (Auswahl oder Eingabefeld) lesen; null, wenn nichts im Text markiert ist */
 export function markierungLesen(koerper: HTMLElement, x: number, y: number, zeilenzaehlung: boolean): Markierung | null {
   const aktiv = document.activeElement
+  // Im formatierten Bearbeitungsfeld (15.12.2026) formatiert die Leiste – Rechtsklick öffnet das Menü des Systems
+  if (aktiv instanceof HTMLElement && aktiv.hasAttribute('data-rt-editor') && koerper.contains(aktiv)) return null
   if (aktiv instanceof HTMLTextAreaElement && koerper.contains(aktiv) && aktiv.selectionEnd > aktiv.selectionStart) {
     const absatz = absatzVon(aktiv)
     if (!absatz) return null
@@ -755,6 +757,7 @@ export function useTextAuswahl(block: TextBlock): {
       if (!touchAktiv()) return
       const feld = document.activeElement
       if (feld instanceof HTMLTextAreaElement && k.contains(feld) && feld.selectionEnd === feld.selectionStart) return
+      if (feld instanceof HTMLElement && feld.hasAttribute('data-rt-editor') && k.contains(feld)) return
       if (oeffnen(x, y)) return
       if (wortAmPunkt(x, y)) oeffnen(x, y)
     }

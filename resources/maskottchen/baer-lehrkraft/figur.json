@@ -1,0 +1,10 @@
+{
+  "id": "baer-lehrkraft",
+  "name": "Bär (Lehrerin)",
+  "beschreibung": "Ein Braunbär als Lehrerin: warmes braunes Fell, helle Schnauze. Graue Strickjacke über einer gestreiften Bluse, dunkle Hose, Brille an einer Kette um den Hals. Hält eine Tasse und ein Klemmbrett.",
+  "quelle": "ki",
+  "angelegt": "2026-12-15T00:00:09.000Z",
+  "mitgeliefert": true,
+  "tier": "baer",
+  "rolle": "lehrkraft"
+}

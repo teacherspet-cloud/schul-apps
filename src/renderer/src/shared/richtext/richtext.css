@@ -1,0 +1,133 @@
+/* Formatiert bearbeiten mit Leiste (15.12.2026) – Feld sieht aus wie der gedruckte Text, nur mit Rahmen */
+.rt-wysiwyg {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  min-height: 1.6em;
+  font: inherit;
+  line-height: inherit;
+  color: inherit;
+  background: rgba(34, 139, 230, 0.06);
+  outline: 1px solid rgba(34, 139, 230, 0.85);
+  outline-offset: 1px;
+  border-radius: 3px;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+  cursor: text;
+}
+.rt-wysiwyg.rt-wysiwyg-inline {
+  display: inline-block;
+  min-width: 2em;
+}
+.rt-wysiwyg > div {
+  margin: 0 0 0.35em;
+}
+.rt-wysiwyg > div:last-child {
+  margin-bottom: 0;
+}
+.rt-wysiwyg ul,
+.rt-wysiwyg ol {
+  margin: 0 0 0.35em;
+  padding-left: 1.4em;
+}
+.rt-wysiwyg mark {
+  color: inherit;
+}
+
+/* Formeln als kleine Kästen */
+.rt-ed-formel {
+  display: inline-block;
+  vertical-align: middle;
+  padding: 0 3px;
+  margin: 0 1px;
+  border: 1px dashed rgba(34, 139, 230, 0.7);
+  border-radius: 3px;
+  background: rgba(34, 139, 230, 0.07);
+  cursor: pointer;
+  user-select: none;
+}
+.rt-ed-formel.rt-ed-block {
+  display: block;
+  text-align: center;
+  margin: 0.3em 0;
+}
+.rt-ed-formel svg {
+  vertical-align: middle;
+}
+.rt-ed-formel-leer {
+  font-size: 0.8em;
+  color: #868e96;
+}
+
+.rt-leiste {
+  position: fixed;
+  z-index: 400;
+  max-width: min(620px, calc(100vw - 16px));
+  padding: 3px 4px;
+  background: var(--mantine-color-body);
+  border: 1px solid var(--mantine-color-default-border);
+  border-radius: 6px;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.14);
+  font-family: var(--mantine-font-family);
+  font-size: 13px;
+}
+.rt-leiste-trenner {
+  width: 1px;
+  align-self: stretch;
+  margin: 2px 3px;
+  background: var(--mantine-color-default-border);
+}
+.rt-leiste-auswahl {
+  height: 24px;
+  font: inherit;
+  font-size: 12px;
+  border: 1px solid var(--mantine-color-default-border);
+  border-radius: 4px;
+  background: var(--mantine-color-body);
+  color: var(--mantine-color-text);
+  max-width: 108px;
+}
+.rt-leiste-farben {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  align-items: center;
+  max-width: 190px;
+}
+.rt-leiste-farbe {
+  width: 20px;
+  height: 20px;
+  border-radius: 4px;
+  border: 1px solid rgba(0, 0, 0, 0.2);
+}
+.rt-leiste-zeichen {
+  display: grid;
+  grid-template-columns: repeat(10, 24px);
+  gap: 2px;
+}
+.rt-leiste-zeichen-knopf {
+  width: 24px;
+  height: 24px;
+  text-align: center;
+  border-radius: 4px;
+  font-size: 15px;
+}
+.rt-leiste-zeichen-knopf:hover {
+  background: var(--mantine-color-default-hover);
+}
+.rt-leiste-formel {
+  margin-top: 4px;
+  padding-top: 4px;
+  border-top: 1px solid var(--mantine-color-default-border);
+}
+.rt-leiste-formel-vorschau {
+  min-height: 1.4em;
+  margin-top: 4px;
+  text-align: center;
+}
+
+@media print {
+  .rt-leiste {
+    display: none !important;
+  }
+}

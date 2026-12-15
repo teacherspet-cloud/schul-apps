@@ -18,7 +18,7 @@ import type { SourceHeader } from '../didactics/sourceHeader'
 import type { ZuhoerenMode } from '../didactics/zuhoeren'
 import type { Narration } from '../didactics/narration'
 import type { SchaltplanSpec } from '../render/schaltplanSvg'
-import type { DeckblattKarte, DeckblattKopf, DeckblattLayout, DeckblattMaskottchen, DeckblattTier } from '../render/deckblatt'
+import type { DeckblattKarte, DeckblattKopf, DeckblattLayout, DeckblattMaskottchen, DeckblattRolle, DeckblattTier } from '../render/deckblatt'
 
 export type { Afb, Stars }
 
@@ -1255,6 +1255,13 @@ export interface WorksheetMeta {
   coverArrangement?: DeckblattKarte[]
   /** Zeitangabe („45 Minuten") auf dem Deckblatt; fehlt = an (15.12.2026) */
   coverZeit?: boolean
+  /**
+   * Maskottchen nach Vorlage (15.12.2026): Rolle der Figur (fehlt = passend zum Material), die eigene Figur bei
+   * `coverMascot: 'figur'`, und was zuletzt gezeichnet wurde (Rolle und Szene – für „Neu zeichnen" und Quellen).
+   */
+  coverRolle?: DeckblattRolle
+  coverFigurId?: string
+  coverGezeichnet?: { figurId: string; szene: string }
   /** Themenbild des Deckblatts „Themenbild" (Bild-KI, data:-URL); fehlt = gezeichneter Grund in der Fachfarbe */
   coverThemaBild?: string
   /** Gestaltung des Kopfes nur für dieses Blatt; fehlt = wie die Designvorlage (15.12.2026) */

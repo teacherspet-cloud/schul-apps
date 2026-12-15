@@ -91,6 +91,10 @@ export default function App(): React.JSX.Element {
   useEffect(() => {
     document.documentElement.dataset.modul = active ?? ''
   }, [active])
+  // Maskottchen beim Start laden (15.12.2026): Das Deckblatt zeigt die Vorlage der Figur, bis die KI eine Szene zeichnet
+  useEffect(() => {
+    if (!useMaskottchen.getState().geladen) void useMaskottchen.getState().lade()
+  }, [])
   const laufpunkte = useNavigation((s) => s.laufpunkte)
   // Noch nicht angesehene Freigaben der Fachschaft je App (09.10.2026) – Zahl am Symbol in der Leiste
   const fachschaftNeu = useFachschaftNeu()

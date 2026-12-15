@@ -30,7 +30,8 @@ export function illustrationenBisKlasse(): number {
  * dem Jahrgang. Ohne angelegtes Maskottchen bleibt alles aus – leere Rahmen gibt es nicht.
  */
 export function illustrationenAktiv(meta: Pick<WorksheetMeta, 'grade' | 'illustrationen'>): boolean {
-  if (!useMaskottchen.getState().liste.length) return false
+  // Mitgelieferte Figuren ohne gezeichnete Posen zählen nicht (15.12.2026) – sonst stünde dieselbe Vorlage an jedem Baustein
+  if (!useMaskottchen.getState().liste.some((m) => !m.unveraendert)) return false
   if (typeof meta.illustrationen?.an === 'boolean') return meta.illustrationen.an
   return meta.grade <= illustrationenBisKlasse()
 }

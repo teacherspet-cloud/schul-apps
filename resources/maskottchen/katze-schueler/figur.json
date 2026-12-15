@@ -1,0 +1,10 @@
+{
+  "id": "katze-schueler",
+  "name": "Katze (Schüler)",
+  "beschreibung": "Ein junger getigerter Kater als Schüler: grau getigertes Fell, weiße Pfoten, bernsteinfarbene Augen. Orangefarbenes Sweatshirt, Jeans, Turnschuhe, dunkelblauer Rucksack.",
+  "quelle": "ki",
+  "angelegt": "2026-12-15T00:00:13.000Z",
+  "mitgeliefert": true,
+  "tier": "katze",
+  "rolle": "schueler"
+}

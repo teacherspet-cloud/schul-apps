@@ -122,7 +122,8 @@ export default function MaskottchenSettings({
         for (let i = 0; i < posen.length; i++) {
           if (k.signal.aborted) break
           k.melde(`Pose ${i + 1} von ${posen.length}: ${posen[i].label} …`, i + 1, posen.length + 1)
-          const roh = await k.bild(posePrompt(beschreibung, posen[i]))
+          // Mit der Vorlage als Referenzbild (15.12.2026): jede Pose zeigt dieselbe Figur
+          const roh = await k.bild(posePrompt(beschreibung, posen[i]), f.vorlage || undefined)
           const sauber = (await cleanImageBackground(roh)).dataUrl
           aktuell = await window.api.maskottchen.pose(f.id, posen[i].id, await handlich(sauber))
         }
@@ -201,6 +202,32 @@ export default function MaskottchenSettings({
     } finally {
       setLaeuft(null)
     }
+  }
+
+  /** Mitgelieferte Figur neu zeichnen (15.12.2026): nach ihrer Beschreibung, die bisherigen Posen fallen weg */
+  const vorlageNeu = (m: MaskottchenInfo): void => {
+    void starteAuftrag<MaskottchenInfo, MaskottchenInfo>({
+      moduleId: modul,
+      docId: `maskottchen-${m.id}`,
+      titel: m.name,
+      art: 'Vorlage neu zeichnen',
+      eingabe: m,
+      istOffen: () => true,
+      sperrt: false,
+      schluessel: `maskottchen-${m.id}:winkend`,
+      fehlerTitel: 'Die Vorlage konnte nicht gezeichnet werden',
+      arbeit: async (f, k) => {
+        k.melde('Die Bild-KI zeichnet die Vorlage …', 0, 1)
+        const roh = await k.bild(vorlagePrompt(f.beschreibung))
+        const vorlage = await handlich((await cleanImageBackground(roh)).dataUrl)
+        for (const p of Object.keys(f.posen)) await window.api.maskottchen.deletePose(f.id, p)
+        return window.api.maskottchen.save({ id: f.id, name: f.name, beschreibung: f.beschreibung, quelle: 'ki', vorlage })
+      },
+      abschluss: (f) => `Fertig – neue Vorlage für ${f.name}`,
+      ablegen: async () => {
+        setze(await window.api.maskottchen.list())
+      }
+    })
   }
 
   const loeschen = async (m: MaskottchenInfo): Promise<void> => {
@@ -355,9 +382,18 @@ export default function MaskottchenSettings({
                       </Button>
                     )}
                     {!schule && standardId === m.id && <IconStarFilled size={14} color="var(--mantine-color-yellow-6)" />}
-                    <Button size="compact-xs" variant="subtle" color="red" leftSection={<IconTrash size={12} />} onClick={() => void loeschen(m)}>
-                      Löschen
-                    </Button>
+                    {m.mitgeliefert && (
+                      <Tooltip label="Die Bild-KI zeichnet die Vorlage dieser Figur neu – danach passen Posen und Deckblätter dazu" multiline w={240}>
+                        <Button size="compact-xs" variant="subtle" leftSection={<IconSparkles size={12} />} onClick={() => vorlageNeu(m)}>
+                          Vorlage neu zeichnen
+                        </Button>
+                      </Tooltip>
+                    )}
+                    {!m.unveraendert && (
+                      <Button size="compact-xs" variant="subtle" color="red" leftSection={<IconTrash size={12} />} onClick={() => void loeschen(m)}>
+                        {m.mitgeliefert ? 'Zurücksetzen' : 'Löschen'}
+                      </Button>
+                    )}
                   </Group>
                 </Stack>
               </Group>

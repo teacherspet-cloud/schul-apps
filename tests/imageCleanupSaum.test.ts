@@ -82,8 +82,11 @@ describe('Knopf „Neongrün entfernen"', () => {
   it('findet Neongrün mitten im Bild und entfernt es, auch wenn der Rand weiß ist', async () => {
     const { neongruenImBild, neongruenKeyen } = await import('../src/renderer/src/shared/imageCleanup')
     const d = image(60, 60, (x, y) => (x > 20 && x < 40 && y > 20 && y < 40 ? [20, 235, 70] : x > 10 && x < 50 && y > 10 && y < 50 ? HAUT : [255, 255, 255]))
-    expect(cleanBackground(d)).toBe('none')
     expect(neongruenImBild(d).anteil).toBeGreaterThan(0.05)
+    // Seit 15.12.2026 nimmt schon das Freistellen nach der Bild-KI das Grün heraus (Befund: grüner Grund ohne grünen Rand)
+    const kopie = { ...d, data: new Uint8ClampedArray(d.data) }
+    expect(cleanBackground(kopie)).toBe('chroma')
+    expect(px(kopie, 30, 30)[3]).toBe(0)
     expect(neongruenKeyen(d)).toBe(true)
     expect(px(d, 30, 30)[3]).toBe(0)
     expect(px(d, 15, 15)).toEqual([...HAUT, 255])

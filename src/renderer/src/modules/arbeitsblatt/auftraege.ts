@@ -35,7 +35,7 @@ import type { AuftragsKontext } from '../../shared/auftraege'
 import { foxPrompt, themenbildPrompt } from './render/coverDesigns'
 import { STANDARD_KOPF } from './render/deckblatt'
 import { cleanImageBackground } from '../../shared/imageCleanup'
-import { tierPrompt } from './render/maskottchen'
+import { deckblattFigur, szenenAnfrage, szenenBildPrompt, tierPrompt } from './render/maskottchen'
 import { pruefeBlattNeu } from './generation/generate'
 import { repariereBausteine } from './generation/reparatur'
 import { systemPrompt, taskContext } from './generation/prompts'
@@ -464,13 +464,14 @@ export function folgeAnpassenAuftrag(worksheet: Worksheet, docId: string, blockI
  * Kontingent, und das Deckblatt steht auch mit der mitgelieferten Zeichnung.
  */
 export function maskottchenZeichnen(worksheet: Worksheet, docId: string): void {
-  const tier = worksheet.meta.coverMascot === 'tier'
+  const art = worksheet.meta.coverMascot ?? 'fuchs'
+  const tier = art === 'tier'
   const welches = worksheet.meta.coverAnimal ?? 'eule'
   void starteAuftrag({
     moduleId: 'arbeitsblatt',
     docId,
     titel: titelVon(worksheet),
-    art: tier ? 'Deckblatt-Tier zeichnen' : 'Deckblatt-Fuchs zeichnen',
+    art: 'Deckblatt-Maskottchen zeichnen',
     eingabe: worksheet,
     fortsetzen: { art: 'arbeitsblatt.maskottchen', args: [worksheet, docId] },
     istOffen: () => blattOffen(docId),
@@ -478,21 +479,44 @@ export function maskottchenZeichnen(worksheet: Worksheet, docId: string): void {
     schluessel: 'deckblatt-maskottchen',
     fehlerTitel: 'Das Bild konnte nicht erzeugt werden',
     arbeit: async (ws, k) => {
-      k.melde('Die Bild-KI zeichnet das Maskottchen …')
-      const roh = await k.bild(tier ? tierPrompt(welches, ws.meta.subjectLabel, ws.meta.topic) : foxPrompt(ws.meta.subjectLabel, ws.meta.topic))
-      // Neongrüner Grund (15.12.2026) → freigestellt; misslingt das, bleibt das Bild, wie es kam
+      /*
+       * Nach Vorlage (15.12.2026, Entscheidung der Lehrkraft): Die Text-KI entwirft die Szene zum Material (und wählt
+       * bei „passend zum Material" Lehrkraft, Schüler oder Schülerin), die Bild-KI zeichnet dieselbe Figur wie in der
+       * Vorlage – als Referenzbild. Ohne Vorlage (Figuren nicht geladen) wie bisher nur nach Beschreibung.
+       */
+      const rolleFest = ws.meta.coverRolle && ws.meta.coverRolle !== 'auto' ? ws.meta.coverRolle : undefined
+      k.melde('Die KI überlegt eine Szene zum Material …', 0, 2)
+      let szene = ''
+      let rolle = rolleFest ?? 'lehrkraft'
       try {
-        return (await cleanImageBackground(roh, 800)).dataUrl
-      } catch {
-        return roh
+        const v = await k.ai<{ rolle: string; szene: string }>(szenenAnfrage(ws, !rolleFest))
+        szene = String(v.szene ?? '').trim()
+        if (!rolleFest && (v.rolle === 'lehrkraft' || v.rolle === 'schueler' || v.rolle === 'schuelerin')) rolle = v.rolle
+      } catch (e) {
+        if (istAbbruch(e)) throw e
       }
+      const figur = deckblattFigur(ws.meta, art === 'figur' ? undefined : rolle)
+      k.melde('Die Bild-KI zeichnet das Maskottchen …', 1, 2)
+      const roh = figur
+        ? await k.bild(szenenBildPrompt(figur, szene || `passend zum Thema „${ws.meta.topic}"`), figur.vorlage || undefined)
+        : await k.bild(tier ? tierPrompt(welches, ws.meta.subjectLabel, ws.meta.topic) : foxPrompt(ws.meta.subjectLabel, ws.meta.topic))
+      // Neongrüner Grund → freigestellt; misslingt das, bleibt das Bild, wie es kam
+      let bild = roh
+      try {
+        bild = (await cleanImageBackground(roh, 800, { nachkeyen: true })).dataUrl
+      } catch {
+        // wie gekommen
+      }
+      return { bild, gezeichnet: { figurId: figur?.id ?? '', szene } }
     },
     abschluss: () => 'Fertig – auf dem Deckblatt übernommen',
-    ablegen: (bild, ws) =>
+    ablegen: (erg, ws) =>
       legeArbeitsblattAb(docId, ws, (aktuell) => ({
         ...aktuell,
         // Das Tier gehört zu der Art, die beim Start gewählt war – nicht zu einer inzwischen anderen
-        meta: tier ? { ...aktuell.meta, coverAnimal: welches, coverAnimalImage: bild } : { ...aktuell.meta, coverImage: bild }
+        meta: tier
+          ? { ...aktuell.meta, coverAnimal: welches, coverAnimalImage: erg.bild, coverGezeichnet: erg.gezeichnet }
+          : { ...aktuell.meta, coverImage: erg.bild, coverGezeichnet: erg.gezeichnet }
       }))
   })
 }

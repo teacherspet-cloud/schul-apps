@@ -1,0 +1,10 @@
+{
+  "id": "pinguin-schuelerin",
+  "name": "Pinguin (Schülerin)",
+  "beschreibung": "Eine junge Pinguin-Dame als Schülerin: schwarz-weißes Gefieder, orangefarbener Schnabel, rosa Haarschleife. Hellblaue Strickjacke, Rucksack in Lila.",
+  "quelle": "ki",
+  "angelegt": "2026-12-15T00:00:17.000Z",
+  "mitgeliefert": true,
+  "tier": "pinguin",
+  "rolle": "schuelerin"
+}

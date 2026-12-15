@@ -1,11 +1,29 @@
-import { useEffect, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
+import { RichEditor } from './RichEditor'
 import { texToSvg } from './math'
-import { Inline, parseRichText } from './parse'
-import { ohneTrennung } from '../silbentrennung'
+import { Inline, parseRichText, type Auszeichnung, type Ausrichtung } from './parse'
+import { DESIGN_FONTS } from '@shared/design'
 
 export const RICHTEXT_HELP = '**fett**   *kursiv*   $x^2$ Formel   $$…$$ abgesetzte Formel   \\ce{H2O} Chemie   „- " Aufzählung'
 
 type TextRenderer = (text: string) => React.ReactNode
+
+/** CSS-Name einer Schrift aus der Textleiste (Word-Name wie in DESIGN_FONTS) */
+export function schriftCss(name: string): string {
+  return DESIGN_FONTS.find((f) => f.word === name)?.value ?? `"${name}", sans-serif`
+}
+
+/** Farbe, Größe und Schrift eines Abschnitts (Textleiste, 15.12.2026) */
+export function angabenStil(a: Auszeichnung): React.CSSProperties | undefined {
+  if (!a.farbe && !a.groesse && !a.schrift) return undefined
+  return {
+    ...(a.farbe ? { color: a.farbe } : {}),
+    ...(a.groesse ? { fontSize: `${a.groesse}em` } : {}),
+    ...(a.schrift ? { fontFamily: schriftCss(a.schrift) } : {})
+  }
+}
+
+const ausrichtungStil = (a?: Ausrichtung): React.CSSProperties | undefined => (a ? { textAlign: a } : undefined)
 
 function InlineView({ inlines, renderText }: { inlines: Inline[]; renderText?: TextRenderer }): React.JSX.Element {
   return (
@@ -16,11 +34,21 @@ function InlineView({ inlines, renderText }: { inlines: Inline[]; renderText?: T
         }
         let node: React.ReactNode = renderText ? renderText(i.text) : i.text
         if (i.sup) node = <sup>{node}</sup>
+        if (i.sub) node = <sub>{node}</sub>
         if (i.underline) node = <u>{node}</u>
-        if (i.mark) node = <mark className="rt-mark">{node}</mark>
+        if (i.mark || i.hinter)
+          node = (
+            <mark className="rt-mark" style={i.hinter ? { background: i.hinter } : undefined}>
+              {node}
+            </mark>
+          )
         if (i.italic) node = <em>{node}</em>
         if (i.bold) node = <strong>{node}</strong>
-        return <span key={k}>{node}</span>
+        return (
+          <span key={k} style={angabenStil(i)}>
+            {node}
+          </span>
+        )
       })}
     </>
   )
@@ -82,7 +110,7 @@ export function RichTextView({
           )
         }
         return (
-          <p key={k} className="rt-p">
+          <p key={k} className="rt-p" style={ausrichtungStil(b.align)}>
             <InlineView inlines={b.inlines} renderText={renderText} />
           </p>
         )
@@ -92,7 +120,7 @@ export function RichTextView({
 }
 
 /**
- * Formatierter Text, der im Editor per Klick als Rohtext bearbeitet wird.
+ * Formatierter Text, der im Editor per Klick formatiert bearbeitet wird (seit 15.12.2026 mit Leiste, vorher Rohtext).
  * Im Druck erscheint immer nur die formatierte Ansicht.
  */
 export function RichText({
@@ -115,45 +143,26 @@ export function RichText({
   /** Abweichende Anzeige (z. B. mit Fußnotenmarken an den Worthilfen); bearbeitet wird `value` */
   anzeige?: string
 }): React.JSX.Element {
-  const [editing, setEditing] = useState(false)
-  const [draft, setDraft] = useState(value)
-  const ref = useRef<HTMLTextAreaElement>(null)
+  const [editing, setEditing] = useState<false | { x: number; y: number } | true>(false)
   // Mit der Maus angeklickt: Bearbeiten erst beim Loslassen – so bleibt eine gezogene Markierung stehen (Textauswahl-Menü)
   const zeiger = useRef(false)
   const gezeigt = anzeige ?? value
 
-  useEffect(() => setDraft(value), [value])
-  useEffect(() => {
-    const el = ref.current
-    if (editing && el) {
-      el.style.height = 'auto'
-      el.style.height = `${el.scrollHeight + 2}px`
-    }
-  }, [editing, draft])
-
   if (!editable || !onChange) return <RichTextView value={gezeigt} className={className} renderText={renderText} inline={inline} />
 
   if (editing) {
+    // Formatiert bearbeiten mit Leiste (15.12.2026) – statt des Rohtexts im Textfeld
     return (
-      <textarea
-        ref={ref}
-        className={`rt-editor ${className ?? ''}`}
-        value={draft}
-        autoFocus
-        spellCheck
-        title={RICHTEXT_HELP}
-        placeholder={RICHTEXT_HELP}
-        onChange={(e) => setDraft(ohneTrennung(e.currentTarget.value))}
-        onBlur={() => {
+      <RichEditor
+        value={value}
+        className={className}
+        inline={inline}
+        startPunkt={editing === true ? undefined : editing}
+        onFertig={(neu) => {
           setEditing(false)
-          if (draft !== value) onChange(draft)
+          if (neu !== value) onChange(neu)
         }}
-        onKeyDown={(e) => {
-          if (e.key === 'Escape') {
-            setDraft(value)
-            setEditing(false)
-          }
-        }}
+        onAbbruch={() => setEditing(false)}
       />
     )
   }
@@ -170,7 +179,7 @@ export function RichText({
         // Eine gezogene Markierung (z. B. für das Textauswahl-Menü) nicht durch das Bearbeiten verwerfen
         const auswahl = window.getSelection()
         if (auswahl && !auswahl.isCollapsed && e.currentTarget.contains(auswahl.anchorNode)) return
-        setEditing(true)
+        setEditing({ x: e.clientX, y: e.clientY })
       }}
       onFocus={() => {
         if (!zeiger.current) setEditing(true)

@@ -22,7 +22,9 @@ export type DeckblattKopf = 'verlag' | 'magazin' | 'themenbild' | 'band' | 'seit
 
 /** Kopf ohne eigene Wahl (15.12.2026, Entscheidung der Lehrkraft): das Verlagscover – auch für bestehende Blätter */
 export const STANDARD_KOPF: DeckblattKopf = 'verlag'
-export type DeckblattMaskottchen = 'fuchs' | 'tier' | 'fach' | 'bild' | 'keins'
+export type DeckblattMaskottchen = 'fuchs' | 'tier' | 'figur' | 'fach' | 'bild' | 'keins'
+/** Rolle der Figur (15.12.2026): passend zum Material (die KI wählt) oder fest */
+export type DeckblattRolle = 'auto' | 'lehrkraft' | 'schueler' | 'schuelerin'
 export type DeckblattTier = 'eule' | 'igel' | 'baer' | 'katze' | 'pinguin'
 export type DeckblattRahmen = 'schlicht' | 'polaroid'
 
@@ -63,9 +65,17 @@ export const DECKBLATT_KOEPFE: { value: DeckblattKopf; label: string }[] = [
 export const DECKBLATT_MASKOTTCHEN: { value: DeckblattMaskottchen; label: string }[] = [
   { value: 'fuchs', label: 'Fuchs' },
   { value: 'tier', label: 'Anderes Tier' },
+  { value: 'figur', label: 'Eigene Figur' },
   { value: 'fach', label: 'Fachsymbol' },
   { value: 'bild', label: 'Eigenes Bild' },
   { value: 'keins', label: 'Keins' }
+]
+
+export const DECKBLATT_ROLLEN: { value: DeckblattRolle; label: string }[] = [
+  { value: 'auto', label: 'Passend zum Material' },
+  { value: 'lehrkraft', label: 'Lehrkraft' },
+  { value: 'schueler', label: 'Schüler' },
+  { value: 'schuelerin', label: 'Schülerin' }
 ]
 
 export const DECKBLATT_TIERE: { value: DeckblattTier; label: string; prompt: string }[] = [

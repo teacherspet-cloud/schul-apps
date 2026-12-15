@@ -147,7 +147,8 @@ export interface AuftragsKontext {
   /** KI-Aufruf dieses Auftrags – mit Fortschritt, Warteplatz und Abbruch */
   ai: <T>(req: StructuredRequest) => Promise<T>
   /** KI-Bild als data:-URL (roh, noch nicht freigestellt) */
-  bild: (prompt: string) => Promise<string>
+  /** `referenz` (15.12.2026): Vorlagenbild der Figur (data:-Adresse) – dieselbe Figur in neuer Szene */
+  bild: (prompt: string, referenz?: string) => Promise<string>
   websuche: (auftrag: string) => Promise<Netzfund[]>
   /**
    * Zwischenstand melden. Mit `fertig`/`gesamt` wächst der Balken um die erledigten
@@ -744,7 +745,7 @@ export function starteAuftrag<I, E>(start: AuftragsStart<I, E>): Promise<E | nul
         },
         req
       ),
-    bild: (prompt) => anfrage('bild', (anfrageId) => window.api.ai.image(prompt, anfrageId)),
+    bild: (prompt, referenz) => anfrage('bild', (anfrageId) => window.api.ai.image(prompt, anfrageId, referenz)),
     websuche: (auftrag) => anfrage('websuche', (anfrageId) => window.api.ai.websuche(auftrag, anfrageId)),
     melde: (meldung, fertig, gesamt, abschnitt) => {
       if (signal.aborted) return

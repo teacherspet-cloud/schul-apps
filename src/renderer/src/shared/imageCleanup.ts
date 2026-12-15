@@ -315,6 +315,13 @@ export function cleanBackground(d: PixelData, options: Partial<ChromaOptions> & 
     chromaKey(d, info.key, { ...CHROMA_DEFAULTS, ...options })
     return 'chroma'
   }
+  /*
+   * Grünschirm ohne grünen Rand (15.12.2026, Befund „neongrüner Hintergrund in eigenen Bausteinen"): Die Bild-KI setzt das
+   * Motiv auf Neongrün, legt aber gelegentlich einen weißen Rand, eine Vignette oder eine Szene bis an den Bildrand darum –
+   * dann erkennt der Rand-Test nichts. Ist ein nennenswerter Teil des Bildes leuchtendes Neongrün (Laubgrün zählt nicht),
+   * wird es trotzdem herausgenommen.
+   */
+  if (info.kind === 'none' && neongruenImBild(d).anteil >= 0.03 && neongruenKeyen(d)) return 'chroma'
   return 'none'
 }
 

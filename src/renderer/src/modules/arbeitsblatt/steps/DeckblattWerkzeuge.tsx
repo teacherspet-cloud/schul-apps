@@ -18,6 +18,7 @@ import {
 import { IconFiles, IconPhotoPlus, IconRestore, IconSparkles } from '@tabler/icons-react'
 import { normalizeImage, notifyError, readFileAsDataUrl } from '../../../shared/util'
 import type { Worksheet } from '../model/types'
+import { useMaskottchen } from '../../../shared/maskottchenStore'
 import { COVER_DESIGNS, FACH_COVER_ID } from '../render/coverDesigns'
 import { deckblattLage, type DeckblattVorschau } from '../render/CoverPage'
 import {
@@ -25,6 +26,7 @@ import {
   DECKBLATT_KOEPFE,
   DECKBLATT_LAYOUTS,
   DECKBLATT_MASKOTTCHEN,
+  DECKBLATT_ROLLEN,
   DECKBLATT_TIERE,
   geltenderRahmen,
   istQuer,
@@ -32,6 +34,7 @@ import {
   type DeckblattKopf,
   type DeckblattLayout,
   type DeckblattMaskottchen,
+  type DeckblattRolle,
   type DeckblattTier
 } from '../render/deckblatt'
 
@@ -62,6 +65,8 @@ export function DeckblattWerkzeuge({
 }): React.JSX.Element {
   const m = ws.meta
   const maskottchen = m.coverMascot ?? 'fuchs'
+  // Eigene Figuren für „Eigene Figur" (15.12.2026): ohne die mitgelieferten Tiere, die stehen unter Fuchs/Anderes Tier
+  const figuren = useMaskottchen((z) => z.liste).filter((f) => !f.mitgeliefert)
   const layout = m.coverLayout ?? 'faecher'
   const { karten } = deckblattLage(m, vorschau.kandidaten)
   const eigen = Boolean(m.coverArrangement?.length)
@@ -146,8 +151,35 @@ export function DeckblattWerkzeuge({
             }
           />
         )}
+        {maskottchen === 'figur' && (
+          <Select
+            size="xs"
+            w={150}
+            label="Figur"
+            data={figuren.map((f) => ({ value: f.id, label: f.name }))}
+            value={m.coverFigurId ?? figuren[0]?.id ?? null}
+            placeholder="Keine Figur angelegt"
+            allowDeselect={false}
+            onChange={(v) => v && update((w) => ((w.meta.coverFigurId = v), delete w.meta.coverImage))}
+          />
+        )}
         {(maskottchen === 'fuchs' || maskottchen === 'tier') && (
-          <Tooltip label="Die Bild-KI zeichnet ein neues Maskottchen passend zu Fach und Thema – im Hintergrund, mit Kontingent" multiline w={260}>
+          <Select
+            size="xs"
+            w={170}
+            label="Als"
+            data={DECKBLATT_ROLLEN}
+            value={m.coverRolle ?? 'auto'}
+            allowDeselect={false}
+            onChange={(v) => v && update((w) => (w.meta.coverRolle = v as DeckblattRolle))}
+          />
+        )}
+        {(maskottchen === 'fuchs' || maskottchen === 'tier' || maskottchen === 'figur') && (
+          <Tooltip
+            label="Die KI denkt sich eine Szene zum Material aus und zeichnet die Figur nach ihrer Vorlage hinein – im Hintergrund, mit Kontingent"
+            multiline
+            w={260}
+          >
             <Button size="xs" variant="light" leftSection={<IconSparkles size={14} />} onClick={onZeichnen}>
               Neu zeichnen (KI)
             </Button>

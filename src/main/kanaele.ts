@@ -472,11 +472,11 @@ export function registriereKanaele(handle: Handle, u: Umgebung): void {
       return []
     }
   })
-  handle('ai:image', (prompt: string, id?: string) => {
+  handle('ai:image', (prompt: string, id?: string, referenz?: string) => {
     const anbieter = getSettings().ai.imageProvider
     merkeVerbrauch(anbieter, '', { bilder: 1 }, 'bild')
     return kiPlaetze
-      .platz(id, (signal) => generateImage(prompt, signal), 'bild')
+      .platz(id, (signal) => generateImage(prompt, signal, typeof referenz === 'string' && referenz.startsWith('data:image/') ? referenz : undefined), 'bild')
       .catch((e: unknown) => {
         const meldung = e instanceof Error ? e.message : String(e)
         if (!istAbbruch(e) && istLimit(meldung)) merkeLimit(anbieter, meldung, 'bild')
@@ -1004,7 +1004,7 @@ function textOptions(ai: AppSettings['ai']): AiStatus['textOptions'] {
  * Scheitert der eingestellte Weg (Abo ohne Bilder, Kontingent erschöpft …), übernimmt der nächste
  * eingerichtete (bildErsatz.ts, 03.10.2026).
  */
-async function generateImage(auftrag: string, signal?: AbortSignal): Promise<string> {
+async function generateImage(auftrag: string, signal?: AbortSignal, referenz?: string): Promise<string> {
   // Oberflächentests mit Attrappe: hinterlegtes Bild statt Bild-KI (nie im Betrieb)
   if (attrappeBild()) return attrappeBildErzeugen(auftrag)
   // Blickrichtung (21.10.2026): Bücher, Blätter, Bildschirme zeigen zur Person, nicht zur Kamera – für jeden Bildauftrag
@@ -1024,14 +1024,14 @@ async function generateImage(auftrag: string, signal?: AbortSignal): Promise<str
     wege,
     datenordnerKennung(),
     (w) => {
-      if (w.zugang === 'abo') return createCliProvider(w.provider).generateImage!(prompt, ai.subscriptionModels[w.provider], signal)
+      if (w.zugang === 'abo') return createCliProvider(w.provider).generateImage!(prompt, ai.subscriptionModels[w.provider], signal, referenz)
       if (w.provider === 'anthropic')
         return generateSvgImage(createProvider('anthropic'), erlaubteWahl({ anbieter: 'anthropic', modell: ai.textModels.anthropic }).modell, prompt, signal)
       const provider = createProvider(w.provider)
       if (!provider.generateImage) throw new Error('Dieser Anbieter kann keine Bilder erzeugen.')
       // Über den Schlüssel der Schule nur freigegebene Bildmodelle (22.10.2026, KI-Sicherheitsprüfung)
       const bildModell = erlaubteWahl({ anbieter: w.provider, modell: ai.imageModels[w.provider as 'openai' | 'google'], art: 'bild' }).modell
-      return provider.generateImage(prompt, bildModell, signal)
+      return provider.generateImage(prompt, bildModell, signal, referenz)
     },
     istAbbruch
   )

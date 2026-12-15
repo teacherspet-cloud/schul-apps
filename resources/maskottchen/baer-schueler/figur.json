@@ -1,0 +1,10 @@
+{
+  "id": "baer-schueler",
+  "name": "Bär (Schüler)",
+  "beschreibung": "Ein junger Braunbär als Schüler: braunes Fell, helle Schnauze. Gelber Kapuzenpullover, blaue Jeans, Turnschuhe, roter Rucksack.",
+  "quelle": "ki",
+  "angelegt": "2026-12-15T00:00:10.000Z",
+  "mitgeliefert": true,
+  "tier": "baer",
+  "rolle": "schueler"
+}

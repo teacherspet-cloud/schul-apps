@@ -1772,6 +1772,12 @@
   object-fit: cover;
   display: block;
 }
+/* Vorlage als Ganzfigur (15.12.2026): oberer Teil im Kreis, etwas Luft über dem Kopf */
+.ws-cover-fox.ws-cover-fox-ganz img {
+  object-position: 50% 0;
+  padding-top: 6%;
+  box-sizing: border-box;
+}
 .ws-cover-blurb {
   padding: 12mm 18mm 0;
   font-size: 13pt;

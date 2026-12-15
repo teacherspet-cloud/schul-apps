@@ -47,6 +47,8 @@ async function stelleFrei(liste: MaskottchenInfo[]): Promise<void> {
   freigestellt = true
   let geaendert = false
   for (const m of liste) {
+    // Mitgelieferte Figuren sind schon freigestellt – nicht ins Profil kopieren
+    if (m.unveraendert) continue
     try {
       for (const [pose, bild] of Object.entries(m.posen)) {
         const sauber = await cleanImageBackground(bild, 1200, { nachkeyen: true })
@@ -81,7 +83,8 @@ export const useMaskottchenZiel = create<{ ziel: { figurId: string; poseId: stri
 export function standardMaskottchen(): MaskottchenInfo | undefined {
   const { liste } = useMaskottchen.getState()
   const id = useAppSettings.getState().settings.illustrationen?.standardId
-  return liste.find((m) => m.id === id) ?? liste[0]
+  // Ohne Wahl: die erste eigene Figur, sonst der mitgelieferte Fuchs als Lehrer (15.12.2026)
+  return liste.find((m) => m.id === id) ?? liste.find((m) => !m.mitgeliefert) ?? liste.find((m) => m.id === 'fuchs-lehrkraft') ?? liste[0]
 }
 
 export function maskottchenById(id: string | undefined): MaskottchenInfo | undefined {

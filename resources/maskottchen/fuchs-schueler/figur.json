@@ -1,0 +1,10 @@
+{
+  "id": "fuchs-schueler",
+  "name": "Fuchs (Schüler)",
+  "beschreibung": "Ein junger Rotfuchs als Schüler (etwa 12 Jahre): orangerotes Fell, weiße Brust, dunkle Ohrspitzen, buschiger Schwanz. Dunkelblauer Kapuzenpullover, Jeans, weiße Turnschuhe, roter Rucksack über einer Schulter, neugieriges Lächeln.",
+  "quelle": "ki",
+  "angelegt": "2026-12-15T00:00:01.000Z",
+  "mitgeliefert": true,
+  "tier": "fuchs",
+  "rolle": "schueler"
+}

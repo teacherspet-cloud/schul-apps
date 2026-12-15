@@ -1,0 +1,10 @@
+{
+  "id": "eule-schuelerin",
+  "name": "Eule (Schülerin)",
+  "beschreibung": "Eine junge Eule als Schülerin: flauschiges braun-beiges Gefieder, große bernsteinfarbene Augen, kleine rote Schleife am Kopf. Hellblaues Kleid über Leggings, Turnschuhe, rosa Rucksack.",
+  "quelle": "ki",
+  "angelegt": "2026-12-15T00:00:05.000Z",
+  "mitgeliefert": true,
+  "tier": "eule",
+  "rolle": "schuelerin"
+}

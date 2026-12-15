@@ -1,4 +1,5 @@
-import { AlignmentType, IParagraphOptions, Paragraph, ParagraphChild, TextRun } from 'docx'
+import { AlignmentType, IParagraphOptions, Paragraph, ParagraphChild, ShadingType, TextRun } from 'docx'
+import type { Ausrichtung } from './parse'
 import { imageRun, RunOptions } from '../export/docxKit'
 import { texToSvg } from './math'
 import { Inline, parseRichText } from './parse'
@@ -20,6 +21,12 @@ export interface RichDocxOptions {
   hochgestellt?: (text: string) => ParagraphChild | undefined
 }
 
+const WORD_AUSRICHTUNG: Record<Ausrichtung, (typeof AlignmentType)[keyof typeof AlignmentType]> = {
+  center: AlignmentType.CENTER,
+  right: AlignmentType.RIGHT,
+  justify: AlignmentType.JUSTIFIED
+}
+
 /** Pixel pro ex bei einer Schriftgröße (ca. 0,45 em). */
 const exPx = (halfPoints: number): number => (halfPoints / 2) * (96 / 72) * 0.45
 
@@ -39,11 +46,16 @@ async function inlineRuns(inlines: Inline[], opts: RichDocxOptions): Promise<Par
           italics: i.italic || opts.run?.italics,
           // Textauswahl-Menü (01.10.2026): unterstrichen, gelb markiert, hochgestellte Fußnotenziffern
           ...(i.underline ? { underline: {} } : {}),
-          ...(i.mark ? { highlight: 'yellow' as const } : {}),
-          ...(i.sup ? { superScript: true } : {}),
-          color: opts.run?.color,
-          size: opts.size,
-          font: opts.run?.font
+          // Markerfarbe (15.12.2026): eigene Farbe als Schattierung, sonst das übliche Gelb
+          ...(i.hinter
+            ? { shading: { type: ShadingType.CLEAR, fill: i.hinter.slice(1).toUpperCase(), color: 'auto' } }
+            : i.mark
+            ? { highlight: 'yellow' as const }
+            : {}),
+          ...(i.sup ? { superScript: true } : i.sub ? { subScript: true } : {}),
+          color: i.farbe ? i.farbe.slice(1).toUpperCase() : opts.run?.color,
+          size: i.groesse ? Math.round(opts.size * i.groesse) : opts.size,
+          font: i.schrift ?? opts.run?.font
         })
       )
     } else {
@@ -68,7 +80,14 @@ export async function richTextToParagraphs(source: string, opts: RichDocxOptions
   const out: Paragraph[] = []
   for (const b of parseRichText(source)) {
     if (b.t === 'para') {
-      out.push(new Paragraph({ spacing: { after: 80 }, ...opts.paragraph, children: await inlineRuns(b.inlines, opts) }))
+      out.push(
+        new Paragraph({
+          spacing: { after: 80 },
+          ...opts.paragraph,
+          ...(b.align ? { alignment: WORD_AUSRICHTUNG[b.align] } : {}),
+          children: await inlineRuns(b.inlines, opts)
+        })
+      )
     } else if (b.t === 'math') {
       out.push(new Paragraph({ alignment: AlignmentType.CENTER, spacing: { before: 60, after: 100 }, children: [await mathImage(b.tex, true, opts)] }))
     } else {

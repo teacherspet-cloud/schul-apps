@@ -1,0 +1,10 @@
+{
+  "id": "igel-lehrkraft",
+  "name": "Igel (Lehrer)",
+  "beschreibung": "Ein Igel als Lehrer: braune Stacheln, helles Gesicht mit Knopfnase. Kariertes Hemd in Blau-Weiß, rote Fliege, braune Cordhose. Hält ein Stück Kreide und ein Buch.",
+  "quelle": "ki",
+  "angelegt": "2026-12-15T00:00:06.000Z",
+  "mitgeliefert": true,
+  "tier": "igel",
+  "rolle": "lehrkraft"
+}

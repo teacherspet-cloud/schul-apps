@@ -1,0 +1,10 @@
+{
+  "id": "pinguin-schueler",
+  "name": "Pinguin (Schüler)",
+  "beschreibung": "Ein junger Pinguin als Schüler: flauschiges grau-weißes Gefieder, orangefarbener Schnabel. Rote Mütze, blauer Schal, gelber Rucksack.",
+  "quelle": "ki",
+  "angelegt": "2026-12-15T00:00:16.000Z",
+  "mitgeliefert": true,
+  "tier": "pinguin",
+  "rolle": "schueler"
+}

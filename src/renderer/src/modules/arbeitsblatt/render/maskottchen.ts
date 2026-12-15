@@ -13,6 +13,12 @@
 import type { WorksheetMeta } from '../model/types'
 import { DECKBLATT_TIERE, type DeckblattTier } from './deckblatt'
 import { foxPlaceholder, tierMaskottchenPrompt } from './coverDesigns'
+import { useMaskottchen } from '../../../shared/maskottchenStore'
+import type { MaskottchenInfo, MaskottchenRolle } from '@shared/maskottchen'
+import { HINTERGRUND_GRUEN } from '@shared/maskottchen'
+import { plainText } from '../../../shared/richtext/parse'
+import type { StructuredRequest } from '@shared/types'
+import type { Worksheet } from '../model/types'
 
 const alsUrl = (svg: string): string => `data:image/svg+xml;base64,${btoa(unescape(encodeURIComponent(svg)))}`
 
@@ -128,9 +134,12 @@ export function maskottchenBild(meta: WorksheetMeta, dark: string, mid: string):
     case 'fach':
       return fachSymbol(meta.subjectId, dark, mid)
     case 'tier':
-      return meta.coverAnimalImage || tierPlaceholder(meta.coverAnimal ?? 'eule', dark, mid)
+      return meta.coverAnimalImage || deckblattFigur(meta)?.vorlage || tierPlaceholder(meta.coverAnimal ?? 'eule', dark, mid)
+    case 'figur':
+      return meta.coverImage || deckblattFigur(meta)?.vorlage || foxPlaceholder(dark, mid)
     default:
-      return meta.coverImage || foxPlaceholder(dark, mid)
+      // Vor der KI-Zeichnung die Vorlage der Figur (15.12.2026), ohne geladene Figuren die mitgelieferte Zeichnung
+      return meta.coverImage || deckblattFigur(meta)?.vorlage || foxPlaceholder(dark, mid)
   }
 }
 
@@ -138,4 +147,92 @@ export function maskottchenBild(meta: WorksheetMeta, dark: string, mid: string):
 export function tierPrompt(tier: DeckblattTier, subject: string, topic: string): string {
   const wer = DECKBLATT_TIERE.find((t) => t.value === tier)?.prompt ?? 'ein freundliches Tier'
   return tierMaskottchenPrompt(wer, subject, topic)
+}
+
+/** Kennung der mitgelieferten Figur: Tier und Rolle (resources/maskottchen/<tier>-<rolle>) */
+export const figurKennung = (tier: string, rolle: MaskottchenRolle): string => `${tier}-${rolle}`
+
+/** Tier des Deckblatts – Fuchs oder das gewählte andere Tier */
+export const deckblattTier = (meta: WorksheetMeta): string => ((meta.coverMascot ?? 'fuchs') === 'tier' ? meta.coverAnimal ?? 'eule' : 'fuchs')
+
+/**
+ * Figur des Deckblatts aus der Sammlung (15.12.2026): die eigene Figur, sonst Tier + Rolle (fest gewählt, sonst die
+ * zuletzt gezeichnete, sonst Lehrkraft). Ohne geladene Figur `undefined` – dann zeigt das Deckblatt die Zeichnung.
+ */
+export function deckblattFigur(meta: WorksheetMeta, rolle?: MaskottchenRolle): MaskottchenInfo | undefined {
+  const liste = useMaskottchen.getState().liste
+  if ((meta.coverMascot ?? 'fuchs') === 'figur') return liste.find((m) => m.id === meta.coverFigurId) ?? liste[0]
+  const r = rolle ?? (meta.coverRolle && meta.coverRolle !== 'auto' ? meta.coverRolle : undefined)
+  const gezeichnet = meta.coverGezeichnet?.figurId
+  const id = r
+    ? figurKennung(deckblattTier(meta), r)
+    : gezeichnet?.startsWith(`${deckblattTier(meta)}-`)
+    ? gezeichnet
+    : figurKennung(deckblattTier(meta), 'lehrkraft')
+  return liste.find((m) => m.id === id)
+}
+
+/**
+ * Szene für das Maskottchen dieses Materials (15.12.2026, Entscheidung der Lehrkraft): Die Text-KI liest Titel,
+ * Thema, Materialien und Aufgaben und schlägt Rolle (bei „passend zum Material") und eine kurze Szene vor –
+ * Handlung, Gegenstände, ergänzende Kleidung. Die Bild-KI zeichnet sie danach mit der Vorlage als Referenzbild.
+ */
+export function szenenAnfrage(ws: Worksheet, rolleFrei: boolean): StructuredRequest {
+  const m = ws.meta
+  const bloecke = ws.sheets.flatMap((s) => s.blocks)
+  const materialien = bloecke
+    .filter((b) => b.type === 'text')
+    .map((b) => plainText((b as { title?: string }).title ?? '').trim())
+    .filter(Boolean)
+    .slice(0, 6)
+  const aufgaben = bloecke
+    .filter((b) => b.type === 'task')
+    .map((b) =>
+      plainText((b as { instruction?: string }).instruction ?? '')
+        .trim()
+        .slice(0, 160)
+    )
+    .filter(Boolean)
+    .slice(0, 8)
+  return {
+    system: [
+      'Du entwirfst die Szene für das Maskottchen auf dem Deckblatt eines Unterrichtsmaterials. Das Maskottchen ist ein vermenschlichtes Tier (als Lehrkraft, Schüler oder Schülerin), das in einem runden Ausschnitt neben dem Titel steht.',
+      'Die Szene soll thematisch, in der Handlung und visuell genau zu DIESEM Material passen: Was tut die Figur, welche ein bis zwei Gegenstände hält oder benutzt sie, welches Kleidungsstück oder Accessoire kommt passend dazu (die Grundkleidung der Vorlage bleibt)?',
+      'Regeln: nur Halbfigur, Gesicht gut sichtbar, kein ausgearbeiteter Hintergrund (die Figur wird freigestellt); keine Schrift, keine Buchstaben oder Zahlen auf Gegenständen; keine echten Personen, Marken, Logos oder Figuren aus Filmen und Büchern (ein Film-Thema zeigt z. B. Filmklappe, Popcorn, Notizblock – nicht den Film selbst); nichts Gewalttätiges oder Gruseliges; positiv und motivierend.',
+      rolleFrei
+        ? 'Wähle die Rolle: „lehrkraft", wenn die Figur erklärt, vorführt oder anleitet; „schueler" bzw. „schuelerin", wenn sie selbst übt, liest, schreibt oder entdeckt – wie Lernende mit dem Material. Wechsle bei Lern- und Übungsmaterial ruhig zu den Lernenden.'
+        : 'Die Rolle ist vorgegeben; gib sie unverändert zurück.',
+      'Schreibe die Szene auf Deutsch in ein bis zwei Sätzen, konkret und zeichenbar.'
+    ].join(' '),
+    user: [
+      `Titel: ${plainText(m.title)}`,
+      `Fach: ${m.subjectLabel}; Thema: ${m.topic}; Jahrgang ${m.grade}`,
+      m.learningGoals ? `Lernziele: ${m.learningGoals.slice(0, 400)}` : '',
+      materialien.length ? `Materialien: ${materialien.join(' | ')}` : '',
+      aufgaben.length ? `Aufgaben: ${aufgaben.join(' | ')}` : ''
+    ]
+      .filter(Boolean)
+      .join('\n'),
+    schemaName: 'maskottchen_szene',
+    schema: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['rolle', 'szene'],
+      properties: { rolle: { type: 'string', enum: ['lehrkraft', 'schueler', 'schuelerin'] }, szene: { type: 'string' } }
+    },
+    sparsam: true
+  }
+}
+
+/** Bildauftrag: dieselbe Figur wie in der Vorlage, in der Szene des Materials */
+export function szenenBildPrompt(figur: MaskottchenInfo | undefined, szene: string): string {
+  return [
+    figur
+      ? `Maskottchen für das Deckblatt, GENAU diese Figur (wie im Vorlagenbild): ${figur.beschreibung}`
+      : 'Maskottchen für das Deckblatt: ein vermenschlichter Fuchs als Lehrer.',
+    `Szene: ${szene}`,
+    'Halbfigur bis zur Hüfte, Gesicht und Hände gut sichtbar, mittig mit etwas Rand – passt in einen runden Ausschnitt. Derselbe Zeichenstil, dieselben Farben, Proportionen und Merkmale wie die Vorlage.',
+    HINTERGRUND_GRUEN,
+    'Ohne Text, keine realen Personen, keine Marken.'
+  ].join(' ')
 }

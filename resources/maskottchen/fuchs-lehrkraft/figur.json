@@ -1,0 +1,10 @@
+{
+  "id": "fuchs-lehrkraft",
+  "name": "Fuchs (Lehrer)",
+  "beschreibung": "Ein Rotfuchs als Lehrer: orangerotes Fell, weiße Brust und Schnauzenspitze, dunkle Ohrspitzen und Pfoten, buschiger Schwanz mit weißer Spitze. Runde Brille, hellblaues Hemd mit hochgekrempelten Ärmeln, senfgelber Pullunder, dunkelblaue Stoffhose, braune Schuhe. Hält ein Buch unter dem Arm, die andere Pfote einladend erhoben.",
+  "quelle": "ki",
+  "angelegt": "2026-12-15T00:00:00.000Z",
+  "mitgeliefert": true,
+  "tier": "fuchs",
+  "rolle": "lehrkraft"
+}

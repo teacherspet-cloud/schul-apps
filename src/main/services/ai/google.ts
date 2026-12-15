@@ -86,7 +86,7 @@ export class GoogleProvider implements AiProvider {
     }
   }
 
-  async generateImage(prompt: string, model: string, signal?: AbortSignal): Promise<string> {
+  async generateImage(prompt: string, model: string, signal?: AbortSignal, referenz?: string): Promise<string> {
     try {
       if (model.startsWith('imagen')) {
         const res = await this.client.models.generateImages({ model, prompt, config: { numberOfImages: 1, abortSignal: signal } })
@@ -97,7 +97,15 @@ export class GoogleProvider implements AiProvider {
       // Gemini-Bildmodelle liefern das Bild als Teil einer normalen Antwort
       const res = await this.client.models.generateContent({
         model,
-        contents: prompt,
+        // Mit Vorlage (15.12.2026): Referenzbild als erster Teil, dann der Auftrag
+        contents: referenz
+          ? [
+              {
+                role: 'user',
+                parts: [{ inlineData: { mimeType: /^data:([^;]+)/.exec(referenz)?.[1] ?? 'image/png', data: referenz.split(',')[1] ?? '' } }, { text: prompt }]
+              }
+            ]
+          : prompt,
         config: { responseModalities: ['IMAGE', 'TEXT'], abortSignal: signal }
       })
       const part = res.candidates?.[0]?.content?.parts?.find((p) => p.inlineData?.data)

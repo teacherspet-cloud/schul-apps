@@ -1,0 +1,10 @@
+{
+  "id": "katze-lehrkraft",
+  "name": "Katze (Lehrerin)",
+  "beschreibung": "Eine getigerte Katze als Lehrerin: grau-silbern getigertes Fell, weiße Brust, bernsteinfarbene Augen. Dunkelblauer Blazer, weiße Bluse, karierter Rock, flache Schuhe. Hält einen Stapel Hefte.",
+  "quelle": "ki",
+  "angelegt": "2026-12-15T00:00:12.000Z",
+  "mitgeliefert": true,
+  "tier": "katze",
+  "rolle": "lehrkraft"
+}

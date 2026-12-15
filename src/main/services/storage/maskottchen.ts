@@ -6,11 +6,12 @@
  * 26.09.2026 die ersten beiden Figuren abgelegt) werden beim Lesen in Ordner überführt.
  */
 import { app } from 'electron'
-import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'fs'
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'fs'
 import { writeAtomic } from './atomar'
 import { join } from 'path'
 import type { MaskottchenInfo, MaskottchenMeta } from '../../../shared/maskottchen'
 import { aufServer, nurAdmin } from '../rolle'
+import { resourcePath } from './paths'
 
 /*
  * Maskottchen der Schule (06.10.2026, Wunsch der Lehrkraft): „Verschiebe dies auf die Verwaltung des Servers mit der
@@ -78,7 +79,40 @@ function migriere(): void {
 }
 
 function leseFigur(id: string, schule = false): MaskottchenInfo | null {
-  const ordner = join(dir(schule), id)
+  const info = leseFigurAus(join(dir(schule), id), id)
+  return info && schule ? { ...info, schule: true } : info
+}
+
+/**
+ * Mitgelieferte Figuren (15.12.2026, Entscheidung der Lehrkraft): Fuchs, Eule, Igel, Bär, Katze, Pinguin je als
+ * Lehrkraft, Schüler und Schülerin – Vorlagen aus der Bild-KI, freigestellt, unter resources/maskottchen/<id>/. Eine
+ * eigene Figur gleicher Kennung (neu gezeichnet, mit Posen) hat Vorrang; Löschen holt die mitgelieferte zurück.
+ */
+function mitgeliefertOrdner(): string {
+  return resourcePath('maskottchen')
+}
+export function mitgelieferteFiguren(): MaskottchenInfo[] {
+  const root = mitgeliefertOrdner()
+  if (!existsSync(root)) return []
+  return readdirSync(root)
+    .filter((f) => statSync(join(root, f)).isDirectory())
+    .map((id) => leseFigurAus(join(root, id), id))
+    .filter((m): m is MaskottchenInfo => Boolean(m))
+    .map((m) => ({ ...m, mitgeliefert: true, unveraendert: true }))
+}
+
+/** Mitgelieferte Figur ins eigene Profil übernehmen, bevor eine Pose oder neue Vorlage dazukommt */
+function uebernimmMitgelieferte(id: string): void {
+  const eigen = join(dir(), id)
+  const quelle = join(mitgeliefertOrdner(), id)
+  if (existsSync(join(eigen, 'figur.json')) || !existsSync(join(quelle, 'figur.json'))) return
+  mkdirSync(eigen, { recursive: true })
+  const meta = JSON.parse(readFileSync(join(quelle, 'figur.json'), 'utf8')) as MaskottchenMeta
+  writeAtomic(join(eigen, 'figur.json'), JSON.stringify({ ...meta, mitgeliefert: true }, null, 2))
+  copyFileSync(join(quelle, 'vorlage.png'), join(eigen, 'vorlage.png'))
+}
+
+function leseFigurAus(ordner: string, id: string): MaskottchenInfo | null {
   const metaDatei = join(ordner, 'figur.json')
   if (!existsSync(metaDatei)) return null
   const meta = JSON.parse(readFileSync(metaDatei, 'utf8')) as MaskottchenMeta
@@ -88,7 +122,7 @@ function leseFigur(id: string, schule = false): MaskottchenInfo | null {
     posen[f.slice(0, -4)] = pngDataUrl(join(ordner, f))
   }
   const vorlage = existsSync(join(ordner, 'vorlage.png')) ? pngDataUrl(join(ordner, 'vorlage.png')) : (posen.winkend ?? '')
-  return { ...meta, id, vorlage, posen, ...(schule ? { schule: true } : {}) }
+  return { ...meta, id, vorlage, posen }
 }
 
 function figurenIn(schule: boolean): MaskottchenInfo[] {
@@ -109,14 +143,17 @@ export function schulMaskottchen(): MaskottchenInfo[] {
 export function listMaskottchen(): MaskottchenInfo[] {
   migriere()
   const eigene = figurenIn(false)
-  if (!aufServer()) return eigene
   const ids = new Set(eigene.map((m) => m.id))
-  return [...figurenIn(true).filter((m) => !ids.has(m.id)), ...eigene]
+  const schule = aufServer() ? figurenIn(true).filter((m) => !ids.has(m.id)) : []
+  for (const m of schule) ids.add(m.id)
+  // Mitgelieferte zuletzt: Wer schon eigene Figuren hat, behält seine Standardfigur (erste der Liste)
+  return [...schule, ...eigene, ...mitgelieferteFiguren().filter((m) => !ids.has(m.id))]
 }
 
 /** Figur anlegen oder Vorlage/Angaben ersetzen. */
 export function saveMaskottchen(eingabe: { id: string; name: string; beschreibung: string; quelle: 'ki' | 'upload'; vorlage?: string; schule?: boolean }): MaskottchenInfo {
   const id = sicher(eingabe.id)
+  if (eingabe.schule !== true) uebernimmMitgelieferte(id)
   // Neue Figur der Schule (Verwaltung) oder Änderung an einer bestehenden der Schule
   const schule = aufServer() && (eingabe.schule === true ? (nurAdmin('Die Maskottchen der Schule'), true) : bereichVon(id))
   const ordner = join(dir(schule), id)
@@ -127,7 +164,9 @@ export function saveMaskottchen(eingabe: { id: string; name: string; beschreibun
     name: eingabe.name.trim() || vorhanden?.name || id,
     beschreibung: eingabe.beschreibung.trim(),
     quelle: eingabe.quelle,
-    angelegt: vorhanden?.angelegt ?? new Date().toISOString()
+    angelegt: vorhanden?.angelegt ?? new Date().toISOString(),
+    // Herkunft mitgelieferter Figuren bleibt (Deckblatt wählt nach Tier und Rolle)
+    ...(vorhanden?.mitgeliefert ? { mitgeliefert: true, tier: vorhanden.tier, rolle: vorhanden.rolle } : {})
   }
   writeAtomic(join(ordner, 'figur.json'), JSON.stringify(meta, null, 2))
   if (eingabe.vorlage) writeAtomic(join(ordner, 'vorlage.png'), dataUrlBytes(eingabe.vorlage))
@@ -139,6 +178,7 @@ export function saveMaskottchen(eingabe: { id: string; name: string; beschreibun
 export function savePose(id: string, pose: string, dataUrl: string): MaskottchenInfo {
   const k = sicher(id)
   const p = sicher(pose)
+  uebernimmMitgelieferte(k)
   const schule = bereichVon(k)
   const ordner = join(dir(schule), k)
   if (!existsSync(join(ordner, 'figur.json'))) throw new Error('Die Figur gibt es nicht.')

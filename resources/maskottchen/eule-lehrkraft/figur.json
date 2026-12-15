@@ -1,0 +1,10 @@
+{
+  "id": "eule-lehrkraft",
+  "name": "Eule (Lehrerin)",
+  "beschreibung": "Eine Waldkauz-Eule als Lehrerin: braun-beiges gemustertes Gefieder, große bernsteinfarbene Augen, Federohren. Kleine Lesebrille auf dem Schnabel, weinrote Strickjacke, cremefarbene Bluse, gemustertes Halstuch. Hält einen Zeigestab.",
+  "quelle": "ki",
+  "angelegt": "2026-12-15T00:00:03.000Z",
+  "mitgeliefert": true,
+  "tier": "eule",
+  "rolle": "lehrkraft"
+}

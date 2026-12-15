@@ -1,0 +1,10 @@
+{
+  "id": "igel-schueler",
+  "name": "Igel (Schüler)",
+  "beschreibung": "Ein junger Igel als Schüler: braune Stacheln, helles Gesicht. Rotes T-Shirt, Jeans, Turnschuhe, blauer Rucksack, verschmitztes Lächeln.",
+  "quelle": "ki",
+  "angelegt": "2026-12-15T00:00:07.000Z",
+  "mitgeliefert": true,
+  "tier": "igel",
+  "rolle": "schueler"
+}

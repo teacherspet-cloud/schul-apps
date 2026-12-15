@@ -12,7 +12,7 @@
  *     der Sprache, Zeilenangabe),
  *   - die Sprache der Erklärungen (Deutsch oder einsprachig in der Zielsprache).
  */
-import { emphasisAbschnitte, formelStellen, type Auszeichnung } from '../../../shared/richtext/parse'
+import { emphasisAbschnitte, formelStellen, schreibeLaeufe, type Auszeichnung } from '../../../shared/richtext/parse'
 import { operatorSatz, type OperatorAnrede } from '@shared/operatoren/satzbau'
 import type { Listensprache } from '@shared/operatoren/typen'
 import { CEFR_SCALE, type CefrLevel } from '@shared/types'
@@ -148,8 +148,7 @@ export function auslassen(block: TextBlock, a: TextAuswahl): void {
 // ---------- Formatieren
 
 export type Formatierung = 'fett' | 'kursiv' | 'unterstrichen' | 'markiert'
-const FLAG: Record<Formatierung, keyof Auszeichnung> = { fett: 'bold', kursiv: 'italic', unterstrichen: 'underline', markiert: 'mark' }
-const MARKE: Record<keyof Auszeichnung, string> = { bold: '**', italic: '*', underline: '++', mark: '==', sup: '' }
+const FLAG: Record<Formatierung, 'bold' | 'italic' | 'underline' | 'mark'> = { fett: 'bold', kursiv: 'italic', unterstrichen: 'underline', markiert: 'mark' }
 
 /**
  * Eine Auszeichnung für [von, bis) eines Absatzes setzen – oder entfernen, wenn alles Markierte
@@ -188,30 +187,9 @@ export function formatiereAbsatz(absatz: string, von: number, bis: number, art: 
     .join('')
 }
 
-/** Zeichen mit Auszeichnung wieder als Textformat schreiben; Leerraum steht außerhalb der Marken */
+/** Zeichen mit Auszeichnung wieder als Textformat schreiben – alle Auszeichnungen bleiben (auch hochgestellt, Farbe …) */
 function auszeichnen(zs: { c: string; f: Auszeichnung }[]): string {
-  const ARTEN: (keyof Auszeichnung)[] = ['bold', 'italic', 'underline', 'mark']
-  // Läufe gleicher Auszeichnung; Leerraum am Rand eines Laufs gehört nach außen
-  const laeufe: { text: string; f: Auszeichnung }[] = []
-  for (const z of zs) {
-    const f: Auszeichnung = {}
-    for (const a of ARTEN) if (z.f[a]) f[a] = true
-    const letzter = laeufe[laeufe.length - 1]
-    if (letzter && ARTEN.every((a) => !!letzter.f[a] === !!f[a])) letzter.text += z.c
-    else laeufe.push({ text: z.c, f })
-  }
-  return laeufe
-    .map((l) => {
-      const offen = ARTEN.filter((a) => l.f[a])
-      if (!offen.length) return l.text
-      const m = /^(\s*)([\s\S]*?)(\s*)$/.exec(l.text)!
-      if (!m[2]) return l.text
-      return `${m[1]}${offen.map((a) => MARKE[a]).join('')}${m[2]}${[...offen]
-        .reverse()
-        .map((a) => MARKE[a])
-        .join('')}${m[3]}`
-    })
-    .join('')
+  return schreibeLaeufe(zs.map((z) => ({ text: z.c, f: z.f })))
 }
 
 /** Formatieren über die Markierung (auch über mehrere Absätze) */

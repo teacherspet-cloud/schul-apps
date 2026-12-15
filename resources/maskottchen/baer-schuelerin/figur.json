@@ -1,0 +1,10 @@
+{
+  "id": "baer-schuelerin",
+  "name": "Bär (Schülerin)",
+  "beschreibung": "Eine junge Bärin als Schülerin: braunes Fell, helle Schnauze, zwei kleine Haargummis an den Ohren. Rote Strickjacke über weißem Shirt, Jeans, Turnschuhe, blauer Rucksack.",
+  "quelle": "ki",
+  "angelegt": "2026-12-15T00:00:11.000Z",
+  "mitgeliefert": true,
+  "tier": "baer",
+  "rolle": "schuelerin"
+}

@@ -1,0 +1,10 @@
+{
+  "id": "eule-schueler",
+  "name": "Eule (Schüler)",
+  "beschreibung": "Ein junger Waldkauz als Schüler: flauschiges braun-beiges Gefieder, große bernsteinfarbene Augen. Gelbes Poloshirt, blaue Shorts, Turnschuhe, orangefarbener Rucksack.",
+  "quelle": "ki",
+  "angelegt": "2026-12-15T00:00:04.000Z",
+  "mitgeliefert": true,
+  "tier": "eule",
+  "rolle": "schueler"
+}

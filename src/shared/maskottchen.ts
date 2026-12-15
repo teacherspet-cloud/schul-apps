@@ -56,7 +56,16 @@ export interface MaskottchenMeta {
   beschreibung: string
   quelle: 'ki' | 'upload'
   angelegt: string
+  /** Mitgeliefert (15.12.2026, resources/maskottchen) – bzw. eine daraus übernommene eigene Fassung */
+  mitgeliefert?: boolean
+  /** Unveränderte mitgelieferte Figur (nicht im Profil) – nicht löschbar; Löschen einer übernommenen holt sie zurück */
+  unveraendert?: boolean
+  /** Mitgelieferte Figuren: Tier und Rolle – das Deckblatt wählt danach */
+  tier?: string
+  rolle?: MaskottchenRolle
 }
+
+export type MaskottchenRolle = 'lehrkraft' | 'schueler' | 'schuelerin'
 
 /** Figur mit Bildern als data:-Adressen – so hält sie die Oberfläche vor. */
 export interface MaskottchenInfo extends MaskottchenMeta {
@@ -77,7 +86,7 @@ export interface MaskottchenInfo extends MaskottchenMeta {
  */
 export const MASKOTTCHEN_KEY_GREEN = '#00b140'
 
-const HINTERGRUND_GRUEN = `Einfarbiger, flächiger neongrüner Hintergrund (genau ${MASKOTTCHEN_KEY_GREEN}, Chroma-Key-Grün) bis zum Bildrand, ohne Schatten, ohne Verlauf, ohne Rahmen; die Figur selbst enthält dieses Neongrün nicht. Ohne Text und ohne Schrift im Bild.`
+export const HINTERGRUND_GRUEN = `Einfarbiger, flächiger neongrüner Hintergrund (genau ${MASKOTTCHEN_KEY_GREEN}, Chroma-Key-Grün) bis zum Bildrand, ohne Schatten, ohne Verlauf, ohne Rahmen; die Figur selbst enthält dieses Neongrün nicht. Ohne Text und ohne Schrift im Bild.`
 
 /** Vorschlag der Bild-KI für eine Pose – ein Bild je Anfrage. */
 export function posePrompt(beschreibung: string, pose: MaskottchenPose): string {

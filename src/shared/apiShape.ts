@@ -330,7 +330,8 @@ export function buildApi(call: Call, extras: ApiExtras) {
       },
       /** Sucht im offenen Netz nach Fundstellen; leere Liste, wenn der Anbieter das nicht kann */
       websuche: (auftrag: string, anfrageId?: string) => call<Netzfund[]>('ai:websuche', auftrag, anfrageId),
-      image: (prompt: string, anfrageId?: string) => call<string>('ai:image', prompt, anfrageId),
+      // Referenzbild (15.12.2026): Vorlage einer Figur als data:-Adresse – dieselbe Figur in neuer Szene
+      image: (prompt: string, anfrageId?: string, referenz?: string) => call<string>('ai:image', prompt, anfrageId, ...(referenz ? [referenz] : [])),
       /**
        * Bricht eine laufende oder wartende Anfrage ab (Kennung = `progressId` bzw. `anfrageId`).
        * Die Anfrage endet dann mit der Abbruchmeldung aus @shared/abbruch – kein Fehler.

@@ -396,23 +396,28 @@ export class CodexCliProvider implements AiProvider {
    * erst mit dem sparsamsten Modell der Liste (`sparModellCodex`); liefert es kein Bild, ohne abgelehnt oder begrenzt zu
    * sein, einmal mit dem Standard – und dieser Weg gilt dann für den Rest des Tages.
    */
-  async generateImage(prompt: string, _model?: string, signal?: AbortSignal): Promise<string> {
+  async generateImage(prompt: string, _model?: string, signal?: AbortSignal, referenz?: string): Promise<string> {
     const spar = sparOhneBildBis > Date.now() ? null : sparModellCodex()
-    if (!spar) return this.bildLauf(prompt, undefined, signal)
+    if (!spar) return this.bildLauf(prompt, undefined, signal, referenz)
     try {
-      return await this.bildLauf(prompt, spar, signal)
+      return await this.bildLauf(prompt, spar, signal, referenz)
     } catch (e) {
       const m = e instanceof Error ? e.message : String(e)
       if (signal?.aborted || e instanceof AbbruchFehler || m.startsWith(BILD_BLOCKIERT) || /nutzungsgrenze|nicht mit einem ChatGPT-Konto/i.test(m)) throw e
       sparOhneBildBis = Date.now() + 24 * 60 * 60 * 1000
       protokolliere('warnung', 'bild', `Sparsames Modell ${spar} lieferte kein Bild – heute mit dem Standardmodell: ${m.slice(0, 200)}`)
-      return this.bildLauf(prompt, undefined, signal)
+      return this.bildLauf(prompt, undefined, signal, referenz)
     }
   }
 
-  private bildLauf(prompt: string, modell: string | undefined, signal?: AbortSignal): Promise<string> {
+  private bildLauf(prompt: string, modell: string | undefined, signal?: AbortSignal, referenz?: string): Promise<string> {
     return withWorkDir(async (cwd) => {
-      const text = `Erzeuge mit deinem Bildgenerierungswerkzeug genau ein Bild nach dieser Beschreibung:\n\n${prompt}\n\n${IMAGE_ONLY}`
+      // Mit Vorlage (15.12.2026): Das Bild liegt im Arbeitsordner und geht mit --image an Codex
+      const vorlage = referenz ? join(cwd, `vorlage.${/^data:image\/(\w+)/.exec(referenz)?.[1] === 'jpeg' ? 'jpg' : 'png'}`) : null
+      if (vorlage && referenz) writeFileSync(vorlage, Buffer.from(referenz.split(',')[1] ?? '', 'base64'))
+      const text = vorlage
+        ? `Erzeuge mit deinem Bildgenerierungswerkzeug genau ein Bild nach dieser Beschreibung. Das beigefügte Bild ist die VORLAGE der Figur: Zeichne genau diese Figur (gleiche Art, Gesicht, Proportionen, Farben, Kleidung und Zeichenstil) in der beschriebenen neuen Szene – nicht das Vorlagenbild abändern, sondern neu zeichnen.\n\n${prompt}\n\n${IMAGE_ONLY}`
+        : `Erzeuge mit deinem Bildgenerierungswerkzeug genau ein Bild nach dieser Beschreibung:\n\n${prompt}\n\n${IMAGE_ONLY}`
       const args = [
         'exec',
         '--skip-git-repo-check',
@@ -432,6 +437,7 @@ export class CodexCliProvider implements AiProvider {
         '-c',
         'model_reasoning_effort="low"',
         ...(modell ? ['--model', modell] : []),
+        ...(vorlage ? ['--image', vorlage] : []),
         '-'
       ]
       const res = await run(this.exe, args, { cwd, stdin: text, timeoutMs: IMAGE_TIMEOUT_MS, signal })
