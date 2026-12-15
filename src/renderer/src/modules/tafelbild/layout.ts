@@ -8,7 +8,7 @@
  * Whiteboard, dem Flipchart und im Heft jeweils passend aus.
  */
 import { formatInfo, standardSchrift, ZEILENHOEHE, zonen, type Farbe, type FormatId, type Schriftart, type Zone, type Zonen } from './formate'
-import { einpassen, kastenSatz, passtNicht } from './kasten'
+import { einpassen, FETT, kastenSatz, passtNicht } from './kasten'
 import { textBreite } from './textsatz'
 import { formelBedarf, formelVerhaeltnis } from './formelSatz'
 import { konstruktionMass } from '../arbeitsblatt/render/konstruktionSvg'
@@ -81,61 +81,88 @@ interface Posten {
 const posten = (k: TbKnoten, u: Umgebung): Posten => ({ knoten: k, titel: k.titel, text: knotenText(k, u.stil), icon: Boolean(k.symbol) })
 
 /**
+ * Meldung, wenn in den Kästen Wörter getrennt werden müssen (15.12.2026, Befund Klapptafel „How can I review Project Hail
+ * Mary?": „recomm-end", „informat-ion"). setzeLayout versucht dann die nächstkleinere Schrift – bei ihr passen oft weniger
+ * Spalten ohne Trennung; gelingt das bis zur Notfallschrift nicht, bleibt die erste Fassung mit Trennung.
+ */
+export const WOERTER_GETRENNT = 'Einzelne Wörter mussten in den Kästen getrennt werden.'
+
+/**
  * Posten im Raster setzen: Spaltenzahl und Schriftgrad so wählen, dass alles in die Zone passt –
  * der größte Grad gewinnt. Freier Platz wird als Abstand verteilt (Weißraum statt Gedränge).
  */
-function raster(u: Umgebung, liste: Posten[], z: Rechteck, spalten: number[], abstand: { x: number; y: number }): { rects: Rechteck[]; g: number; passt: boolean } {
+type Raster = { rects: Rechteck[]; g: number; passt: boolean; trennt: boolean }
+function raster(u: Umgebung, liste: Posten[], z: Rechteck, spalten: number[], abstand: { x: number; y: number }): Raster {
   let best: { rects: Rechteck[]; g: number; passt: boolean; ueber: number; trennt: boolean } | null = null
   for (const cols of spalten) {
     if (cols < 1) continue
     const zeilen = Math.ceil(liste.length / cols)
     const w = (z.w - abstand.x * (cols - 1)) / cols
     if (w <= 0) continue
-    let g = u.text
-    for (let i = 0; i < 30; i++) {
+    const reihenHoehen = (g: number): number[] => {
       const hoehen: number[] = []
       for (let r = 0; r < zeilen; r++) {
         const reihe = liste.slice(r * cols, r * cols + cols)
         hoehen.push(Math.max(...reihe.map((p) => hoeheBei(u, p.titel, p.text, w, g, p.icon))))
       }
-      const gesamt = hoehen.reduce((a, b) => a + b, 0) + abstand.y * (zeilen - 1)
-      const passt = gesamt <= z.h
-      if (passt || g <= u.min) {
-        const ueber = Math.max(0, gesamt - z.h)
-        const kandidat = { g, passt, ueber, rects: [] as Rechteck[], trennt: trenntWoerter(u, liste, w, g) }
-        // Freien Platz verteilen: zuerst größere Abstände, dann Kästen strecken bis zur Zonenhöhe
-        const frei = Math.max(0, z.h - gesamt)
-        const zusatz = zeilen > 1 ? Math.min(frei / (zeilen - 1), u.text * (u.oben ? 0.4 : 1.5)) : 0
-        let y = z.y + (u.oben ? 0 : Math.max(0, (frei - zusatz * (zeilen - 1)) / 2))
-        for (let r = 0; r < zeilen; r++) {
-          const reihe = liste.slice(r * cols, r * cols + cols)
-          // Unvollständige letzte Reihe: mittig
-          const versatz = ((cols - reihe.length) * (w + abstand.x)) / 2
-          reihe.forEach((_, i) => kandidat.rects.push({ x: z.x + versatz + i * (w + abstand.x), y, w, h: hoehen[r] }))
-          y += hoehen[r] + abstand.y + zusatz
+      return hoehen
+    }
+    const gesamtBei = (h: number[]): number => h.reduce((a, b) => a + b, 0) + abstand.y * (zeilen - 1)
+    /*
+     * Schriftgrad wählen (15.12.2026, Befund Flipchart „How can I review Project Hail Mary?"): Bisher galt die größte Schrift,
+     * bei der alles passte – fünf schmale Spalten gewannen so mit „cl-ose-ups", „sp-oiler", „Ev-al-ua-ti-on" gegen drei
+     * Spalten ohne Trennung. Jetzt: die größte Schrift, bei der alles passt UND kein Wort getrennt wird; gibt es die bis zur
+     * Mindestschrift nicht, die größte, bei der alles passt; sonst die Mindestschrift.
+     */
+    let g = u.text
+    let passend: number | null = null
+    let wahl: number | null = null
+    for (let i = 0; i < 30; i++) {
+      if (gesamtBei(reihenHoehen(g)) <= z.h) {
+        passend ??= g
+        if (!trenntWoerter(u, liste, w, g)) {
+          wahl = g
+          break
         }
-        // Reihenfolge: passt > keine getrennten Wörter > größere Schrift (bzw. weniger Überlauf)
-        const besser =
-          !best ||
-          (passt && !best.passt) ||
-          (passt === best.passt && !kandidat.trennt && best.trennt) ||
-          (passt === best.passt && kandidat.trennt === best.trennt && (passt ? g > best.g + 1e-9 : ueber < best.ueber))
-        if (besser) best = kandidat
-        break
       }
+      if (g <= u.min) break
       g = Math.max(u.min, g * 0.94)
     }
+    g = wahl ?? passend ?? u.min
+    const hoehen = reihenHoehen(g)
+    const gesamt = gesamtBei(hoehen)
+    const passt = gesamt <= z.h
+    const ueber = Math.max(0, gesamt - z.h)
+    const kandidat = { g, passt, ueber, rects: [] as Rechteck[], trennt: trenntWoerter(u, liste, w, g) }
+    // Freien Platz verteilen: zuerst größere Abstände, dann Kästen strecken bis zur Zonenhöhe
+    const frei = Math.max(0, z.h - gesamt)
+    const zusatz = zeilen > 1 ? Math.min(frei / (zeilen - 1), u.text * (u.oben ? 0.4 : 1.5)) : 0
+    let y = z.y + (u.oben ? 0 : Math.max(0, (frei - zusatz * (zeilen - 1)) / 2))
+    for (let r = 0; r < zeilen; r++) {
+      const reihe = liste.slice(r * cols, r * cols + cols)
+      // Unvollständige letzte Reihe: mittig
+      const versatz = ((cols - reihe.length) * (w + abstand.x)) / 2
+      reihe.forEach((_, i) => kandidat.rects.push({ x: z.x + versatz + i * (w + abstand.x), y, w, h: hoehen[r] }))
+      y += hoehen[r] + abstand.y + zusatz
+    }
+    // Reihenfolge: passt > keine getrennten Wörter > größere Schrift (bzw. weniger Überlauf)
+    const besser =
+      !best ||
+      (passt && !best.passt) ||
+      (passt === best.passt && !kandidat.trennt && best.trennt) ||
+      (passt === best.passt && kandidat.trennt === best.trennt && (passt ? g > best.g + 1e-9 : ueber < best.ueber))
+    if (besser) best = kandidat
   }
-  if (!best) return { rects: liste.map(() => ({ ...z })), g: u.min, passt: false }
+  if (!best) return { rects: liste.map(() => ({ ...z })), g: u.min, passt: false, trennt: false }
   return best
 }
 
-/** Müsste ein Wort bei dieser Breite getrennt werden? (Titel etwas größer gesetzt) */
+/** Müsste ein Wort bei dieser Breite getrennt werden? (Titel etwas größer und fett gesetzt) */
 function trenntWoerter(u: Umgebung, liste: Posten[], w: number, g: number): boolean {
   const innen = w - 2 * g * 0.45
   return liste.some((p) => {
     const icon = p.icon ? g * 1.9 + g * 0.3 : 0
-    const titel = p.titel.split(/\s+/).some((x) => textBreite(x, g * 1.12, u.schrift) > innen - icon)
+    const titel = p.titel.split(/\s+/).some((x) => textBreite(x, g * 1.12, u.schrift) * FETT > innen - icon)
     return titel || p.text.split(/\s+/).some((x) => textBreite(x, g, u.schrift) > innen - g)
   })
 }
@@ -190,6 +217,7 @@ function gliederung(u: Umgebung, knoten: TbKnoten[], z: Rechteck, quer: boolean)
   const spalten = quer ? [n, Math.ceil(n / 2), Math.ceil(n / 3), 3, 2] : [1, 2, Math.min(3, n)]
   const r = raster(u, knoten.map((k) => posten(k, u)), z, [...new Set(spalten)].filter((c) => c <= n), { x: u.text * 0.9, y: u.text * 0.7 })
   if (!r.passt) u.ueberlauf.push('Die Kästen passen bei Mindestschrift nicht ganz in das Hauptfeld.')
+  if (r.trennt) u.ueberlauf.push(WOERTER_GETRENNT)
   return knoten.map((k, i) => kasten(posten(k, u), r.rects[i], r.g, u))
 }
 
@@ -210,8 +238,10 @@ function netzReihen(u: Umgebung, inhalt: TbInhalt, z: Rechteck, quer: boolean): 
     return [...new Set(quer ? [n, Math.min(4, n), Math.ceil(n / 2)] : [Math.min(3, n), Math.min(2, n), 1])].filter((c) => c >= 1)
   }
   // Der Begriff möglichst in einer Zeile – so breit wie nötig, höchstens 60 % der Fläche
-  const einzeilig = textBreite(zentrum.titel, u.text * 1.1 * 1.12, u.schrift) + u.text * 1.4 + (zentrum.symbol ? u.text * 2.2 : 0)
-  const mitteW = Math.min(z.w * 0.6, Math.max(z.w * (quer ? 0.3 : 0.5), einzeilig))
+  const einzeilig = textBreite(zentrum.titel, u.text * 1.1 * 1.12, u.schrift) * FETT + u.text * 1.4 + (zentrum.symbol ? u.text * 2.2 : 0)
+  // Der Begriff steht allein in seiner Reihe: lieber breiter (bis 80 %) als zweizeilig – zwei Zeilen kosten die Höhe, die den
+  // Reihen darüber und darunter fehlt (15.12.2026, fett gemessene Titel; vorher höchstens 60 %)
+  const mitteW = Math.min(z.w * 0.8, Math.max(z.w * (quer ? 0.3 : 0.5), einzeilig))
   const luecke = u.text * (inhalt.beziehungen.some((b) => b.beschriftung.trim()) ? 1.45 : 0.9)
   let g = u.text
   let ra: ReturnType<typeof raster> | null = null
@@ -562,6 +592,7 @@ function fluss(u: Umgebung, inhalt: TbInhalt, z: Rechteck, quer: boolean): TbEle
   kandidaten.sort((a, b) => Number(a.sprung) - Number(b.sprung) || Number(a.trennt) - Number(b.trennt) || (a.trennt ? b.w - a.w : 0) || b.g - a.g)
   const wahl = kandidaten[0]
   u.ueberlauf.push(...wahl.ueber)
+  if (wahl.trennt) u.ueberlauf.push(WOERTER_GETRENNT)
   if (wahl.gestuft) return wahl.gestuft
   const r = wahl.r!
   const plaetze = wahl.plaetze!
@@ -826,7 +857,7 @@ function kreislauf(u: Umgebung, inhalt: TbInhalt, z: Rechteck): TbElement[] {
   for (let versuch = 0; versuch < 40; versuch++) {
     const pfeil = g * (beschriftet ? 2.4 : 1.8)
     // Platz für das Zentrum zwischen den Linien
-    const zw = zentrum ? (spalten ? z.w * 0.3 : Math.min(z.w * 0.4, textBreite(zentrum.titel, g * 1.12, u.schrift) + g * 1.6)) : 0
+    const zw = zentrum ? (spalten ? z.w * 0.3 : Math.min(z.w * 0.4, textBreite(zentrum.titel, g * 1.12, u.schrift) * FETT + g * 1.6)) : 0
     const zh = zentrum ? hoeheBei(u, zentrum.titel, knotenText(zentrum, u.stil), zw, g, Boolean(zentrum.symbol)) : 0
     const quer = spalten ? Math.max(pfeil, zw + g * 1.2) : pfeil
     const zwischen = spalten ? pfeil : Math.max(pfeil, zh + g * 1.2)
@@ -1053,15 +1084,23 @@ export function setzeLayout(inhalt: TbInhalt, format: FormatId, o: LayoutOptione
    */
   const f = formatInfo(format)
   let letztes: LayoutErgebnis | null = null
+  // Erste Fassung, deren einziger Mangel getrennte Wörter sind (größte Schrift) – Rückfall, wenn keine kleinere ohne Trennung gelingt
+  let mitTrennung: { r: LayoutErgebnis; faktor: number } | null = null
+  const verkleinert = (r: LayoutErgebnis, faktor: number): LayoutErgebnis => {
+    if (faktor < 1) r.ueberlauf.push('Zu viel Text für diese Fläche – die Schrift wurde verkleinert. Kürzen empfohlen.')
+    return r
+  }
   for (const faktor of [1, 0.93, 0.86, 0.8, 0.74, 0.68, 0.62, 0.56]) {
     const r = setzeEinmal(inhalt, format, o, faktor)
     letztes = r
-    if (!r.ueberlauf.length) {
-      if (faktor < 1) r.ueberlauf.push('Zu viel Text für diese Fläche – die Schrift wurde verkleinert. Kürzen empfohlen.')
-      return r
+    if (!r.ueberlauf.length) return verkleinert(r, faktor)
+    if (r.ueberlauf.every((x) => x === WOERTER_GETRENNT)) {
+      r.ueberlauf = []
+      mitTrennung ??= { r, faktor }
     }
     if (f.schrift.text * faktor <= f.schrift.notfall) break
   }
+  if (mitTrennung) return verkleinert(mitTrennung.r, mitTrennung.faktor)
   /*
    * Zu viel Text auch bei Notfallschrift (30.11.2026, Befund Zeitleiste „Machtkampf zwischen König und Papst"): Bisher
    * schob entzerre() die überzähligen Kästen nach unten bzw. rechts – in den rechten Flügel und unter die Tafel –, danach

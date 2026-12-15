@@ -36,37 +36,47 @@ export function umbrechen(text: string, breite: number, groesse: number, schrift
       continue
     }
     // Einzug bei Stichpunkten: Folgezeilen beginnen unter dem Text, nicht unter dem Punkt
-    const punkt = /^[•\-–]\u00a0/.test(woerter[0])
+    const einzug = /^[•\-–]\u00a0/.test(woerter[0]) ? '  ' : ''
+    const anfang = zeilen.length
     let zeile = ''
     for (let wort of woerter) {
-      const probe = zeile ? `${zeile} ${wort}` : wort
-      if (textBreite(probe, groesse, schrift) <= breite || !zeile) {
-        // Ein einzelnes Wort, das nicht passt: hart trennen
-        while (!zeile && textBreite(wort, groesse, schrift) > breite && wort.length > 3) {
-          let n = wort.length - 1
-          while (n > 2 && textBreite(`${wort.slice(0, n)}-`, groesse, schrift) > breite) n--
-          /*
-           * 30.11.2026 (Befund „Planer--Notizen", „Plane-r-Noti-zen"): Ein vorhandener Bindestrich ist die beste Stelle –
-           * dort ohne zweiten Strich trennen. Sonst kein Rest unter drei Buchstaben, solange es geht.
-           */
-          const strich = wort.lastIndexOf('-', n)
-          if (strich >= 2) {
-            zeilen.push(wort.slice(0, strich + 1))
-            wort = wort.slice(strich + 1)
-            continue
-          }
-          if (wort.length - n < 3 && n > 3) n = Math.max(3, wort.length - 3)
-          // Kein Ein- oder Zwei-Buchstaben-Stück vor einem späteren Bindestrich („Plane-r-Notizen")
-          const naechster = wort.indexOf('-', n)
-          if (naechster > 0 && naechster - n < 3 && naechster - 3 >= 3) n = naechster - 3
-          zeilen.push(`${wort.slice(0, n)}-`)
-          wort = wort.slice(n)
+      if (zeile) {
+        const probe = `${zeile} ${wort}`
+        if (textBreite(probe, groesse, schrift) <= breite) {
+          zeile = probe
+          continue
         }
-        zeile = zeile ? `${zeile} ${wort}` : wort
-      } else {
         zeilen.push(zeile)
-        zeile = punkt ? `  ${wort}` : wort
       }
+      /*
+       * Das Wort beginnt eine neue Zeile. Passt es auch allein nicht, wird es hart getrennt – JEDES Wort, nicht nur das erste
+       * des Absatzes (15.12.2026, Befund Tafelbild „How can I review Project Hail Mary?": „recommendation", „information" und
+       * „techniques" standen ungetrennt in schmalen Kästen und liefen über den Rahmen).
+       */
+      // Einzug je Zeile neu: nach dem ersten abgetrennten Stück beginnt auch der Stichpunkt selbst eine Folgezeile
+      const vorweg = (): string => (zeilen.length > anfang ? einzug : '')
+      while (textBreite(`${vorweg()}${wort}`, groesse, schrift) > breite && wort.length > 3) {
+        const vor = vorweg()
+        let n = wort.length - 1
+        while (n > 2 && textBreite(`${vor}${wort.slice(0, n)}-`, groesse, schrift) > breite) n--
+        /*
+         * 30.11.2026 (Befund „Planer--Notizen", „Plane-r-Noti-zen"): Ein vorhandener Bindestrich ist die beste Stelle –
+         * dort ohne zweiten Strich trennen. Sonst kein Rest unter drei Buchstaben, solange es geht.
+         */
+        const strich = wort.lastIndexOf('-', n)
+        if (strich >= 2) {
+          zeilen.push(`${vor}${wort.slice(0, strich + 1)}`)
+          wort = wort.slice(strich + 1)
+          continue
+        }
+        if (wort.length - n < 3 && n > 3) n = Math.max(3, wort.length - 3)
+        // Kein Ein- oder Zwei-Buchstaben-Stück vor einem späteren Bindestrich („Plane-r-Notizen")
+        const naechster = wort.indexOf('-', n)
+        if (naechster > 0 && naechster - n < 3 && naechster - 3 >= 3) n = naechster - 3
+        zeilen.push(`${vor}${wort.slice(0, n)}-`)
+        wort = wort.slice(n)
+      }
+      zeile = `${vorweg()}${wort}`
     }
     zeilen.push(zeile)
   }

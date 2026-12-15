@@ -17,6 +17,7 @@ import { boardPlanAus, inhaltAusBoardPlan } from '../../tafelbild/material'
 import { tafelbildRechnen } from '../../tafelbild/auftrag'
 import { pngDataUrl } from '../../tafelbild/ausgabe'
 import { FORMAT_IDS, formatInfo } from '../../tafelbild/formate'
+import { trenntWort } from '../../tafelbild/kasten'
 import { setzeLayout } from '../../tafelbild/layout'
 import { leeresTafelbild, neueId, normalisiere, type Tafelbild, type TbInhalt, type TbTafel } from '../../tafelbild/model'
 import { tafelbildAblegen } from '../../tafelbild/store'
@@ -144,7 +145,7 @@ async function alsJpeg(png: string): Promise<string> {
  * Text unter dem Kastenrand blieb, obwohl 0.4.361 das Einpassen behob). Bei jeder solchen Änderung hochzählen – ältere
  * Bilder zeichnet der Tafelbild-Bereich beim Öffnen von selbst neu (ohne KI).
  */
-export const TAFEL_BILD_STAND = 2
+export const TAFEL_BILD_STAND = 3
 
 /** Bild älter als der aktuelle Zeichenstand? */
 export const tafelBildVeraltet = (b: BoardPlan): boolean => Boolean(b.bild) && (b.bild?.stand ?? 0) < TAFEL_BILD_STAND
@@ -214,16 +215,31 @@ export async function tafelbildAktualisieren(tafelbildId: string): Promise<Board
   if (!t.inhalt || !t.tafeln.length) throw new Error('Das verknüpfte Tafelbild ist leer.')
   // Fehlende Formate (ältere Tafelbilder zum Blatt: nur Klapptafel + Heft) ohne KI aus dem Inhalt setzen – vorhandene,
   // vielleicht von Hand verschobene Formate bleiben, wie sie sind (30.11.2026)
+  const inhalt = t.inhalt
+  const o = { regler: t.meta.regler, varianten: t.meta.varianten, zeitachse: t.meta.zeitachse }
   const fehlend = FORMAT_IDS.filter((f) => !t.tafeln.some((x) => x.format === f))
-  if (fehlend.length) {
-    const inhalt = t.inhalt
-    const neu = fehlend.map((f) => setzeLayout(inhalt, f, { regler: t.meta.regler, varianten: t.meta.varianten, zeitachse: t.meta.zeitachse }).tafel)
-    const tafeln = FORMAT_IDS.map((f) => t.tafeln.find((x) => x.format === f) ?? neu.find((x) => x.format === f)).filter((x): x is TbTafel => Boolean(x))
+  const neu = fehlend.map((f) => setzeLayout(inhalt, f, o).tafel)
+  /*
+   * Formate mit getrennten Wörtern neu setzen (15.12.2026, Befund „How can I review Project Hail Mary?": fünf schmale Spalten
+   * auf Klapptafel und Flipchart, Text über den Rahmen). Das neue Layout wählt Spalten ohne Trennung; nur wenn es selbst
+   * keine Trennung mehr braucht, ersetzt es die gespeicherte Fassung – alle anderen Formate bleiben, wie sie sind.
+   */
+  const getrennt = (x: TbTafel): boolean => x.elemente.some((e) => trenntWort(e, x.format, x.schrift))
+  let neuGesetzt = false
+  const vorhanden = t.tafeln.map((x) => {
+    if (!getrennt(x)) return x
+    const n = setzeLayout(inhalt, x.format, { ...o, schrift: x.schrift }).tafel
+    if (getrennt(n)) return x
+    neuGesetzt = true
+    return n
+  })
+  if (fehlend.length || neuGesetzt) {
+    const tafeln = FORMAT_IDS.map((f) => vorhanden.find((x) => x.format === f) ?? neu.find((x) => x.format === f)).filter((x): x is TbTafel => Boolean(x))
     const fertig: Tafelbild = { ...t, tafeln, meta: { ...t.meta, formate: tafeln.map((x) => x.format) } }
     await tafelbildAblegen(tafelbildId, fertig)
     return boardsAusTafelbild(inhalt, tafeln, tafelbildId)
   }
-  return boardsAusTafelbild(t.inhalt, t.tafeln, tafelbildId)
+  return boardsAusTafelbild(inhalt, t.tafeln, tafelbildId)
 }
 
 /** Ein Stichpunkt-Tafelbild ohne Verknüpfung zur Tafelbild-App (alter Weg bis 0.4.334 bzw. einfacher Rückfall) */

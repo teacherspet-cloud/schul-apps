@@ -135,4 +135,25 @@ export const KREISLAUF = {
   ]
 }
 
-export const ALLE = { netz: NETZ, tabelle: TABELLE, fluss: FLUSS, zeitleiste: ZEITLEISTE, kreislauf: KREISLAUF }
+/** Gliederung mit fünf Aspekten und Symbolen (15.12.2026, Befund „How can I review Project Hail Mary?") */
+export const GLIEDERUNG = {
+  ...basis,
+  titel: 'How can I review Project Hail Mary?',
+  struktur: 'gliederung',
+  impuls: 'Explain how close-ups shape viewing experience.',
+  knoten: [
+    k('k1', 'What makes a good film review?', ['inform • evaluate • recommend'], { rolle: 'zentrum', symbol: 'buch' }),
+    k('k2', 'Criteria', ['clear plot', 'believable characters']),
+    k('k3', 'Film techniques', ['close-ups: fear', 'flashbacks: information'], { symbol: 'auge', farbe: 'blau' }),
+    k('k4', 'Evaluation', ['spoiler-free reasons', 'sci-fi recommendation'], { symbol: 'haken', farbe: 'gruen' }),
+    k('k5', 'Language', ['If you enjoy sci-fi …', 'reported speech'])
+  ],
+  merksatz: {
+    titel: 'Merke!',
+    text: 'A spoiler-free review evaluates criteria with reasons, explains film techniques and gives a recommendation.',
+    lueckenWoerter: ['spoiler-free']
+  },
+  hausaufgabe: ''
+}
+
+export const ALLE = { netz: NETZ, tabelle: TABELLE, fluss: FLUSS, zeitleiste: ZEITLEISTE, kreislauf: KREISLAUF, gliederung: GLIEDERUNG }

@@ -26,6 +26,8 @@ export interface KastenSatz {
 
 /** Innenabstand und Titelgröße aus dem Schriftgrad */
 export const innenabstand = (typ: TbElement['typ'], g: number): number => (typ === 'text' ? g * 0.15 : g * 0.45)
+/** Fett gesetzter Text ist so viel breiter als die Schätzung (svg.ts `zeilen`) */
+export const FETT = 1.06
 export const titelFaktor = (typ: TbElement['typ']): number => (typ === 'text' ? 1 : 1.12)
 
 /** Setzt Überschrift und Text eines Kastens in die Breite `w` bei Schriftgrad `g` (Einheiten) */
@@ -34,7 +36,11 @@ export function kastenSatz(k: KastenInhalt, w: number, g: number, schrift: Schri
   const gt = g * titelFaktor(k.typ)
   const icon = k.mitIcon ? g * 1.9 : 0
   const innen = Math.max(g, w - 2 * pad)
-  const titelZeilen = k.titel?.trim() ? umbrechen(k.titel.trim(), innen - (icon ? icon + pad * 0.6 : 0), gt, schrift) : []
+  /*
+   * Überschriften zeichnet svg.ts fett – rund 6 % breiter als die Schätzung (15.12.2026, Befund Whiteboard „What makes a
+   * good film review?": die erste Titelzeile reichte bis an den Rahmen). Gesetzt wird daher in der entsprechend schmaleren Breite.
+   */
+  const titelZeilen = k.titel?.trim() ? umbrechen(k.titel.trim(), (innen - (icon ? icon + pad * 0.6 : 0)) / FETT, gt, schrift) : []
   const textZeilen = k.text.trim() ? umbrechen(k.text.trim(), innen, g, schrift) : []
   const kopf = Math.max(titelZeilen.length * gt * ZEILENHOEHE, icon)
   const luft = titelZeilen.length && textZeilen.length ? g * 0.25 : 0
@@ -98,4 +104,17 @@ export function einpassen(e: TbElement, format: FormatId, schrift: Schriftart): 
     s = kastenSatz(kastenInhalt(e), e.w * f.breite, g * f.hoehe, schrift)
   }
   return { ...e, schrift: g, h: Math.min(Math.max(e.h, s.hoehe / f.hoehe), Math.max(e.h, 1 - e.y)) }
+}
+
+/**
+ * Muss in diesem Element ein Wort getrennt werden (15.12.2026, Befund Klapptafel/Flipchart „How can I review Project Hail
+ * Mary?")? Die gesetzten Zeilen ergeben dann andere Wörter als der Text. Gespeicherte Tafeln mit getrennten Wörtern setzt
+ * das Blatt beim Neuzeichnen neu (tafelbildApp.ts › tafelbildAktualisieren).
+ */
+export function trenntWort(e: TbElement, format: FormatId, schrift: Schriftart): boolean {
+  if ((e.typ !== 'kasten' && e.typ !== 'text' && e.typ !== 'merksatz') || !e.w) return false
+  const f = formatInfo(format)
+  const s = kastenSatz(kastenInhalt(e), e.w * f.breite, (e.schrift ?? f.schrift.text) * f.hoehe, schrift)
+  const woerter = (t: string): string => t.split(/\s+/).filter(Boolean).join(' ')
+  return woerter(s.titelZeilen.join(' ')) !== woerter(e.titel?.trim() ?? '') || woerter(s.textZeilen.join(' ')) !== woerter(e.text)
 }

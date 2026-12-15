@@ -627,6 +627,11 @@
 .ws-gallery-grid {
   display: grid;
   gap: 3mm;
+  grid-template-columns: repeat(var(--ws-spalten, 2), minmax(0, 1fr));
+}
+/* Querseite: eigene Spaltenzahl (galleryColumnsQuer) – breit statt hoch */
+.ws-page-quer .ws-gallery-grid {
+  grid-template-columns: repeat(var(--ws-spalten-quer, var(--ws-spalten, 2)), minmax(0, 1fr));
 }
 .ws-gallery-item {
   display: flex;
@@ -1607,6 +1612,21 @@
 }
 .ws-gallery-material .ws-gallery-frame img {
   max-height: 82mm;
+}
+/*
+ * Höhe nach Reihen (15.12.2026, Befund „Camera shots"): Die Seite schneidet ab, was über ihren Rand reicht – ein Bildbaustein
+ * lässt sich nicht teilen. Hochkant passen zwei Reihen à 82 mm; ab drei Reihen werden die Rahmen niedriger. Auf der
+ * Querseite (rund 160 mm Satzhöhe) bleibt eine Reihe bei 82 mm, zwei Reihen bekommen je 62 mm.
+ */
+.ws-gallery-material .ws-gallery-grid:not([data-reihen='1']):not([data-reihen='2']) .ws-gallery-frame,
+.ws-gallery-material .ws-gallery-grid:not([data-reihen='1']):not([data-reihen='2']) .ws-gallery-frame img {
+  height: 64mm;
+  max-height: 64mm;
+}
+.ws-page-quer .ws-gallery-material .ws-gallery-grid:not([data-reihen-quer='1']) .ws-gallery-frame,
+.ws-page-quer .ws-gallery-material .ws-gallery-grid:not([data-reihen-quer='1']) .ws-gallery-frame img {
+  height: 62mm;
+  max-height: 62mm;
 }
 /* Ein einzelnes Material-Bild darf die volle Seitenhöhe eines Drittels nutzen */
 .ws-gallery-material .ws-gallery-grid:has(> :only-child) .ws-gallery-frame,

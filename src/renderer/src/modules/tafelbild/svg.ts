@@ -12,7 +12,7 @@ import { konstruktionAufTafel } from '../arbeitsblatt/render/konstruktionSvg'
 import { schaltplanZeichnen } from '../arbeitsblatt/render/schaltplanSvg'
 import { farbwert, formatInfo, PALETTEN, SCHRIFTEN, ZEILENHOEHE, type Farbe, type Medium } from './formate'
 import { funktionsPunkte, parseFunktion } from './funktion'
-import { kastenInhalt, kastenSatz } from './kasten'
+import { FETT, kastenInhalt, kastenSatz } from './kasten'
 import { tabellenSpalten } from './layout'
 import type { Diagramm, Kante, TbElement, TbTafel } from './model'
 import { SKIZZEN, SYMBOLE } from './symbole'
@@ -61,7 +61,7 @@ function zeilen(k: Kontext, liste: string[], x: number, y: number, g: number, fa
     if (!t) return
     const by = y + i * lh + g * 0.93
     if (farbe === 'gelb' && k.hell && k.marker) {
-      const w = Math.min(o.breite ?? Infinity, textBreite(t, g, k.schrift) * (o.fett ? 1.06 : 1))
+      const w = Math.min(o.breite ?? Infinity, textBreite(t, g, k.schrift) * (o.fett ? FETT : 1))
       const x0 = o.mitte ? x - w / 2 : x
       teile.push(`<rect x="${r2(x0 - g * 0.12)}" y="${r2(y + i * lh + g * 0.12)}" width="${r2(w + g * 0.24)}" height="${r2(g * 1.05)}" rx="${r2(g * 0.2)}" fill="${k.marker}" opacity="0.9"/>`)
     }

@@ -18,6 +18,16 @@ export function galleryColumns(count: number, role: ImageRole = 'illustration'):
   return count <= 4 ? count : count <= 6 ? 3 : 4
 }
 
+/**
+ * Spalten auf einer Querseite (15.12.2026, Befund „Camera shots": vier Material-Bilder standen dort wie im Hochformat zu
+ * zweit – zwei Reihen à 82 mm passten nicht auf die 210 mm hohe Seite, die untere Reihe samt Unterschriften war
+ * abgeschnitten). Die Querseite ist 270 mm breit: bis zu vier Material-Bilder in einer Reihe, mehr auf zwei Reihen.
+ */
+export function galleryColumnsQuer(count: number, role: ImageRole = 'illustration'): number {
+  if (role === 'material') return count <= 4 ? count : Math.min(4, Math.ceil(count / 2))
+  return count <= 6 ? count : Math.min(6, Math.ceil(count / 2))
+}
+
 export function GalleryView({ block }: { block: ImageBlock }): React.JSX.Element | null {
   const { mode, actions } = useWs()
   const edit = mode === 'edit'
@@ -34,7 +44,17 @@ export function GalleryView({ block }: { block: ImageBlock }): React.JSX.Element
   if (!items.length) return null
   return (
     <figure className={`ws-block ws-image ws-gallery ws-gallery-${block.role}`}>
-      <div className="ws-gallery-grid" style={{ gridTemplateColumns: `repeat(${galleryColumns(alle.length, block.role)}, 1fr)` }}>
+      <div
+        className="ws-gallery-grid"
+        data-reihen={Math.ceil(alle.length / galleryColumns(alle.length, block.role))}
+        data-reihen-quer={Math.ceil(alle.length / galleryColumnsQuer(alle.length, block.role))}
+        style={
+          {
+            '--ws-spalten': galleryColumns(alle.length, block.role),
+            '--ws-spalten-quer': galleryColumnsQuer(alle.length, block.role)
+          } as React.CSSProperties
+        }
+      >
         {items.map((it) => {
           const k = alle.indexOf(it)
           return (
