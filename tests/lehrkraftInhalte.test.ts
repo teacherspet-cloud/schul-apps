@@ -75,3 +75,13 @@ describe('Tafelbild zum Blatt (16.12.2026)', () => {
     expect(BLATT_WUNSCH).toContain('nicht jeder Schritt „Sicherung"')
   })
 })
+
+describe('eduki: KI-Tool beim Namen (16.12.2026)', () => {
+  it('nennt das Produkt statt des Anbieters', async () => {
+    const { kiWerkzeug } = await import('../src/shared/kiKennzeichnung')
+    expect(kiWerkzeug({ anbieter: 'OpenAI' })).toBe('ChatGPT')
+    expect(kiWerkzeug({ anbieter: 'Anthropic' })).toBe('Claude')
+    expect(kiWerkzeug({ anbieter: 'Google' })).toBe('Gemini')
+    expect(kiWerkzeug({ anbieter: 'Mistral' })).toBe('Mistral')
+  })
+})

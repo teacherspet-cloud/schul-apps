@@ -9,7 +9,7 @@
  *
  * Reine Funktion: Druck/PDF (SheetPages) und Word (export/docx) zeigen dieselben Abschnitte.
  */
-import { kiVermerkText } from '@shared/kiKennzeichnung'
+import { kiVermerkText, kiWerkzeug } from '@shared/kiKennzeichnung'
 import { plainText } from '../../../shared/richtext/parse'
 import type { ImageRef, Sheet, Worksheet } from '../model/types'
 import { imageCredits } from './SheetPages'
@@ -81,7 +81,10 @@ export function quellenAnhang(ws: Worksheet, sheet: Sheet, schulName: string, je
       text: [...teile, ...fund].length
         ? [teile.join(', '), fund.join('; ')].filter(Boolean).join(' – ')
         : ws.meta.ki
-          ? 'Mit KI erstellt, redaktionell bearbeitet'
+          ? // eduki (16.12.2026): das Tool beim Namen – „Selbst erstellt mit ChatGPT"
+            ws.meta.eduki
+            ? `Selbst erstellt mit ${kiWerkzeug(ws.meta.ki)}, redaktionell bearbeitet`
+            : 'Mit KI erstellt, redaktionell bearbeitet'
           : 'Eigene Darstellung (selbst erstellt)'
     })
   }
@@ -139,7 +142,10 @@ export function quellenAnhang(ws: Worksheet, sheet: Sheet, schulName: string, je
   if (eduki) {
     aus.push({
       titel: 'Werkzeuge',
-      zeilen: [{ label: 'Schul-Apps', text: 'Gestaltung, Satz und Erstellung (mit KI-Unterstützung, von der Lehrkraft geprüft)' }]
+      zeilen: [
+        { label: 'Schul-Apps', text: 'Gestaltung, Satz und Erstellung (mit KI-Unterstützung, von der Lehrkraft geprüft)' },
+        ...(ws.meta.ki ? [{ label: kiWerkzeug(ws.meta.ki), text: 'Texte und Aufgaben selbst erstellt mit diesem KI-Tool, von der Lehrkraft geprüft und bearbeitet' }] : [])
+      ]
     })
     aus.push({
       titel: 'Nutzungshinweis',

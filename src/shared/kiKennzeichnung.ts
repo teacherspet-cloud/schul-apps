@@ -29,6 +29,17 @@ const kurzname = (id: string): string => {
   return p ? p.label.replace(/\s*\(.*\)$/, '') : id
 }
 
+/**
+ * Produktname des KI-Tools für Quellenverzeichnisse (16.12.2026, eduki: „Selbst erstellt mit ChatGPT"): der Name in
+ * Klammern beim Anbieter (OpenAI → ChatGPT, Anthropic → Claude, Google → Gemini), sonst der Anbieter selbst
+ * („Mistral (EU)" nennt eine Region, kein Produkt).
+ */
+const PRODUKTE: Record<string, string> = { openai: 'ChatGPT', anthropic: 'Claude', google: 'Gemini' }
+export function kiWerkzeug(ki: Pick<KiHerkunft, 'anbieter'>): string {
+  const p = AI_PROVIDERS.find((x) => kurzname(x.id) === ki.anbieter || x.id === ki.anbieter)
+  return (p && PRODUKTE[p.id]) || ki.anbieter || 'KI'
+}
+
 /** Die eingestellte Text-KI als Herkunft */
 export function aktuelleKi(settings: Pick<AppSettings, 'ai'>, jetzt = new Date()): KiHerkunft {
   const id = settings.ai.textProvider as AiProviderId

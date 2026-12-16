@@ -63,7 +63,7 @@ describe('Quellenverzeichnis im eduki-Modus', () => {
     expect(hinweis.text).not.toContain('kommerzielle Nutzung')
     expect(a.some((x) => x.titel === 'Werkzeuge')).toBe(true)
     expect(a.find((x) => x.titel === 'Bilder')!.zeilen.some((z) => z.label.startsWith('Deckblatt'))).toBe(true)
-    expect(a.find((x) => x.titel === 'Texte')!.zeilen[0].text).toBe('Mit KI erstellt, redaktionell bearbeitet')
+    expect(a.find((x) => x.titel === 'Texte')!.zeilen[0].text).toBe('Selbst erstellt mit X, redaktionell bearbeitet')
   })
 })
 
