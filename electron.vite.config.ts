@@ -4,7 +4,8 @@ import react from '@vitejs/plugin-react'
 
 export default defineConfig({
   main: {
-    plugins: [externalizeDepsPlugin()],
+    // lamejs (16.12.2026): mitbündeln – sein require-Eingang (IIFE) liefert unter Node kein Mp3Encoder
+    plugins: [externalizeDepsPlugin({ exclude: ['@breezystack/lamejs'] })],
     resolve: { alias: { '@shared': resolve('src/shared') } }
   },
   preload: {
