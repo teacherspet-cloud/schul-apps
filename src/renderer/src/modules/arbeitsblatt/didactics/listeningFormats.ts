@@ -93,6 +93,33 @@ export const LISTENING_FORMATS: ListeningFormat[] = [
       'Zwei klar unterscheidbare Personen (eine jüngere, eine ältere Stimme) sprechen über eine alltägliche Sache. Kurze Redebeiträge im Wechsel, Rückfragen und Bestätigungen („Sorry, when?“ – „At four.“).'
   },
   {
+    // 16.12.2026 (abgestimmt): kurze Rätsel – motivierend ab A1, Globalverstehen mit Schlussfolgern
+    id: 'riddle',
+    label: 'Rätsel / Wer bin ich?',
+    english: 'riddle / guessing game ("Who am I?")',
+    mode: 'monolog',
+    minLevel: 'A1',
+    seconds: [20, 50],
+    speakers: [1, 2],
+    purposes: ['global', 'inferierend'],
+    description: 'Eine Person, ein Tier, ein Ort oder Gegenstand wird beschrieben – die Lösung hört man heraus.',
+    construction:
+      'Drei bis sechs Hinweise vom Allgemeinen zum Genauen; das Lösungswort fällt NIE. Jeder Hinweis ist ein eigener kurzer Satz. Am Ende die Frage „Who am I?“ bzw. „What is it?“ in der Zielsprache. Mehrere Rätsel hintereinander sind möglich (je mit „Number one“, „Number two“ …).'
+  },
+  {
+    id: 'instructions',
+    label: 'Anleitung / Rezept',
+    english: 'instructions / recipe',
+    mode: 'monolog',
+    minLevel: 'A2',
+    seconds: [40, 90],
+    speakers: [1, 2],
+    purposes: ['selektiv', 'detailliert'],
+    description: 'Schritt für Schritt: Rezept, Bastelanleitung, Spielregeln – gut für „Reihenfolge ordnen“ und Notizen.',
+    construction:
+      'Vier bis sieben Schritte in fester Reihenfolge mit Signalwörtern (first, then, after that, finally). Mengen, Zeiten und Gegenstände werden genau genannt. Ein kurzer Einstieg nennt, was am Ende herauskommt.'
+  },
+  {
     id: 'snippets',
     label: 'Mehrere kurze Beiträge zu einem Thema',
     english: 'set of short recordings on one topic',
@@ -194,6 +221,19 @@ export const LISTENING_FORMATS: ListeningFormat[] = [
     description: 'Jemand erzählt, was passiert ist.',
     construction:
       'Die Erzählung folgt der tatsächlichen Reihenfolge der Ereignisse. Ein überraschender Schluss, der sich aus dem Erzählten ergibt und nicht erraten werden kann.'
+  },
+  {
+    id: 'phone-in',
+    label: 'Radiosendung mit Anrufern',
+    english: 'radio phone-in programme',
+    mode: 'dialog',
+    minLevel: 'B1',
+    seconds: [90, 180],
+    speakers: [3, 5],
+    purposes: ['global', 'detailliert'],
+    description: 'Moderation und mehrere Anrufende mit Meinungen oder Fragen – gut zum Zuordnen.',
+    construction:
+      'Eine Moderatorin oder ein Moderator stellt das Thema vor und nimmt nacheinander zwei bis vier Anrufende an; jede Person nennt Namen und Ort und vertritt eine erkennbar eigene Meinung oder Frage. Die Moderation fasst kurz zusammen und leitet über. Keine zwei Anrufenden sagen dasselbe.'
   },
   {
     id: 'interview',

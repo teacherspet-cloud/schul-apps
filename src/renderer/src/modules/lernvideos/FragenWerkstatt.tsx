@@ -17,6 +17,7 @@ import {
   Badge,
   Box,
   Button,
+  Checkbox,
   Card,
   Collapse,
   Group,
@@ -87,6 +88,8 @@ import {
 import { WahlKachel } from '../../shared/components/WahlKachel'
 import { aufServer } from '../../shared/plattform'
 import { notifyError, notifySuccess } from '../../shared/util'
+import { FRAGE_ARTEN, type FrageArt, type NeueFrageArt } from '@shared/hoerFragen'
+import { felderFuerArt, felderKurz, FrageFelderEditor } from './FrageFelderEditor'
 import { sprachName, zielsprache } from './drehbuch'
 import { medienAdresse } from './hochladen'
 import { Folie } from './Vorschau'
@@ -684,7 +687,7 @@ export function FragenWerkstatt({
                 {f.frage.trim() || 'Neue Frage – Text eingeben'}
               </Text>
               <Badge size="xs" variant="outline" color="gray" visibleFrom="xs" style={{ flex: 'none' }}>
-                {f.art === 'offen' ? 'offen' : 'Auswahl'}
+                {FRAGE_ARTEN.find((a) => a.art === (f.art ?? 'mc'))?.kurz ?? 'Auswahl'}
               </Badge>
               {quote !== null && (
                 <Tooltip label={`${st!.richtig} von ${st!.antworten} richtig`}>
@@ -719,7 +722,7 @@ export function FragenWerkstatt({
         </Group>
         {vorschlag && f.art !== 'offen' && (
           <Text size="xs" c="dimmed" px="sm" pb={8} mt={-4}>
-            {f.optionen.map((o, k) => (k === f.richtig ? `✓ ${o}` : o)).join(' · ')}
+            {felderKurz(f) || f.optionen.map((o, k) => (k === f.richtig ? `✓ ${o}` : o)).join(' · ')}
           </Text>
         )}
         {vorschlag && f.art === 'offen' && f.erklaerung && (
@@ -735,6 +738,7 @@ export function FragenWerkstatt({
   const frageBearbeiten = (f: Kontrollfrage): React.JSX.Element => {
     const phase = fragePhase(v, f)
     const offen = f.art === 'offen'
+    const neueArt = f.art === 'rf' || f.art === 'zuordnen' || f.art === 'luecke' || f.art === 'reihe'
     const st = stand?.fragen[f.id]
     return (
       <Stack gap={6} px="sm" pb="sm" pt={4} style={{ borderTop: '1px solid var(--mantine-color-default-border)' }}>
@@ -756,23 +760,37 @@ export function FragenWerkstatt({
             ]}
             data-frage-phase
           />
-          <SegmentedControl
-            size="xs"
-            value={offen ? 'offen' : 'mc'}
-            onChange={(a) =>
-              aendern(
-                f.id,
-                a === 'offen'
-                  ? { art: 'offen', optionen: [], richtig: -1 }
-                  : { art: undefined, optionen: f.optionen.length ? f.optionen : ['', '', ''], richtig: 0 }
-              )
-            }
-            data={[
-              { value: 'mc', label: 'Auswahl' },
-              { value: 'offen', label: 'Offen' }
-            ]}
-            data-frage-art
-          />
+          {hoer ? (
+            // Hörtexte (16.12.2026): weitere Formate
+            <Select
+              size="xs"
+              w={200}
+              value={f.art ?? 'mc'}
+              data={FRAGE_ARTEN.map((a) => ({ value: a.art, label: a.name }))}
+              onChange={(a) => a && aendern(f.id, felderFuerArt(a as FrageArt, f))}
+              allowDeselect={false}
+              aria-label="Art der Frage"
+              data-frage-art
+            />
+          ) : (
+            <SegmentedControl
+              size="xs"
+              value={offen ? 'offen' : 'mc'}
+              onChange={(a) =>
+                aendern(
+                  f.id,
+                  a === 'offen'
+                    ? { art: 'offen', optionen: [], richtig: -1 }
+                    : { art: undefined, optionen: f.optionen.length ? f.optionen : ['', '', ''], richtig: 0 }
+                )
+              }
+              data={[
+                { value: 'mc', label: 'Auswahl' },
+                { value: 'offen', label: 'Offen' }
+              ]}
+              data-frage-art
+            />
+          )}
           {phase === 'waehrend' && film && (
             <Select
               size="xs"
@@ -828,12 +846,13 @@ export function FragenWerkstatt({
           size="xs"
           autosize
           minRows={1}
-          label={offen ? 'Aufgabe' : 'Frage'}
+          label={offen ? 'Aufgabe' : neueArt ? 'Arbeitsanweisung' : 'Frage'}
           value={f.frage}
           onChange={(e) => aendern(f.id, { frage: e.currentTarget.value })}
           data-frage-text
         />
-        {!offen && (
+        {neueArt && <FrageFelderEditor f={f} aendern={(p) => aendern(f.id, p)} />}
+        {!offen && !neueArt && (
           <Radio.Group value={String(f.richtig)} onChange={(x) => aendern(f.id, { richtig: Number(x) })} label="Antworten (Punkt = richtig)">
             <Stack gap={4} mt={4}>
               {f.optionen.map((o, k) => (
@@ -976,7 +995,7 @@ export function FragenWerkstatt({
                 <Select
                   label="Art"
                   data={[
-                    { value: 'gemischt', label: 'Gemischt (während Auswahl, danach offen)' },
+                    { value: 'gemischt', label: hoer ? 'Gemischt (Formate passend zum Text)' : 'Gemischt (während Auswahl, danach offen)' },
                     { value: 'mc', label: 'Nur Auswahlfragen' },
                     { value: 'offen', label: 'Nur offene Aufgaben' }
                   ]}
@@ -986,6 +1005,20 @@ export function FragenWerkstatt({
                   data-katalog-typ
                 />
               </Group>
+              {hoer && wunsch.typ === 'gemischt' && (
+                <Checkbox.Group
+                  label="Weitere Formate, die die KI mischen darf"
+                  value={wunsch.formate ?? ['rf', 'zuordnen', 'luecke', 'reihe']}
+                  onChange={(x) => setWunsch({ ...wunsch, formate: x as NeueFrageArt[] })}
+                  data-katalog-formate
+                >
+                  <Group gap="md" mt={4}>
+                    {FRAGE_ARTEN.filter((a) => a.art !== 'mc' && a.art !== 'offen').map((a) => (
+                      <Checkbox key={a.art} value={a.art} label={a.name} size="xs" />
+                    ))}
+                  </Group>
+                </Checkbox.Group>
+              )}
               <Group grow align="flex-end">
                 {!nurNach && wunsch.phase !== 'nach' && (
                   <NumberInput

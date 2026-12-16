@@ -11,6 +11,7 @@
  * gerade zu sehen/hören waren (höchstens etwa eine pro Minute, damit das Video nicht zerfällt); danach Anwendung,
  * Transfer und Reflexion, gern offen. Antwortoptionen gleich lang und plausibel, keine „alle/keine der genannten“.
  */
+import { felderAusKi, type NeueFrageArt } from './hoerFragen'
 import { autoTranskript, teileVon, transkriptAusschnitt, zeitSekunden, zeitText, type Kontrollfrage, type Lernvideo } from './lernvideo'
 
 export type KatalogPhase = 'waehrend' | 'nach' | 'beides'
@@ -26,6 +27,8 @@ export interface KatalogWunsch {
   sprache: 'de' | 'ziel'
   /** Freitext der Lehrkraft */
   hinweis?: string
+  /** Hörtext (16.12.2026): erlaubte weitere Formate bei „gemischt“ (fehlt = alle) */
+  formate?: NeueFrageArt[]
 }
 
 export const KATALOG_MAX = 20
@@ -92,6 +95,69 @@ const SCHEMA = {
   additionalProperties: false
 } as const
 
+/** Hörtext (16.12.2026): Schema mit den weiteren Formaten – alle Felder sind Pflicht (strenges Schema), ungenutzte bleiben leer */
+const SCHEMA_HOER = (() => {
+  const item = SCHEMA.properties.fragen.items
+  return {
+    ...SCHEMA,
+    properties: {
+      fragen: {
+        type: 'array',
+        items: {
+          ...item,
+          properties: {
+            ...item.properties,
+            art: { type: 'string', enum: ['mc', 'offen', 'rf', 'zuordnen', 'luecke', 'reihe'] },
+            aussagen: {
+              type: 'array',
+              description: 'Nur rf: Aussagen mit loesung r (richtig), f (falsch), n (nicht gesagt; nur wenn mitNicht)',
+              items: {
+                type: 'object',
+                properties: { text: { type: 'string' }, loesung: { type: 'string', enum: ['r', 'f', 'n'] } },
+                required: ['text', 'loesung'],
+                additionalProperties: false
+              }
+            },
+            mitNicht: { type: 'boolean', description: 'Nur rf: dritte Möglichkeit „nicht gesagt“' },
+            ziele: { type: 'array', items: { type: 'string' }, description: 'Nur zuordnen: Ziele, z. B. die Sprechenden' },
+            eintraege: {
+              type: 'array',
+              description: 'Nur zuordnen: Aussagen mit ziel = Nummer des Ziels ab 1 (0 = passt zu keinem, höchstens eine)',
+              items: {
+                type: 'object',
+                properties: { text: { type: 'string' }, ziel: { type: 'integer' } },
+                required: ['text', 'ziel'],
+                additionalProperties: false
+              }
+            },
+            luecken: {
+              type: 'array',
+              description: 'Nur luecke: Notizzeilen mit Text vor/nach der Lücke und erlaubten Antworten (1–3 Wörter)',
+              items: {
+                type: 'object',
+                properties: { vor: { type: 'string' }, nach: { type: 'string' }, antworten: { type: 'array', items: { type: 'string' } } },
+                required: ['vor', 'nach', 'antworten'],
+                additionalProperties: false
+              }
+            },
+            schritte: { type: 'array', items: { type: 'string' }, description: 'Nur reihe: Ereignisse/Schritte in der RICHTIGEN Reihenfolge' }
+          },
+          required: [...item.required, 'aussagen', 'mitNicht', 'ziele', 'eintraege', 'luecken', 'schritte']
+        }
+      }
+    }
+  }
+})()
+
+const FORMAT_REGELN: Record<NeueFrageArt, string> = {
+  rf: 'rf (Richtig/Falsch): 3–6 Aussagen zu Hauptaussagen und Einzelheiten, etwa gleich viele richtige und falsche; mitNicht nur ab B1 und nur, wenn eine Aussage wirklich weder bestätigt noch widerlegt wird. Falsche Aussagen sind plausibel, nicht absurd.',
+  zuordnen:
+    'zuordnen: bei mehreren Sprechenden oder Beiträgen – ziele = die Sprechenden (Namen wie im Skript), 3–6 Aussagen in eigenen Worten (nicht wörtlich), höchstens eine passt zu keinem (ziel 0).',
+  luecke:
+    'luecke (Notizen ergänzen): selektives Hören – Zahlen, Uhrzeiten, Namen, Orte, Preise; 3–6 Zeilen wie ein Notizzettel, Antwort 1–3 Wörter WÖRTLICH aus dem Hörtext, Varianten (z. B. „10“, „ten“) als weitere antworten.',
+  reihe: 'reihe: bei Erzählung, Anleitung, Wegbeschreibung oder Ablauf – 4–6 kurze Ereignisse in der gehörten Reihenfolge (die App mischt sie).'
+}
+
 export interface KatalogRoh {
   fragen?: {
     phase?: unknown
@@ -103,6 +169,12 @@ export interface KatalogRoh {
     folie?: unknown
     zeile?: unknown
     zeit?: unknown
+    aussagen?: unknown
+    mitNicht?: unknown
+    ziele?: unknown
+    eintraege?: unknown
+    luecken?: unknown
+    schritte?: unknown
     teil?: unknown
   }[]
 }
@@ -131,6 +203,8 @@ export function katalogAnfrage(
   const anz = (n: number): number => Math.max(0, Math.min(KATALOG_JE_PHASE, Math.round(n) || 0))
   const teile = teileVon(v)
   const sprache = w.sprache === 'ziel' && zielsprache ? SPRACHE[zielsprache] ?? zielsprache : 'Deutsch'
+  // Weitere Formate nur bei Hörtexten und „gemischt“ (16.12.2026)
+  const formate: NeueFrageArt[] = medium === 'hoertext' && w.typ === 'gemischt' ? w.formate ?? ['rf', 'zuordnen', 'luecke', 'reihe'] : []
   const user = [
     `${medium === 'hoertext' ? 'Hörtext' : 'Video'}: ${v.titel}${v.thema && v.thema !== v.titel ? ` – Thema: ${v.thema}` : ''}`,
     v.lernziel ? `Lernziel: ${v.lernziel}` : '',
@@ -147,6 +221,8 @@ export function katalogAnfrage(
         ? 'nur Auswahlfragen'
         : w.typ === 'offen'
         ? 'nur offene Aufgaben'
+        : medium === 'hoertext' && formate.length
+        ? `gemischt – während des Hörens passend zum Text abwechselnd mc und ${formate.join(', ')}; danach überwiegend offene Aufgaben`
         : 'while-viewing überwiegend Auswahlfragen, after-viewing überwiegend offene Aufgaben'
     }`,
     teile.length > 1
@@ -165,9 +241,20 @@ export function katalogAnfrage(
   const system =
     medium === 'hoertext'
       ? `${SYSTEM}
-Hier ist die Quelle ein HÖRTEXT (Skript mit Zeitmarken der Aufnahme): while-viewing bedeutet während des Hörens (die Aufnahme hält an), after-viewing nach dem Hören. Frage nur nach Gehörtem, nicht nach Bildern.`
+Hier ist die Quelle ein HÖRTEXT (Skript mit Zeitmarken der Aufnahme): while-viewing bedeutet während des Hörens (die Aufnahme hält an), after-viewing nach dem Hören. Frage nur nach Gehörtem, nicht nach Bildern.${
+          formate.length
+            ? `
+Weitere Formate (art), passend zur Textsorte und zum Niveau gemischt – nicht jedes muss vorkommen, keins erzwingen, wenn der Text nicht passt. Eine Aufgabe dieser Formate zählt als EINE Frage; frage = kurze Arbeitsanweisung; zeile = letzte Zeile, in der die Antworten ALLER Einträge gesagt wurden; optionen leer, richtig -1. Ungenutzte Felder leer lassen (leere Listen, mitNicht false).
+${formate.map((a) => `- ${FORMAT_REGELN[a]}`).join('\n')}`
+            : ''
+        }`
       : SYSTEM
-  return { system, user, schemaName: 'lernvideo_fragenkatalog', schema: SCHEMA as unknown as Record<string, unknown> }
+  return {
+    system,
+    user,
+    schemaName: 'lernvideo_fragenkatalog',
+    schema: (formate.length ? SCHEMA_HOER : SCHEMA) as unknown as Record<string, unknown>
+  }
 }
 
 const neueId = (): string => Math.random().toString(36).slice(2, 10)
@@ -252,6 +339,9 @@ export function katalogAus(
   for (const f of roh?.fragen ?? []) {
     const frage = s(f.frage, 500)
     if (!frage) continue
+    const neu = ['rf', 'zuordnen', 'luecke', 'reihe'].includes(String(f.art)) ? (String(f.art) as NeueFrageArt) : null
+    const felder = neu && w.typ === 'gemischt' ? felderAusKi(neu, f as Record<string, unknown>) : null
+    if (neu && !felder) continue
     let art: 'mc' | 'offen' = f.art === 'offen' ? 'offen' : 'mc'
     if (w.typ === 'mc' && art === 'offen') continue
     if (w.typ === 'offen') art = 'offen'
@@ -263,17 +353,28 @@ export function katalogAus(
             .slice(0, 6)
         : []
     const richtig = Number(f.richtig)
-    if (art === 'mc' && (optionen.length < 2 || !Number.isInteger(richtig) || richtig < 0 || richtig >= optionen.length)) continue
+    if (!felder && art === 'mc' && (optionen.length < 2 || !Number.isInteger(richtig) || richtig < 0 || richtig >= optionen.length)) continue
     const erklaerung = s(f.erklaerung, 600)
-    const basis: Kontrollfrage = {
-      id: neueId(),
-      nachSzene: Math.max(0, n - 1),
-      frage,
-      optionen,
-      richtig: art === 'mc' ? richtig : -1,
-      ...(erklaerung ? { erklaerung } : {}),
-      ...(art === 'offen' ? { art: 'offen' as const } : {})
-    }
+    const basis: Kontrollfrage = felder
+      ? {
+          id: neueId(),
+          nachSzene: Math.max(0, n - 1),
+          frage,
+          optionen: [],
+          richtig: -1,
+          ...(erklaerung ? { erklaerung } : {}),
+          art: neu as NeueFrageArt,
+          ...felder
+        }
+      : {
+          id: neueId(),
+          nachSzene: Math.max(0, n - 1),
+          frage,
+          optionen,
+          richtig: art === 'mc' ? richtig : -1,
+          ...(erklaerung ? { erklaerung } : {}),
+          ...(art === 'offen' ? { art: 'offen' as const } : {})
+        }
     if (f.phase !== 'waehrend') {
       aus.push({ ...basis, phase: 'nach' })
       continue

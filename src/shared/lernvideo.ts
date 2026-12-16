@@ -15,6 +15,8 @@
  * Diese Datei kennt weder Electron noch React.
  */
 
+import { pruefeAntwort, type FrageArt, type FrageFelder, type Pruefung } from './hoerFragen'
+
 export type VideoArt = 'erklaerfilm' | 'datei' | 'link'
 export type VideoStufe = 'standard' | 'basis' | 'plus'
 /** 'de' = Erklärung auf Deutsch (Beispiele in der Zielsprache), 'ziel' = in der Zielsprache */
@@ -88,7 +90,7 @@ export interface SprecherAuftrag {
   bytes?: number
 }
 
-export interface Kontrollfrage {
+export interface Kontrollfrage extends FrageFelder {
   id: string
   /** Nach welcher Szene (Index) das Video anhält (Erklärfilm) */
   nachSzene: number
@@ -110,7 +112,8 @@ export interface Kontrollfrage {
   zeit?: number
   teil?: number
   phase?: 'nach'
-  art?: 'mc' | 'offen'
+  /** Weitere Arten für Hörtexte (16.12.2026, shared/hoerFragen.ts): rf, zuordnen, luecke, reihe */
+  art?: FrageArt
 }
 
 /** Wann eine Frage kommt: während des Ansehens oder danach */
@@ -624,12 +627,11 @@ function oeffentlicherLink(l: NonNullable<Lernvideo['link']>): NonNullable<Lernv
   }
 }
 
-export function antwortPruefen(v: Pick<Lernvideo, 'fragen'>, frageId: string, wahl: number): { richtig: boolean; loesung: number; erklaerung?: string } | null {
+export function antwortPruefen(v: Pick<Lernvideo, 'fragen'>, frageId: string, wahl: unknown): Pruefung | null {
   const f = v.fragen.find((x) => x.id === frageId)
   if (!f) return null
-  // Offene Aufgabe: nichts zu prüfen – die Erwartung kommt zum Vergleich (gezählt als „bearbeitet“)
-  if (f.art === 'offen') return { richtig: true, loesung: -1, ...(f.erklaerung ? { erklaerung: f.erklaerung } : {}) }
-  return { richtig: wahl === f.richtig, loesung: f.richtig, ...(f.erklaerung ? { erklaerung: f.erklaerung } : {}) }
+  // Offene Aufgabe: nichts zu prüfen – die Erwartung kommt zum Vergleich (gezählt als „bearbeitet“); neue Arten: je Eintrag
+  return pruefeAntwort(f, wahl)
 }
 
 // ---------------------------------------------------------------- Etappe 3: Sprecher-Avatar und Anschauungsclips

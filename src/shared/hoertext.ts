@@ -26,6 +26,11 @@ export interface EigenerHoertext {
   block: HoertextBaustein
   fragen: Kontrollfrage[]
   fragenAn: boolean
+  /**
+   * Wie die Lernenden hören (16.12.2026, abgestimmt): 'halte' = der Ton hält an jeder Frage (Standard), 'pruefung' = wie in
+   * der Prüfung (alle Aufgaben vorab sichtbar, Ton läuft durch), 'wahl' = die Lernenden wählen zum Üben selbst.
+   */
+  hoermodus?: Hoermodus
   /** Sprache der Fragen: Deutsch oder Zielsprache */
   sprache: 'de' | 'ziel'
   /** Eigenes Transkript für den Fragenkatalog (sonst das Skript mit Zeitmarken) */
@@ -59,6 +64,13 @@ export interface HoertextBaustein {
   [k: string]: unknown
 }
 
+export type Hoermodus = 'halte' | 'pruefung' | 'wahl'
+export const HOERMODI: { value: Hoermodus; label: string; text: string }[] = [
+  { value: 'halte', label: 'Mit Haltepunkten', text: 'Der Ton hält an jeder Frage an.' },
+  { value: 'pruefung', label: 'Wie in der Prüfung', text: 'Alle Aufgaben vorab sichtbar, der Ton läuft ohne Halt durch.' },
+  { value: 'wahl', label: 'Lernende wählen', text: 'Zum Üben: Die Lernenden schalten zwischen beiden Arten um.' }
+]
+
 export const HOERTEXT_ID = /^ht[A-Za-z0-9_-]{4,60}$/
 
 /** Neue Kennung („ht…“; der Baustein heißt „<id>-b“) */
@@ -73,7 +85,8 @@ export function hoertextBereinigt(h: EigenerHoertext): EigenerHoertext {
     titel: String(h.titel ?? '').slice(0, 200),
     block: { ...b, audio },
     fragen: Array.isArray(h.fragen) ? h.fragen.slice(0, 40) : [],
-    fragenAn: Boolean(h.fragenAn)
+    fragenAn: Boolean(h.fragenAn),
+    ...(h.hoermodus && HOERMODI.some((m) => m.value === h.hoermodus) ? { hoermodus: h.hoermodus } : { hoermodus: undefined })
   }
 }
 

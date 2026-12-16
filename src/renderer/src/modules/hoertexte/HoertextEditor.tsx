@@ -32,7 +32,7 @@ import {
 import { IconCopy, IconExternalLink, IconEye, IconEyeOff, IconFileText, IconSparkles } from '@tabler/icons-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { findeHoertext, HOERTEXT_ART_NAME, type HoertextArt, type HoertextEintrag } from '@shared/hoertextBestand'
-import { hoertextBereinigt, type EigenerHoertext } from '@shared/hoertext'
+import { HOERMODI, hoertextBereinigt, type EigenerHoertext, type Hoermodus } from '@shared/hoertext'
 import { fuerLernendeFrei, type Lernvideo, type Zielgruppe } from '@shared/lernvideo'
 import type { CefrTable } from '@shared/types'
 import HaeufigSelect from '../../shared/components/HaeufigSelect'
@@ -776,6 +776,22 @@ function EigenerEditor({
         />
       )}
       {schritt === 'aufnahme' && <AudioPanel ws={sicht} onUpdate={panelUpdate} ablage={ablage} teil="aufnahme" />}
+      {schritt === 'fragen' && h.fragen.length > 0 && (
+        <Group gap="sm" wrap="wrap" align="center" data-hoermodus>
+          <Text size="sm" fw={600}>
+            So hören die Lernenden:
+          </Text>
+          <SegmentedControl
+            size="xs"
+            value={h.hoermodus ?? 'halte'}
+            onChange={(m) => setze({ hoermodus: m as Hoermodus })}
+            data={HOERMODI.map((m) => ({ value: m.value, label: m.label }))}
+          />
+          <Text size="xs" c="dimmed">
+            {HOERMODI.find((m) => m.value === (h.hoermodus ?? 'halte'))?.text}
+          </Text>
+        </Group>
+      )}
       {schritt === 'fragen' && (
         <FragenWerkstatt
           v={alsVideo(h)}
