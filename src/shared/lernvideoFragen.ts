@@ -55,8 +55,9 @@ const SYSTEM = [
   'Du erstellst für eine Lehrkraft einen Fragenkatalog zu einem Lernvideo (while-viewing und after-viewing).',
   'Halte dich streng an den Inhalt der Quelle (Drehbuch bzw. Transkript); erfinde nichts, was dort nicht steht.',
   'while-viewing (phase "waehrend"): kurze Verständnisfragen zu einer Stelle, die gerade zu sehen/hören war. Beim Erklärfilm gib die Folie an,',
-  'nach der gefragt wird (folie, ab 1). Bei Transkripten gib die Zeitmarke kurz NACH der Stelle an (zeit, "m:ss", aus den Zeitangaben des',
-  'Transkripts; nie raten). Höchstens etwa eine Frage pro Minute, über das Video verteilt, nicht alle am Anfang.',
+  'nach der gefragt wird (folie, ab 1). Bei Transkripten mit nummerierten Zeilen (Z1, Z2 …) gib in zeile die Nummer der LETZTEN Zeile an,',
+  'die man gehört haben muss, um die Frage zu beantworten – die App hält erst am ENDE dieser Zeile an (die Zeitangabe einer Zeile ist ihr',
+  'Anfang). zeit dann leer lassen. Fragen über das Video bzw. den Hörtext verteilen, nicht alle am Anfang.',
   'after-viewing (phase "nach"): Anwendung, Transfer, Vergleich, Stellungnahme oder Zusammenfassung – gern als offene Aufgabe.',
   'Auswahlfragen (art "mc"): 3 oder 4 Optionen, genau eine richtig (richtig = Index ab 0), Ablenker plausibel und ähnlich lang, keine',
   '„alle/keine der genannten“. erklaerung: ein Satz, warum die Lösung stimmt. Offene Aufgaben (art "offen"): optionen leer, richtig -1,',
@@ -78,10 +79,11 @@ const SCHEMA = {
           richtig: { type: 'integer' },
           erklaerung: { type: 'string' },
           folie: { type: 'integer', description: 'Nur Erklärfilm, while-viewing: nach welcher Folie (ab 1), sonst 0' },
-          zeit: { type: 'string', description: 'Nur Transkript, while-viewing: Zeitmarke m:ss, sonst leer' },
+          zeile: { type: 'integer', description: 'Nur Transkript, while-viewing: Nummer der letzten Zeile mit der Antwort (Z…), sonst 0' },
+          zeit: { type: 'string', description: 'Nur, wenn das Transkript keine Zeilennummern hat: Zeitmarke m:ss, sonst leer' },
           teil: { type: 'integer', description: 'Nur bei mehreren Videoteilen: Teil ab 1, sonst 0' }
         },
-        required: ['phase', 'art', 'frage', 'optionen', 'richtig', 'erklaerung', 'folie', 'zeit', 'teil'],
+        required: ['phase', 'art', 'frage', 'optionen', 'richtig', 'erklaerung', 'folie', 'zeile', 'zeit', 'teil'],
         additionalProperties: false
       }
     }
@@ -99,6 +101,7 @@ export interface KatalogRoh {
     richtig?: unknown
     erklaerung?: unknown
     folie?: unknown
+    zeile?: unknown
     zeit?: unknown
     teil?: unknown
   }[]
@@ -154,8 +157,8 @@ export function katalogAnfrage(
     v.fragen.length ? `Schon vorhanden (nicht wiederholen):\n${v.fragen.map((f) => `- ${f.frage}`).join('\n')}` : '',
     w.hinweis?.trim() ? `Wunsch der Lehrkraft: ${w.hinweis.trim()}` : '',
     '',
-    q.folien ? 'Drehbuch (Folien mit Sprechtext):' : 'Transkript:',
-    q.text || '(keine Quelle – nur aus Thema und Lernziel; dann nur after-viewing)'
+    q.folien ? 'Drehbuch (Folien mit Sprechtext):' : q.mitZeit ? 'Transkript (Zeilen Z…, Zeitangabe = Anfang der Zeile):' : 'Transkript:',
+    (q.mitZeit && !q.folien ? nummeriert(q.text) : q.text) || '(keine Quelle – nur aus Thema und Lernziel; dann nur after-viewing)'
   ]
     .filter((x) => x !== '')
     .join('\n')
@@ -169,6 +172,66 @@ Hier ist die Quelle ein HÖRTEXT (Skript mit Zeitmarken der Aufnahme): while-vie
 
 const neueId = (): string => Math.random().toString(36).slice(2, 10)
 
+/** Transkript mit Zeilennummern Z1, Z2 … (Teil-Überschriften bleiben ohne Nummer) – dieselbe Zerlegung wie `transkriptAbsaetze` */
+function nummeriert(text: string): string {
+  let teil = -1
+  return transkriptAbsaetze(text)
+    .map((a, i) => {
+      const kopf = a.teil !== teil && a.teil > 0 ? `Teil ${a.teil + 1}\n` : ''
+      teil = a.teil
+      return `${kopf}Z${i + 1}${a.t !== undefined ? ` [${zeitText(a.t)}]` : ''} ${a.text}`
+    })
+    .join('\n')
+}
+
+/**
+ * Bestehende Fragen, die genau am ANFANG einer Zeile halten (Fehlerbild bis 0.4.424), ans Ende dieser Zeile setzen.
+ * Nur Während-Fragen mit gemessenen Zeilenanfängen; Spielraum 0,6 s. Gibt die neue Liste und die Zahl der Änderungen.
+ */
+export function anZeilenende(fragen: Kontrollfrage[], absaetze: TranskriptAbsatz[], genau: ZeilenZeiten): { fragen: Kontrollfrage[]; geaendert: number } {
+  if (absaetze.length !== genau.anfaenge.length) return { fragen, geaendert: 0 }
+  let geaendert = 0
+  const neu = fragen.map((f) => {
+    if (f.phase === 'nach' || typeof f.zeit !== 'number') return f
+    const k = genau.anfaenge.findIndex((t, i) => i > 0 && Math.abs(t - (f.zeit as number)) <= 0.6)
+    if (k < 0) return f
+    const ende = zeilenEnde(absaetze, k, genau)
+    if (ende === undefined || ende <= f.zeit) return f
+    geaendert++
+    return { ...f, zeit: ende }
+  })
+  return { fragen: neu, geaendert }
+}
+
+/** Genaue Zeilenanfänge (Hörtext: aus der Aufnahme gemessen) und Gesamtdauer – sonst gelten die gerundeten Angaben im Transkript */
+export interface ZeilenZeiten {
+  anfaenge: number[]
+  ende?: number
+}
+
+/**
+ * Haltepunkt am ENDE einer Transkriptzeile (16.12.2026, Befund „A shared world of difference": Die KI setzte jede Frage auf
+ * den ANFANG der Zeile mit der Antwort – der Ton hielt an, bevor die Antwort zu hören war). Ende = Anfang der nächsten Zeile
+ * desselben Teils, bei der letzten Zeile das Ende der Aufnahme bzw. eine Schätzung nach Wörtern. Ohne gemessene Zeiten
+ * (gerundet auf Sekunden) eine halbe Sekunde später, lieber spät als mitten im Satz.
+ */
+export function zeilenEnde(absaetze: TranskriptAbsatz[], i: number, genau?: ZeilenZeiten, dauer?: number): number | undefined {
+  const a = absaetze[i]
+  if (!a || a.t === undefined) return undefined
+  const start = (k: number): number | undefined => (genau && absaetze.length === genau.anfaenge.length ? genau.anfaenge[k] : absaetze[k]?.t)
+  const naechste = absaetze.findIndex((b, k) => k > i && b.teil === a.teil && b.t !== undefined)
+  const gemessen = Boolean(genau && absaetze.length === genau.anfaenge.length)
+  const rund = (x: number): number => Math.round(x * 10) / 10
+  if (naechste >= 0) {
+    const t = start(naechste)
+    if (t !== undefined) return rund(gemessen ? Math.max(0, t - 0.05) : t + 0.5)
+  }
+  const ende = genau?.ende ?? dauer
+  if (ende) return rund(Math.max(0, ende - 0.2))
+  const woerter = a.text.split(/\s+/).filter(Boolean).length
+  return rund((start(i) ?? a.t) + (woerter * 60) / 150 + 1)
+}
+
 /**
  * Antwort der KI prüfen und in Kontrollfragen umwandeln. Verworfen wird, was nicht passt: leere Fragen, Auswahl ohne
  * 2–6 Optionen oder ohne gültige Lösung, Zeitmarken außerhalb des Videos, while-viewing ohne Stelle.
@@ -176,9 +239,11 @@ const neueId = (): string => Math.random().toString(36).slice(2, 10)
 export function katalogAus(
   roh: KatalogRoh | null | undefined,
   v: Pick<Lernvideo, 'art' | 'drehbuch' | 'ton' | 'transkript' | 'teile' | 'datei' | 'link'>,
-  w: Pick<KatalogWunsch, 'typ'>
+  w: Pick<KatalogWunsch, 'typ'>,
+  genau?: ZeilenZeiten
 ): Kontrollfrage[] {
   const q = katalogQuelle(v)
+  const absaetze = q.mitZeit && !q.folien ? transkriptAbsaetze(q.text) : []
   const n = v.drehbuch?.length ?? 0
   const teile = teileVon(v)
   const linkEnde = zeitSekunden(v.link?.ende)
@@ -220,6 +285,18 @@ export function katalogAus(
       continue
     }
     if (!q.mitZeit) continue
+    // Bevorzugt die Zeile (Haltepunkt an ihrem Ende), sonst die genannte Zeitmarke
+    const zi = Number(f.zeile)
+    const az = Number.isInteger(zi) && zi >= 1 && zi <= absaetze.length ? absaetze[zi - 1] : undefined
+    if (az) {
+      const azTeil = teile.length > 1 ? Math.min(teile.length - 1, az.teil) : 0
+      const azDauer = teile.length > 1 ? teile[azTeil]?.sekunden : v.art === 'link' ? linkEnde : v.datei?.sekunden
+      const ende = zeilenEnde(absaetze, zi - 1, genau, azDauer)
+      if (ende !== undefined) {
+        aus.push({ ...basis, zeit: azDauer ? Math.min(ende, azDauer) : ende, ...(azTeil ? { teil: azTeil } : {}) })
+        continue
+      }
+    }
     const zeit = zeitSekunden(s(f.zeit, 12))
     if (zeit === undefined) continue
     const teil = teile.length > 1 ? Math.max(0, Math.min(teile.length - 1, (Number(f.teil) || 1) - 1)) : 0

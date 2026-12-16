@@ -20,6 +20,10 @@ describe('Hörseite mit Fragen', () => {
     expect(ohne).not.toContain('<script>')
     expect(ohne).toContain('zum Material')
   })
+  it('Knopf „Alle Fragen ansehen“ (16.12.2026) steht im Skript', () => {
+    expect(HOER_JS).toContain('Alle Fragen ansehen')
+    expect(HOER_JS).toContain('data-alle-fragen')
+  })
   it('Fragen ohne Lösung und Erwartung; aus, wenn abgeschaltet', () => {
     const fragen = [
       { id: 'a', nachSzene: 0, frage: 'Wann?', optionen: ['9', '10'], richtig: 1, erklaerung: 'zehn', zeit: 3 },

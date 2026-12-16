@@ -12,7 +12,7 @@ import {
   zuordnungenBereinigt,
   type Lernvideo
 } from '../src/shared/lernvideo'
-import { hatZeitangaben, katalogAnfrage, katalogAus, katalogQuelle } from '../src/shared/lernvideoFragen'
+import { anZeilenende, hatZeitangaben, katalogAnfrage, katalogAus, katalogQuelle, transkriptAbsaetze } from '../src/shared/lernvideoFragen'
 
 const basis = (p: Partial<Lernvideo> = {}): Lernvideo => ({
   id: 'lvtest01',
@@ -165,5 +165,70 @@ describe('KI-Fragenkatalog', () => {
       { typ: 'mc' }
     )
     expect(aus).toEqual([])
+  })
+})
+
+describe('Haltepunkt am Zeilenende (Befund „A shared world of difference" 16.12.2026)', () => {
+  // Gemessene Zeilenanfänge wie im echten Hörtext; im Skript gerundet
+  const anfaenge = [0, 13.7, 25.9, 31.9, 47.8]
+  const skript = [
+    '[0:00] Maya: Hi, this is Maya from the school podcast.',
+    '[0:14] Mr Patel: Because a country’s government affects how people can take part in public life.',
+    '[0:26] Maya: I expected a lesson about elections.',
+    '[0:32] Mr Patel: A minority is a group with less power.',
+    '[0:48] Maya: Well, our group discussed a town council meeting.'
+  ].join('\n')
+  const hoer = basis({ art: 'datei', transkript: skript, link: undefined })
+  const frage = (p: Record<string, unknown>) => ({
+    phase: 'waehrend',
+    art: 'mc',
+    frage: 'Why?',
+    optionen: ['a', 'b', 'c'],
+    richtig: 0,
+    erklaerung: '',
+    folie: 0,
+    zeit: '',
+    teil: 0,
+    ...p
+  })
+
+  it('die KI bekommt nummerierte Zeilen und wird nach der Zeile gefragt', () => {
+    const a = katalogAnfrage(hoer, { phase: 'beides', typ: 'mc', waehrend: 2, nach: 0, sprache: 'de', hinweis: '' }, 'en', 'hoertext')
+    expect(a.user).toContain('Z2 [0:14] Mr Patel:')
+    expect(a.system).toMatch(/LETZTEN Zeile/)
+    expect(JSON.stringify(a.schema)).toContain('zeile')
+  })
+
+  it('Zeile 2 → hält am Ende von Zeile 2 (gemessen: kurz vor 25,9 s), nicht an ihrem Anfang', () => {
+    const aus = katalogAus({ fragen: [frage({ zeile: 2 })] }, hoer, { typ: 'mc' }, { anfaenge, ende: 60 })
+    expect(aus[0].zeit).toBeCloseTo(25.9, 0)
+    expect(aus[0].zeit as number).toBeGreaterThan(25)
+  })
+
+  it('ohne gemessene Zeiten eine halbe Sekunde nach dem gerundeten Anfang der nächsten Zeile', () => {
+    const aus = katalogAus({ fragen: [frage({ zeile: 2 })] }, hoer, { typ: 'mc' })
+    expect(aus[0].zeit).toBe(26.5)
+  })
+
+  it('letzte Zeile: Ende der Aufnahme', () => {
+    const aus = katalogAus({ fragen: [frage({ zeile: 5 })] }, hoer, { typ: 'mc' }, { anfaenge, ende: 60 })
+    expect(aus[0].zeit).toBe(59.8)
+  })
+
+  it('ohne zeile gilt weiter die Zeitmarke', () => {
+    const aus = katalogAus({ fragen: [frage({ zeile: 0, zeit: '0:20' })] }, hoer, { typ: 'mc' })
+    expect(aus[0].zeit).toBe(20)
+  })
+
+  it('bestehende Fragen am Zeilenanfang ans Zeilenende setzen', () => {
+    const fragen = [
+      { id: 'a', nachSzene: 0, frage: 'x', optionen: [], richtig: 0, zeit: 14 },
+      { id: 'b', nachSzene: 0, frage: 'y', optionen: [], richtig: 0, zeit: 40 },
+      { id: 'c', nachSzene: 0, frage: 'z', optionen: [], richtig: -1, phase: 'nach' as const }
+    ]
+    const r = anZeilenende(fragen, transkriptAbsaetze(skript), { anfaenge, ende: 60 })
+    expect(r.geaendert).toBe(1)
+    expect(r.fragen[0].zeit).toBeCloseTo(25.85, 1)
+    expect(r.fragen[1].zeit).toBe(40)
   })
 })

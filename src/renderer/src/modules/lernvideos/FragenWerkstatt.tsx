@@ -76,6 +76,8 @@ import {
   KATALOG_MAX,
   KATALOG_VORLAGEN,
   KATALOG_JE_PHASE,
+  anZeilenende,
+  type ZeilenZeiten,
   katalogVorlage,
   transkriptAbsaetze,
   type KatalogRoh,
@@ -499,7 +501,8 @@ export function FragenWerkstatt({
   quelleText,
   ton,
   lernendenAdresse,
-  textBearbeiten
+  textBearbeiten,
+  zeilenZeiten
 }: {
   v: Lernvideo
   setV: (f: (alt: Lernvideo) => Lernvideo) => void
@@ -513,6 +516,8 @@ export function FragenWerkstatt({
   lernendenAdresse?: () => Promise<string | null>
   /** Wo Skript bzw. Drehbuch bearbeitet wird (Hinweis im Reiter „Transkript“) */
   textBearbeiten?: string
+  /** Hörtext: gemessene Zeilenanfänge und Dauer – Fragen halten genau am Ende der Zeile mit der Antwort */
+  zeilenZeiten?: ZeilenZeiten
 }): React.JSX.Element {
   const hoer = medium === 'hoertext'
   const film = v.art === 'erklaerfilm'
@@ -588,7 +593,7 @@ export function FragenWerkstatt({
     try {
       const x = hoer ? { ...v, transkript: quelleText ?? '' } : vMitAuto
       const roh = await window.api.ai.structured<KatalogRoh>(katalogAnfrage(x, nurNach ? { ...w, phase: 'nach' } : w, sprache, medium))
-      const aus = katalogAus(roh, x, w)
+      const aus = katalogAus(roh, x, w, zeilenZeiten)
       if (!aus.length) throw new Error('Die KI hat keine brauchbaren Fragen geliefert – bitte erneut versuchen (ggf. mit Transkript).')
       setVorschlaege(aus)
       setKiAuf(false)
@@ -605,6 +610,11 @@ export function FragenWerkstatt({
   const letzteMarke = absaetze.reduce((m, a) => Math.max(m, a.t ?? 0), 0)
   const laenge =
     dauer || teileVon(v).reduce((s, t) => s + (t.sekunden || 0), 0) || v.ton?.sekunden || (letzteMarke ? letzteMarke + 10 : 0) || v.zielSekunden || 0
+  // Fragen, die am Anfang einer Zeile halten (Fehlerbild bis 0.4.424)
+  const verschiebbar = useMemo(
+    () => (hoer && zeilenZeiten ? anZeilenende(v.fragen, transkriptAbsaetze(quelleText ?? ''), zeilenZeiten).geaendert : 0),
+    [hoer, zeilenZeiten, v.fragen, quelleText]
+  )
   const vorlage = (k: KatalogVorlage): void => {
     const w = { ...wunsch, ...katalogVorlage(k, laenge).wunsch }
     setWunsch(w)
@@ -1059,9 +1069,31 @@ export function FragenWerkstatt({
       )}
       {(waehrend.length > 0 || danach.length > 0) && (
         <>
-          <Text size="xs" fw={700} c="dimmed" tt="uppercase">
-            Während {hoer ? 'des Hörens' : 'des Videos'} {film ? '(nach der Folie)' : '(der Ton hält an)'}
-          </Text>
+          <Group gap="xs" justify="space-between" wrap="nowrap">
+            <Text size="xs" fw={700} c="dimmed" tt="uppercase">
+              Während {hoer ? 'des Hörens' : 'des Videos'} {film ? '(nach der Folie)' : '(der Ton hält an)'}
+            </Text>
+            {hoer && zeilenZeiten && verschiebbar > 0 && (
+              <Tooltip
+                multiline
+                w={300}
+                label="Bis Version 0.4.424 setzte die KI Fragen oft auf den Anfang der Zeile mit der Antwort – der Ton hielt an, bevor die Antwort zu hören war. Dieser Knopf setzt solche Fragen ans Ende der Zeile."
+              >
+                <Button
+                  size="compact-xs"
+                  variant="light"
+                  data-an-zeilenende
+                  onClick={() => {
+                    const r = anZeilenende(v.fragen, transkriptAbsaetze(quelleText ?? ''), zeilenZeiten)
+                    setV((alt) => ({ ...alt, fragen: r.fragen }))
+                    notifySuccess(`${r.geaendert} ${r.geaendert === 1 ? 'Frage' : 'Fragen'} ans Zeilenende gesetzt`)
+                  }}
+                >
+                  {verschiebbar} {verschiebbar === 1 ? 'Frage' : 'Fragen'} ans Zeilenende
+                </Button>
+              </Tooltip>
+            )}
+          </Group>
           {waehrend.length ? (
             waehrend.map(zeile)
           ) : (

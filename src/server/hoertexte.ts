@@ -222,6 +222,12 @@ function start(d){
  var waehr=fragen.filter(function(f){return nachFr.indexOf(f)<0}).sort(function(a,b){return ((a.teil||0)-(b.teil||0))||((a.zeit!=null?a.zeit:a.nachSzene)-(b.zeit!=null?b.zeit:b.nachSzene))}),reihe=waehr.concat(nachFr);
  var mk={d:0,l:[]};function zeichne(){var m=$('marken');if(!m)return;m.innerHTML='';if(!mk.d||!mk.l.length){m.hidden=true;return}m.hidden=false;mk.l.forEach(function(x){var s=document.createElement('span');if(ok[x.f.id])s.className='ok';s.style.left=Math.max(0,Math.min(100,x.t/mk.d*100))+'%';s.title=ok[x.f.id]?'beantwortet':'Frage';m.appendChild(s)})}
  function markenSetzen(d,l){mk.d=d;mk.l=l;zeichne()}
+ var ms=function(s){s=Math.max(0,Math.round(s));return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')};
+ var alle=null,alleK=null;function alleZeichnen(){if(!alle||alle.hidden)return;alle.innerHTML='';var ol=el('ol');reihe.forEach(function(f){var li=el('li',ok[f.id]?'ok':null);
+  li.appendChild(el('span','wann',nachFr.indexOf(f)>=0?'nach dem Hören':'bei '+ms(f.zeit)));li.appendChild(el('p','frage-text',f.frage));
+  if(f.art!=='offen'&&(f.optionen||[]).length){var u=el('ul');f.optionen.forEach(function(o){u.appendChild(el('li',null,o))});li.appendChild(u)}else li.appendChild(el('span','wann','offene Aufgabe'));
+  if(ok[f.id])li.appendChild(el('span','erledigt','✓ beantwortet'));ol.appendChild(li)});alle.appendChild(ol)}
+ var zeichne0=zeichne;zeichne=function(){zeichne0();alleZeichnen()};
  var box=$('frage'),bereich=$('fragen');
  function zeigen(f,weiter){
   box.innerHTML='';box.hidden=false;var nach=nachFr.indexOf(f)>=0;var karte=el('div','karte');box.appendChild(karte);var nr=reihe.indexOf(f)+1;karte.appendChild(el('p','fortschritt',(f.art==='offen'?'Aufgabe ':'Frage ')+nr+' von '+reihe.length));
@@ -237,6 +243,8 @@ function start(d){
   karte.appendChild(liste);var erst=liste.querySelector('button');if(erst)erst.focus()}
  function nacheinander(rest){if(!rest.length)return;var f=rest[0];if(ok[f.id])return nacheinander(rest.slice(1));zeigen(f,function(){nacheinander(rest.slice(1))})}
  if(zeitFr.length)bereich.appendChild(el('p','hinweis',zeitFr.length===1?'Beim Hören hält der Ton für eine kurze Frage an.':'Beim Hören hält der Ton für '+zeitFr.length+' kurze Fragen an.'));
+ if(reihe.length>1){alleK=el('button','knopf','Alle Fragen ansehen');alleK.type='button';alleK.setAttribute('aria-expanded','false');alleK.setAttribute('data-alle-fragen','');alle=el('div','alle');alle.hidden=true;alle.id='alle-fragen';
+  alleK.addEventListener('click',function(){var auf=alle.hidden;alle.hidden=!auf;alleK.setAttribute('aria-expanded',auf?'true':'false');alleK.textContent=auf?'Fragen ausblenden':'Alle Fragen ansehen';alleZeichnen()});bereich.appendChild(alleK);bereich.appendChild(alle)}
  if(nachFr.length){var q=el('button','knopf','Aufgaben nach dem Hören ('+nachFr.length+')');q.type='button';q.addEventListener('click',function(){a.pause();nacheinander(nachFr)});bereich.appendChild(q)}
  var t0=0;
  a.addEventListener('loadedmetadata',function(){if(isFinite(a.duration))markenSetzen(a.duration,zeitFr.map(function(f){return {f:f,t:f.zeit}}))});if(a.readyState>0&&isFinite(a.duration))markenSetzen(a.duration,zeitFr.map(function(f){return {f:f,t:f.zeit}}));
@@ -369,6 +377,15 @@ p { font-size: .85rem; opacity: .7; margin: 16px 0 0; }
 .optionen .knopf { margin-top: 0; text-align: left; }
 .knopf.richtig { border-color: #4caf7a; background: #1f3d2c; } .knopf.falsch { border-color: #d0605a; background: #43201f; }
 .weiter { text-align: center; }
+.alle { width: 100%; max-width: 640px; text-align: left; background: #1b252c; border: 1px solid #3a4b55; border-radius: 14px; padding: 10px 14px; box-sizing: border-box; }
+.alle ol { margin: 0; padding-left: 1.4em; display: grid; gap: 10px; }
+.alle ol > li { padding-bottom: 8px; border-bottom: 1px solid rgba(255,255,255,.08); }
+.alle ol > li:last-child { border-bottom: 0; padding-bottom: 0; }
+.alle .frage-text { font-size: 1rem !important; margin: 2px 0 4px !important; opacity: 1 !important; }
+.alle ul { margin: 0; padding-left: 1.2em; opacity: .85; font-size: .95rem; }
+.alle .wann { font-size: .78rem; opacity: .7; text-transform: uppercase; letter-spacing: .04em; }
+.alle .erledigt { display: block; font-size: .85rem; color: #6fcf97; margin-top: 4px; }
+.alle li.ok > .frage-text { opacity: .7; }
 textarea.offen { width: 100%; box-sizing: border-box; font: inherit; background: #11181d; color: #e6edf1; border: 1px solid #5a7484; border-radius: 10px; padding: 8px; }
 </style>
 </head>

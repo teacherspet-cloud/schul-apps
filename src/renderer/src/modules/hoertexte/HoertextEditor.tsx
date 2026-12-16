@@ -142,6 +142,12 @@ export function skriptMitZeit(block: AudioBlock): string {
     .join('\n')
 }
 
+/** Gemessene Zeilenanfänge der Aufnahme (nur wenn sie zum Skript passt) – für Fragen am Zeilenende */
+function zeilenZeitenVon(block: AudioBlock): { anfaenge: number[]; ende: number } | undefined {
+  const zeit = hoerzeit(block)
+  return zeit.echt && zeit.markenEcht ? { anfaenge: zeit.marken, ende: zeit.sekunden } : undefined
+}
+
 /** Passt die Aufnahme zum Skript? */
 export const aufnahmeFertig = (b: AudioBlock): boolean => Boolean(b.audio?.fileName) && !hoerzeit(b).veraltet
 
@@ -782,6 +788,7 @@ function EigenerEditor({
           stand={fragenStand}
           medium="hoertext"
           quelleText={skriptMitZeit(block)}
+          zeilenZeiten={zeilenZeitenVon(block)}
           ton={block.audio?.dataUrl ?? null}
           textBearbeiten="Text"
           lernendenAdresse={async () => {
