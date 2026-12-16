@@ -565,7 +565,12 @@ export interface TtsRequest {
   /** Kennung des Hörtext-Bausteins; bestimmt den Dateinamen */
   id: string
   /** Sprecherzeilen in der Reihenfolge des Skripts */
-  turns: { voiceId: string; text: string }[]
+  turns: { voiceId: string; text: string; geraeusch?: boolean }[]
+  /**
+   * Geräusche (16.12.2026): NUR wenn die Lehrkraft sie beim Erstellen ausdrücklich eingeschaltet hat. Ohne `true` werden
+   * Zeilen mit `geraeusch` nie an die Geräuschfunktion geschickt, sondern weggelassen.
+   */
+  geraeusche?: boolean
   /** ISO-639-1-Code der Zielsprache */
   languageCode?: string
   /** Klangregler; ohne Angabe gelten die Voreinstellungen von ElevenLabs */

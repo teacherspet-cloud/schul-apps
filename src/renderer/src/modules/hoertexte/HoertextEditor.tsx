@@ -22,6 +22,7 @@ import {
   Loader,
   Select,
   SegmentedControl,
+  Switch,
   SimpleGrid,
   Stack,
   Text,
@@ -48,7 +49,8 @@ import { aufServer } from '../../shared/plattform'
 import { useAppSettings } from '../../shared/settingsStore'
 import { fehlerText, notifyError, notifySuccess } from '../../shared/util'
 import { hoerzeit, minSek, scriptTurns } from '../../shared/verstehen/hoerzeit'
-import { listeningRules, LISTENING_FORMATS } from '../arbeitsblatt/didactics/listeningFormats'
+import { istGeraeuschName } from '@shared/geraeuschZeilen'
+import { listeningFormatById, listeningRules, LISTENING_FORMATS } from '../arbeitsblatt/didactics/listeningFormats'
 import { estimateSeconds } from '../arbeitsblatt/generation/convert'
 import { skriptNachWunsch } from '../arbeitsblatt/generation/hoertextWunsch'
 import { writeListeningScript, type ListeningScript } from '../arbeitsblatt/generation/listening'
@@ -127,6 +129,7 @@ export function metaFuer(h: EigenerHoertext): WorksheetMeta {
     audioAi: true,
     audioCount: 1,
     audioFormat: h.format || 'auto',
+    ...(h.block.geraeusche === true ? { audioGeraeusche: true } : {}),
     ...(h.zielSekunden ? { audioSeconds: h.zielSekunden } : {})
   }
 }
@@ -188,7 +191,8 @@ function vorlageVon(b: AudioBlock): HoertextVorlage {
       audio,
       url: b.url,
       voiceSettings: b.voiceSettings,
-      origin: b.origin
+      origin: b.origin,
+      geraeusche: b.geraeusche
     })
   ) as HoertextVorlage
 }
@@ -281,7 +285,7 @@ function TextSchritt({
       beforeListening: s.beforeListening,
       plays: s.plays,
       seconds: estimateSeconds(s.transcript),
-      speakers: s.speakers.map((name, i) => b.speakers.find((x) => x.name === name) ?? { id: `${b.id}-${i}`, name, voiceId: '', voiceName: '' })
+      speakers: s.speakers.filter((name) => !istGeraeuschName(name)).map((name, i) => b.speakers.find((x) => x.name === name) ?? { id: `${b.id}-${i}`, name, voiceId: '', voiceName: '' })
     }))
     onSkript?.(s)
   }
@@ -614,6 +618,7 @@ function EigenerEditor({
               searchable
               allowDeselect={false}
               data-hoertext-format
+              error={listeningFormatById(h.format)?.nurMitGeraeuschen && h.block.geraeusche !== true ? 'Diese Textsorte braucht eingeschaltete Geräusche (Schalter unten).' : undefined}
             />
             {/* „1:30" oder „1,5" (16.12.2026): Minuten:Sekunden statt nur halber Minuten */}
             <DauerFeld
@@ -627,6 +632,14 @@ function EigenerEditor({
               data-hoertext-laenge
             />
           </Group>
+          {/* Geräusche (16.12.2026): nur ausdrücklich eingeschaltet – Standard aus, kostet zusätzliches ElevenLabs-Guthaben */}
+          <Switch
+            checked={h.block.geraeusche === true}
+            onChange={(e) => setze({ block: { ...h.block, geraeusche: e.currentTarget.checked || undefined } })}
+            label="Geräusche einbauen"
+            description="Die KI setzt zwei bis vier Geräusche ins Skript (z. B. Zug, Klingel); beim Vertonen erzeugt ElevenLabs sie zusätzlich – etwa 40 Credits je Sekunde Geräusch. Aus: keine Geräusche."
+            data-hoertext-geraeusche
+          />
           {code && (
             <div>
               <Text size="sm" fw={500}>

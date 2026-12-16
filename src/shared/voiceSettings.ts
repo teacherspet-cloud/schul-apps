@@ -159,6 +159,8 @@ export const DIALOG_MAX_ZEICHEN = 2000
 export interface Sprecherzeile {
   voiceId: string
   text: string
+  /** Geräusch statt Sprache (16.12.2026) – nur bei ausdrücklich eingeschalteten Geräuschen */
+  geraeusch?: boolean
 }
 
 /**

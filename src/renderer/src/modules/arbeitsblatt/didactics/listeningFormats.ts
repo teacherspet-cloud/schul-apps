@@ -46,6 +46,8 @@ export interface ListeningFormat {
   description: string
   /** Bauanleitung für die KI */
   construction: string
+  /** Nur mit ausdrücklich eingeschalteten Geräuschen wählbar (16.12.2026) */
+  nurMitGeraeuschen?: boolean
 }
 
 /**
@@ -223,6 +225,20 @@ export const LISTENING_FORMATS: ListeningFormat[] = [
       'Die Erzählung folgt der tatsächlichen Reihenfolge der Ereignisse. Ein überraschender Schluss, der sich aus dem Erzählten ergibt und nicht erraten werden kann.'
   },
   {
+    id: 'sound-scene',
+    label: 'Szene mit Geräuschen',
+    english: 'audio scene with sound effects',
+    mode: 'dialog',
+    minLevel: 'A2',
+    seconds: [45, 150],
+    speakers: [2, 3],
+    purposes: ['global', 'inferierend'],
+    description: 'Hörspiel-Szene an einem Ort (Bahnhof, Café, Schulhof) mit eingespielten Geräuschen – nur mit eingeschalteten Geräuschen.',
+    construction:
+      'Eine kurze Szene an einem klar hörbaren Ort. Zwei bis vier Geräusche markieren Ort und Wendepunkte (Ankunft, Klingeln, Durchsage); die Sprechenden reagieren darauf, beschreiben das Geräusch aber nicht ausdrücklich.',
+    nurMitGeraeuschen: true
+  },
+  {
     id: 'phone-in',
     label: 'Radiosendung mit Anrufern',
     english: 'radio phone-in programme',
@@ -353,8 +369,8 @@ export const LISTENING_FORMATS: ListeningFormat[] = [
 export const listeningFormatById = (id: string): ListeningFormat | undefined => LISTENING_FORMATS.find((f) => f.id === id)
 
 /** Textsorten, die auf diesem Niveau sinnvoll sind. */
-export function listeningFormatsFor(level: CefrLevel): ListeningFormat[] {
-  return LISTENING_FORMATS.filter((f) => levelAtLeast(level, f.minLevel))
+export function listeningFormatsFor(level: CefrLevel, mitGeraeuschen = false): ListeningFormat[] {
+  return LISTENING_FORMATS.filter((f) => levelAtLeast(level, f.minLevel) && (mitGeraeuschen || !f.nurMitGeraeuschen))
 }
 
 /**

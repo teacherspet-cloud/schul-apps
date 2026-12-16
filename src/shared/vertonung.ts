@@ -26,6 +26,8 @@ import { mp3Anschluss, mp3Bereinigt, mp3Rahmen, mp3Schneiden, mp3Sekunden, verbi
 export interface Sprecherzeile {
   voiceId: string
   text: string
+  /** Geräusch statt Sprache (16.12.2026) – nur bei ausdrücklich eingeschalteten Geräuschen */
+  geraeusch?: boolean
 }
 
 /** Ein zusammenhängender Byte-Bereich der fertigen Datei mit den Zeilen, die er enthält. */
@@ -114,6 +116,8 @@ export function zeilenSchluessel(
   umgebung: { settings?: unknown; sprache?: string },
   stand: number = SCHNITT_STAND
 ): string {
+  // Geräusch: hängt nur an der Beschreibung – Stimmen- oder Modellwechsel erzeugen es nicht neu (kostet Guthaben)
+  if (z.geraeusch) return fingerabdruck(['geraeusch', normal(z.text)].join('|'))
   const teile = [modell, umgebung.sprache ?? '', JSON.stringify(umgebung.settings ?? {}), z.voiceId, normal(z.text)]
   return fingerabdruck((stand > 1 ? [...teile, `schnitt${stand}`] : teile).join('|'))
 }
@@ -248,7 +252,9 @@ export async function vertoneHoertext(
   umgebung: { settings?: unknown; sprache?: string },
   synth: Synthese,
   vorlage?: Vorlage | null,
-  vorlageFehlt?: string
+  vorlageFehlt?: string,
+  /** Geräusche (16.12.2026): nur gesetzt, wenn die Lehrkraft sie ausdrücklich eingeschaltet hat */
+  geraeuschSynth?: (text: string) => Promise<Uint8Array>
 ): Promise<VertonungsErgebnis> {
   const liste = zeilen.filter((z) => z.text.trim())
   if (!liste.length) throw new Error('Der Hörtext enthält keinen Text zum Vertonen.')
@@ -288,25 +294,42 @@ export async function vertoneHoertext(
       stuecke.push({ mp3: vorlage!.mp3.subarray(schritt.segment.von, schritt.segment.bis), seg: { ...schritt.segment }, quelle: 0, nr: schritt.segment.von })
       continue
     }
-    const teilZeilen = liste.slice(schritt.von, schritt.bis)
-    const teile = await synth.vertone(teilZeilen, {
-      davor: schritt.von > 0 ? liste[schritt.von - 1].text : undefined,
-      danach: schritt.bis < liste.length ? liste[schritt.bis].text : undefined
-    })
-    auftraege++
-    if (teile.reduce((n, t) => n + t.zeilen, 0) !== teilZeilen.length) throw new Error('Die Vertonung lieferte nicht für jede Sprecherzeile Ton.')
-    let pos = schritt.von
-    for (const teil of teile) {
-      const q = ++quellen
-      let byte = 0
-      for (const st of teilAlsSegmente(teil, info.slice(pos, pos + teil.zeilen))) {
-        stuecke.push({ ...st, quelle: q, nr: byte })
-        byte += st.mp3.length
+    // Läufe: Sprache am Stück an den Sprachdienst, jedes Geräusch einzeln an die Geräuschfunktion (16.12.2026)
+    let a = schritt.von
+    while (a < schritt.bis) {
+      const geraeusch = Boolean(liste[a].geraeusch)
+      let b = a + 1
+      while (b < schritt.bis && Boolean(liste[b].geraeusch) === geraeusch && !geraeusch) b++
+      if (geraeusch) {
+        if (!geraeuschSynth) throw new Error('Geräusche sind für diesen Hörtext nicht eingeschaltet.')
+        const mp3 = await geraeuschSynth(liste[a].text)
+        auftraege++
+        const sek = mp3Sekunden(mp3)
+        stuecke.push({ mp3, seg: { s: [info[a].s], t: [info[a].t], sekunden: sek, marken: [0], gemessen: true }, quelle: ++quellen, nr: 0 })
+        neu++
+        a = b
+        continue
       }
-      pos += teil.zeilen
+      const sprechZeilen = liste.slice(a, b)
+      const davor = liste.slice(0, a).reverse().find((z) => !z.geraeusch)
+      const danach = liste.slice(b).find((z) => !z.geraeusch)
+      const teile = await synth.vertone(sprechZeilen, { davor: davor?.text, danach: danach?.text })
+      auftraege++
+      if (teile.reduce((n, t) => n + t.zeilen, 0) !== sprechZeilen.length) throw new Error('Die Vertonung lieferte nicht für jede Sprecherzeile Ton.')
+      let pos = a
+      for (const teil of teile) {
+        const q = ++quellen
+        let byte = 0
+        for (const st of teilAlsSegmente(teil, info.slice(pos, pos + teil.zeilen))) {
+          stuecke.push({ ...st, quelle: q, nr: byte })
+          byte += st.mp3.length
+        }
+        pos += teil.zeilen
+      }
+      neu += sprechZeilen.length
+      zeichen += sprechZeilen.reduce((n, z) => n + z.text.length, 0)
+      a = b
     }
-    neu += teilZeilen.length
-    zeichen += teilZeilen.reduce((n, z) => n + z.text.length, 0)
   }
 
   // Nähte: Ein Stück, das nicht auf seinen ursprünglichen Vorgänger folgt, bekommt einen stillen Anschluss

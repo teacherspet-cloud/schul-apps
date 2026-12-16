@@ -1,3 +1,4 @@
+import { istGeraeuschName } from '@shared/geraeuschZeilen'
 import {
   ActionIcon,
   Alert,
@@ -67,7 +68,8 @@ const istServerHoertext = (url: string): boolean => /\/h\/[A-Za-z0-9_-]{16,40}$/
 export function speakerNames(block: AudioBlock): string[] {
   const names = scriptTurns(block)
     .map((t) => t.name)
-    .filter(Boolean)
+    // Geräusch-Zeilen (16.12.2026) bekommen keine Stimme
+    .filter((n) => n && !istGeraeuschName(n))
   return [...new Set(names)]
 }
 
@@ -200,13 +202,7 @@ export function AudioPanel({
   useEffect(() => {
     if (!voices.length) return
     for (const { block } of blocks) {
-      const namen = [
-        ...new Set(
-          scriptTurns(block)
-            .map((t) => t.name)
-            .filter(Boolean)
-        )
-      ]
+      const namen = speakerNames(block)
       if (namen.length < 2) continue
       const vergeben = new Set(namen.map((n) => block.speakers.find((sp) => sp.name === n)?.voiceId).filter(Boolean) as string[])
       const offen = namen.filter((n) => !block.speakers.find((sp) => sp.name === n)?.voiceId)
@@ -291,7 +287,8 @@ export function AudioPanel({
   }
 
   const generate = async (block: AudioBlock): Promise<void> => {
-    const turns = scriptTurns(block)
+    // Geräusch-Zeilen nur bei ausdrücklich eingeschalteten Geräuschen (16.12.2026) – sonst weggelassen
+    const turns = scriptTurns(block).filter((t) => !istGeraeuschName(t.name) || block.geraeusche === true)
     if (!turns.length) {
       notifyError(new Error('Das Skript ist leer.'))
       return
@@ -322,7 +319,7 @@ export function AudioPanel({
      * („Free users cannot use library voices via the API"). Hier steht stattdessen, was zu
      * tun ist.
      */
-    const gesperrteWahl = [...new Set(turns.map((t) => voiceFor(block, t.name)))]
+    const gesperrteWahl = [...new Set(turns.filter((t) => !istGeraeuschName(t.name)).map((t) => voiceFor(block, t.name)))]
       .map((id) => voices.find((v) => v.id === id))
       .filter((v) => v && v.usable === false)
     if (gesperrteWahl.length) {
@@ -339,13 +336,16 @@ export function AudioPanel({
      * Der klingt von sich aus ruhiger als eine einzelne Stimme – deshalb hängt schon die
      * Tempo-Berechnung daran und nicht erst der Hauptprozess.
      */
-    const mehrereStimmen = new Set(turns.map((t) => voiceFor(block, t.name)).filter(Boolean)).size > 1
+    const mehrereStimmen = new Set(turns.filter((t) => !istGeraeuschName(t.name)).map((t) => voiceFor(block, t.name)).filter(Boolean)).size > 1
     setBusy(block.id)
     try {
       const res = await window.api.audio.speak({
         id: block.id,
         languageCode: language,
-        turns: turns.map((t) => ({ voiceId: voiceFor(block, t.name), text: t.text })),
+        turns: turns.map((t) =>
+          istGeraeuschName(t.name) ? { voiceId: 'geraeusch', text: t.text, geraeusch: true } : { voiceId: voiceFor(block, t.name), text: t.text }
+        ),
+        ...(block.geraeusche === true ? { geraeusche: true } : {}),
         // Transkript der Hörtext-Freigabe (23.10.2026, Barrierefreiheit) – nur der Server liest es
         ...(aufServer() ? { skript: block.transcript } : {}),
         settings: block.voiceSettings ?? settingsFuerNiveau(listeningRules(ws.meta.cefrLevel).wpm, mehrereStimmen, undefined),

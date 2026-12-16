@@ -19,6 +19,7 @@ import { getSecret } from '../storage/settings'
 import { abrufe } from '../images/politeFetch'
 import { istOpenAiStimme, OPENAI_TTS_MODEL, openAiStimmen, sprichOpenAi, sprichOpenAiTeile } from './openaiTts'
 import { vertoneHoertext, zeitenAusAusrichtung, zeitenAusDialog, type Synthese, type SyntheseTeil, type Vorlage } from '@shared/vertonung'
+import { geraeuschBeschreibung, geraeuschDauer, pcmZuMp3 } from '@shared/geraeuschTon'
 import { attrappeStimmen, attrappeSynthese } from '../ai/attrappe'
 import { ausspracheRegeln, fingerabdruck, mitPausenMarken, plsLexikon, sprechText, type AusspracheRegel } from '@shared/sprechtext'
 
@@ -611,6 +612,21 @@ function ladeVorlage(vorher: TtsRequest['vorher']): { vorlage: Vorlage | null; f
 }
 
 /**
+ * Ein Geräusch erzeugen (16.12.2026, abgestimmt): POST /v1/sound-generation als Rohton (pcm_24000 – im Testaufruf
+ * STEREO), dann ins Format der Sprache umgewandelt (shared/geraeuschTon.ts). Kosten laut ElevenLabs: 40 Credits je
+ * Sekunde. Wird nur aufgerufen, wenn der Hörtext Geräusche ausdrücklich eingeschaltet hat (`speak`).
+ */
+async function geraeuschErzeugen(text: string): Promise<Uint8Array> {
+  const res = await request('/v1/sound-generation?output_format=pcm_24000', {
+    method: 'POST',
+    body: JSON.stringify({ text: geraeuschBeschreibung(text) || 'ambient room tone', duration_seconds: geraeuschDauer(text), prompt_influence: 0.5 })
+  })
+  const pcm = new Uint8Array(await res.arrayBuffer())
+  if (pcm.length < 4800) throw new Error('ElevenLabs hat kein Geräusch geliefert.')
+  return pcmZuMp3(pcm)
+}
+
+/**
  * Vertont einen Hörtext als EINE Datei.
  *
  * Der Weg richtet sich nach der Zahl der Stimmen: ein Sprecher über das bewährte
@@ -619,9 +635,11 @@ function ladeVorlage(vorher: TtsRequest['vorher']): { vorlage: Vorlage | null; f
  * Liegt eine frühere Aufnahme mit Segmenten vor, werden nur geänderte Zeilen neu vertont.
  */
 export async function speak(req: TtsRequest): Promise<TtsResult> {
-  const roh = req.turns.filter((t) => t.text.trim())
-  if (!roh.length) throw new Error('Der Hörtext enthält keinen Text zum Vertonen.')
-  const stimmen = new Set(roh.map((t) => t.voiceId))
+  // Geräusche (16.12.2026): nur bei ausdrücklich eingeschalteten Geräuschen – sonst werden Geräusch-Zeilen weggelassen
+  const mitGeraeusch = req.geraeusche === true
+  const roh = req.turns.filter((t) => t.text.trim() && (!t.geraeusch || mitGeraeusch))
+  if (!roh.some((t) => !t.geraeusch)) throw new Error('Der Hörtext enthält keinen Text zum Vertonen.')
+  const stimmen = new Set(roh.filter((t) => !t.geraeusch).map((t) => t.voiceId))
   const dialog = stimmen.size > 1
   // OpenAI-Stimme gewählt (Großprogramm 0.4, F6): der ganze Hörtext über OpenAI
   const ueberOpenAi = roh.some((t) => istOpenAiStimme(t.voiceId))
@@ -632,9 +650,9 @@ export async function speak(req: TtsRequest): Promise<TtsResult> {
    * buchstabiert in den Text; Kürzel mit Punkt und Platzhalter („e.g.", „sb") immer ausgeschrieben.
    */
   const sprache = req.languageCode || 'en'
-  const regeln = attrappe || ueberOpenAi ? [] : ausspracheRegeln(roh.map((t) => t.text), sprache)
+  const regeln = attrappe || ueberOpenAi ? [] : ausspracheRegeln(roh.filter((t) => !t.geraeusch).map((t) => t.text), sprache)
   const woerterbuch = regeln.length ? await woerterbuchFuer(regeln, sprache).catch(() => null) : null
-  const vorbereitet = roh.map((t) => ({ ...t, text: sprechText(t.text, sprache, Boolean(woerterbuch)) }))
+  const vorbereitet = roh.map((t) => (t.geraeusch ? t : { ...t, text: sprechText(t.text, sprache, Boolean(woerterbuch)) }))
   /*
    * Pausen (09.10.2026, „was / were" → „was … were"): eleven_multilingual_v2 versteht `<break time="0.4s" />` – nur bei
    * kurzen Einzeltexten (Aussprache der Medienbank), damit die Zeitmarken langer Hörtexte stimmen. eleven_v3 (Dialog)
@@ -644,7 +662,12 @@ export async function speak(req: TtsRequest): Promise<TtsResult> {
   const turns = kurzSolo ? [{ ...vorbereitet[0], text: mitPausenMarken(vorbereitet[0].text) }] : vorbereitet
   const synth = attrappe ?? (ueberOpenAi ? openAiSynthese(req) : dialog ? dialogSynthese(req, woerterbuch) : soloSynthese(req, woerterbuch))
   const { vorlage, fehlt } = ladeVorlage(req.vorher)
-  const erg = await vertoneHoertext(turns, { settings: req.settings, sprache: req.languageCode }, synth, vorlage, fehlt)
+  const geraeuschSynth = !mitGeraeusch
+    ? undefined
+    : attrappe
+      ? async (text: string): Promise<Uint8Array> => (await attrappe.vertone([{ voiceId: 'geraeusch', text }], {}))[0].mp3
+      : geraeuschErzeugen
+  const erg = await vertoneHoertext(turns, { settings: req.settings, sprache: req.languageCode }, synth, vorlage, fehlt, geraeuschSynth)
   if (!attrappe) merkeVerbrauch(ueberOpenAi ? 'openai' : 'elevenlabs', synth.modell, { ttsZeichen: erg.zeichen }, 'hoertext')
   const mp3 = Buffer.from(erg.mp3.buffer, erg.mp3.byteOffset, erg.mp3.byteLength)
   const fileName = `${req.id}.mp3`

@@ -34,12 +34,16 @@ export function listeningTextRules(meta: WorksheetMeta): string {
   const [minSec, maxSec] = listeningSeconds(level, meta.audioSeconds)
   const count = listeningCount(meta)
   const chosen = meta.audioFormat && meta.audioFormat !== 'auto' ? listeningFormatById(meta.audioFormat) : undefined
-  const possible = listeningFormatsFor(level)
+  const possible = listeningFormatsFor(level, meta.audioGeraeusche === true)
   return [
     count > 1 ? `- ANZAHL: Das Blatt hat ${count} Hörtexte. Alles Folgende gilt für JEDEN von ihnen.` : '',
     chosen
       ? `- TEXTSORTE: ${chosen.label} (${chosen.english}), ${chosen.mode === 'dialog' ? 'dialogisch' : 'monologisch'}. Schreibe variant genau so: "${chosen.label}". ${chosen.construction}`
       : `- TEXTSORTE: Wähle eine, die zum Thema und zum Niveau passt, und schreibe sie in variant. Möglich sind: ${possible.map((f) => f.label).join(', ')}.${count > 1 ? ' Die Hörtexte haben UNTERSCHIEDLICHE Textsorten.' : ''}`,
+    // Geräusche (16.12.2026): Regel NUR bei ausdrücklich eingeschalteten Geräuschen, sonst ausdrücklich verboten
+    meta.audioGeraeusche === true
+      ? '- GERÄUSCHE (von der Lehrkraft eingeschaltet): zwei bis vier eigene Zeilen „Geräusch: <kurze englische Beschreibung des Klangs> (<1–5> s)“, z. B. „Geräusch: train arriving at a platform, brakes squealing (3 s)“ – an Stellen, an denen ein Geräusch Ort oder Handlung trägt. Kein Text der Sprechenden in diesen Zeilen; die Sprechenden beschreiben das Geräusch nicht.'
+      : '- KEINE Geräusch-Zeilen und keine Geräuschbeschreibungen in eckigen Klammern: Der Text wird nur gesprochen.',
     `- LÄNGE: ${minSec} bis ${maxSec} Sekunden je Hörtext, also rund ${minWords} bis ${maxWords} Wörter.${meta.audioSeconds ? ' Diese Länge hat die Lehrkraft vorgegeben.' : ''} Kein Hörtext ist länger als fünf Minuten.`,
     `- SPRECHENDE: ${rules.speakers[0]} bis ${rules.speakers[1]}. Sie sind klar zu unterscheiden (Rolle, Alter, Geschlecht) und werden zu Beginn eingeführt.`,
     `- Merkmale gesprochener Sprache: ${rules.hesitations === 'keine' ? 'keine Verzögerungslaute; dafür Redundanz – jede Schlüsselinformation kommt ein zweites Mal in anderer Formulierung vor' : rules.hesitations === 'vereinzelt' ? 'vereinzelt Verzögerungen („well …“) und eine Selbstkorrektur; wichtige Angaben werden bestätigt' : 'Verzögerungen, Selbstkorrekturen, Einschübe und Rückgriffe wie in echter Rede'}.`,

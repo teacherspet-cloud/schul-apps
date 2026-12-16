@@ -101,7 +101,18 @@ try {
   const ka = p.locator(`[data-hoertext-zeile="eigen:${ids.a}"]`)
   await ka.waitFor({ timeout: 15000 })
   await ka.click()
-  await p.locator('[data-schritt="fragen"]').waitFor({ timeout: 15000 })
+  // Geräusche (16.12.2026): Schalter im Plan, Standard aus; die Textsorte „Szene mit Geräuschen" mahnt ohne Schalter
+  await p.locator('[data-schritt="plan"]').waitFor({ timeout: 15000 })
+  await p.locator('[data-schritt="plan"]').click()
+  const schalter = p.locator('input[data-hoertext-geraeusche]')
+  await schalter.waitFor({ state: 'attached', timeout: 10000 })
+  pruefe(!(await schalter.isChecked()), 'Geräusche standardmäßig aus')
+  await p.locator('[data-hoertext-format]').click()
+  await p.getByRole('option', { name: 'Szene mit Geräuschen' }).click()
+  pruefe(await p.getByText('Diese Textsorte braucht eingeschaltete Geräusche').isVisible(), 'Hinweis ohne Schalter')
+  await schalter.check({ force: true })
+  pruefe(!(await p.getByText('Diese Textsorte braucht eingeschaltete Geräusche').isVisible()), 'Hinweis weg mit Schalter')
+  await p.screenshot({ path: join(out, '0-geraeusche.png') })
   await p.locator('[data-schritt="fragen"]').click()
   await p.locator('[data-schritt-editor="fragen"]').waitFor({ timeout: 10000 })
   // Hörmodus
@@ -109,6 +120,7 @@ try {
   await p.locator('[data-hoermodus]').getByText('Wie in der Prüfung').click()
   // vorhandene R/F-Frage öffnen
   await p.locator('[data-frage-zeile="rf1"]').click()
+  await p.locator('[data-felder="rf"] input[placeholder="Aussage 2"]').waitFor({ timeout: 10000 })
   pruefe((await p.locator('[data-felder="rf"]').count()) === 1, 'R/F-Felder im Editor')
   pruefe((await p.locator('[data-felder="rf"] input[placeholder^="Aussage"]').count()) === 2, 'zwei Aussagen')
   await p.locator('[data-felder="rf"]').getByText('Aussage', { exact: true }).click()
@@ -128,6 +140,7 @@ try {
   if (await vorschlagen.isVisible().catch(() => false)) await vorschlagen.click()
   const anpassen = p.getByRole('button', { name: /Anpassen/ })
   if (await anpassen.isVisible().catch(() => false)) await anpassen.click()
+  await p.locator('[data-katalog-formate]').waitFor({ timeout: 10000 }).catch(() => undefined)
   pruefe(
     await p
       .locator('[data-katalog-formate]')
@@ -146,6 +159,7 @@ try {
     JSON.stringify(reihe?.schritte) === JSON.stringify(['Tom answers', 'Anna asks', 'They walk', 'Train leaves']),
     `Reihenfolge gespeichert ${JSON.stringify(reihe?.schritte)}`
   )
+  pruefe(h?.block?.geraeusche === true && h?.format === 'sound-scene', `Geräusche gespeichert (${h?.block?.geraeusche}, ${h?.format})`)
   pruefe(h?.hoermodus === 'pruefung', `Hörmodus gespeichert (${h?.hoermodus})`)
   pruefe(!fehler.length, `keine Fehler auf der Seite ${fehler.join(' | ')}`)
 } catch (e) {

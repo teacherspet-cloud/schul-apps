@@ -1,7 +1,7 @@
 {
   "name": "schul-apps",
   "productName": "Schul-Apps",
-  "version": "0.4.426",
+  "version": "0.4.427",
   "description": "Werkzeuge für Unterrichtsmaterial und Organisatorisches",
   "main": "./out/main/index.js",
   "author": "Torge Kornahrens",
@@ -21,6 +21,7 @@
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.126.0",
+    "@breezystack/lamejs": "^1.2.7",
     "@electron-toolkit/preload": "3.0.2",
     "@electron-toolkit/utils": "4.0.0",
     "@google/genai": "^2.22.0",

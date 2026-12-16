@@ -16,6 +16,7 @@
 import { textSchluessel } from '@shared/vertonung'
 import { STOPPWOERTER } from '@shared/stoppwoerter'
 import { NATURAL_WPM_DIALOG } from '@shared/voiceSettings'
+import { geraeuschDauer, istGeraeuschName } from '@shared/geraeuschZeilen'
 import type { Answer, AudioBlock, TaskBlock, WsBlock } from '../../modules/arbeitsblatt/model/types'
 import type { Hoerablauf } from '../../modules/arbeitsblatt/didactics/hoerablauf'
 
@@ -43,7 +44,7 @@ const woerter = (s: string): number => s.replace(/\[[^\]]*\]/g, ' ').split(/\s+/
 
 /** Mehrere Sprecher = Dialog, vertont über die Dialog-Schnittstelle (eigenes Tempo, kein Regler) */
 export function istDialogSkript(transcript: string): boolean {
-  return new Set(scriptTurns({ transcript }).map((t) => t.name.toLowerCase()).filter(Boolean)).size > 1
+  return new Set(scriptTurns({ transcript }).map((t) => t.name.toLowerCase()).filter((n) => n && !istGeraeuschName(n))).size > 1
 }
 
 /**
@@ -53,8 +54,11 @@ export function istDialogSkript(transcript: string): boolean {
 export function schaetzeSekunden(transcript: string, wpm?: number): number {
   const tempo = wpm ?? (istDialogSkript(transcript) ? NATURAL_WPM_DIALOG : WPM_STANDARD)
   // Nur Gesprochenes zählt – die Namen vor dem Doppelpunkt („Anna:") liest niemand vor
-  const gesprochen = scriptTurns({ transcript }).reduce((n, t) => n + woerter(t.text), 0)
-  return Math.round((gesprochen / Math.max(40, tempo)) * 60)
+  const turns = scriptTurns({ transcript })
+  const gesprochen = turns.filter((t) => !istGeraeuschName(t.name)).reduce((n, t) => n + woerter(t.text), 0)
+  // Geräusch-Zeilen (16.12.2026): ihre Dauer statt Wörter
+  const geraeusche = turns.filter((t) => istGeraeuschName(t.name)).reduce((n, t) => n + geraeuschDauer(t.text), 0)
+  return Math.round((gesprochen / Math.max(40, tempo)) * 60 + geraeusche)
 }
 
 /** Passt die Aufnahme nicht mehr zum Skript? (Nur bei eigener Vertonung – ein Original bleibt maßgeblich.) */

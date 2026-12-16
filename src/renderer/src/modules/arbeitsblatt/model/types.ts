@@ -754,7 +754,7 @@ export interface AudioSpeaker {
 /** Was aus einem fertigen Hörtext in ein neues Arbeitsblatt übernommen wird (12.12.2026) */
 export type HoertextVorlage = Pick<
   AudioBlock,
-  'title' | 'textType' | 'transcript' | 'speakers' | 'plays' | 'beforeListening' | 'seconds' | 'audio' | 'url' | 'voiceSettings' | 'origin'
+  'title' | 'textType' | 'transcript' | 'speakers' | 'plays' | 'beforeListening' | 'seconds' | 'audio' | 'url' | 'voiceSettings' | 'origin' | 'geraeusche'
 >
 
 export interface AudioBlock extends BaseBlock {
@@ -767,6 +767,11 @@ export interface AudioBlock extends BaseBlock {
   speakers: AudioSpeaker[]
   /** Wie oft der Text abgespielt wird (KMK: in der Regel zweimal) */
   plays: number
+  /**
+   * Geräusche (16.12.2026, abgestimmt): nur wenn beim Erstellen ausdrücklich eingeschaltet. Dann darf das Skript Zeilen
+   * „Geräusch: …“ enthalten, die beim Vertonen als Geräusch (ElevenLabs) eingefügt werden; sonst nie.
+   */
+  geraeusche?: boolean
   /** Hinweis vor dem Hören (pre-listening): worauf zu achten ist */
   beforeListening: string
   /** geschätzte Spieldauer in Sekunden */
@@ -1302,6 +1307,8 @@ export interface WorksheetMeta {
   hoertextVorlage?: HoertextVorlage
   /** Hörtextsorte aus LISTENING_FORMATS („auto" = die KI wählt eine passende) */
   audioFormat?: string
+  /** Hörtext-App (16.12.2026): Geräusche ausdrücklich eingeschaltet – nur dann bekommt die KI die Regel für Geräusch-Zeilen */
+  audioGeraeusche?: boolean
   /** Zahl der Hörtexte auf dem Blatt; die Aufgaben stehen nach Hörtext gruppiert */
   audioCount?: number
   /** Gewünschte Spieldauer je Hörtext in Sekunden (0 oder fehlend = nach GER-Niveau) */
