@@ -20,7 +20,6 @@ import {
   Image,
   List,
   Loader,
-  NumberInput,
   Select,
   SegmentedControl,
   SimpleGrid,
@@ -38,6 +37,7 @@ import { fuerLernendeFrei, type Lernvideo, type Zielgruppe } from '@shared/lernv
 import type { CefrTable } from '@shared/types'
 import HaeufigSelect from '../../shared/components/HaeufigSelect'
 import { NurExperte } from '../../shared/components/NurExperte'
+import { DauerFeld } from '../../shared/components/DauerFeld'
 import { SchrittEditor, useSchritt, type Schritt } from '../../shared/components/SchrittEditor'
 import { StatusPunkt } from '../../shared/components/MedienKachel'
 import { ablageZiel } from '../../shared/export/ablageZiel'
@@ -609,15 +609,15 @@ function EigenerEditor({
               allowDeselect={false}
               data-hoertext-format
             />
-            <NumberInput
+            {/* „1:30" oder „1,5" (16.12.2026): Minuten:Sekunden statt nur halber Minuten */}
+            <DauerFeld
               label="Länge (Minuten)"
               description={`Leer = nach GER-Niveau (etwa ${minSek(empfohlen.seconds?.[1] ?? 90)} min)`}
-              min={0.5}
-              max={8}
-              step={0.5}
-              decimalScale={1}
-              value={h.zielSekunden ? h.zielSekunden / 60 : ''}
-              onChange={(m) => setze({ zielSekunden: typeof m === 'number' ? Math.round(m * 60) : 0 })}
+              einheit="min"
+              minSek={20}
+              maxSek={480}
+              sekunden={h.zielSekunden || 0}
+              onSekunden={(s) => setze({ zielSekunden: s })}
               data-hoertext-laenge
             />
           </Group>

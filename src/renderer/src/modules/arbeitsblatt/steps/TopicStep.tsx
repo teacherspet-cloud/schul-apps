@@ -46,6 +46,8 @@ import {
   Title
 } from '@mantine/core'
 import ZahlFeld from '../../../shared/components/ZahlFeld'
+import { DauerFeld } from '../../../shared/components/DauerFeld'
+import { dauerAlsText } from '../../../shared/dauer'
 import { IconDownload, IconAlertTriangle, IconBook2, IconListDetails, IconSparkles, IconTrash } from '@tabler/icons-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import UrlQuelleEingabe from '../../../shared/components/UrlQuelleEingabe'
@@ -1035,16 +1037,17 @@ export default function TopicStep(): React.JSX.Element {
                                     onChange={(v) => v && patch({ audioCount: Number(v) })}
                                     allowDeselect={false}
                                   />
-                                  <ZahlFeld
+                                  {/* Auch „1:30" (16.12.2026): eine bloße Zahl bleibt Sekunden */}
+                                  <DauerFeld
                                     size="sm"
-                                    label="Länge je Hörtext (Sek.)"
-                                    description={meta.audioSeconds ? 'Eigene Vorgabe' : `Leer: nach Niveau ${meta.cefrLevel}`}
-                                    placeholder={`${listeningRules(meta.cefrLevel).seconds[0]}–${listeningRules(meta.cefrLevel).seconds[1]}`}
-                                    min={LISTENING_SECONDS_RANGE.min}
-                                    max={LISTENING_SECONDS_RANGE.max}
-                                    step={LISTENING_SECONDS_RANGE.step}
-                                    value={meta.audioSeconds || ''}
-                                    onChange={(v) => patch({ audioSeconds: Number(v) || undefined })}
+                                    label="Länge je Hörtext"
+                                    description={meta.audioSeconds ? 'Eigene Vorgabe (Sekunden oder m:ss)' : `Leer: nach Niveau ${meta.cefrLevel}`}
+                                    placeholder={`${dauerAlsText(listeningRules(meta.cefrLevel).seconds[0])}–${dauerAlsText(listeningRules(meta.cefrLevel).seconds[1])}`}
+                                    einheit="sek"
+                                    minSek={LISTENING_SECONDS_RANGE.min}
+                                    maxSek={LISTENING_SECONDS_RANGE.max}
+                                    sekunden={meta.audioSeconds || 0}
+                                    onSekunden={(s) => patch({ audioSeconds: s || undefined })}
                                   />
                                 </Group>
                                 {textOptions.length > 1 && (

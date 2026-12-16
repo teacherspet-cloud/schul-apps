@@ -17,7 +17,6 @@ import {
   Image,
   List,
   Loader,
-  NumberInput,
   SegmentedControl,
   Select,
   Stack,
@@ -70,6 +69,7 @@ import type { CefrTable, TtsVoice } from '@shared/types'
 import { TTS_DEFAULTS } from '@shared/voiceSettings'
 import HaeufigSelect from '../../shared/components/HaeufigSelect'
 import SchulortFelder from '../../shared/components/SchulortFelder'
+import { DauerFeld } from '../../shared/components/DauerFeld'
 import { LerngruppeWahl, type VorwissenAntwort } from '../../shared/lerngruppeVorwissen'
 import { aufServer } from '../../shared/plattform'
 import { useAppSettings, useExperte } from '../../shared/settingsStore'
@@ -636,15 +636,15 @@ export function LernvideoEditor({
                   />
                 </div>
               )}
-              <NumberInput
+              {/* „2:30" oder „2,5" (16.12.2026) */}
+              <DauerFeld
                 label="Länge (Minuten)"
                 description={`Richtwert für Klasse ${z.jahrgang}: ${dauerText(von)} bis ${dauerText(bis)}`}
-                min={1}
-                max={12}
-                step={0.5}
-                decimalScale={1}
-                value={v.zielSekunden / 60}
-                onChange={(m) => typeof m === 'number' && setze({ zielSekunden: Math.round(m * 60) })}
+                einheit="min"
+                minSek={60}
+                maxSek={720}
+                sekunden={v.zielSekunden}
+                onSekunden={(s) => s > 0 && setze({ zielSekunden: s })}
                 w={220}
                 data-lernvideo-laenge
               />

@@ -76,7 +76,7 @@ try {
   await p.getByRole('option', { name: 'Klasse 6', exact: true }).click()
   await p.waitForTimeout(300)
   pruefe(
-    (await p.locator('input[data-lernvideo-laenge]').inputValue()) === '2.5',
+    (await p.locator('input[data-lernvideo-laenge]').inputValue()) === '2:30',
     `Länge nach Richtwert Kl. 6: ${await p.locator('input[data-lernvideo-laenge]').inputValue()}`
   )
   const sprache = await p.locator('[data-lernvideo-sprache] input:checked').getAttribute('value')
@@ -85,7 +85,7 @@ try {
   await p.getByRole('option', { name: 'Klasse 10', exact: true }).click()
   await p.waitForTimeout(300)
   pruefe((await p.locator('[data-lernvideo-sprache] input:checked').getAttribute('value')) === 'ziel', 'Kl. 10: in der Zielsprache')
-  pruefe((await p.locator('input[data-lernvideo-laenge]').inputValue()) === '4.5', 'Kl. 10: 4:30 min')
+  pruefe((await p.locator('input[data-lernvideo-laenge]').inputValue()) === '4:30', 'Kl. 10: 4:30 min')
   await p.locator('input[data-lernvideo-jahrgang]').click()
   await p.getByRole('option', { name: 'Klasse 6', exact: true }).click()
   await p.locator('input[data-lernvideo-thema]').fill(`simple past ${N}`)
