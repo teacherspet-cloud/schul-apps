@@ -764,6 +764,17 @@ export interface EigenerBausteinErgebnis {
 
 export const EIGENER_MAX = 4
 
+/**
+ * Hilfekarten, zu denen es keine Aufgabe gibt, fallen weg (16.12.2026): Unter den neuen Bausteinen ist keine Aufgabe,
+ * auch nicht direkt davor oder danach, und die Lehrkraft hat nicht ausdrücklich um Hilfen gebeten.
+ */
+export function ohneVerwaisteHilfekarten(neu: WsBlock[], nachbarn: (WsBlock | undefined)[], wunsch: string): WsBlock[] {
+  const istKarte = (b: WsBlock): boolean => b.type === 'scaffold' && b.variant === 'hilfekarten'
+  if (!neu.some(istKarte) || neu.some((b) => b.type === 'task') || nachbarn.some((b) => b?.type === 'task')) return neu
+  if (/hilf|tipp|unterstütz|scaffold|help/i.test(wunsch)) return neu
+  return neu.filter((b) => !istKarte(b))
+}
+
 const EIGENER_SCHEMA = obj({
   rueckfragen: arr(
     obj({ frage: str('kurze Rückfrage an die Lehrkraft'), optionen: arr(str(), '2–4 kurze Antwortvorschläge') }),
@@ -839,6 +850,13 @@ export async function eigenerBaustein(
         stelle > 0 && davor ? `Davor steht: ${describeBlock(davor)}` : 'Er steht am Anfang des Blattes.',
         danach ? `Danach folgt: ${describeBlock(danach)}` : 'Er steht am Ende des Blattes.',
         'Nichts wiederholen, was schon auf dem Blatt steht; zu Thema, Jahrgang und Niveau passend.',
+        // 16.12.2026, Befund Film-Review-Blatt: Lösung ohne Materialbezug, Schreibaufgabe ohne Mustertext, Hilfekarte ohne Aufgabe
+        [
+          'LÖSUNGEN UND HILFEN:',
+          '- Jede Aufgabe hat in solution eine vollständige Lösung bzw. einen Erwartungshorizont; verlangt sie Belege aus dem Material, nennt die Lösung genau diese Belege. Bei offenen Aufgaben dazu eine kurze Beispielantwort in der Sprache der Lernenden.',
+          '- Schreibaufgabe (Text mit brief): brief.model ist ein ausformulierter Mustertext in der Zielsprache, etwa so lang wie brief.words.',
+          '- Hilfekarten (scaffold, variant „hilfekarten") NUR zu einer Aufgabe, die du hier anlegst oder die direkt davor bzw. danach steht; sonst keine. Ihr Titel heißt „Hilfekarten zu Aufgabe" – die Nummer setzt die App.'
+        ].join('\n'),
         pruefungsRegel(auftrag.programm),
         befund ? `PFLICHT – im vorigen Versuch fehlte: ${befund}` : '',
         levelInstruction(ws.meta, sheet.stars ?? null, profile),
@@ -870,6 +888,9 @@ export async function eigenerBaustein(
     const frei = Number(data?.frei?.position) >= 0 ? gestaltetAus(data.frei) : null
     if (frei) neu.splice(Math.min(neu.length, Math.max(0, Math.round(Number(data.frei.position)))), 0, { ...frei, stars: sheet.stars ?? undefined })
     neu.splice(EIGENER_MAX)
+    // Hilfekarten ohne Aufgabe (16.12.2026, Befund Film-Review-Blatt: Merkkasten „Filmmusik" + Hilfekarten zu einer Aufgabe, die es nicht gab)
+    const ohneWaisen = ohneVerwaisteHilfekarten(neu, [davor, danach], auftrag.wunsch)
+    neu.splice(0, neu.length, ...ohneWaisen)
     const umfeld = [...sheet.blocks.slice(0, stelle), ...neu, ...sheet.blocks.slice(stelle)]
     const verschluesselt = verschluesseleMaterialverweise(neu, umfeld)
     const sauber = toteVerweiseBereinigen({ ...sheet, blocks: verschluesselt }, umfeld).sheet.blocks

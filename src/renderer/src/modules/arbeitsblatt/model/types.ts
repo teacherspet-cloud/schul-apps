@@ -1505,6 +1505,11 @@ export interface WorksheetMeta {
   /** Quellenanhang „Quellen und Urheberrecht" als letzte Seite (05.10.2026, render/quellenAnhang.ts) */
   quellenanhang?: boolean
   /**
+   * Seitenzahl nur für das Schülermaterial (16.12.2026): Hilfekarten und Bildnachweise/Quellenverzeichnis zählen nicht
+   * mit und tragen ihren Namen statt „Seite x / y" (Vorschau, PDF, Word). Fehlt = an; `false` = alle Seiten zählen.
+   */
+  seitenzahlNurMaterial?: boolean
+  /**
    * eduki-Modus (15.12.2026, nur freigeschaltete Konten – render/eduki.ts): ohne Schulname und Logo, Quellenverzeichnis
    * mit Urhebervermerk `autor` und Nutzungshinweis nach den eduki-Bedingungen statt „nicht kommerziell".
    */

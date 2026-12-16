@@ -404,9 +404,16 @@ export function SheetPages({
     ...(hasTeacherPage ? ['lehrkraft' as const] : []),
     ...(credits.length || anhang ? ['nachweise' as const] : [])
   ]
-  const total = pages.length + zusatz.length
-  // Seitenzahl einer Schlussseite; bis Paket 11 trugen alle Schlussseiten dieselbe Nummer
-  const nr = (art: ZusatzSeite): number => pages.length + zusatz.indexOf(art) + 1
+  // Nur Schülermaterial zählt (16.12.2026): Hilfekarten und Quellen tragen ihren Namen statt einer Seitenzahl
+  const gezaehlt = zusatz.filter((art) => zaehltSeite(ws.meta, art))
+  const total = pages.length + gezaehlt.length
+  // Stelle einer Schlussseite unter allen Seiten (Seitenauswahl); bis Paket 11 trugen alle Schlussseiten dieselbe Nummer
+  const pos = (art: ZusatzSeite): number => pages.length + zusatz.indexOf(art) + 1
+  // Was die Fußzeile einer Schlussseite zeigt: ihre Nummer in der Zählung oder ihren Namen
+  const fuss = (art: ZusatzSeite): { page: number; pages: number; seitenName?: string } =>
+    zaehltSeite(ws.meta, art)
+      ? { page: pages.length + gezaehlt.indexOf(art) + 1, pages: total }
+      : { page: pos(art), pages: total, seitenName: zusatzSeitenName(art, Boolean(anhang)) }
   const zeige = (seite: number): boolean => nurSeite === undefined || nurSeite === seite - 1
   const querCtx = pages.some((p) => p.quer) ? querKontext(ws, context) : context
   return (
@@ -480,8 +487,8 @@ export function SheetPages({
             </PageFrame>
           )
       )}
-      {phraseSheet.length > 0 && zeige(nr('hilfsblatt')) && (
-        <PageFrame info={info} page={nr('hilfsblatt')} pages={total}>
+      {phraseSheet.length > 0 && zeige(pos('hilfsblatt')) && (
+        <PageFrame info={info} {...fuss('hilfsblatt')}>
           <div className="ws-phrases-page">
             {phraseSheet.map((block) => (
               <div key={block.id}>{wrapBlock ? wrapBlock(block, { id: block.id }, <BlockView block={block} />) : <BlockView block={block} />}</div>
@@ -489,8 +496,8 @@ export function SheetPages({
           </div>
         </PageFrame>
       )}
-      {helpCards.length > 0 && zeige(nr('hilfekarten')) && (
-        <PageFrame info={info} page={nr('hilfekarten')} pages={total}>
+      {helpCards.length > 0 && zeige(pos('hilfekarten')) && (
+        <PageFrame info={info} {...fuss('hilfekarten')}>
           <div className="ws-helpcards-page">
             <h2>Tipp- und Hilfekarten</h2>
             <p className="ws-helpcards-hint">{anredeText('hilfekarten', anredeFuerMeta(ws.meta))}</p>
@@ -505,8 +512,8 @@ export function SheetPages({
           </div>
         </PageFrame>
       )}
-      {hasTeacherPage && zeige(nr('lehrkraft')) && (
-        <PageFrame info={info} page={nr('lehrkraft')} pages={total}>
+      {hasTeacherPage && zeige(pos('lehrkraft')) && (
+        <PageFrame info={info} {...fuss('lehrkraft')}>
           <div className="ws-teacher-page">
             {scaleGroups.length > 0 && (
               <>
@@ -600,8 +607,8 @@ export function SheetPages({
           </div>
         </PageFrame>
       )}
-      {anhang && zeige(nr('nachweise')) && (
-        <PageFrame info={info} page={nr('nachweise')} pages={total}>
+      {anhang && zeige(pos('nachweise')) && (
+        <PageFrame info={info} {...fuss('nachweise')}>
           <div className="ws-credits-page ws-quellen-anhang" data-quellen-anhang>
             <h2>Quellen und Urheberrecht</h2>
             {anhang.map((a) => (
@@ -620,8 +627,8 @@ export function SheetPages({
           </div>
         </PageFrame>
       )}
-      {!anhang && credits.length > 0 && zeige(nr('nachweise')) && (
-        <PageFrame info={info} page={nr('nachweise')} pages={total}>
+      {!anhang && credits.length > 0 && zeige(pos('nachweise')) && (
+        <PageFrame info={info} {...fuss('nachweise')}>
           <div className="ws-credits-page">
             <h2>Bildnachweise</h2>
             <ul>
@@ -669,6 +676,18 @@ export function zusatzSeiten(ws: Worksheet, sheet: Sheet, isKey: boolean): Zusat
   if (!isKey && (ws.meta.quellenanhang || imageCredits(sheet).length > 0)) aus.push('nachweise')
   return aus
 }
+
+/**
+ * Zählt eine Schlussseite in „Seite x / y" mit? (16.12.2026, Wunsch der Lehrkraft: nur das Material, das die Lernenden
+ * in die Hand bekommen.) Hilfekarten und Bildnachweise/Quellenverzeichnis zählen nicht, solange die Blattoption
+ * `seitenzahlNurMaterial` nicht abgeschaltet ist (fehlt = an); Hilfsblatt und Notenschlüssel zählen immer.
+ */
+export const zaehltSeite = (meta: Pick<WorksheetMeta, 'seitenzahlNurMaterial'>, art: ZusatzSeite): boolean =>
+  meta.seitenzahlNurMaterial === false || (art !== 'hilfekarten' && art !== 'nachweise')
+
+/** Name in der Fußzeile einer Schlussseite, die nicht mitzählt */
+export const zusatzSeitenName = (art: ZusatzSeite, quellenanhang: boolean): string =>
+  art === 'nachweise' ? (quellenanhang ? 'Quellenverzeichnis' : 'Bildnachweise') : ZUSATZ_TITEL[art]
 
 const ZUSATZ_TITEL: Record<ZusatzSeite, string> = {
   hilfsblatt: 'Hilfsblatt',

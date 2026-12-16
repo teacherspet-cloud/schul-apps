@@ -472,12 +472,15 @@ export function PageFrame({
   pages,
   children,
   quer,
-  rand
+  rand,
+  seitenName
 }: {
   info: PageInfo
   /** 1-basiert */
   page: number
   pages: number
+  /** Seite außerhalb der Zählung (16.12.2026): ihr Name statt „Seite x / y" – ohne Marken, die Seitenauswahl zählt sie nicht */
+  seitenName?: string
   children?: React.ReactNode
   /** Querformat (06.10.2026) */
   quer?: boolean
@@ -492,7 +495,9 @@ export function PageFrame({
    * shared/export/seitenAuswahl.ts die Zahlen für die Auswahl neu („Seite 1 / 5" statt „1 / 9").
    */
   const footerTexts: React.ReactNode[] = [d.footer.left, d.footer.center, d.footer.right].map((slot) =>
-    slot === 'pageNumber' && pages > 1 ? (
+    slot === 'pageNumber' && seitenName ? (
+      seitenName
+    ) : slot === 'pageNumber' && pages > 1 ? (
       <span data-sa-zahl="">
         {SEITE[info.language ?? 'de']} <span data-sa-nr="">{page}</span> / <span data-sa-von="">{pages}</span>
       </span>

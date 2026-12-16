@@ -98,6 +98,8 @@ export function systemPrompt(meta: WorksheetMeta, profile: LearnerProfile): stri
     '- Sozialformen wechseln sinnvoll; die Zeitplanung ist realistisch.',
     '- Fachlich korrekt, altersgerecht, inklusiv, ohne Stereotype, keine realen Privatpersonen.',
     '- Zu jeder Aufgabe gibt es eine vollständige Lösung bzw. einen Erwartungshorizont für die Lehrkraft.',
+    // 16.12.2026, Befund Film-Review-Blatt: „Point to details of M2" – die Lösung nannte keine Details, nur allgemeine Wirkungen
+    '- Verlangt eine Aufgabe Belege aus dem Material (Bilddetails, Zeilen, Zitate, Werte), nennt die Lösung genau diese Belege aus dem Material auf dem Blatt – nicht nur allgemeine Aussagen, die zu jedem Material passen würden. Bei offenen Aufgaben: erwartete Inhalte bzw. Kriterien UND eine kurze Beispielantwort in der Sprache, in der die Lernenden antworten.',
     // 01.12.2026 (Befund Gradnetz-Blatt): dieselbe Lösung stand bis zu dreimal auf dem Lösungsblatt
     '- Jede Lösung steht GENAU EINMAL: bei Teilaufgaben nur bei der Teilaufgabe (die Lösung der ganzen Aufgabe nennt dann nur Übergreifendes oder bleibt leer); steht sie schon im Antwortfeld (Lücken, Tabellenzellen, Beschriftungen, Ankreuzen, Zeichenfläche), wiederholt der Lösungstext sie nicht, sondern nennt nur Zusatzhinweise wie zulässige Alternativen oder Toleranzen.',
     // 01.12.2026 (Befund Gradnetz/Titanic): Zeichenaufgaben hatten nur eine Textlösung – die Fläche im Lösungsblatt blieb leer

@@ -604,7 +604,10 @@ export async function headerFor(
   return new Header({ children: ausgeglichen(children, ctx, versatz) });
 }
 
-export function footerFor(ctx: Ctx, versatz = 0): Footer {
+/**
+ * `seitenName` (16.12.2026): Schlussseite außerhalb der Zählung (Hilfekarten, Quellen) – ihr Name statt „Seite x / y".
+ */
+export function footerFor(ctx: Ctx, versatz = 0, seitenName?: string): Footer {
   const f = ctx.ws.design.footer;
   // KI-Vermerk (Großprogramm 0.4): eigene kleine Zeile im Fuß, nach Wahl nur im Lösungsteil
   const meta = ctx.ws.meta;
@@ -635,6 +638,8 @@ export function footerFor(ctx: Ctx, versatz = 0): Footer {
       ),
     });
   const slot = (s: typeof f.left): ParagraphChild[] => {
+    if (s === "pageNumber" && seitenName)
+      return [run(seitenName, { size: ctx.size - 6, color: "555555" })];
     if (s === "pageNumber")
       return [
         new TextRun({

@@ -89,7 +89,14 @@ export const INHALT_SCHEMA = obj({
     })
   ),
   farbLegende: arr(obj({ farbe: enumOf(FARBEN), bedeutung: str() })),
-  schritte: arr(obj({ nr: int(), phase: str(), impuls: str(), erwartet: str('Erwartete Beiträge der Lernenden → was an die Tafel kommt (kurz)') }))
+  schritte: arr(
+    obj({
+      nr: int(),
+      // 16.12.2026, Befund Film-Review-Blatt: alle Schritte hießen „Sicherung“
+      phase: str('Unterrichtsphase dieses Schritts (Einstieg, Erarbeitung, Besprechung, Sicherung, Transfer …) – nicht jeder Schritt „Sicherung“'),
+      impuls: str(), erwartet: str('Erwartete Beiträge der Lernenden → was an die Tafel kommt (kurz)')
+    })
+  )
 })
 
 // ---------- Anfrage ----------

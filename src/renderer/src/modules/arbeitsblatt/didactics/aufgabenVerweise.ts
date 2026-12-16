@@ -52,6 +52,16 @@ const texte = (wert: unknown): string => {
 }
 
 /**
+ * Titel der Hilfekarten mit der Nummer ihrer Aufgabe (16.12.2026, Befund Film-Review-Blatt: zweimal „Hilfekarten zu
+ * Aufgabe" ohne Nummer). Die KI kennt die endgültige Nummer nicht, und Umstellen ändert sie – deshalb setzt die
+ * Darstellung sie ein, solange der Titel keine eigene Nummer trägt. Ein freier Titel der Lehrkraft bleibt, wie er ist.
+ */
+export function hilfekartenTitel(titel: string, nr: number | undefined): string {
+  if (!nr || !/^\s*(?:Tipp-\s*und\s*)?Hilfekarten(?:\s+(?:zu|zur|für)(?:\s+(?:der|die))?\s+Aufgabe)?\s*[.:]?\s*$/i.test(titel ?? '')) return titel
+  return `Hilfekarten zu Aufgabe ${nr}`
+}
+
+/**
  * Hilfen und Lernhilfen (Tipps, Satzanfänge, Wortspeicher, Hilfekarten) → Nummer ihrer Aufgabe (06.10.2026).
  * Grundlage: ein Verweis im Text („help cards for task 4"), sonst die Aufgabe direkt davor im Blatt. Vor der
  * ersten Aufgabe ohne Verweis: keine Zuordnung (gilt fürs ganze Blatt).

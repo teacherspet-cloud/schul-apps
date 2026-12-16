@@ -43,7 +43,7 @@ import {
 } from '../../../../shared/export/docxKit'
 import { MathRasterizer, richTextRuns } from '../../../../shared/richtext/docx'
 import type { Sheet, Worksheet, WsBlock } from '../../model/types'
-import { imageCredits, isHelpCard, isPhraseSheet } from '../../render/SheetPages'
+import { imageCredits, isHelpCard, isPhraseSheet, zaehltSeite, zusatzSeitenName } from '../../render/SheetPages'
 import { contentInsets } from '../../render/PageFrame'
 import { blockLayout, materialNumbersFor, pageInfoFor, taskNumbersFor, zurAnzeige } from '../../render/SheetPages'
 import { boardList } from '../../didactics/boardDesign'
@@ -340,6 +340,15 @@ export async function sheetSections(
   const versatz = Math.round(ZEILENNUMMER_EINZUG_MM * MM)
   const headersEin = { first: await headerFor(ctx, true, versatz), default: await headerFor(ctx, false, versatz) }
   const footersEin = { first: footerFor(ctx, versatz), default: footerFor(ctx, versatz) }
+  // Schlussseite außerhalb der Seitenzählung (16.12.2026): ihr Name im Fuß; die Gesamtzahl endet vor ihr (Textmarke)
+  let fussName: string | undefined
+  let markeGesetzt = false
+  const markeSetzen = (): void => {
+    const letzte = sections[sections.length - 1]
+    if (markeGesetzt || !letzte || !ctx.seitenMarke) return
+    ;(letzte.children as Child[]).push(textmarkeAmEnde(ctx.seitenMarke))
+    markeGesetzt = true
+  }
   /*
    * QUERFORMAT (06.10.2026): Bausteine eines Querabschnitts stehen in einem eigenen Word-Abschnitt im Querformat, mit
    * der breiteren Inhaltsfläche (Bilder, Tabellen, Zeichenflächen). Ein Formatwechsel beginnt eine neue Seite.
@@ -412,7 +421,7 @@ export async function sheetSections(
           : {})
       },
       headers: lineNumbers ? headersEin : headers,
-      footers: lineNumbers ? footersEin : footers,
+      footers: fussName ? { first: footerFor(ctx, 0, fussName), default: footerFor(ctx, 0, fussName) } : lineNumbers ? footersEin : footers,
       children
     })
     children = []
@@ -487,6 +496,10 @@ export async function sheetSections(
   // Hilfekarten auf einer eigenen Schlussseite (nur im Schülerblatt)
   const helpCards = key || !zusatzGewaehlt('hilfekarten') ? [] : sheet.blocks.filter(isHelpCard)
   if (helpCards.length) {
+    if (!zaehltSeite(ctx.ws.meta, 'hilfekarten')) {
+      markeSetzen()
+      fussName = zusatzSeitenName('hilfekarten', false)
+    }
     children = [
       new Paragraph({ spacing: { after: 160 }, children: [run('Tipp- und Hilfekarten', { bold: true, size: ctx.size + 4 })] }),
       // Derselbe Hinweis wie in der Vorschau – bis 25.09.2026 fehlte er im Word-Export (Paket 8b)
@@ -494,6 +507,7 @@ export async function sheetSections(
     ]
     for (const block of helpCards) children.push(...((await blockContent(ctx, block, numbers)) as Child[]))
     flush(false)
+    fussName = undefined
   }
 
   /*
@@ -543,6 +557,10 @@ export async function sheetSections(
   const credits = key || !zusatzGewaehlt('nachweise') ? [] : imageCredits(sheet)
   // Quellenanhang (05.10.2026): dieselben Abschnitte wie im Druck
   const anhang = !key && zusatzGewaehlt('nachweise') && ctx.ws.meta.quellenanhang ? quellenAnhang(ctx.ws, sheet, deps.schoolName) : null
+  if ((anhang || credits.length) && !zaehltSeite(ctx.ws.meta, 'nachweise')) {
+    markeSetzen()
+    fussName = zusatzSeitenName('nachweise', Boolean(anhang))
+  }
   if (anhang) {
     children = [
       new Paragraph({ spacing: { after: 160 }, children: [run('Quellen und Urheberrecht', { bold: true, size: ctx.size + 4 })] }),
@@ -569,8 +587,8 @@ export async function sheetSections(
     flush(false)
   }
   // Textmarke auf der letzten Seite des Blattes – die Fußzeile nennt deren Seite als Gesamtzahl
-  const letzte = sections[sections.length - 1]
-  if (letzte && ctx.seitenMarke) (letzte.children as Child[]).push(textmarkeAmEnde(ctx.seitenMarke))
+  fussName = undefined
+  markeSetzen()
   // Neues Blatt beginnt auf einer neuen Seite
   return sections
 }

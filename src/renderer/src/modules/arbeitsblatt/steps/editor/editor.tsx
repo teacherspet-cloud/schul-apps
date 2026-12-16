@@ -795,6 +795,15 @@ function EditorInhalt(): React.JSX.Element {
                   onChange={(e) => update((w) => (w.meta.quellenanhang = e.currentTarget.checked))}
                   data-quellenanhang
                 />
+                {/* Seitenzählung nur fürs Schülermaterial (16.12.2026): Hilfekarten und Quellen tragen ihren Namen */}
+                <Checkbox
+                  size="sm"
+                  label="Seitenzahl nur fürs Material"
+                  description="Hilfekarten, Bildnachweise und Quellenverzeichnis zählen nicht mit und tragen unten ihren Namen statt „Seite x / y“"
+                  checked={ws.meta.seitenzahlNurMaterial !== false}
+                  onChange={(e) => update((w) => (w.meta.seitenzahlNurMaterial = e.currentTarget.checked))}
+                  data-seitenzahl-material
+                />
                 {ws.meta.differentiation.levels > 1 && (
                   <Checkbox
                     size="sm"

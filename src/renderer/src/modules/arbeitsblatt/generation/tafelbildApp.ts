@@ -38,8 +38,13 @@ export const BLATT_WUNSCH =
   'nicht aus neuem Stoff. Die Kästen enthalten die ERGEBNISSE – Regel, Begriffe, Beispiele, Zusammenhänge, typische Fehler –, NICHT die ' +
   'Aufgaben oder Arbeitsschritte: kein Kasten heißt wie eine Aufgabe oder ein Operator („Find and sort", „Complete the rule"). Lieber ' +
   'wenige, inhaltlich volle Kästen als einer je Aufgabe. Nenne bei jedem Kasten in „ausAufgaben", aus welchen Aufgaben er stammt ' +
-  '(z. B. „A2, A3"). Die Schritte führen durch die Besprechung: je Schritt ein Arbeitsauftrag mit Operator als Impuls und in „erwartet" ' +
-  'die erwarteten Beiträge der Lernenden.'
+  '(z. B. „A2, A3") – genau die Nummern, unter denen die Aufgaben im Material stehen („Aufgabe 2" = A2), nicht pauschal A1. ' +
+  // 16.12.2026, Befund Film-Review-Blatt: Filmmusik (Kern von Aufgabe 2) fehlte, der Aufbau des Reviews (Aufgabe 3) auch
+  'Jede Aufgabe des Blatts mit ihrem Kernergebnis kommt an die Tafel: Analysiert eine Aufgabe zwei Mittel (z. B. Kamera und Musik), ' +
+  'stehen beide da; führt eine Schreibaufgabe zu einem Text, steht der Aufbau der Textsorte da (Teile in Reihenfolge). Grammatik nur, ' +
+  'wenn sie zum Text passt und das Blatt sie übt. Die Schritte führen durch die Stunde in ihren echten Phasen (Einstieg mit dem Impuls, ' +
+  'Besprechung der einzelnen Aufgaben, Sicherung des Merksatzes) – nicht jeder Schritt „Sicherung": je Schritt die Phase, ein ' +
+  'Arbeitsauftrag mit Operator als Impuls und in „erwartet" die erwarteten Beiträge der Lernenden.'
 
 /**
  * Konstruktionen des Blatts für das Tafelbild (02.12.2026, Wunsch der Lehrkraft: „sinnvolle Zeichnungen aus den
@@ -212,7 +217,8 @@ export async function tafelbildFuerBlatt(
 /** Nach dem Bearbeiten in der Tafelbild-App: Bilder und Text des Blatts aus dem gespeicherten Tafelbild neu holen */
 export async function tafelbildAktualisieren(tafelbildId: string): Promise<BoardPlan[]> {
   const t = normalisiere((await window.api.tafelbilder.get(tafelbildId)).payload as Tafelbild)
-  if (!t.inhalt || !t.tafeln.length) throw new Error('Das verknüpfte Tafelbild ist leer.')
+  // Nur Inhalt, noch keine Flächen (16.12.2026: Inhalt von Hand überarbeitet): alle Formate werden unten frisch gesetzt
+  if (!t.inhalt || (!t.tafeln.length && !t.inhalt.knoten.length)) throw new Error('Das verknüpfte Tafelbild ist leer.')
   // Fehlende Formate (ältere Tafelbilder zum Blatt: nur Klapptafel + Heft) ohne KI aus dem Inhalt setzen – vorhandene,
   // vielleicht von Hand verschobene Formate bleiben, wie sie sind (30.11.2026)
   const inhalt = t.inhalt

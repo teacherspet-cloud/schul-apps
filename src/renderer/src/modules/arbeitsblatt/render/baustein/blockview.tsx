@@ -35,6 +35,7 @@ import { anmerkungenVon, materialWortzahl, type Anmerkung } from '../../didactic
 import { fassungWechseln } from '../../didactics/textauswahl'
 import { useTextAuswahl } from './textauswahl'
 import { bildBreiteProzent } from '../imageLabelLayout'
+import { hilfekartenTitel } from '../../didactics/aufgabenVerweise'
 
 /**
  * Jeder Baustein mit angehefteter Illustration bekommt die Figur an die Ecke (26.09.2026) –
@@ -364,7 +365,11 @@ export function BlockInhalt({ block, placed }: { block: WsBlock; placed?: Placed
         >
           {von === 0 ? (
             <div className="ws-scaffold-title">
-              <Feld value={block.title} editable={schreiben} onChange={set((d, v) => ((d as typeof block).title = v))} />
+              <Feld
+                value={schreiben || block.variant !== 'hilfekarten' ? block.title : hilfekartenTitel(block.title, ctx.hilfeFuer?.get(block.id))}
+                editable={schreiben}
+                onChange={set((d, v) => ((d as typeof block).title = v))}
+              />
             </div>
           ) : (
             <FortsetzungsHinweis bezeichnung={block.title} />

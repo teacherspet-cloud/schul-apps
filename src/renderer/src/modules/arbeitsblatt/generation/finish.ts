@@ -7,6 +7,7 @@ import type { AiCall, Progress } from './generate'
 import { allBlocks, checkMediaSources, completeOriginalSources, SourceServices } from './originalSources'
 import { completeWorksheetImages, WorksheetImageDeps } from './worksheetImages'
 import { entferneFehlendeBilder } from './bildFehlt'
+import { fehltMustertext, mustertexteNachholen } from './mustertext'
 import { aufgabenNaheAmMaterial, seitenJeBaustein } from '../didactics/integrity'
 import type { PagePlan } from '../render/paginate'
 
@@ -151,6 +152,12 @@ export async function finishWorksheet(
     zwischenstand?.(result, 'Figuren gesetzt')
   } catch {
     /* ohne Figuren weiter */
+  }
+
+  // Mustertext der Schreibaufgaben (16.12.2026): fehlt er trotz Regel, schreibt die KI ihn nach
+  if (allBlocks(result).some(fehltMustertext)) {
+    onProgress?.('Mustertext wird ergänzt …', 0, 1)
+    await mustertexteNachholen(result, deps.ai)
   }
 
   if (result.meta.boardPlan) {

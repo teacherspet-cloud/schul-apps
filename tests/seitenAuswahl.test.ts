@@ -176,7 +176,16 @@ describe('Arbeitsblatt: Seitenauswahl im Druck-HTML und in Word', () => {
     expect(marken.length).toBeGreaterThanOrEqual(9)
     expect(marken.slice(0, 9).every((m) => m.teil === 'blatt' && m.gruppe === 'sheet-1:blatt')).toBe(true)
     const alt = [...html.matchAll(/data-sa-zahl="">(.*?)<\/span><\/span>/g)].map((m) => m[1].replace(/<[^>]+>/g, ''))
-    expect(alt[0]).toBe(`Seite 1 / ${marken.length}`)
+    // Seitenzahl nur fürs Material (16.12.2026): Hilfekarten und Nachweise zählen nicht mit und tragen keine Zahl
+    const gezaehlt = marken.filter((m) => m.art !== 'hilfekarten' && m.art !== 'nachweise').length
+    expect(gezaehlt).toBeLessThan(marken.length)
+    expect(alt[0]).toBe(`Seite 1 / ${gezaehlt}`)
+    expect(alt).toHaveLength(gezaehlt)
+    expect(html).toContain('Hilfekarten</')
+    // Schalter aus: alle Seiten zählen wie früher
+    const alle = buildWorksheetHtml({ ...ws, meta: { ...ws.meta, seitenzahlNurMaterial: false } }, layouts, { sheetIds: ['sheet-1'], includeKey: false }, null, '')
+    const alleZahlen = [...alle.matchAll(/data-sa-zahl="">(.*?)<\/span><\/span>/g)].map((m) => m[1].replace(/<[^>]+>/g, ''))
+    expect(alleZahlen[0]).toBe(`Seite 1 / ${marken.length}`)
     const neu = waehleSeitenImHtml(html, [1, 2, 3, 4, 6])
     expect(seitenMarken(neu)).toHaveLength(5)
     const zahlen = [...neu.matchAll(/data-sa-zahl="">(.*?)<\/span><\/span>/g)].map((m) => m[1].replace(/<[^>]+>/g, ''))
@@ -209,6 +218,10 @@ describe('Arbeitsblatt: Seitenauswahl im Druck-HTML und in Word', () => {
     expect(teil.length).toBeLessThan(ganz.length)
     // Hilfekarten stehen nicht auf Seite 1
     expect(ganz).toContain('Tipp- und Hilfekarten')
+    // Word (16.12.2026): Die Hilfekartenseite trägt ihren Namen im Fuß statt der Seitenzahl
+    const zip = await JSZip.loadAsync(await buildWorksheetDocx(ws, { sheetIds: ['sheet-1'], includeKey: false }, deps))
+    const fuesse = await Promise.all(Object.keys(zip.files).filter((f) => /word\/footer\d+\.xml$/.test(f)).map((f) => zip.file(f)!.async('string')))
+    expect(fuesse.some((x) => x.replace(/<[^>]+>/g, '').includes('Hilfekarten'))).toBe(true)
     expect(teil).not.toContain('Tipp- und Hilfekarten')
   })
 })

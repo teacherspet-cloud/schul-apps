@@ -55,6 +55,7 @@ import { SATZ, ZEILENNUMMER_EINZUG_MM } from '../../render/satzmasse'
 import { lueckenStuecke } from '../../model/lueckenStuecke'
 import { bildBreiteProzent } from '../../render/imageLabelLayout'
 import { WORTSPEICHER_STIL } from './diktat'
+import { hilfekartenTitel, hilfenZuordnung } from '../../didactics/aufgabenVerweise'
 
 export function boxTable(ctx: Ctx, children: Child[], opts: { fill?: string; leftColor?: string; dashed?: boolean; color?: string }): Table {
   const line = { style: opts.dashed ? BorderStyle.DASHED : BorderStyle.SINGLE, size: 6, color: opts.color ?? ctx.accent }
@@ -446,7 +447,10 @@ export async function blockInhalt(ctx: Ctx, block: WsBlock, numbers: Map<string,
       return taskContent(ctx, block, numbers.get(block.id))
     case 'scaffold': {
       if (key) return []
-      const inner: Child[] = [new Paragraph({ spacing: { after: 60 }, children: await richRun(ctx, block.title, { bold: true, color: ctx.accent }) })]
+      // Hilfekarten ohne Nummer im Titel: Nummer der Aufgabe wie in der Vorschau (16.12.2026)
+      const blatt = block.variant === 'hilfekarten' ? ctx.ws.sheets.find((s) => s.blocks.some((b) => b.id === block.id)) : undefined
+      const titel = blatt ? hilfekartenTitel(block.title, hilfenZuordnung(blatt).get(block.id)) : block.title
+      const inner: Child[] = [new Paragraph({ spacing: { after: 60 }, children: await richRun(ctx, titel, { bold: true, color: ctx.accent }) })]
       if (block.variant === 'wortspeicher') {
         /*
          * Wie die Vorschau (01.12.2026, `.ws-wordbank`: Begriffe nebeneinander, 6 mm Abstand, umbrochen wird nur
