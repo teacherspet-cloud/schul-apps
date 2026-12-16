@@ -108,16 +108,20 @@ export function stillerRahmen(b: Uint8Array, vorbild: Mp3Rahmen): Uint8Array {
   return r
 }
 
-/** Höchstens so viele Anfangsrahmen werden still gesetzt (bei 44,1 kHz rund 0,2 s) */
-const MAX_STILLE_RAHMEN = 8
+/**
+ * Höchstens so viele Anfangsrahmen werden still gesetzt (16.12.2026: vorher 8 = 0,21 s). Das Reservoir reicht höchstens
+ * 511 Byte zurück – bei 128 kbit/s gut einen Rahmen. ElevenLabs nutzt es in fast jedem Rahmen; mit 8 wurde an jeder Naht
+ * eine Fünftelsekunde stumm, und lag die Naht nicht genau in der Pause, fehlten Satzanfänge und -enden (Befund Dialog).
+ */
+const MAX_STILLE_RAHMEN = 2
 
 /**
  * Die Rahmen `[von, bis)` als eigenständiges Stück: Kopfrahmen fallen weg, Anfangsrahmen, die
  * Daten aus dem abgeschnittenen Vorgänger bräuchten, werden zu Stille.
  */
-export function mp3Stueck(b: Uint8Array, rahmen: Mp3Rahmen[], von: number, bis: number): Uint8Array {
+export function mp3Stueck(b: Uint8Array, rahmen: Mp3Rahmen[], von: number, bis: number, stillSetzen = true): Uint8Array {
   const teile: Uint8Array[] = []
-  let anfang = true
+  let anfang = stillSetzen
   let still = 0
   for (const r of rahmen.slice(von, bis)) {
     if (r.kopf) continue
@@ -141,8 +145,11 @@ export function mp3Bereinigt(b: Uint8Array): Uint8Array {
 /**
  * An den Zeitpunkten `schnitte` (Sekunden, aufsteigend) in Stücke teilen – jeweils an der
  * nächstgelegenen Rahmengrenze. Liefert `schnitte.length + 1` Stücke.
+ *
+ * `still: false` (16.12.2026): Anfangsrahmen bleiben unverändert – für Stücke, die gleich wieder in derselben
+ * Reihenfolge zusammenkommen. Erst wenn ein Stück einen fremden Vorgänger bekommt, setzt `mp3Anschluss` still.
  */
-export function mp3Schneiden(b: Uint8Array, schnitte: number[]): Uint8Array[] {
+export function mp3Schneiden(b: Uint8Array, schnitte: number[], still = true): Uint8Array[] {
   const rahmen = mp3Rahmen(b)
   // Beginn jedes Rahmens in Sekunden; der letzte Eintrag ist das Ende der Datei
   const beginn: number[] = [0]
@@ -155,7 +162,13 @@ export function mp3Schneiden(b: Uint8Array, schnitte: number[]): Uint8Array[] {
     grenzen.push(i)
   }
   grenzen.push(rahmen.length)
-  return grenzen.slice(0, -1).map((von, i) => mp3Stueck(b, rahmen, von, grenzen[i + 1]))
+  return grenzen.slice(0, -1).map((von, i) => mp3Stueck(b, rahmen, von, grenzen[i + 1], still))
+}
+
+/** Ein Stück, das hinter einem fremden Vorgänger steht: Anfangsrahmen mit Bit-Reservoir still setzen. */
+export function mp3Anschluss(b: Uint8Array): Uint8Array {
+  const r = mp3Rahmen(b)
+  return r[0]?.reservoir ? mp3Stueck(b, r, 0, r.length) : b
 }
 
 export function verbinde(teile: Uint8Array[]): Uint8Array {

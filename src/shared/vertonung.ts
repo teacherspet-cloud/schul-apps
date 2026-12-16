@@ -21,7 +21,7 @@
  * Ohne Netz und ohne Oberfläche prüfbar (tests/vertonung.test.ts): Der Dienst kommt als
  * `Synthese` herein.
  */
-import { mp3Bereinigt, mp3Rahmen, mp3Schneiden, mp3Sekunden, verbinde } from './mp3'
+import { mp3Anschluss, mp3Bereinigt, mp3Rahmen, mp3Schneiden, mp3Sekunden, verbinde } from './mp3'
 
 export interface Sprecherzeile {
   voiceId: string
@@ -101,8 +101,21 @@ export function textSchluessel(text: string): string {
   return fingerabdruck(normal(text))
 }
 
-export function zeilenSchluessel(z: Sprecherzeile, modell: string, umgebung: { settings?: unknown; sprache?: string }): string {
-  return fingerabdruck([modell, umgebung.sprache ?? '', JSON.stringify(umgebung.settings ?? {}), z.voiceId, normal(z.text)].join('|'))
+/**
+ * Stand des Schneidens (16.12.2026): Bis Stand 1 wurden an jeder Zeilengrenze 8 Rahmen (0,21 s) still gesetzt – bei
+ * Dialogen mitten in der Sprache. Solche Stücke dürfen nicht weiterverwendet werden, sonst bliebe jede Lücke beim
+ * erneuten Vertonen stehen; der Stand im Schlüssel lässt die alten Segmente nicht mehr passen.
+ */
+export const SCHNITT_STAND = 2
+
+export function zeilenSchluessel(
+  z: Sprecherzeile,
+  modell: string,
+  umgebung: { settings?: unknown; sprache?: string },
+  stand: number = SCHNITT_STAND
+): string {
+  const teile = [modell, umgebung.sprache ?? '', JSON.stringify(umgebung.settings ?? {}), z.voiceId, normal(z.text)]
+  return fingerabdruck((stand > 1 ? [...teile, `schnitt${stand}`] : teile).join('|'))
 }
 
 /** Zeitmarken innerhalb eines Stücks ohne Messung: nach Zeichen verteilt. */
@@ -192,7 +205,10 @@ function teilAlsSegmente(teil: SyntheseTeil, zeilen: { s: string; t: string; tex
   if (z && z.length === zeilen.length && zeilen.length > 0 && z.every((x, i) => Number.isFinite(x.von) && (i === 0 || x.von >= z[i - 1].von))) {
     // Schnitt mitten in der Pause zwischen zwei Zeilen
     const schnitte = z.slice(1).map((x, i) => Math.max(z[i].von, (Math.min(z[i].bis, x.von) + x.von) / 2))
-    const stuecke = mp3Schneiden(teil.mp3, schnitte)
+    // Ohne Stille an den Schnitten (16.12.2026): Die Stücke kommen gleich wieder in derselben Reihenfolge zusammen,
+    // die Datei bleibt so, wie der Dienst sie geliefert hat. Die Zeitmarken von eleven_v3 treffen die Pausen nicht
+    // genau – stumm gesetzte Rahmen rissen dort Satzanfänge und -enden heraus.
+    const stuecke = mp3Schneiden(teil.mp3, schnitte, false)
     return stuecke.map((mp3, i) => ({
       mp3,
       seg: {
@@ -252,19 +268,24 @@ export async function vertoneHoertext(
       const alteTexte = new Set(vorlage.segmente.flatMap((s) => s.t))
       grund = info.some((x) => alteSchluessel.has(x.s))
         ? 'Die bisherige Aufnahme ist ein durchgehendes Stück ohne Schnittstellen zwischen den Zeilen.'
-        : info.some((x) => alteTexte.has(x.t))
+        : liste.some((z) => alteSchluessel.has(zeilenSchluessel(z, synth.modell, umgebung, 1)))
+          ? 'Die bisherige Aufnahme hatte an den Zeilengrenzen kurze Lücken (Fehler bis Version 0.4.421) – sie wird einmal ganz neu aufgenommen.'
+          : info.some((x) => alteTexte.has(x.t))
           ? 'Stimme, Tempo oder Modell wurde geändert.'
           : 'Das Skript wurde vollständig geändert.'
     }
   }
 
-  const stuecke: { mp3: Uint8Array; seg: Omit<TtsSegment, 'von' | 'bis'> }[] = []
+  // `quelle`/`nr`: woher das Stück stammt – folgt es nicht seinem ursprünglichen Vorgänger, wird der Anschluss still gesetzt
+  const stuecke: { mp3: Uint8Array; seg: Omit<TtsSegment, 'von' | 'bis'>; quelle: number; nr: number }[] = []
+  let quellen = 0
   let neu = 0
   let zeichen = 0
   let auftraege = 0
   for (const schritt of schritte) {
     if (schritt.art === 'alt') {
-      stuecke.push({ mp3: vorlage!.mp3.subarray(schritt.segment.von, schritt.segment.bis), seg: { ...schritt.segment } })
+      // Alte Segmente: Quelle 0, Nummer = Byte-Anfang; der Nachfolger passt, wenn er dort beginnt, wo das vorige endete
+      stuecke.push({ mp3: vorlage!.mp3.subarray(schritt.segment.von, schritt.segment.bis), seg: { ...schritt.segment }, quelle: 0, nr: schritt.segment.von })
       continue
     }
     const teilZeilen = liste.slice(schritt.von, schritt.bis)
@@ -276,13 +297,26 @@ export async function vertoneHoertext(
     if (teile.reduce((n, t) => n + t.zeilen, 0) !== teilZeilen.length) throw new Error('Die Vertonung lieferte nicht für jede Sprecherzeile Ton.')
     let pos = schritt.von
     for (const teil of teile) {
-      stuecke.push(...teilAlsSegmente(teil, info.slice(pos, pos + teil.zeilen)))
+      const q = ++quellen
+      let byte = 0
+      for (const st of teilAlsSegmente(teil, info.slice(pos, pos + teil.zeilen))) {
+        stuecke.push({ ...st, quelle: q, nr: byte })
+        byte += st.mp3.length
+      }
       pos += teil.zeilen
     }
     neu += teilZeilen.length
     zeichen += teilZeilen.reduce((n, z) => n + z.text.length, 0)
   }
 
+  // Nähte: Ein Stück, das nicht auf seinen ursprünglichen Vorgänger folgt, bekommt einen stillen Anschluss
+  for (let i = 0; i < stuecke.length; i++) {
+    const st = stuecke[i]
+    const vor = stuecke[i - 1]
+    // Nummer 0 = Anfang einer Aufnahme (braucht nie Daten eines Vorgängers); stille Rahmen sind gleich lang wie die ersetzten
+    const folgtOriginal = st.nr === 0 || (vor && vor.quelle === st.quelle && vor.nr + vor.mp3.length === st.nr)
+    if (!folgtOriginal) st.mp3 = mp3Anschluss(st.mp3)
+  }
   const mp3 = verbinde(stuecke.map((s) => s.mp3))
   const segmente: TtsSegment[] = []
   const zeitmarken: number[] = []

@@ -7,6 +7,7 @@ import {
   vorlagePasst,
   zeitenAusAusrichtung,
   zeitenAusDialog,
+  zeilenSchluessel,
   type Sprecherzeile,
   type Synthese,
   type SyntheseTeil
@@ -94,6 +95,54 @@ describe('MP3 ohne ffmpeg', () => {
     expect(neu[1].reservoir).toBe(0)
     // Ab dem ersten Rahmen ohne Reservoir bleibt alles Byte für Byte gleich
     expect(stueck.subarray(neu[2].start)).toEqual(datei.subarray(frisch[3].start))
+  })
+})
+
+describe('Dialog-Befund 16.12.2026: keine Stille mitten in der Sprache', () => {
+  /** Strom, in dem (wie bei ElevenLabs) fast jeder Rahmen Daten beim Vorgänger borgt */
+  const mitReservoir = (sekunden: number, fuellung: number): Uint8Array => {
+    const d = stilleMp3(sekunden, fuellung)
+    mp3Rahmen(d).forEach((r, i) => i > 0 && (d[r.start + 4] = 0x40))
+    return d
+  }
+
+  it('Schnitte einer frischen Aufnahme setzen nichts still – zusammen wieder Byte für Byte die Lieferung', () => {
+    const datei = mitReservoir(3, 7)
+    const stuecke = mp3Schneiden(datei, [1, 2], false)
+    expect(verbinde(stuecke)).toEqual(datei)
+  })
+
+  it('erste Vertonung eines Dialogs: die Datei ist genau die gelieferte', async () => {
+    const lieferung = mitReservoir(6, 9)
+    const dienst = {
+      modell: 'eleven_v3',
+      vertone: async (z: { text: string }[]) => [
+        { mp3: lieferung, zeilen: z.length, zeiten: z.map((_, i) => ({ von: i * 1.5, bis: i * 1.5 + 1.4 })) }
+      ]
+    }
+    const erg = await vertoneHoertext(zeilen, { sprache: 'en' }, dienst)
+    expect(erg.segmente).toHaveLength(4)
+    expect(erg.mp3).toEqual(lieferung)
+  })
+
+  it('ältere Aufnahmen (Stand 1) werden beim nächsten Vertonen einmal ganz neu aufgenommen, mit Grund', async () => {
+    const dienst = attrappe()
+    const alt = await vertoneHoertext(zeilen, { sprache: 'en' }, dienst)
+    const umgebung = { sprache: 'en' }
+    const segmente = alt.segmente.map((sg, i) => ({ ...sg, s: [zeilenSchluessel(zeilen[i], dienst.modell, umgebung, 1)] }))
+    const neu = await vertoneHoertext(zeilen, umgebung, dienst, { mp3: alt.mp3, segmente })
+    expect(neu.weg).toBe('voll')
+    expect(neu.grund).toMatch(/Lücken/)
+  })
+
+  it('höchstens zwei Rahmen Stille, und nur am Anfang eines Stücks hinter fremdem Vorgänger', () => {
+    const datei = mitReservoir(1, 5)
+    const r = mp3Rahmen(datei)
+    const stueck = mp3Stueck(datei, r, 10, r.length)
+    const neu = mp3Rahmen(stueck)
+    expect(neu[0].reservoir).toBe(0)
+    expect(neu[1].reservoir).toBe(0)
+    expect(stueck.subarray(neu[2].start)).toEqual(datei.subarray(r[12].start))
   })
 })
 
