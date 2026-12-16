@@ -463,7 +463,11 @@ export function folgeAnpassenAuftrag(worksheet: Worksheet, docId: string, blockI
  * Rückgängig-Schritt, falls es offen ist. Nur auf Knopfdruck: Ein KI-Bild kostet spürbar
  * Kontingent, und das Deckblatt steht auch mit der mitgelieferten Zeichnung.
  */
-export function maskottchenZeichnen(worksheet: Worksheet, docId: string): void {
+/**
+ * `wunsch` (16.12.2026, Klick aufs Maskottchen im Deckblatt): Änderungswunsch der Lehrkraft – die Text-KI baut ihn in
+ * die bisherige Szene ein, die Bild-KI bekommt ihn zusätzlich.
+ */
+export function maskottchenZeichnen(worksheet: Worksheet, docId: string, wunsch = ''): void {
   const art = worksheet.meta.coverMascot ?? 'fuchs'
   const tier = art === 'tier'
   const welches = worksheet.meta.coverAnimal ?? 'eule'
@@ -473,7 +477,7 @@ export function maskottchenZeichnen(worksheet: Worksheet, docId: string): void {
     titel: titelVon(worksheet),
     art: 'Deckblatt-Maskottchen zeichnen',
     eingabe: worksheet,
-    fortsetzen: { art: 'arbeitsblatt.maskottchen', args: [worksheet, docId] },
+    fortsetzen: { art: 'arbeitsblatt.maskottchen', args: [worksheet, docId, wunsch] },
     istOffen: () => blattOffen(docId),
     sperrt: false,
     schluessel: 'deckblatt-maskottchen',
@@ -489,7 +493,7 @@ export function maskottchenZeichnen(worksheet: Worksheet, docId: string): void {
       let szene = ''
       let rolle = rolleFest ?? 'lehrkraft'
       try {
-        const v = await k.ai<{ rolle: string; szene: string }>(szenenAnfrage(ws, !rolleFest))
+        const v = await k.ai<{ rolle: string; szene: string }>(szenenAnfrage(ws, !rolleFest, wunsch, ws.meta.coverGezeichnet?.szene))
         szene = String(v.szene ?? '').trim()
         if (!rolleFest && (v.rolle === 'lehrkraft' || v.rolle === 'schueler' || v.rolle === 'schuelerin')) rolle = v.rolle
       } catch (e) {
@@ -497,9 +501,10 @@ export function maskottchenZeichnen(worksheet: Worksheet, docId: string): void {
       }
       const figur = deckblattFigur(ws.meta, art === 'figur' ? undefined : rolle)
       k.melde('Die Bild-KI zeichnet das Maskottchen …', 1, 2)
+      const zusatz = wunsch.trim() ? ` Änderungswunsch der Lehrkraft (umsetzen): ${wunsch.trim()}` : ''
       const roh = figur
-        ? await k.bild(szenenBildPrompt(figur, szene || `passend zum Thema „${ws.meta.topic}"`), figur.vorlage || undefined)
-        : await k.bild(tier ? tierPrompt(welches, ws.meta.subjectLabel, ws.meta.topic) : foxPrompt(ws.meta.subjectLabel, ws.meta.topic))
+        ? await k.bild(szenenBildPrompt(figur, (szene || `passend zum Thema „${ws.meta.topic}"`) + zusatz), figur.vorlage || undefined)
+        : await k.bild((tier ? tierPrompt(welches, ws.meta.subjectLabel, ws.meta.topic) : foxPrompt(ws.meta.subjectLabel, ws.meta.topic)) + zusatz)
       // Neongrüner Grund → freigestellt; misslingt das, bleibt das Bild, wie es kam
       let bild = roh
       try {

@@ -4418,3 +4418,12 @@ html[data-griff-zug] * {
   font-size: inherit;
   color: inherit;
 }
+
+/* Klick aufs Maskottchen im Editor (16.12.2026): zeigt, dass es sich anklicken lässt – nur im Editor, nicht im Druck */
+.ws-maskottchen-klick .ws-cover-fox {
+  cursor: pointer;
+  transition: box-shadow 0.15s;
+}
+.ws-maskottchen-klick .ws-cover-fox:hover {
+  box-shadow: 0 0 0 3px rgba(34, 139, 230, 0.55);
+}

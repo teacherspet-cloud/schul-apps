@@ -177,7 +177,7 @@ export function deckblattFigur(meta: WorksheetMeta, rolle?: MaskottchenRolle): M
  * Thema, Materialien und Aufgaben und schlägt Rolle (bei „passend zum Material") und eine kurze Szene vor –
  * Handlung, Gegenstände, ergänzende Kleidung. Die Bild-KI zeichnet sie danach mit der Vorlage als Referenzbild.
  */
-export function szenenAnfrage(ws: Worksheet, rolleFrei: boolean): StructuredRequest {
+export function szenenAnfrage(ws: Worksheet, rolleFrei: boolean, wunsch = '', bisher = ''): StructuredRequest {
   const m = ws.meta
   const bloecke = ws.sheets.flatMap((s) => s.blocks)
   const materialien = bloecke
@@ -209,7 +209,14 @@ export function szenenAnfrage(ws: Worksheet, rolleFrei: boolean): StructuredRequ
       `Fach: ${m.subjectLabel}; Thema: ${m.topic}; Jahrgang ${m.grade}`,
       m.learningGoals ? `Lernziele: ${m.learningGoals.slice(0, 400)}` : '',
       materialien.length ? `Materialien: ${materialien.join(' | ')}` : '',
-      aufgaben.length ? `Aufgaben: ${aufgaben.join(' | ')}` : ''
+      aufgaben.length ? `Aufgaben: ${aufgaben.join(' | ')}` : '',
+      // Änderungswunsch (16.12.2026): genau umsetzen, alles Übrige der bisherigen Szene beibehalten
+      wunsch.trim() && bisher.trim() ? `Bisherige Szene: ${bisher.trim()}` : '',
+      wunsch.trim()
+        ? `ÄNDERUNGSWUNSCH DER LEHRKRAFT – genau umsetzen${
+            bisher.trim() ? ', alles andere der bisherigen Szene beibehalten' : ''
+          } (die Regeln oben gelten weiter): ${wunsch.trim()}`
+        : ''
     ]
       .filter(Boolean)
       .join('\n'),

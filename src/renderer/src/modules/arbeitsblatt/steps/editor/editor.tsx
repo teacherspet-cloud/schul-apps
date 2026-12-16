@@ -65,6 +65,7 @@ import { DiktatEditorSeiten, diktateDerBlaetter, diktatNurVorlesen } from '../..
 import { deckblattVorschau } from '../../render/deckblattVorschau'
 import { deckblattBilder } from '../../render/deckblattBilder'
 import { DeckblattSeitenwahl, DeckblattWerkzeuge } from '../DeckblattWerkzeuge'
+import { MaskottchenKlick, ZEICHENBARE_MASKOTTCHEN } from '../MaskottchenKlick'
 import { EdukiFenster, edukiFreigeschaltet } from '../EdukiFenster'
 import EditorLeiste from '../../../../shared/components/EditorLeiste'
 import { subjectById } from '../../model/subjects'
@@ -1012,12 +1013,19 @@ function EditorInhalt(): React.JSX.Element {
                 onSeitenwahl={() => setSeitenwahl({ tausch: null })}
               />
               <FitToWidth className="ws-editor-pages" doppelseite="breite">
-                <CoverPage
-                  ws={ws}
-                  vorschau={deckblatt}
-                  onChange={(fn, gruppe) => update(fn, gruppe)}
-                  onAustauschen={(seite) => setSeitenwahl({ tausch: seite })}
-                />
+                {/* Klick aufs Maskottchen: neu generieren, mit Änderungswunsch (16.12.2026) */}
+                <MaskottchenKlick
+                  aktiv={ZEICHENBARE_MASKOTTCHEN.includes(ws.meta.coverMascot ?? 'fuchs')}
+                  bisher={ws.meta.coverGezeichnet?.szene}
+                  onGenerieren={(wunsch) => maskottchenZeichnen(ws, docId, wunsch)}
+                >
+                  <CoverPage
+                    ws={ws}
+                    vorschau={deckblatt}
+                    onChange={(fn, gruppe) => update(fn, gruppe)}
+                    onAustauschen={(seite) => setSeitenwahl({ tausch: seite })}
+                  />
+                </MaskottchenKlick>
               </FitToWidth>
             </>
           )}
