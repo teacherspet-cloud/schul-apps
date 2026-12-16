@@ -1,6 +1,6 @@
 // Fragen-Werkstatt (12.12.2026): Transkript in Absätze mit Zeitmarken und Teilen.
 import { describe, expect, it } from 'vitest'
-import { transkriptAbsaetze, KATALOG_VORLAGEN } from '../src/shared/lernvideoFragen'
+import { transkriptAbsaetze, KATALOG_VORLAGEN, katalogVorlage } from '../src/shared/lernvideoFragen'
 
 describe('transkriptAbsaetze', () => {
   it('liest verschiedene Zeitangaben und hängt Folgezeilen an', () => {
@@ -23,5 +23,20 @@ describe('transkriptAbsaetze', () => {
   })
   it('Vorlagen: „Nur danach“ ohne Fragen während', () => {
     expect(KATALOG_VORLAGEN.nach.wunsch.phase).toBe('nach')
+  })
+})
+
+describe('Voreinstellungen wachsen mit der Länge (16.12.2026)', () => {
+  it('ohne Länge die festen Werte, mit Länge mehr Fragen', () => {
+    expect(katalogVorlage('ausfuehrlich', 0).wunsch).toMatchObject({ waehrend: 4, nach: 2 })
+    expect(katalogVorlage('ausfuehrlich', 60).wunsch).toMatchObject({ waehrend: 4, nach: 2 })
+    // 2:15 → rund eine Frage je 20 Sekunden
+    expect(katalogVorlage('ausfuehrlich', 135).wunsch).toMatchObject({ waehrend: 7, nach: 2 })
+    expect(katalogVorlage('ausfuehrlich', 135).text).toBe('7 Fragen während, 2 Aufgaben danach')
+    expect(katalogVorlage('kurz', 135).wunsch).toMatchObject({ waehrend: 3, nach: 1 })
+    expect(katalogVorlage('nach', 135).wunsch).toMatchObject({ phase: 'nach', nach: 5 })
+    // Obergrenzen
+    expect(katalogVorlage('ausfuehrlich', 3600).wunsch).toMatchObject({ waehrend: 12, nach: 4 })
+    expect(katalogVorlage('nach', 3600).wunsch.nach).toBe(8)
   })
 })

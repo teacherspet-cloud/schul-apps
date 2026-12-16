@@ -125,7 +125,7 @@ export function katalogAnfrage(
   const q = katalogQuelle(v)
   const phase: KatalogPhase = !q.mitZeit && !q.folien ? 'nach' : w.phase
   // 0 ist erlaubt (12.12.2026): z. B. nur Fragen während, keine Aufgaben danach
-  const anz = (n: number): number => Math.max(0, Math.min(10, Math.round(n) || 0))
+  const anz = (n: number): number => Math.max(0, Math.min(KATALOG_JE_PHASE, Math.round(n) || 0))
   const teile = teileVon(v)
   const sprache = w.sprache === 'ziel' && zielsprache ? SPRACHE[zielsprache] ?? zielsprache : 'Deutsch'
   const user = [
@@ -274,4 +274,36 @@ export const KATALOG_VORLAGEN: Record<KatalogVorlage, { titel: string; text: str
   kurz: { titel: 'Kurz', text: '2 Fragen während, 1 Aufgabe danach', wunsch: { phase: 'beides', typ: 'gemischt', waehrend: 2, nach: 1 } },
   ausfuehrlich: { titel: 'Ausführlich', text: '4 Fragen während, 2 Aufgaben danach', wunsch: { phase: 'beides', typ: 'gemischt', waehrend: 4, nach: 2 } },
   nach: { titel: 'Nur danach', text: '3 offene Aufgaben nach dem Ende', wunsch: { phase: 'nach', typ: 'offen', waehrend: 1, nach: 3 } }
+}
+
+/** Höchstzahl je Phase, die angefragt werden kann */
+export const KATALOG_JE_PHASE = 15
+
+/**
+ * Voreinstellung passend zur Länge (16.12.2026, Rückmeldung der Lehrkraft: „unabhängig von der Länge zu wenige Fragen").
+ * Richtwert wie bei den Hörverstehensaufgaben (listeningRules: B1 6–10 Aufgaben auf 1,5–3 Minuten): Ausführlich eine
+ * Frage je rund 20 Sekunden, Kurz je rund 45 Sekunden, Nur danach eine Aufgabe je rund 30 Sekunden. Ohne bekannte Länge
+ * bleiben die festen Werte als Untergrenze.
+ */
+export function katalogVorlage(
+  k: KatalogVorlage,
+  sekunden: number
+): { titel: string; text: string; wunsch: Pick<KatalogWunsch, 'phase' | 'typ' | 'waehrend' | 'nach'> } {
+  const basis = KATALOG_VORLAGEN[k]
+  if (!(sekunden > 0)) return basis
+  const je = (sek: number, min: number, max: number): number => Math.max(min, Math.min(max, Math.round(sekunden / sek)))
+  const fr = (n: number): string => `${n} ${n === 1 ? 'Frage' : 'Fragen'}`
+  const af = (n: number): string => `${n} ${n === 1 ? 'Aufgabe' : 'Aufgaben'}`
+  if (k === 'kurz') {
+    const w = je(45, 2, 6)
+    const n = sekunden > 240 ? 2 : 1
+    return { titel: basis.titel, text: `${fr(w)} während, ${af(n)} danach`, wunsch: { ...basis.wunsch, waehrend: w, nach: n } }
+  }
+  if (k === 'ausfuehrlich') {
+    const w = je(20, 4, 12)
+    const n = je(90, 2, 4)
+    return { titel: basis.titel, text: `${fr(w)} während, ${af(n)} danach`, wunsch: { ...basis.wunsch, waehrend: w, nach: n } }
+  }
+  const n = je(30, 3, 8)
+  return { titel: basis.titel, text: `${n} offene Aufgaben nach dem Ende`, wunsch: { ...basis.wunsch, nach: n } }
 }

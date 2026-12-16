@@ -75,6 +75,8 @@ import {
   katalogQuelle,
   KATALOG_MAX,
   KATALOG_VORLAGEN,
+  KATALOG_JE_PHASE,
+  katalogVorlage,
   transkriptAbsaetze,
   type KatalogRoh,
   type KatalogVorlage,
@@ -599,8 +601,12 @@ export function FragenWerkstatt({
   }
   // Anzahl, die mit den Einstellungen unter „Anpassen …“ tatsächlich angefragt wird (0 je Phase erlaubt)
   const gesamtAnzahl = (!nurNach && wunsch.phase !== 'nach' ? wunsch.waehrend : 0) + (nurNach || wunsch.phase !== 'waehrend' ? wunsch.nach : 0)
+  // Länge für die Voreinstellungen: Spieler, Videodateien, Aufnahme, sonst letzte Zeitmarke des Transkripts, sonst Ziel
+  const letzteMarke = absaetze.reduce((m, a) => Math.max(m, a.t ?? 0), 0)
+  const laenge =
+    dauer || teileVon(v).reduce((s, t) => s + (t.sekunden || 0), 0) || v.ton?.sekunden || (letzteMarke ? letzteMarke + 10 : 0) || v.zielSekunden || 0
   const vorlage = (k: KatalogVorlage): void => {
-    const w = { ...wunsch, ...KATALOG_VORLAGEN[k].wunsch }
+    const w = { ...wunsch, ...katalogVorlage(k, laenge).wunsch }
     setWunsch(w)
     void vorschlagen(w)
   }
@@ -921,8 +927,8 @@ export function FragenWerkstatt({
                   <div style={{ opacity: gesperrt ? 0.45 : 1, pointerEvents: gesperrt ? 'none' : undefined }}>
                     <WahlKachel
                       icon={k === 'kurz' ? <IconBolt size={20} /> : k === 'ausfuehrlich' ? <IconList size={20} /> : <IconMessageQuestion size={20} />}
-                      titel={KATALOG_VORLAGEN[k].titel}
-                      text={KATALOG_VORLAGEN[k].text.replace('dem Ende', `dem ${nomen}`)}
+                      titel={katalogVorlage(k, laenge).titel}
+                      text={katalogVorlage(k, laenge).text.replace('dem Ende', `dem ${nomen}`)}
                       onClick={() => vorlage(k)}
                       data-katalog-vorlage={k}
                     />
@@ -975,13 +981,19 @@ export function FragenWerkstatt({
                   <NumberInput
                     label="Fragen während"
                     min={0}
-                    max={10}
+                    max={KATALOG_JE_PHASE}
                     value={wunsch.waehrend}
                     onChange={(n) => setWunsch({ ...wunsch, waehrend: Number(n) || 0 })}
                   />
                 )}
                 {wunsch.phase !== 'waehrend' && (
-                  <NumberInput label="Aufgaben danach" min={0} max={10} value={wunsch.nach} onChange={(n) => setWunsch({ ...wunsch, nach: Number(n) || 0 })} />
+                  <NumberInput
+                    label="Aufgaben danach"
+                    min={0}
+                    max={KATALOG_JE_PHASE}
+                    value={wunsch.nach}
+                    onChange={(n) => setWunsch({ ...wunsch, nach: Number(n) || 0 })}
+                  />
                 )}
                 {sprache && (
                   <Select

@@ -71,7 +71,8 @@ export function VoiceSettings({
   const tempo = tempoFuerNiveau(wpm, dialog)
   const werte = eigene ? clampTtsSettings(eigene) : settingsFuerNiveau(wpm, dialog)
   const natur = dialog ? NATURAL_WPM_DIALOG : NATURAL_WPM_SOLO
-  const jetztWpm = wpmBeiTempo(werte.speed, natur)
+  // Dialog: kein Tempo-Regler an der Schnittstelle – es bleibt beim eigenen Tempo
+  const jetztWpm = dialog ? natur : wpmBeiTempo(werte.speed, natur)
   const setze = (patch: Partial<TtsSettings>): void => onChange(clampTtsSettings({ ...werte, ...patch }))
 
   return (
@@ -99,7 +100,7 @@ export function VoiceSettings({
       {/* Mantine nutzt hier `expanded`, nicht `in`/`opened` */}
       <Collapse expanded={offen}>
         <Stack gap="sm" pt={6}>
-          {tempo.zuSchnell && !eigene && (
+          {tempo.zuSchnell && !eigene && !dialog && (
             <Alert icon={<IconAlertTriangle size={16} />} color="yellow" variant="light" p="xs">
               <Text size="xs">
                 Dieses Niveau sieht {wpm[0]}–{wpm[1]} Wörter je Minute vor. Langsamer als ≈ {wpmBeiTempo(SPEED_RANGE.min, natur)} spricht ElevenLabs nicht – der
@@ -107,15 +108,22 @@ export function VoiceSettings({
               </Text>
             </Alert>
           )}
-          <Regler
-            label="Tempo"
-            hilfe={`Zielspanne des Niveaus: ${wpm[0]}–${wpm[1]} Wörter je Minute.`}
-            wert={werte.speed}
-            min={SPEED_RANGE.min}
-            max={SPEED_RANGE.max}
-            onChange={(v) => setze({ speed: v })}
-            anzeige={`≈ ${jetztWpm} Wörter/Minute`}
-          />
+          {dialog ? (
+            <Text size="xs" c="dimmed" data-dialog-tempo-hinweis>
+              Tempo: Dialoge spricht ElevenLabs immer im eigenen Tempo (≈ {natur} Wörter/Minute) – die Dialog-Schnittstelle hat keinen Tempo-Regler. Langsamer
+              wird es nur über das Skript: kürzere Sätze, Auslassungspunkte („…“) als Pausen.
+            </Text>
+          ) : (
+            <Regler
+              label="Tempo"
+              hilfe={`Zielspanne des Niveaus: ${wpm[0]}–${wpm[1]} Wörter je Minute.`}
+              wert={werte.speed}
+              min={SPEED_RANGE.min}
+              max={SPEED_RANGE.max}
+              onChange={(v) => setze({ speed: v })}
+              anzeige={`≈ ${jetztWpm} Wörter/Minute`}
+            />
+          )}
           <Regler
             label="Ruhe"
             hilfe="Hoch = gleichmäßig und verlässlich. Niedrig = lebendiger, aber die Stimme kann entgleiten."

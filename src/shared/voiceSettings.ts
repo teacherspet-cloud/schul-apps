@@ -14,6 +14,11 @@
  * Niveau. Die Dialog-Schnittstelle (eleven_v3) ist von sich aus ruhiger, gemessen rund
  * 160 Wörter je Minute, weil sie zwischen den Sprechern atmet.
  *
+ * NACHTRAG 16.12.2026: Die Dialog-Schnittstelle (`/v1/text-to-dialogue`) kennt KEIN Tempo – ihre `settings` nehmen
+ * laut Dokumentation nur stability, similarity und clone_strength; `speed` wird übergangen. Ein Dialog spricht also
+ * immer im eigenen Tempo. Gemessen an einem echten Dialog der Lehrkraft: rund 390 Wörter in 2:15 ≈ 173 Wörter je
+ * Minute (geschätzt hatte die App „ca. 3:00"). Daher 170 als Dialogtempo, und der Tempo-Regler gilt nur für Einzelsprecher.
+ *
  * GRENZE der Schnittstelle: `speed` reicht nur von 0.7 bis 1.2. Unter etwa 140 Wörtern je
  * Minute kommt man damit nicht – die Zielwerte für A1 bis B1 sind so NICHT erreichbar.
  * Das wird nicht stillschweigend übergangen, sondern über `tempoFuerNiveau().zuSchnell`
@@ -75,7 +80,7 @@ export const SPEED_RANGE = { min: 0.7, max: 1.2, step: 0.01 }
 /** Gemessene Sprechrate bei speed 1.0 – einzelne Stimme über eleven_multilingual_v2. */
 export const NATURAL_WPM_SOLO = 205
 /** Gemessene Sprechrate bei speed 1.0 – Dialog über eleven_v3 (mit Sprecherwechseln). */
-export const NATURAL_WPM_DIALOG = 160
+export const NATURAL_WPM_DIALOG = 170
 
 const clamp = (wert: number, min: number, max: number): number => Math.min(max, Math.max(min, wert))
 
@@ -118,7 +123,8 @@ export function tempoFuerNiveau(wpm: [number, number], dialog = false): Tempo {
   const natur = dialog ? NATURAL_WPM_DIALOG : NATURAL_WPM_SOLO
   const zielWpm = Math.round((wpm[0] + wpm[1]) / 2)
   const speed = rund(clamp(zielWpm / natur, SPEED_RANGE.min, SPEED_RANGE.max))
-  const erreichtWpm = wpmBeiTempo(speed, natur)
+  // Dialog: Die Schnittstelle übergeht das Tempo (Nachtrag oben) – es bleibt beim eigenen Tempo
+  const erreichtWpm = dialog ? natur : wpmBeiTempo(speed, natur)
   // Ein bisschen Luft: 5 Wörter je Minute hört niemand heraus
   return { speed, zielWpm, erreichtWpm, zuSchnell: erreichtWpm > wpm[1] + 5 }
 }

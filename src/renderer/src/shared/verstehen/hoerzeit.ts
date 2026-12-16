@@ -15,6 +15,7 @@
  */
 import { textSchluessel } from '@shared/vertonung'
 import { STOPPWOERTER } from '@shared/stoppwoerter'
+import { NATURAL_WPM_DIALOG } from '@shared/voiceSettings'
 import type { Answer, AudioBlock, TaskBlock, WsBlock } from '../../modules/arbeitsblatt/model/types'
 import type { Hoerablauf } from '../../modules/arbeitsblatt/didactics/hoerablauf'
 
@@ -40,9 +41,20 @@ export const skriptFingerabdruck = (transcript: string): string => textSchluesse
 
 const woerter = (s: string): number => s.replace(/\[[^\]]*\]/g, ' ').split(/\s+/).filter(Boolean).length
 
-/** Geschätzte Spieldauer nach Wörtern je Minute */
-export function schaetzeSekunden(transcript: string, wpm = WPM_STANDARD): number {
-  return Math.round((woerter(transcript) / Math.max(40, wpm)) * 60)
+/** Mehrere Sprecher = Dialog, vertont über die Dialog-Schnittstelle (eigenes Tempo, kein Regler) */
+export function istDialogSkript(transcript: string): boolean {
+  return new Set(scriptTurns({ transcript }).map((t) => t.name.toLowerCase()).filter(Boolean)).size > 1
+}
+
+/**
+ * Geschätzte Spieldauer nach Wörtern je Minute. Ohne Angabe: Dialoge im gemessenen Dialogtempo (16.12.2026: „ca. 3:00"
+ * geschätzt, 2:15 gesprochen), Einzelsprecher wie bisher.
+ */
+export function schaetzeSekunden(transcript: string, wpm?: number): number {
+  const tempo = wpm ?? (istDialogSkript(transcript) ? NATURAL_WPM_DIALOG : WPM_STANDARD)
+  // Nur Gesprochenes zählt – die Namen vor dem Doppelpunkt („Anna:") liest niemand vor
+  const gesprochen = scriptTurns({ transcript }).reduce((n, t) => n + woerter(t.text), 0)
+  return Math.round((gesprochen / Math.max(40, tempo)) * 60)
 }
 
 /** Passt die Aufnahme nicht mehr zum Skript? (Nur bei eigener Vertonung – ein Original bleibt maßgeblich.) */
@@ -78,7 +90,7 @@ function verteilt(texte: string[], sekunden: number): number[] {
 /**
  * Spieldauer und Zeitmarken eines Hörtextes. `wpm` = Sprechtempo des Niveaus für die Schätzung.
  */
-export function hoerzeit(block: AudioBlock, wpm = WPM_STANDARD): Hoerzeit {
+export function hoerzeit(block: AudioBlock, wpm?: number): Hoerzeit {
   const turns = scriptTurns(block)
   const texte = turns.map((t) => t.text)
   const veraltet = aufnahmeVeraltet(block)

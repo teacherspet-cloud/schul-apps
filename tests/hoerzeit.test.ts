@@ -60,6 +60,14 @@ describe('Spieldauer: geschätzt oder gemessen', () => {
     expect(hoerzeit(hoertext({ transcript: Array(100).fill('word').join(' ') }), 100).sekunden).toBe(60)
   })
 
+  it('Dialog im gemessenen Dialogtempo (16.12.2026: „ca. 3:00" geschätzt, 2:15 gesprochen)', () => {
+    const zeilen = Array.from({ length: 26 }, (_, i) => `${i % 2 ? 'Tom' : 'Anna'}: ${Array(15).fill('word').join(' ')}`)
+    const h = hoerzeit(hoertext({ transcript: zeilen.join('\n') }))
+    // 390 Wörter bei 170 je Minute ≈ 2:18 statt 3:00
+    expect(h.sekunden).toBeGreaterThanOrEqual(130)
+    expect(h.sekunden).toBeLessThanOrEqual(140)
+  })
+
   it('nimmt die gemessene Dauer und die gemessenen Zeitmarken, sobald die Aufnahme passt', () => {
     const h = hoerzeit(vertont(200, [0, 4.2, 9.8, 15.1]))
     expect(h).toMatchObject({ sekunden: 200, echt: true, veraltet: false, markenEcht: true })
