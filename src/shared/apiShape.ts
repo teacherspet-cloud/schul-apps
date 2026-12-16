@@ -399,6 +399,12 @@ export function buildApi(call: Call, extras: ApiExtras) {
       speichern: (v: import('./bausteinVorlagen').BausteinVorlage) => call<import('./bausteinVorlagen').BausteinVorlage>('bausteine:speichern', v),
       loeschen: (id: string) => call<boolean>('bausteine:loeschen', id)
     },
+    // KI-Schlagwörter für Hörtexte und Lernvideos (16.12.2026, shared/schlagwoerter.ts)
+    schlagwoerter: {
+      liste: () => call<Record<string, import('./schlagwoerter').MedienSchlagwoerter>>('schlagwoerter:liste'),
+      setzen: (eintraege: import('./schlagwoerter').MedienSchlagwoerter[]) =>
+        call<Record<string, import('./schlagwoerter').MedienSchlagwoerter>>('schlagwoerter:setzen', eintraege)
+    },
     hoertexte: {
       liste: () => call<import('./hoertextBestand').HoertextEintrag[]>('hoertexte:liste'),
       /** Eigene Hörtexte ohne Material (12.12.2026, shared/hoertext.ts) */

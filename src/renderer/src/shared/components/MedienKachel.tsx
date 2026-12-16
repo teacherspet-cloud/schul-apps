@@ -5,7 +5,7 @@
  * Bild-Bausteine (Mini-Folie eines Erklärfilms, Wellenform eines Hörtexts, Platzhalter).
  */
 import { Group, SegmentedControl, SimpleGrid, Text, Tooltip } from '@mantine/core'
-import { IconLayoutGrid, IconList, IconPlayerPlayFilled } from '@tabler/icons-react'
+import { IconLayoutGrid, IconLink, IconList, IconPlayerPlayFilled } from '@tabler/icons-react'
 import { useState } from 'react'
 import { dauerText } from '@shared/lernvideo'
 import './medien.css'
@@ -21,6 +21,10 @@ export function MedienKachel({
   menue,
   geloescht,
   onOeffnen,
+  schlagwoerter,
+  verwendet,
+  probe,
+  vorschauVideo,
   ...rest
 }: {
   titel: string
@@ -36,13 +40,24 @@ export function MedienKachel({
   menue?: React.ReactNode
   geloescht?: boolean
   onOeffnen: () => void
+  /** Übersicht 16.12.2026: Schlagwort-Chips unter dem Titel */
+  schlagwoerter?: React.ReactNode
+  /** „verwendet in …" (Material, Lerngruppen) */
+  verwendet?: string
+  /** Hörprobe: runder Knopf unten links im Bild (eigene Klicks laufen nicht zur Kachel durch) */
+  probe?: React.ReactNode
+  /** Stumme Vorschau beim Darüberfahren (Adresse eines Videos) */
+  vorschauVideo?: string
 } & Record<`data-${string}`, string | boolean>): React.JSX.Element {
+  const [vorschau, setVorschau] = useState(false)
   return (
     <div
       className="medienkachel"
       role="button"
       tabIndex={0}
       onClick={onOeffnen}
+      onMouseEnter={() => vorschauVideo && setVorschau(true)}
+      onMouseLeave={() => setVorschau(false)}
       onKeyDown={(e) => {
         if (e.target !== e.currentTarget) return
         if (e.key === 'Enter' || e.key === ' ') {
@@ -55,6 +70,7 @@ export function MedienKachel({
     >
       <div className="medienkachel-bild">
         {bild}
+        {vorschau && vorschauVideo && <video className="medienkachel-video" src={vorschauVideo} muted autoPlay loop playsInline preload="metadata" aria-hidden />}
         <div className="medienkachel-spielen" aria-hidden>
           <span>
             <IconPlayerPlayFilled size={20} />
@@ -62,6 +78,11 @@ export function MedienKachel({
         </div>
         {sekunden ? <span className="medienkachel-dauer">{dauerText(sekunden)}</span> : null}
         {art && <div className="medienkachel-art">{art}</div>}
+        {probe && (
+          <div className="medienkachel-probe" onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
+            {probe}
+          </div>
+        )}
       </div>
       <div className="medienkachel-text">
         <Text fw={700} size="sm" lineClamp={2} title={titel}>
@@ -71,6 +92,15 @@ export function MedienKachel({
           <Text size="xs" c="dimmed" lineClamp={1}>
             {unter}
           </Text>
+        )}
+        {schlagwoerter}
+        {verwendet && (
+          <Group gap={4} wrap="nowrap" c="dimmed" data-medien-verwendet>
+            <IconLink size={12} style={{ flex: 'none' }} />
+            <Text size="xs" c="dimmed" lineClamp={1} title={verwendet}>
+              {verwendet}
+            </Text>
+          </Group>
         )}
         <Group gap={6} mt="auto" wrap="wrap">
           {frei !== undefined && <StatusPunkt frei={frei} />}

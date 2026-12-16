@@ -203,7 +203,7 @@ try {
   await p.locator('.app-leiste [aria-label="Lernvideos"]').first().click()
   await p.locator('[data-lernvideo-neu]').waitFor({ timeout: 30000 })
   await p.locator('[data-lernvideo-neu]').click()
-  await p.locator('[data-lernvideo-neu-art="link"]').click()
+  await p.locator('[data-lernvideo-neu-fenster] [data-lernvideo-neu-art="link"]').click()
   await p.locator('[data-lernvideo-editor]').waitFor({ timeout: 10000 })
   const eid = await p.locator('[data-lernvideo-editor]').getAttribute('data-lernvideo-editor')
   // Editor in Schritten (12.12.2026): Plan · Video · Fragen · Teilen
@@ -266,8 +266,8 @@ try {
   await p.screenshot({ path: join(out, '4-editor.png'), fullPage: true })
   // Liste: Filter nach Zuordnung
   await p.locator('[data-lernvideo-zurueck]').click()
-  await p.locator('[data-lernvideo-zuordnung-filter]').click()
-  await p.getByRole('option', { name: 'Mein Testthema' }).click()
+  // Filterleiste (16.12.2026): Zuordnung als Gruppe „Zugeordnetes Thema“
+  await p.locator('[data-filter-leiste] [data-filter-gruppe="zuth"]').getByText('Mein Testthema').click()
   await p.waitForTimeout(300)
   const zeilen = await p.locator('[data-lernvideo-zeile]').count()
   pruefe(zeilen === 1 && (await p.locator(`[data-lernvideo-zeile="${eid}"]`).isVisible()), `Filter „Mein Testthema“ zeigt nur dieses Video (${zeilen})`)

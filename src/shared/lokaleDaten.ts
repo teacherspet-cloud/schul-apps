@@ -207,6 +207,15 @@ export const DATEI_ABLAGEN: LokalerSpeicher[] = [
     quellen: ['src/main/services/storage/bausteinVorlagen.ts']
   },
   {
+    id: 'medien-schlagwoerter',
+    art: 'ordner',
+    geraete: ['pc', 'ipad'],
+    personenbezug: 'keiner',
+    inhalt: 'Schlagwörter der Hörtexte und Lernvideos (von der KI vorgeschlagen, eigene und entfernte) für die Übersicht',
+    schutz: 'Klartext',
+    quellen: ['src/main/services/storage/medienSchlagwoerter.ts']
+  },
+  {
     id: 'hoertext-app',
     art: 'ordner',
     geraete: ['pc', 'ipad'],

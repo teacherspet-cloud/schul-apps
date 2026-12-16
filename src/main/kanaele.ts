@@ -143,6 +143,7 @@ import { ruhendZustand } from './services/storage/ruhend'
 import { raeumeHoertexteAuf, verwaisteHoertexte } from './services/storage/hoertexteAufraeumen'
 import { aufnahmeAusKorb, aufnahmeInKorb, hoertextListe, hoertextSetzen } from './services/storage/hoertextBestand'
 import { vorlageLoeschen, vorlagenListe, vorlageSpeichern } from './services/storage/bausteinVorlagen'
+import { schlagwoerterListe, schlagwoerterSetzen } from './services/storage/medienSchlagwoerter'
 import { eigeneHoertexte, eigenenHoertextKorb, eigenenHoertextSpeichern, eigenerHoertext } from './services/storage/eigeneHoertexte'
 import type { EigenerHoertext } from '@shared/hoertext'
 import { dateiLesen, dateiSpeichern, lernvideoHolen, lernvideoKorb, lernvideoListe, lernvideoSpeichern } from './services/storage/lernvideos'
@@ -560,6 +561,9 @@ export function registriereKanaele(handle: Handle, u: Umgebung): void {
   handle('hoertexte:liste', () => hoertextListe())
   // Meine Bausteine (14.12.2026, „Eigener Baustein mit KI …" Etappe 3; storage/bausteinVorlagen.ts)
   handle('bausteine:liste', () => vorlagenListe())
+  // KI-Schlagwörter für Hörtexte und Lernvideos (16.12.2026)
+  handle('schlagwoerter:liste', () => schlagwoerterListe())
+  handle('schlagwoerter:setzen', (eintraege: unknown) => schlagwoerterSetzen(eintraege))
   handle('bausteine:speichern', (v: unknown) => vorlageSpeichern(v))
   handle('bausteine:loeschen', (id: string) => vorlageLoeschen(String(id)))
   // Eigene Hörtexte (12.12.2026): ohne Material, mit Fragen und Freigabe

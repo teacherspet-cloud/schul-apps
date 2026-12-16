@@ -3,6 +3,9 @@
  * und alle Hörtexte aus Arbeitsblättern, Klassenarbeiten und Lernzielkontrollen an einer Stelle – als Kacheln oder Liste.
  * Bearbeitet wird im Schritt-Editor (HoertextEditor.tsx).
  *
+ * Übersicht neu (16.12.2026, abgestimmt): Filterleiste links (KI-Schlagwörter je Art, Fach, Klasse, Herkunft), Sammlungen
+ * oben, Kacheln mit Schlagwörtern, Hörprobe, Standleiste und „verwendet in" (shared/components/MedienUebersicht.tsx).
+ *
  * Regeln (shared/hoertextBestand.ts): Jedes Material hat seine eigene Kopie; „Aufnahme löschen" nimmt dort nur die
  * Aufnahme weg – Skript und Aufgaben bleiben, der QR-Code spielt sie 30 Tage weiter. Eigene Hörtexte kommen als Ganzes
  * 30 Tage in den Papierkorb.
@@ -14,7 +17,6 @@ import {
   Box,
   Button,
   Center,
-  Chip,
   Container,
   Group,
   Image,
@@ -22,7 +24,6 @@ import {
   Loader,
   Menu,
   Modal,
-  Select,
   SimpleGrid,
   Stack,
   Table,
@@ -39,18 +40,43 @@ import {
   IconPlayerPlay,
   IconPlayerStop,
   IconPlus,
+  IconTags,
   IconQrcode,
   IconRestore,
   IconSearch,
   IconSparkles,
   IconTrash
 } from '@tabler/icons-react'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { HOERTEXT_ART_NAME, hoertextKennung, nutzungenJeDatei, passtHoertext, type HoertextArt, type HoertextEintrag } from '@shared/hoertextBestand'
 import type { EigenerHoertext } from '@shared/hoertext'
 import { fuerLernendeFrei, korbBis, LERNVIDEO_KORB_TAGE } from '@shared/lernvideo'
+import {
+  passtAuswahl,
+  SCHLAGWORT_ARTEN,
+  schlagwoerterAusDaten,
+  schlagwoerterVon,
+  swFilter,
+  zaehle,
+  type FilterWert,
+  type MedienQuelle,
+  type Schlagwort
+} from '@shared/schlagwoerter'
 import { AppKopf } from '../../shared/components/AppKopf'
-import { AnsichtWahl, MedienKachel, MedienRaster, StatusPunkt, useAnsicht, WellenBild } from '../../shared/components/MedienKachel'
+import { AnsichtWahl, MedienKachel, MedienRaster, useAnsicht, WellenBild } from '../../shared/components/MedienKachel'
+import {
+  FilterLeiste,
+  MedienLayout,
+  ProbeKnopf,
+  SammlungsWahl,
+  SchlagwortChips,
+  SchlagwortFenster,
+  SchlagwortHinweis,
+  Standleiste,
+  useHoerprobe,
+  type FilterGruppe
+} from '../../shared/components/MedienUebersicht'
+import { useSchlagwoerter } from '../../shared/schlagwortDienst'
 import { WahlKachel } from '../../shared/components/WahlKachel'
 import { dokumentOeffnenWennBereit } from '../../shared/navigation'
 import { aufServer } from '../../shared/plattform'
@@ -63,17 +89,18 @@ import { holen } from '../onlinetest/serverApi'
 import { aufnahmeLoeschen, aufnahmeWiederherstellen } from './ablage'
 import { HoertextEditor, neuerEigenerHoertext, type HoertextQuelle } from './HoertextEditor'
 
-type Art = 'alle' | 'eigen' | HoertextArt
 const ART_FARBE: Record<HoertextArt, string> = { arbeitsblatt: 'indigo', klassenarbeit: 'grape', lernzielkontrolle: 'blue' }
-const FILTER: { wert: Art; text: string }[] = [
-  { wert: 'alle', text: 'Alle' },
-  { wert: 'eigen', text: 'Eigene' },
-  { wert: 'arbeitsblatt', text: 'Arbeitsblätter' },
-  { wert: 'klassenarbeit', text: 'Klassenarbeiten' },
-  { wert: 'lernzielkontrolle', text: 'LZK' }
+const HERKUNFT: { wert: string; text: string }[] = [
+  { wert: 'herkunft:eigen', text: 'Eigene' },
+  { wert: 'herkunft:arbeitsblatt', text: 'Arbeitsblätter' },
+  { wert: 'herkunft:klassenarbeit', text: 'Klassenarbeiten' },
+  { wert: 'herkunft:lernzielkontrolle', text: 'Lernzielkontrollen' }
 ]
 
-type Status = 'alle' | 'vertont' | 'ohne' | 'veraltet' | 'korb'
+type Status = 'vertont' | 'ohne' | 'veraltet' | 'korb'
+/** Sammlungen oben (16.12.2026) */
+type Sammlung = 'alle' | 'zuletzt' | 'ohneTon' | 'ohneFragen' | 'frei'
+const ZULETZT = 12
 
 /** Ein Eintrag der Übersicht: Hörtext aus einem Material oder eigener Hörtext (dann mit `eigen`) */
 interface Zeile {
@@ -115,58 +142,44 @@ function eintragVon(h: EigenerHoertext): HoertextEintrag {
   }
 }
 
-function statusVon(e: HoertextEintrag): Exclude<Status, 'alle'> {
+function statusVon(e: HoertextEintrag): Status {
   if (e.imKorb) return 'korb'
   if (!e.datei) return 'ohne'
   return e.aufnahmePasst ? 'vertont' : 'veraltet'
 }
 
-function StatusBadge({ e }: { e: HoertextEintrag }): React.JSX.Element {
-  const s = statusVon(e)
-  if (s === 'korb')
-    return (
-      <Tooltip label={`Gelöscht am ${datum(e.imKorb!.geloescht)} – wiederherstellbar bis ${datum(e.imKorb!.bis)}`}>
-        <Badge size="xs" color="red" variant="light">
-          Papierkorb
-        </Badge>
-      </Tooltip>
-    )
-  if (s === 'ohne')
-    return (
-      <Badge size="xs" color="gray" variant="light">
-        Nicht vertont
-      </Badge>
-    )
-  if (s === 'veraltet')
-    return (
-      <Tooltip label="Das Skript wurde nach dem Vertonen geändert – die Aufnahme passt nicht mehr.">
-        <Badge size="xs" color="orange" variant="light">
-          Skript geändert
-        </Badge>
-      </Tooltip>
-    )
-  return (
-    <Badge size="xs" color="teal" variant="light">
-      Vertont
-    </Badge>
-  )
-}
+/** Ton-Stand für die Standleiste */
+const tonVon = (e: HoertextEintrag): 'ok' | 'veraltet' | 'fehlt' => (!e.datei ? 'fehlt' : e.aufnahmePasst ? 'ok' : 'veraltet')
+
+/** Was die KI zum Verschlagworten bekommt */
+const quelleVon = ({ e, eigen }: Zeile): MedienQuelle => ({
+  id: `h:${e.schluessel}`,
+  art: 'Hörtext',
+  titel: e.titel,
+  fach: e.fach,
+  jahrgang: e.jahrgang,
+  thema: eigen?.thema ?? '',
+  lernziel: eigen?.lernziel ?? '',
+  textSorte: e.textSorte,
+  text: e.transkript
+})
 
 export default function HoertexteModule({ active }: { active: boolean }): React.JSX.Element {
   const [liste, setListe] = useState<Zeile[] | null>(null)
   const [abrufe, setAbrufe] = useState<Record<string, number>>({})
   const [suche, setSuche] = useState('')
-  const [art, setArt] = useState<Art>('alle')
-  const [fach, setFach] = useState<string | null>(null)
-  const [status, setStatus] = useState<Status>('alle')
-  const [spielt, setSpielt] = useState('')
+  const [auswahl, setAuswahl] = useState<FilterWert[]>([])
+  const [sammlung, setSammlung] = useState<Sammlung>('alle')
+  const [korb, setKorb] = useState(false)
+  const [swOffen, setSwOffen] = useState<Zeile | null>(null)
+  const probe = useHoerprobe()
+  const spielt = probe.spielt
   const [offen, setOffen] = useState<HoertextQuelle | null>(null)
   const [neuOffen, setNeuOffen] = useState(false)
   const [qr, setQr] = useState<HoertextEintrag | null>(null)
   const [loeschen, setLoeschen] = useState<Zeile | null>(null)
   const [arbeitet, setArbeitet] = useState(false)
   const [ansicht, setAnsicht] = useAnsicht('hoertexte')
-  const ton = useRef<HTMLAudioElement | null>(null)
 
   const laden = useCallback(async (): Promise<void> => {
     try {
@@ -186,42 +199,94 @@ export default function HoertexteModule({ active }: { active: boolean }): React.
   useEffect(() => () => stopp(), [])
 
   function stopp(): void {
-    ton.current?.pause()
-    ton.current = null
-    setSpielt('')
+    probe.stopp()
   }
 
-  const abspielen = async (e: HoertextEintrag): Promise<void> => {
-    if (spielt === e.schluessel) return stopp()
-    stopp()
-    try {
-      const url = await window.api.audio.read(e.datei)
-      if (!url) throw new Error('Die Aufnahme liegt nicht auf diesem Gerät.')
-      const a = new Audio(url)
-      a.onended = () => setSpielt('')
-      ton.current = a
-      setSpielt(e.schluessel)
-      await a.play()
-    } catch (err) {
-      setSpielt('')
-      notifyError(err, 'Abspielen nicht möglich')
-    }
-  }
+  const abspielen = async (e: HoertextEintrag): Promise<void> => probe.umschalten(e.schluessel, e.datei)
 
   const materialEintraege = useMemo(() => (liste ?? []).filter((z) => !z.eigen).map((z) => z.e), [liste])
   const nutzungen = useMemo(() => nutzungenJeDatei(materialEintraege), [materialEintraege])
-  const faecher = useMemo(() => [...new Set((liste ?? []).map((z) => z.e.fach).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'de')), [liste])
-  const sichtbar = useMemo(
+
+  // ---------------------------------------------------------------- Schlagwörter und Filter (16.12.2026)
+  const lebend = useMemo(() => (liste ?? []).filter((z) => !z.e.imKorb), [liste])
+  const quellen = useMemo(() => (liste ? lebend.map(quelleVon) : null), [liste, lebend])
+  const sw = useSchlagwoerter(quellen, active && !offen)
+  const ausDaten = (z: Zeile): Schlagwort[] => schlagwoerterAusDaten({ sprecher: z.e.sprecher.length, niveau: z.e.niveau })
+  const schlagwoerter = (z: Zeile): Schlagwort[] => schlagwoerterVon(sw.karte[`h:${z.e.schluessel}`], ausDaten(z))
+  const werte = useMemo(() => {
+    const m = new Map<string, Set<FilterWert>>()
+    for (const z of liste ?? []) {
+      const w = new Set<FilterWert>(
+        schlagwoerterVon(sw.karte[`h:${z.e.schluessel}`], schlagwoerterAusDaten({ sprecher: z.e.sprecher.length, niveau: z.e.niveau })).map(swFilter)
+      )
+      if (z.e.fach) w.add(`fach:${z.e.fach}`)
+      if (z.e.jahrgang) w.add(`kl:${z.e.jahrgang}`)
+      w.add(z.eigen ? 'herkunft:eigen' : `herkunft:${z.e.art}`)
+      m.set(z.e.schluessel, w)
+    }
+    return m
+  }, [liste, sw.karte])
+  const gruppen = useMemo((): FilterGruppe[] => {
+    const texte = new Map<FilterWert, string>()
+    for (const z of lebend)
+      for (const s of schlagwoerterVon(sw.karte[`h:${z.e.schluessel}`], schlagwoerterAusDaten({ sprecher: z.e.sprecher.length, niveau: z.e.niveau })))
+        if (!texte.has(swFilter(s))) texte.set(swFilter(s), s.text)
+    const sw4 = SCHLAGWORT_ARTEN.map((a) => ({
+      id: a.art,
+      titel: a.name,
+      werte: [...texte].filter(([f]) => f.startsWith(`${a.art}:`)).map(([wert, text]) => ({ wert, text, farbe: a.farbe }))
+    }))
+    const faecher = [...new Set(lebend.map((z) => z.e.fach).filter(Boolean))].map((f) => ({ wert: `fach:${f}`, text: f }))
+    const klassen = [...new Set(lebend.map((z) => z.e.jahrgang).filter((j): j is number => Boolean(j)))]
+      .sort((a, b) => a - b)
+      .map((j) => ({ wert: `kl:${j}`, text: `Klasse ${j}` }))
+    const herkunft = HERKUNFT.filter((h) => lebend.some((z) => (z.eigen ? 'herkunft:eigen' : `herkunft:${z.e.art}`) === h.wert))
+    return [
+      ...sw4,
+      { id: 'fach', titel: 'Fach', werte: faecher.length > 1 ? faecher : [] },
+      { id: 'kl', titel: 'Klasse', werte: klassen.length > 1 ? klassen : [] },
+      { id: 'herkunft', titel: 'Herkunft', werte: herkunft.length > 1 ? herkunft : [] }
+    ]
+  }, [lebend, sw.karte])
+
+  const inSammlung = (z: Zeile, s: Sammlung): boolean => {
+    if (s === 'ohneTon') return !z.e.datei || !z.e.aufnahmePasst
+    if (s === 'ohneFragen') return Boolean(z.eigen) && z.eigen!.fragen.length === 0
+    if (s === 'frei') return Boolean(z.eigen) && fuerLernendeFrei(z.eigen!)
+    return true
+  }
+  /** Gefiltert nach Leiste und Suche (noch ohne Sammlung), neueste zuerst */
+  const gefiltert = useMemo(
     () =>
-      (liste ?? []).filter(
-        ({ e, eigen }) =>
-          (art === 'alle' || (art === 'eigen' ? Boolean(eigen) : !eigen && e.art === art)) &&
-          (!fach || e.fach === fach) &&
-          (status === 'korb' ? statusVon(e) === 'korb' : !(eigen && eigen.geloescht) && (status === 'alle' || statusVon(e) === status)) &&
-          (!suche.trim() || passtHoertext(e, suche))
-      ),
-    [liste, art, fach, status, suche]
+      (korb ? (liste ?? []).filter((z) => statusVon(z.e) === 'korb') : lebend)
+        .filter((z) => passtAuswahl(werte.get(z.e.schluessel) ?? new Set(), auswahl) && (!suche.trim() || passtHoertext(z.e, suche)))
+        .sort((a, b) => (b.e.geaendert || '').localeCompare(a.e.geaendert || '')),
+    [liste, lebend, korb, werte, auswahl, suche]
   )
+  const sichtbar = useMemo(
+    () => (korb ? gefiltert : sammlung === 'zuletzt' ? gefiltert.slice(0, ZULETZT) : gefiltert.filter((z) => inSammlung(z, sammlung))),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [gefiltert, sammlung, korb]
+  )
+  const anzahl = useMemo(
+    () =>
+      zaehle(
+        (korb ? (liste ?? []).filter((z) => statusVon(z.e) === 'korb') : lebend)
+          .filter((z) => (korb || sammlung === 'zuletzt' || inSammlung(z, sammlung)) && (!suche.trim() || passtHoertext(z.e, suche)))
+          .map((z) => werte.get(z.e.schluessel) ?? new Set<FilterWert>()),
+        auswahl
+      ),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [liste, lebend, korb, sammlung, suche, werte, auswahl]
+  )
+  const umschalten = (f: FilterWert): void => setAuswahl(auswahl.includes(f) ? auswahl.filter((x) => x !== f) : [...auswahl, f])
+
+  /** „verwendet in": Material (mit weiteren Kopien) bzw. Lerngruppen eines eigenen Hörtexts */
+  const verwendet = ({ e, eigen }: Zeile): string | undefined => {
+    if (eigen) return eigen.gruppen?.length ? `für ${eigen.gruppen.map((g) => g.name).join(', ')}` : eigen.imMaterial ? 'auch in einem Arbeitsblatt' : undefined
+    const n = e.datei ? nutzungen.get(e.datei)?.length ?? 1 : 1
+    return `${HOERTEXT_ART_NAME[e.art]} „${e.docName}"${n > 1 ? ` +${n - 1} weitere` : ''}`
+  }
 
   // ---------------------------------------------------------------- Anlegen
   const neu = async (wie: 'ki' | 'mp3' | 'vorschlaege'): Promise<void> => {
@@ -327,6 +392,11 @@ export default function HoertexteModule({ active }: { active: boolean }): React.
           <Menu.Item leftSection={<IconQrcode size={14} />} disabled={!e.url} onClick={() => setQr(e)}>
             QR-Code zeigen
           </Menu.Item>
+          {!e.imKorb && (
+            <Menu.Item leftSection={<IconTags size={14} />} onClick={() => setSwOffen(z)} data-hoertext-schlagwoerter>
+              Schlagwörter bearbeiten …
+            </Menu.Item>
+          )}
           <Menu.Divider />
           {e.imKorb ? (
             <Menu.Item leftSection={<IconRestore size={14} />} onClick={() => void wiederherstellen(z)} data-hoertext-wiederherstellen>
@@ -344,73 +414,85 @@ export default function HoertexteModule({ active }: { active: boolean }): React.
 
   const plaketten = ({ e, eigen }: Zeile): React.ReactNode => {
     const kennung = hoertextKennung(e.url)
-    return (
-      <>
-        <StatusBadge e={e} />
-        {eigen && eigen.fragen.length > 0 && (
-          <Badge size="xs" variant="light" color="orange">
-            {eigen.fragen.length === 1 ? '1 Frage' : `${eigen.fragen.length} Fragen`}
+    if (e.imKorb)
+      return (
+        <Tooltip label={`Gelöscht am ${datum(e.imKorb.geloescht)} – wiederherstellbar bis ${datum(e.imKorb.bis)}`}>
+          <Badge size="xs" color="red" variant="light">
+            Papierkorb
           </Badge>
-        )}
-        {e.sprecher.length > 1 && (
-          <Text size="xs" c="dimmed">
-            {e.sprecher.length} Sprecher
-          </Text>
-        )}
+        </Tooltip>
+      )
+    return (
+      <Group gap={10} wrap="wrap">
+        <Standleiste ton={tonVon(e)} fragen={eigen ? eigen.fragen.length : null} frei={eigen ? fuerLernendeFrei(eigen) : null} />
         {aufServer() && kennung && (abrufe[kennung] ?? 0) > 0 && (
           <Text size="xs" c="dimmed">
             {abrufe[kennung]} Abrufe
           </Text>
         )}
-      </>
+      </Group>
     )
   }
 
-  // Leer: nichts außer Gelöschtem – dann gleich die Wahl zum Anlegen (Papierkorb bleibt über „Jeder Stand“ erreichbar)
-  const leer = liste !== null && status !== 'korb' && !suche.trim() && liste.every((z) => z.eigen?.geloescht)
+  // Leer: nichts außer Gelöschtem – dann gleich die Wahl zum Anlegen (Papierkorb bleibt über den Knopf erreichbar)
+  const leer = liste !== null && !korb && !suche.trim() && liste.every((z) => z.eigen?.geloescht)
+  const swAnzahl = (s: Sammlung): number => (s === 'zuletzt' ? Math.min(ZULETZT, gefiltert.length) : gefiltert.filter((z) => inSammlung(z, s)).length)
+
+  const kachel = (z: Zeile): React.ReactNode => {
+    const { e, eigen } = z
+    const b = eigen?.block as unknown as AudioBlock | undefined
+    return (
+      <MedienKachel
+        key={e.schluessel}
+        titel={e.titel}
+        unter={[e.fach, e.jahrgang ? `Kl. ${e.jahrgang}` : '', e.textSorte].filter(Boolean).join(' · ')}
+        bild={
+          <WellenBild kennung={e.schluessel} farbe={eigen ? 'pink' : ART_FARBE[e.art]} zeitmarken={b?.audio?.zeitmarken} sekunden={e.sekunden || undefined} />
+        }
+        art={
+          <Badge size="xs" variant="filled" color="dark" style={{ opacity: 0.8 }}>
+            {eigen ? 'Eigener Hörtext' : HOERTEXT_ART_NAME[e.art]}
+          </Badge>
+        }
+        sekunden={e.sekunden || undefined}
+        schlagwoerter={<SchlagwortChips liste={schlagwoerter(z)} aktiv={auswahl} onKlick={korb ? undefined : umschalten} />}
+        verwendet={verwendet(z)}
+        probe={e.datei && !e.imKorb ? <ProbeKnopf spielt={spielt === e.schluessel} onKlick={() => void abspielen(e)} /> : undefined}
+        plaketten={plaketten(z)}
+        menue={mehrMenue(z)}
+        geloescht={Boolean(e.imKorb && eigen)}
+        onOeffnen={() => oeffnen(z)}
+        data-hoertext-zeile={e.schluessel}
+      />
+    )
+  }
+
   return (
     <Container size="xl" py="md" data-hoertexte>
       <AppKopf
         suche={false}
         beschreibung="Eigene Hörtexte und alle Hörtexte aus Arbeitsblättern, Klassenarbeiten und Lernzielkontrollen: schreiben lassen, vertonen, Fragen dazu, QR-Code und Freigabe für Lernende."
         links={
-          <Chip.Group value={art} onChange={(a) => setArt(a as Art)}>
-            <Group gap={6} wrap="nowrap" style={{ overflowX: 'auto', maxWidth: '100%', scrollbarWidth: 'none' }} data-hoertext-filter>
-              {FILTER.map((f) => (
-                <Chip key={f.wert} value={f.wert} size="sm" variant="light" style={{ flexShrink: 0 }}>
-                  {f.text}
-                </Chip>
-              ))}
-            </Group>
-          </Chip.Group>
+          korb ? (
+            <Text fw={600} c="red" data-hoertext-korb-titel>
+              Papierkorb
+            </Text>
+          ) : (
+            <SammlungsWahl
+              wert={sammlung}
+              setWert={setSammlung}
+              optionen={[
+                { wert: 'alle', text: 'Alle', anzahl: gefiltert.length },
+                { wert: 'zuletzt', text: 'Zuletzt bearbeitet', tipp: `Die ${ZULETZT} zuletzt geänderten` },
+                { wert: 'ohneTon', text: 'Noch nicht vertont', anzahl: swAnzahl('ohneTon'), tipp: 'Ohne Aufnahme oder Skript nach dem Vertonen geändert' },
+                { wert: 'ohneFragen', text: 'Ohne Fragen', anzahl: swAnzahl('ohneFragen'), tipp: 'Eigene Hörtexte ohne Kontrollfragen' },
+                { wert: 'frei', text: 'Freigegeben', anzahl: swAnzahl('frei'), tipp: 'Für Lernende freigegeben' }
+              ]}
+            />
+          )
         }
         rechts={
           <Group gap="xs" wrap="nowrap">
-            {faecher.length > 1 && (
-              <Select
-                placeholder="Alle Fächer"
-                data={faecher}
-                value={fach}
-                onChange={setFach}
-                clearable
-                w={150}
-                data-hoertext-fach
-                comboboxProps={{ withinPortal: true }}
-              />
-            )}
-            <Select
-              value={status}
-              onChange={(v) => setStatus((v as Status) ?? 'alle')}
-              data={[
-                { value: 'alle', label: 'Jeder Stand' },
-                { value: 'vertont', label: 'Vertont' },
-                { value: 'ohne', label: 'Nicht vertont' },
-                { value: 'veraltet', label: 'Skript geändert' },
-                { value: 'korb', label: 'Papierkorb' }
-              ]}
-              w={150}
-              data-hoertext-status
-            />
             <TextInput
               leftSection={<IconSearch size={14} />}
               placeholder="Suchen"
@@ -420,6 +502,18 @@ export default function HoertexteModule({ active }: { active: boolean }): React.
               data-hoertext-suche
             />
             <AnsichtWahl wert={ansicht} aendern={setAnsicht} />
+            <Tooltip label={korb ? 'Papierkorb schließen' : 'Papierkorb (30 Tage wiederherstellbar)'}>
+              <ActionIcon
+                size="lg"
+                variant={korb ? 'filled' : 'subtle'}
+                color={korb ? 'red' : 'gray'}
+                onClick={() => setKorb(!korb)}
+                aria-label="Papierkorb"
+                data-hoertext-korb
+              >
+                <IconTrash size={18} />
+              </ActionIcon>
+            </Tooltip>
           </Group>
         }
         hauptknopf={
@@ -443,122 +537,105 @@ export default function HoertexteModule({ active }: { active: boolean }): React.
             Hörtexte aus Arbeitsblättern, Klassenarbeiten und Lernzielkontrollen erscheinen hier von selbst.
           </Text>
         </Stack>
-      ) : !sichtbar.length ? (
-        <Alert color="gray" mt="md">
-          {status === 'korb' ? 'Der Papierkorb ist leer.' : 'Keine Hörtexte zu dieser Auswahl.'}
-        </Alert>
-      ) : ansicht === 'kacheln' ? (
-        <Box mt="md">
-          <Text size="sm" c="dimmed" mb="xs" data-hoertext-anzahl={sichtbar.length}>
-            {sichtbar.length === liste.length ? `${liste.length} Hörtexte` : `${sichtbar.length} von ${liste.length} Hörtexten`}
-          </Text>
-          <MedienRaster>
-            {sichtbar.map((z) => {
-              const { e, eigen } = z
-              const b = eigen?.block as unknown as AudioBlock | undefined
-              return (
-                <MedienKachel
-                  key={e.schluessel}
-                  titel={e.titel}
-                  unter={[e.fach, e.jahrgang ? `Kl. ${e.jahrgang}` : '', eigen ? '' : e.docName].filter(Boolean).join(' · ')}
-                  bild={
-                    <WellenBild
-                      kennung={e.schluessel}
-                      farbe={eigen ? 'pink' : ART_FARBE[e.art]}
-                      zeitmarken={b?.audio?.zeitmarken}
-                      sekunden={e.sekunden || undefined}
-                    />
-                  }
-                  art={
-                    <Badge size="xs" variant="filled" color="dark" style={{ opacity: 0.8 }}>
-                      {eigen ? 'Eigener Hörtext' : HOERTEXT_ART_NAME[e.art]}
-                    </Badge>
-                  }
-                  sekunden={e.sekunden || undefined}
-                  frei={eigen && !eigen.geloescht ? fuerLernendeFrei(eigen) : undefined}
-                  plaketten={plaketten(z)}
-                  menue={mehrMenue(z)}
-                  geloescht={Boolean(e.imKorb && eigen)}
-                  onOeffnen={() => oeffnen(z)}
-                  data-hoertext-zeile={e.schluessel}
-                />
-              )
-            })}
-          </MedienRaster>
-        </Box>
       ) : (
-        <Table striped highlightOnHover verticalSpacing="xs" mt="md" data-hoertext-tabelle>
-          <Table.Thead>
-            <Table.Tr>
-              <Table.Th>Hörtext</Table.Th>
-              <Table.Th>Material</Table.Th>
-              <Table.Th>Fach</Table.Th>
-              <Table.Th>Dauer</Table.Th>
-              <Table.Th>Stand</Table.Th>
-              <Table.Th w={60} />
-            </Table.Tr>
-          </Table.Thead>
-          <Table.Tbody>
-            {sichtbar.map((z) => {
-              const { e, eigen } = z
-              const geteilt = !eigen && e.datei ? nutzungen.get(e.datei)?.length ?? 1 : 1
-              return (
-                <Table.Tr key={e.schluessel} data-hoertext-zeile={e.schluessel} style={{ cursor: 'pointer' }} onClick={() => oeffnen(z)}>
-                  <Table.Td>
-                    <Text fw={600} size="sm">
-                      {e.titel}
-                    </Text>
-                    <Group gap={6}>
-                      {e.textSorte && (
-                        <Text size="xs" c="dimmed">
-                          {e.textSorte}
-                        </Text>
-                      )}
-                      {geteilt > 1 && (
-                        <Tooltip label="Kopierte Materialien spielen dieselbe Aufnahme">
-                          <Badge size="xs" variant="outline" color="orange">
-                            in {geteilt} Materialien
-                          </Badge>
-                        </Tooltip>
-                      )}
-                    </Group>
-                  </Table.Td>
-                  <Table.Td>
-                    {eigen ? (
-                      <Badge size="xs" color="pink" variant="light">
-                        Eigener Hörtext
-                      </Badge>
-                    ) : (
-                      <>
-                        <Badge size="xs" color={ART_FARBE[e.art]} variant="light" mb={2}>
-                          {HOERTEXT_ART_NAME[e.art]}
-                        </Badge>
-                        <Text size="sm" lineClamp={1}>
-                          {e.docName}
-                        </Text>
-                      </>
-                    )}
-                  </Table.Td>
-                  <Table.Td>
-                    <Text size="sm">{e.fach || '–'}</Text>
-                    <Text size="xs" c="dimmed">
-                      {[e.jahrgang ? `Kl. ${e.jahrgang}` : '', e.niveau].filter(Boolean).join(' · ')}
-                    </Text>
-                  </Table.Td>
-                  <Table.Td>{dauer(e.sekunden)}</Table.Td>
-                  <Table.Td>
-                    <Group gap={6}>
-                      {eigen && !eigen.geloescht && <StatusPunkt frei={fuerLernendeFrei(eigen)} />}
-                      {plaketten(z)}
-                    </Group>
-                  </Table.Td>
-                  <Table.Td onClick={(ev) => ev.stopPropagation()}>{mehrMenue(z)}</Table.Td>
-                </Table.Tr>
-              )
-            })}
-          </Table.Tbody>
-        </Table>
+        <Box mt="md">
+          <MedienLayout
+            aktiv={auswahl.length}
+            leiste={
+              <FilterLeiste
+                gruppen={gruppen}
+                anzahl={anzahl}
+                auswahl={auswahl}
+                setAuswahl={setAuswahl}
+                fuss={<SchlagwortHinweis offen={sw.offen} pause={sw.pause} />}
+              />
+            }
+          >
+            {!sichtbar.length ? (
+              <Alert color="gray">{korb ? 'Der Papierkorb ist leer.' : 'Keine Hörtexte zu dieser Auswahl.'}</Alert>
+            ) : (
+              <>
+                <Text size="sm" c="dimmed" mb="xs" data-hoertext-anzahl={sichtbar.length}>
+                  {sichtbar.length === lebend.length && !korb
+                    ? `${lebend.length} Hörtexte`
+                    : `${sichtbar.length} von ${korb ? (liste?.length ?? 0) - lebend.length : lebend.length} Hörtexten`}
+                </Text>
+                {ansicht === 'kacheln' ? (
+                  <MedienRaster>{sichtbar.map(kachel)}</MedienRaster>
+                ) : (
+                  <Table striped highlightOnHover verticalSpacing="xs" data-hoertext-tabelle>
+                    <Table.Thead>
+                      <Table.Tr>
+                        <Table.Th>Hörtext</Table.Th>
+                        <Table.Th>Verwendet in</Table.Th>
+                        <Table.Th>Fach</Table.Th>
+                        <Table.Th>Dauer</Table.Th>
+                        <Table.Th>Stand</Table.Th>
+                        <Table.Th w={60} />
+                      </Table.Tr>
+                    </Table.Thead>
+                    <Table.Tbody>
+                      {sichtbar.map((z) => {
+                        const { e, eigen } = z
+                        return (
+                          <Table.Tr key={e.schluessel} data-hoertext-zeile={e.schluessel} style={{ cursor: 'pointer' }} onClick={() => oeffnen(z)}>
+                            <Table.Td>
+                              <Group gap={8} wrap="nowrap">
+                                {e.datei && !e.imKorb && (
+                                  <span onClick={(ev) => ev.stopPropagation()}>
+                                    <ProbeKnopf spielt={spielt === e.schluessel} onKlick={() => void abspielen(e)} />
+                                  </span>
+                                )}
+                                <div>
+                                  <Text fw={600} size="sm">
+                                    {e.titel}
+                                  </Text>
+                                  <SchlagwortChips liste={schlagwoerter(z)} max={4} aktiv={auswahl} onKlick={korb ? undefined : umschalten} />
+                                </div>
+                              </Group>
+                            </Table.Td>
+                            <Table.Td>
+                              {eigen ? (
+                                <Badge size="xs" color="pink" variant="light">
+                                  Eigener Hörtext
+                                </Badge>
+                              ) : (
+                                <Badge size="xs" color={ART_FARBE[e.art]} variant="light" mb={2}>
+                                  {HOERTEXT_ART_NAME[e.art]}
+                                </Badge>
+                              )}
+                              <Text size="xs" c="dimmed" lineClamp={1}>
+                                {verwendet(z)}
+                              </Text>
+                            </Table.Td>
+                            <Table.Td>
+                              <Text size="sm">{e.fach || '–'}</Text>
+                              <Text size="xs" c="dimmed">
+                                {[e.jahrgang ? `Kl. ${e.jahrgang}` : '', e.niveau].filter(Boolean).join(' · ')}
+                              </Text>
+                            </Table.Td>
+                            <Table.Td>{dauer(e.sekunden)}</Table.Td>
+                            <Table.Td>{plaketten(z)}</Table.Td>
+                            <Table.Td onClick={(ev) => ev.stopPropagation()}>{mehrMenue(z)}</Table.Td>
+                          </Table.Tr>
+                        )
+                      })}
+                    </Table.Tbody>
+                  </Table>
+                )}
+              </>
+            )}
+          </MedienLayout>
+        </Box>
       )}
+
+      <SchlagwortFenster
+        titel={swOffen ? swOffen.e.titel : null}
+        eintrag={swOffen ? sw.karte[`h:${swOffen.e.schluessel}`] : undefined}
+        ausDaten={swOffen ? ausDaten(swOffen) : []}
+        onSpeichern={(n) => sw.aendern(`h:${swOffen!.e.schluessel}`, n)}
+        onSchliessen={() => setSwOffen(null)}
+      />
 
       <Modal opened={neuOffen} onClose={() => setNeuOffen(false)} title="Neuer Hörtext" size="lg" data-hoertext-neu-fenster>
         <NeuWahl waehlen={(w) => void neu(w)} />

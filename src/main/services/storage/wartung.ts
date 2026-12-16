@@ -79,6 +79,8 @@ const MATERIAL = [
   'lernvideo-medien',
   // Meine Bausteine (14.12.2026): Vorlagen aus dem KI-Fenster und dem Einfüge-Baustein
   'baustein-vorlagen',
+  // KI-Schlagwörter der Hörtexte und Lernvideos (16.12.2026) – haben KI-Kontingent gekostet, eigene von Hand
+  'medien-schlagwoerter',
   // Medienbank der Vokabeln: Beispielbilder und Aussprache (05.10.2026) – haben KI-Kontingent gekostet
   'medienbank'
 ]

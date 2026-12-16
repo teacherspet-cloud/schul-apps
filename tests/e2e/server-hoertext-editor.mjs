@@ -176,18 +176,61 @@ try {
   await p.locator('[data-hoertext-freigeben]').click()
   await p.waitForTimeout(1500)
 
-  // Übersicht: Kachel mit Statuspunkt
+  // Übersicht (16.12.2026): Schlagwörter, Sammlungen, Filterleiste, Hörprobe, Standleiste
+  await api('schlagwoerter:setzen', [
+    {
+      id: `h:eigen:${id}`,
+      fp: 'test',
+      ki: [
+        { art: 'thema', text: 'Bahnhof' },
+        { art: 'sprachmittel', text: 'simple past' }
+      ],
+      eigene: [],
+      entfernt: [],
+      geaendert: new Date().toISOString()
+    }
+  ])
   await p.locator('[data-hoertext-fertig]').click()
   const kachel = p.locator(`[data-hoertext-zeile="eigen:${id}"]`)
   await kachel.waitFor({ timeout: 15000 })
   pruefe((await kachel.locator('[data-status-punkt="frei"]').count()) === 1, 'Kachel zeigt „frei“')
   pruefe(await kachel.getByText('2 Fragen').isVisible(), 'Kachel zeigt „2 Fragen“')
-  await p.locator('[data-hoertext-filter]').getByText('Arbeitsblätter').click()
+  pruefe((await kachel.locator('[data-stand-ton="ok"]').count()) === 1, 'Standleiste: vertont')
+  pruefe((await kachel.locator('[data-hoerprobe]').count()) === 1, 'Kachel mit Hörprobe')
+  await kachel.locator('[data-schlagwort="thema:bahnhof"]').waitFor({ timeout: 5000 })
+  pruefe(true, 'Kachel zeigt KI-Schlagwort „Bahnhof“')
+  pruefe((await kachel.locator('[data-schlagwort="textsorte:2 sprecher"]').count()) === 1, 'Schlagwort „2 Sprecher“ aus den Daten')
+  pruefe((await p.locator('[data-filter-leiste] [data-filter-wert="thema:bahnhof"]').count()) === 1, 'Filterleiste führt „Bahnhof“')
+  // Sammlungen
+  await p.locator('[data-sammlung="ohneFragen"]').click()
   await p.waitForTimeout(300)
-  pruefe((await kachel.count()) === 0, 'Filter „Arbeitsblätter“ blendet eigene aus')
-  await p.locator('[data-hoertext-filter]').getByText('Eigene').click()
+  pruefe((await kachel.count()) === 0, 'Sammlung „Ohne Fragen“ blendet ihn aus (2 Fragen)')
+  await p.locator('[data-sammlung="frei"]').click()
   await kachel.waitFor({ timeout: 5000 })
+  pruefe(true, 'Sammlung „Freigegeben“ zeigt ihn')
+  await p.locator('[data-sammlung="alle"]').click()
+  // Klick aufs Schlagwort filtert; ein zweites Thema ohne Treffer leert die Liste nicht (ODER), ein Fach schon (UND)
+  await kachel.locator('[data-schlagwort="thema:bahnhof"]').click()
+  await p.waitForTimeout(300)
+  pruefe((await p.locator('[data-filter-wert="thema:bahnhof"][data-aktiv]').count()) === 1 && (await kachel.isVisible()), 'Schlagwort-Klick setzt den Filter')
   await p.screenshot({ path: join(out, '8-uebersicht.png') })
+  await p.locator('[data-filter-zuruecksetzen]').click()
+  await p.waitForTimeout(300)
+  pruefe((await p.locator('[data-filter-wert][data-aktiv]').count()) === 0, 'Filter zurückgesetzt')
+  // Schlagwörter bearbeiten: eigenes hinzufügen, KI-Schlagwort entfernen
+  await kachel.locator('[data-hoertext-mehr]').click()
+  await p.locator('[data-hoertext-schlagwoerter]').click()
+  await p.locator('[data-schlagwort-fenster] [data-sw-ki="sprachmittel|simple past"] button').click()
+  await p.locator('[data-sw-neu]').fill('Reise')
+  await p.locator('[data-sw-hinzu]').click()
+  await p.locator('[data-sw-speichern]').click()
+  await kachel.locator('[data-schlagwort="thema:reise"]').waitFor({ timeout: 5000 })
+  pruefe((await kachel.locator('[data-schlagwort="sprachmittel:simple past"]').count()) === 0, 'entferntes KI-Schlagwort verschwindet')
+  const gespeichert = (await api('schlagwoerter:liste'))[`h:eigen:${id}`]
+  pruefe(
+    gespeichert?.eigene?.[0]?.text === 'Reise' && gespeichert.entfernt.includes('sprachmittel|simple past'),
+    'eigenes und entferntes Schlagwort gespeichert'
+  )
   // Papierkorb
   await kachel.locator('[data-hoertext-mehr]').click()
   await p.locator('[data-hoertext-loeschen]').click()

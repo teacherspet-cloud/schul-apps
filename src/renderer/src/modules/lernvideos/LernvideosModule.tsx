@@ -2,13 +2,32 @@
  * Lernvideos (Etappe 2, 10.12.2026; abgestimmt mit der Lehrkraft): Erklärfilme passend zur Lerngruppe (KI-Drehbuch,
  * Prüfung, Vertonung), Videos aus NotebookLM, eigene Dateien und Links – mit Kontrollfragen und QR-Code.
  * Ein Video je Lerngruppe; Basis- bzw. Plus-Fassung auf Knopfdruck. Löschen: Warnung, 30 Tage Papierkorb.
+ *
+ * Übersicht neu (16.12.2026, abgestimmt): Filterleiste links (KI-Schlagwörter je Art, Art des Videos, Zuordnung, Fach,
+ * Klasse), Sammlungen oben, Kacheln mit Schlagwörtern, Hörprobe (Erklärfilm) bzw. stummer Vorschau (Videodatei am Server),
+ * Standleiste und „verwendet in" (shared/components/MedienUebersicht.tsx).
  */
-import { ActionIcon, Alert, Badge, Box, Button, Center, Chip, Container, Group, Loader, Menu, Modal, Select, SimpleGrid, Stack, Table, Text, TextInput, Tooltip } from '@mantine/core'
-import { IconBrandYoutube, IconBulb, IconDots, IconFileUpload, IconLink, IconMovie, IconNotebook, IconPencil, IconPlus, IconRestore, IconSearch, IconSparkles, IconTrash } from '@tabler/icons-react'
+import { ActionIcon, Alert, Badge, Box, Button, Center, Container, Group, Loader, Menu, Modal, SimpleGrid, Stack, Table, Text, TextInput, Tooltip } from '@mantine/core'
+import { IconBrandYoutube, IconBulb, IconDots, IconFileUpload, IconLink, IconMovie, IconNotebook, IconPencil, IconPlus, IconRestore, IconSearch, IconSparkles, IconTags, IconTrash } from '@tabler/icons-react'
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { sprecherBereit, dauerText, youtubeKennung, zeitSekunden, fuerLernendeFrei, korbBis, LERNVIDEO_KORB_TAGE, liegtImLehrwerk, vorschlaegeFuer, zuordnungenBereinigt, zuordnungSchluessel, type Lernvideo, type VideoArt, type VideoStufe, type Zielgruppe } from '@shared/lernvideo'
+import { sprecherBereit, dauerText, youtubeKennung, zeitSekunden, fuerLernendeFrei, korbBis, LERNVIDEO_KORB_TAGE, liegtImLehrwerk, vorschlaegeFuer, zuordnungenBereinigt, zuordnungSchluessel, type Lernvideo, type VideoStufe, type Zielgruppe } from '@shared/lernvideo'
 import { AppKopf } from '../../shared/components/AppKopf'
-import { AnsichtWahl, BildPlatzhalter, MedienKachel, MedienRaster, MiniFolie, StatusPunkt, useAnsicht } from '../../shared/components/MedienKachel'
+import { passtAuswahl, SCHLAGWORT_ARTEN, schlagwoerterAusDaten, schlagwoerterVon, swFilter, zaehle, type FilterWert, type MedienQuelle, type Schlagwort } from '@shared/schlagwoerter'
+import { AnsichtWahl, BildPlatzhalter, MedienKachel, MedienRaster, MiniFolie, useAnsicht } from '../../shared/components/MedienKachel'
+import {
+  FilterLeiste,
+  MedienLayout,
+  ProbeKnopf,
+  SammlungsWahl,
+  SchlagwortChips,
+  SchlagwortFenster,
+  SchlagwortHinweis,
+  Standleiste,
+  useHoerprobe,
+  type FilterGruppe
+} from '../../shared/components/MedienUebersicht'
+import { useSchlagwoerter } from '../../shared/schlagwortDienst'
+import { medienAdresse } from './hochladen'
 import { WahlKachel } from '../../shared/components/WahlKachel'
 import { aufServer } from '../../shared/plattform'
 import { useAppSettings, useExperte } from '../../shared/settingsStore'
@@ -23,7 +42,9 @@ import { ZuordnungPlaketten } from './ZuordnungWahl'
 import { ladeVorwissen } from '../../shared/lerngruppeVorwissen'
 
 type Neu = 'erklaerfilm' | 'notebooklm' | 'datei' | 'link'
-type Filter = 'alle' | VideoArt | 'notebooklm' | 'korb'
+/** Sammlungen oben (16.12.2026) */
+type Sammlung = 'alle' | 'zuletzt' | 'ohneTon' | 'ohneFragen' | 'frei'
+const ZULETZT = 12
 
 
 const neueId = (): string => `lv${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`
@@ -153,16 +174,48 @@ const standText = (v: Lernvideo): { text: string; farbe: string } => {
   return v.link?.url ? { text: 'Bereit', farbe: 'green' } : { text: 'Ohne Adresse', farbe: 'gray' }
 }
 
+/** Art des Videos als Filterwert */
+const artWert = (v: Lernvideo): FilterWert => `art:${v.art === 'erklaerfilm' ? 'erklaerfilm' : v.herkunft === 'notebooklm' ? 'notebooklm' : v.art}`
+const ARTEN: { wert: FilterWert; text: string }[] = [
+  { wert: 'art:erklaerfilm', text: 'Erklärfilme' },
+  { wert: 'art:notebooklm', text: 'NotebookLM' },
+  { wert: 'art:datei', text: 'Videodateien' },
+  { wert: 'art:link', text: 'Links' }
+]
+
+/** Was die KI zum Verschlagworten bekommt: Sprechtexte des Drehbuchs, sonst das Transkript */
+const quelleVon = (v: Lernvideo): MedienQuelle => ({
+  id: `v:${v.id}`,
+  art: artText(v),
+  titel: v.titel,
+  fach: v.ziel.fach,
+  jahrgang: v.ziel.jahrgang,
+  thema: v.thema,
+  lernziel: v.lernziel,
+  textSorte: v.art === 'erklaerfilm' ? 'Erklärfilm' : '',
+  text: v.drehbuch?.length ? v.drehbuch.map((x) => x.sprechtext).join('\n') : (v.transkript ?? '')
+})
+
+/** Ton-Stand für die Standleiste: Erklärfilm vertont, Datei bzw. Adresse vorhanden */
+function tonVon(v: Lernvideo): { ton: 'ok' | 'fehlt'; text: string } {
+  const st = standText(v)
+  if (v.art === 'erklaerfilm') return { ton: v.ton ? 'ok' : 'fehlt', text: v.ton ? st.text.toLowerCase() : `${st.text.toLowerCase()} – nicht vertont` }
+  return { ton: st.text === 'Bereit' ? 'ok' : 'fehlt', text: st.text === 'Bereit' ? 'bereit' : st.text.toLowerCase() }
+}
+
 const dauer = (v: Lernvideo): string =>
   v.ton?.sekunden ? dauerText(v.ton.sekunden) : v.datei?.sekunden ? dauerText(v.datei.sekunden) : v.drehbuch?.length ? `≈ ${dauerText(geschaetzteSekunden(v))}` : '–'
 
 export default function LernvideosModule(): React.JSX.Element {
   const [liste, setListe] = useState<Lernvideo[] | null>(null)
   const [offen, setOffen] = useState<Lernvideo | null>(null)
-  const [filter, setFilter] = useState<Filter>('alle')
   const [suche, setSuche] = useState('')
-  // Zuordnung als Filter (12.12.2026): Lehrwerk, Unit, Grammatikform, Thema oder „ohne Zuordnung“
-  const [zuFilter, setZuFilter] = useState<string | null>(null)
+  // Filterleiste (16.12.2026): Schlagwörter, Art, Zuordnung (Lehrwerk, Unit, Grammatikform, Thema), Fach, Klasse
+  const [auswahl, setAuswahl] = useState<FilterWert[]>([])
+  const [sammlung, setSammlung] = useState<Sammlung>('alle')
+  const [korbAn, setKorbAn] = useState(false)
+  const [swOffen, setSwOffen] = useState<Lernvideo | null>(null)
+  const probe = useHoerprobe()
   const [abrufe, setAbrufe] = useState<Record<string, number>>({})
   const [loeschen, setLoeschen] = useState<Lernvideo | null>(null)
   const [vorschlagStart, setVorschlagStart] = useState(false)
@@ -248,19 +301,84 @@ export default function LernvideosModule(): React.JSX.Element {
     }
   }
 
-  const sichtbar = useMemo(() => {
-    const q = suche.trim().toLowerCase()
-    return (liste ?? []).filter((v) => {
-      if (filter === 'korb' ? !v.geloescht : v.geloescht) return false
-      if (filter === 'notebooklm' && v.herkunft !== 'notebooklm') return false
-      if (filter === 'datei' && (v.art !== 'datei' || v.herkunft === 'notebooklm')) return false
-      if ((filter === 'erklaerfilm' || filter === 'link') && v.art !== filter) return false
-      if (zuFilter && !passtZuFilter(v, zuFilter)) return false
-      if (!q) return true
-      return [v.titel, v.thema, v.ziel.fach, v.ziel.lerngruppe?.name ?? '', ...(v.drehbuch ?? []).map((s) => s.sprechtext)].some((t) => t.toLowerCase().includes(q))
+  // ---------------------------------------------------------------- Schlagwörter und Filter (16.12.2026)
+  const lebend = useMemo(() => (liste ?? []).filter((v) => !v.geloescht), [liste])
+  const quellen = useMemo(() => (liste ? lebend.map(quelleVon) : null), [liste, lebend])
+  const sw = useSchlagwoerter(quellen, !offen)
+  const ausDaten = (v: Lernvideo): Schlagwort[] => schlagwoerterAusDaten({ niveau: v.ziel.niveau })
+  const schlagwoerter = (v: Lernvideo): Schlagwort[] => schlagwoerterVon(sw.karte[`v:${v.id}`], ausDaten(v))
+  const zuOptionen = useMemo(() => zuordnungsOptionen(lebend), [lebend])
+  const werte = useMemo(() => {
+    const zu = zuOptionen.flatMap((g) => g.items.map((i) => i.value))
+    const m = new Map<string, Set<FilterWert>>()
+    for (const v of liste ?? []) {
+      const w = new Set<FilterWert>(schlagwoerterVon(sw.karte[`v:${v.id}`], schlagwoerterAusDaten({ niveau: v.ziel.niveau })).map(swFilter))
+      w.add(artWert(v))
+      if (v.ziel.fach) w.add(`fach:${v.ziel.fach}`)
+      if (v.ziel.jahrgang) w.add(`kl:${v.ziel.jahrgang}`)
+      for (const z of zu) if (passtZuFilter(v, z)) w.add(`zu${z.startsWith('b:') || z.startsWith('u:') ? 'lw' : z === 'ohne' ? 'so' : (zuOptionen.find((g) => g.items.some((i) => i.value === z))?.group === 'Grammatikform' ? 'gf' : 'th')}:${z}`)
+      m.set(v.id, w)
+    }
+    return m
+  }, [liste, sw.karte, zuOptionen])
+  const gruppen = useMemo((): FilterGruppe[] => {
+    const texte = new Map<FilterWert, string>()
+    for (const v of lebend) for (const s of schlagwoerterVon(sw.karte[`v:${v.id}`], schlagwoerterAusDaten({ niveau: v.ziel.niveau }))) if (!texte.has(swFilter(s))) texte.set(swFilter(s), s.text)
+    const zuGruppe = (name: string, kurz: string): FilterGruppe => ({
+      id: `zu${kurz}`,
+      titel: name === 'Thema' ? 'Zugeordnetes Thema' : name,
+      werte: (zuOptionen.find((g) => g.group === name)?.items ?? []).map((i) => ({ wert: `zu${kurz}:${i.value}`, text: i.label }))
     })
-  }, [liste, filter, suche, zuFilter])
-  const zuOptionen = useMemo(() => zuordnungsOptionen((liste ?? []).filter((v) => !v.geloescht)), [liste])
+    const faecher = [...new Set(lebend.map((v) => v.ziel.fach).filter(Boolean))].map((f) => ({ wert: `fach:${f}`, text: f }))
+    const klassen = [...new Set(lebend.map((v) => v.ziel.jahrgang).filter(Boolean))].sort((a, b) => a - b).map((j) => ({ wert: `kl:${j}`, text: `Klasse ${j}` }))
+    const arten = ARTEN.filter((a) => lebend.some((v) => artWert(v) === a.wert))
+    return [
+      ...SCHLAGWORT_ARTEN.map((a) => ({
+        id: a.art,
+        titel: a.name,
+        werte: [...texte].filter(([f]) => f.startsWith(`${a.art}:`)).map(([wert, text]) => ({ wert, text, farbe: a.farbe }))
+      })),
+      { id: 'art', titel: 'Art', werte: arten.length > 1 ? arten : [] },
+      zuGruppe('Lehrwerk', 'lw'),
+      zuGruppe('Grammatikform', 'gf'),
+      zuGruppe('Thema', 'th'),
+      zuGruppe('Sonstiges', 'so'),
+      { id: 'fach', titel: 'Fach', werte: faecher.length > 1 ? faecher : [] },
+      { id: 'kl', titel: 'Klasse', werte: klassen.length > 1 ? klassen : [] }
+    ]
+  }, [lebend, sw.karte, zuOptionen])
+
+  const passtSuche = (v: Lernvideo): boolean => {
+    const q = suche.trim().toLowerCase()
+    if (!q) return true
+    return [v.titel, v.thema, v.ziel.fach, v.ziel.lerngruppe?.name ?? '', ...(v.drehbuch ?? []).map((s) => s.sprechtext), ...schlagwoerter(v).map((s) => s.text)].some((t) =>
+      t.toLowerCase().includes(q)
+    )
+  }
+  const inSammlung = (v: Lernvideo, s: Sammlung): boolean => {
+    if (s === 'ohneTon') return v.art === 'erklaerfilm' && !v.ton
+    if (s === 'ohneFragen') return v.fragen.length === 0
+    if (s === 'frei') return fuerLernendeFrei(v)
+    return true
+  }
+  const basis = korbAn ? (liste ?? []).filter((v) => v.geloescht) : lebend
+  const gefiltert = basis
+    .filter((v) => passtAuswahl(werte.get(v.id) ?? new Set(), auswahl) && passtSuche(v))
+    .sort((a, b) => (b.geaendert || '').localeCompare(a.geaendert || ''))
+  const sichtbar = korbAn ? gefiltert : sammlung === 'zuletzt' ? gefiltert.slice(0, ZULETZT) : gefiltert.filter((v) => inSammlung(v, sammlung))
+  const anzahl = zaehle(
+    basis.filter((v) => (korbAn || sammlung === 'zuletzt' || inSammlung(v, sammlung)) && passtSuche(v)).map((v) => werte.get(v.id) ?? new Set<FilterWert>()),
+    auswahl
+  )
+  const umschalten = (f: FilterWert): void => setAuswahl(auswahl.includes(f) ? auswahl.filter((x) => x !== f) : [...auswahl, f])
+  const sAnzahl = (s: Sammlung): number => (s === 'zuletzt' ? Math.min(ZULETZT, gefiltert.length) : gefiltert.filter((v) => inSammlung(v, s)).length)
+  /** „verwendet in": Lerngruppen (zugewiesen bzw. Zielgruppe) und Lehrwerk-Unit */
+  const verwendet = (v: Lernvideo): string | undefined => {
+    const gruppenNamen = [...new Set([...(v.gruppen ?? []).map((g) => g.name), ...(v.ziel.lerngruppe ? [v.ziel.lerngruppe.name] : [])])]
+    const lw = (v.zuordnungen ?? []).find((z) => z.art !== 'thema' && z.buch)
+    const teile = [gruppenNamen.length ? `für ${gruppenNamen.join(', ')}` : '', lw && lw.art !== 'thema' ? [lw.buch, lw.unit].filter(Boolean).join(' › ') : ''].filter(Boolean)
+    return teile.length ? teile.join(' · ') : undefined
+  }
 
   // Einstieg aus anderen Apps (start.ts): neues Video mit Vorgaben, Themenvorschläge gleich offen, wenn kein Thema feststeht
   const vorgabe = useLernvideoStart((x) => x.vorgabe)
@@ -363,6 +481,9 @@ export default function LernvideosModule(): React.JSX.Element {
           <Menu.Item leftSection={<IconPencil size={14} />} onClick={() => setOffen(v)}>
             Öffnen
           </Menu.Item>
+          <Menu.Item leftSection={<IconTags size={14} />} onClick={() => setSwOffen(v)} data-lernvideo-schlagwoerter>
+            Schlagwörter bearbeiten …
+          </Menu.Item>
           {v.stufe === 'standard' && experte && (
             <>
               <Menu.Item onClick={() => void fassungAnlegen(v, 'basis')} data-lernvideo-fassung="basis">
@@ -382,17 +503,16 @@ export default function LernvideosModule(): React.JSX.Element {
     )
 
   const plaketten = (v: Lernvideo): React.ReactNode => {
-    const st = standText(v)
-    return (
-      <>
-        <Badge size="xs" color={st.farbe} variant="light">
-          {st.text}
+    if (v.geloescht)
+      return (
+        <Badge size="xs" color="red" variant="light">
+          Papierkorb · bis {new Date(korbBis(v.geloescht)).toLocaleDateString('de-DE')}
         </Badge>
-        {v.fragenAn && v.fragen.length > 0 && (
-          <Badge size="xs" variant="light" color="orange">
-            {v.fragen.length === 1 ? '1 Frage' : `${v.fragen.length} Fragen`}
-          </Badge>
-        )}
+      )
+    const t = tonVon(v)
+    return (
+      <Group gap={10} wrap="wrap">
+        <Standleiste ton={t.ton} tonText={t.text} tonIcon={v.art === 'erklaerfilm' ? undefined : <IconMovie size={12} />} fragen={v.fragenAn || v.fragen.length ? v.fragen.length : null} frei={fuerLernendeFrei(v)} />
         {v.stufe !== 'standard' && (
           <Badge size="xs" color={v.stufe === 'basis' ? 'teal' : 'grape'}>
             {v.stufe === 'basis' ? 'Basis' : 'Plus'}
@@ -403,11 +523,39 @@ export default function LernvideosModule(): React.JSX.Element {
             {abrufe[v.id]} Abrufe
           </Text>
         )}
-      </>
+      </Group>
     )
   }
 
   const leer = liste !== null && !liste.some((v) => !v.geloescht)
+  const kachel = (v: Lernvideo): React.ReactNode => {
+    const datei = v.art === 'datei' ? (v.teile?.[0]?.fileName ?? v.datei?.fileName) : undefined
+    const adresse = datei ? medienAdresse(datei) : null
+    return (
+      <MedienKachel
+        key={v.id}
+        titel={v.titel}
+        unter={`${v.ziel.fach} · Kl. ${v.ziel.jahrgang}${v.ziel.niveau ? ` · ${v.ziel.niveau}` : ''}`}
+        bild={<LernvideoBild v={v} />}
+        art={
+          <Badge size="xs" variant="filled" color="dark" style={{ opacity: 0.8 }}>
+            {artText(v)}
+          </Badge>
+        }
+        sekunden={sekundenVon(v)}
+        schlagwoerter={<SchlagwortChips liste={schlagwoerter(v)} aktiv={auswahl} onKlick={korbAn ? undefined : umschalten} />}
+        verwendet={verwendet(v)}
+        probe={v.ton && !v.geloescht ? <ProbeKnopf spielt={probe.spielt === v.id} onKlick={() => void probe.umschalten(v.id, v.ton!.fileName)} /> : undefined}
+        vorschauVideo={adresse && !v.geloescht ? `${adresse}#t=1` : undefined}
+        plaketten={plaketten(v)}
+        menue={mehrMenue(v)}
+        geloescht={Boolean(v.geloescht)}
+        onOeffnen={() => !v.geloescht && setOffen(v)}
+        data-lernvideo-zeile={v.id}
+      />
+    )
+  }
+
   return (
     <Container
       size="xl"
@@ -432,40 +580,34 @@ export default function LernvideosModule(): React.JSX.Element {
       <AppKopf
         suche={false}
         links={
-          <Chip.Group value={filter} onChange={(f) => setFilter(f as Filter)}>
-            {/* Auf dem iPad seitlich wischbar statt abgeschnitten */}
-            <Group gap={6} wrap="nowrap" style={{ overflowX: 'auto', maxWidth: '100%', scrollbarWidth: 'none' }} data-lernvideo-filter>
-              {FILTER.map((f) => (
-                <Chip key={f.wert} value={f.wert} size="sm" variant="light" style={{ flexShrink: 0 }}>
-                  {f.text}
-                </Chip>
-              ))}
-            </Group>
-          </Chip.Group>
+          korbAn ? (
+            <Text fw={600} c="red">
+              Papierkorb
+            </Text>
+          ) : (
+            <SammlungsWahl
+              wert={sammlung}
+              setWert={setSammlung}
+              optionen={[
+                { wert: 'alle', text: 'Alle', anzahl: gefiltert.length },
+                { wert: 'zuletzt', text: 'Zuletzt bearbeitet', tipp: `Die ${ZULETZT} zuletzt geänderten` },
+                { wert: 'ohneTon', text: 'Noch nicht vertont', anzahl: sAnzahl('ohneTon'), tipp: 'Erklärfilme ohne Vertonung' },
+                { wert: 'ohneFragen', text: 'Ohne Fragen', anzahl: sAnzahl('ohneFragen'), tipp: 'Ohne Kontrollfragen' },
+                { wert: 'frei', text: 'Freigegeben', anzahl: sAnzahl('frei'), tipp: 'Für Lernende freigegeben' }
+              ]}
+            />
+          )
         }
         rechts={
           <Group gap="xs" wrap="nowrap">
-            {zuOptionen.length > 0 && (
-              <Select
-                placeholder="Zuordnung"
-                clearable
-                searchable
-                data={zuOptionen}
-                value={zuFilter}
-                onChange={setZuFilter}
-                w={200}
-                comboboxProps={{ width: 320, position: 'bottom-end' }}
-                data-lernvideo-zuordnung-filter
-              />
-            )}
             <TextInput leftSection={<IconSearch size={14} />} placeholder="Suchen" w={150} value={suche} onChange={(e) => setSuche(e.currentTarget.value)} data-lernvideo-suche />
             <AnsichtWahl wert={ansicht} aendern={setAnsicht} />
-            <Tooltip label={filter === 'korb' ? 'Papierkorb schließen' : `Papierkorb (${LERNVIDEO_KORB_TAGE} Tage wiederherstellbar)`}>
+            <Tooltip label={korbAn ? 'Papierkorb schließen' : `Papierkorb (${LERNVIDEO_KORB_TAGE} Tage wiederherstellbar)`}>
               <ActionIcon
                 size="lg"
-                variant={filter === 'korb' ? 'filled' : 'subtle'}
-                color={filter === 'korb' ? 'red' : 'gray'}
-                onClick={() => setFilter(filter === 'korb' ? 'alle' : 'korb')}
+                variant={korbAn ? 'filled' : 'subtle'}
+                color={korbAn ? 'red' : 'gray'}
+                onClick={() => setKorbAn(!korbAn)}
                 aria-label="Papierkorb"
                 data-lernvideo-korb
               >
@@ -485,7 +627,7 @@ export default function LernvideosModule(): React.JSX.Element {
         <Center py="xl">
           <Loader />
         </Center>
-      ) : leer && filter !== 'korb' ? (
+      ) : leer && !korbAn ? (
         // Leerer Zustand: gleich die Wahl statt eines grauen Hinweises
         <Stack mt="lg" gap="sm" data-lernvideo-leer>
           <Text fw={700} size="lg">
@@ -496,87 +638,74 @@ export default function LernvideosModule(): React.JSX.Element {
             Tipp: Eine Videodatei einfach hierher ziehen oder einen YouTube-Link einfügen (Strg+V).
           </Text>
         </Stack>
-      ) : !sichtbar.length ? (
-        <Alert mt="md" color="gray">
-          {filter === 'korb' ? 'Der Papierkorb ist leer.' : 'Keine Lernvideos zu dieser Auswahl.'}
-        </Alert>
-      ) : ansicht === 'kacheln' ? (
-        <Box mt="md">
-          <MedienRaster>
-            {sichtbar.map((v) => (
-              <MedienKachel
-                key={v.id}
-                titel={v.titel}
-                unter={`${v.ziel.fach} · Kl. ${v.ziel.jahrgang}${v.ziel.lerngruppe ? ` · ${v.ziel.lerngruppe.name}` : ''}`}
-                bild={<LernvideoBild v={v} />}
-                art={<Badge size="xs" variant="filled" color="dark" style={{ opacity: 0.8 }}>{artText(v)}</Badge>}
-                sekunden={sekundenVon(v)}
-                frei={v.geloescht ? undefined : fuerLernendeFrei(v)}
-                plaketten={plaketten(v)}
-                menue={mehrMenue(v)}
-                geloescht={Boolean(v.geloescht)}
-                onOeffnen={() => !v.geloescht && setOffen(v)}
-                data-lernvideo-zeile={v.id}
-              />
-            ))}
-          </MedienRaster>
-        </Box>
       ) : (
-        <Table mt="md" highlightOnHover verticalSpacing="xs" data-lernvideo-tabelle>
-          <Table.Thead>
-            <Table.Tr>
-              <Table.Th>Lernvideo</Table.Th>
-              <Table.Th>Zielgruppe</Table.Th>
-              <Table.Th>Dauer</Table.Th>
-              <Table.Th>Stand</Table.Th>
-              <Table.Th />
-            </Table.Tr>
-          </Table.Thead>
-          <Table.Tbody>
-            {sichtbar.map((v) => (
-              <Table.Tr key={v.id} data-lernvideo-zeile={v.id} style={{ cursor: v.geloescht ? undefined : 'pointer' }} onClick={() => !v.geloescht && setOffen(v)}>
-                <Table.Td>
-                  <Text fw={600}>{v.titel}</Text>
-                  <Text size="xs" c="dimmed">
-                    {artText(v)}
-                    {v.thema ? ` · ${v.thema}` : ''}
-                  </Text>
-                  {Boolean(v.zuordnungen?.length) && (
-                    <Box mt={4}>
-                      <ZuordnungPlaketten liste={v.zuordnungen!} />
-                    </Box>
-                  )}
-                </Table.Td>
-                <Table.Td>
-                  <Text size="sm">{v.ziel.fach}</Text>
-                  <Text size="xs" c="dimmed">
-                    Kl. {v.ziel.jahrgang}
-                    {v.ziel.niveau ? ` · ${v.ziel.niveau}` : ''}
-                    {v.ziel.lerngruppe ? ` · ${v.ziel.lerngruppe.name}` : ''}
-                  </Text>
-                </Table.Td>
-                <Table.Td>{dauer(v)}</Table.Td>
-                <Table.Td>
-                  <Group gap={6}>
-                    {!v.geloescht && <StatusPunkt frei={fuerLernendeFrei(v)} />}
-                    {plaketten(v)}
-                  </Group>
-                  {v.geloescht && (
-                    <Text size="xs" c="dimmed">
-                      bis {new Date(korbBis(v.geloescht)).toLocaleDateString('de-DE')}
-                    </Text>
-                  )}
-                </Table.Td>
-                <Table.Td onClick={(e) => e.stopPropagation()}>
-                  <Group gap={4} justify="flex-end" wrap="nowrap">
-                    {mehrMenue(v)}
-                  </Group>
-                </Table.Td>
-              </Table.Tr>
-            ))}
-          </Table.Tbody>
-        </Table>
+        <Box mt="md">
+          <MedienLayout
+            aktiv={auswahl.length}
+            leiste={<FilterLeiste gruppen={gruppen} anzahl={anzahl} auswahl={auswahl} setAuswahl={setAuswahl} fuss={<SchlagwortHinweis offen={sw.offen} pause={sw.pause} />} />}
+          >
+            {!sichtbar.length ? (
+              <Alert color="gray">{korbAn ? 'Der Papierkorb ist leer.' : 'Keine Lernvideos zu dieser Auswahl.'}</Alert>
+            ) : ansicht === 'kacheln' ? (
+              <MedienRaster>{sichtbar.map(kachel)}</MedienRaster>
+            ) : (
+              <Table highlightOnHover verticalSpacing="xs" data-lernvideo-tabelle>
+                <Table.Thead>
+                  <Table.Tr>
+                    <Table.Th>Lernvideo</Table.Th>
+                    <Table.Th>Zielgruppe</Table.Th>
+                    <Table.Th>Dauer</Table.Th>
+                    <Table.Th>Stand</Table.Th>
+                    <Table.Th />
+                  </Table.Tr>
+                </Table.Thead>
+                <Table.Tbody>
+                  {sichtbar.map((v) => (
+                    <Table.Tr key={v.id} data-lernvideo-zeile={v.id} style={{ cursor: v.geloescht ? undefined : 'pointer' }} onClick={() => !v.geloescht && setOffen(v)}>
+                      <Table.Td>
+                        <Text fw={600}>{v.titel}</Text>
+                        <Text size="xs" c="dimmed">
+                          {artText(v)}
+                          {v.thema ? ` · ${v.thema}` : ''}
+                        </Text>
+                        <SchlagwortChips liste={schlagwoerter(v)} max={4} aktiv={auswahl} onKlick={korbAn ? undefined : umschalten} />
+                        {Boolean(v.zuordnungen?.length) && (
+                          <Box mt={4}>
+                            <ZuordnungPlaketten liste={v.zuordnungen!} />
+                          </Box>
+                        )}
+                      </Table.Td>
+                      <Table.Td>
+                        <Text size="sm">{v.ziel.fach}</Text>
+                        <Text size="xs" c="dimmed">
+                          Kl. {v.ziel.jahrgang}
+                          {v.ziel.niveau ? ` · ${v.ziel.niveau}` : ''}
+                          {v.ziel.lerngruppe ? ` · ${v.ziel.lerngruppe.name}` : ''}
+                        </Text>
+                      </Table.Td>
+                      <Table.Td>{dauer(v)}</Table.Td>
+                      <Table.Td>{plaketten(v)}</Table.Td>
+                      <Table.Td onClick={(e) => e.stopPropagation()}>
+                        <Group gap={4} justify="flex-end" wrap="nowrap">
+                          {mehrMenue(v)}
+                        </Group>
+                      </Table.Td>
+                    </Table.Tr>
+                  ))}
+                </Table.Tbody>
+              </Table>
+            )}
+          </MedienLayout>
+        </Box>
       )}
+
+      <SchlagwortFenster
+        titel={swOffen ? swOffen.titel : null}
+        eintrag={swOffen ? sw.karte[`v:${swOffen.id}`] : undefined}
+        ausDaten={swOffen ? ausDaten(swOffen) : []}
+        onSpeichern={(n) => sw.aendern(`v:${swOffen!.id}`, n)}
+        onSchliessen={() => setSwOffen(null)}
+      />
 
       <Modal opened={neuOffen} onClose={() => setNeuOffen(false)} title="Was für ein Lernvideo?" size="xl" data-lernvideo-neu-fenster>
         <NeuWahl
@@ -674,14 +803,6 @@ function NeuWahl({ waehlen, vorschlaege }: { waehlen: (a: Neu) => void; vorschla
     </Stack>
   )
 }
-
-const FILTER: { wert: Filter; text: string }[] = [
-  { wert: 'alle', text: 'Alle' },
-  { wert: 'erklaerfilm', text: 'Erklärfilme' },
-  { wert: 'notebooklm', text: 'NotebookLM' },
-  { wert: 'datei', text: 'Dateien' },
-  { wert: 'link', text: 'Links' }
-]
 
 const artText = (v: Lernvideo): string =>
   v.art === 'erklaerfilm' ? 'Erklärfilm' : v.herkunft === 'notebooklm' ? 'NotebookLM' : v.art === 'datei' ? 'Videodatei' : youtubeKennung(v.link?.url) ? 'YouTube' : 'Link'

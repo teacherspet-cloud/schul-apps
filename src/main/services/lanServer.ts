@@ -199,6 +199,9 @@ export const ERLAUBTE_KANAELE: readonly string[] = [
   'bausteine:liste',
   'bausteine:speichern',
   'bausteine:loeschen',
+  // KI-Schlagwörter (16.12.2026)
+  'schlagwoerter:liste',
+  'schlagwoerter:setzen',
   // Lernvideo-App (10.12.2026)
   'lernvideos:liste',
   'hoertexte:eigene',
