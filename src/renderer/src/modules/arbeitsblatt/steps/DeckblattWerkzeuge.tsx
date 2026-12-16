@@ -176,12 +176,13 @@ export function DeckblattWerkzeuge({
         )}
         {(maskottchen === 'fuchs' || maskottchen === 'tier' || maskottchen === 'figur') && (
           <Tooltip
-            label="Die KI denkt sich eine Szene zum Material aus und zeichnet die Figur nach ihrer Vorlage hinein – im Hintergrund, mit Kontingent"
+            label="Zeichnet das Maskottchen im Kreis neu: Die KI denkt sich eine Szene zum Material aus und zeichnet die Figur nach ihrer Vorlage hinein – im Hintergrund, mit Kontingent"
             multiline
             w={260}
           >
-            <Button size="xs" variant="light" leftSection={<IconSparkles size={14} />} onClick={onZeichnen}>
-              Neu zeichnen (KI)
+            {/* Eindeutige Beschriftung (16.12.2026): welches Bild der Knopf zeichnet */}
+            <Button size="xs" variant="light" leftSection={<IconSparkles size={14} />} onClick={onZeichnen} data-maskottchen-zeichnen>
+              {m.coverGezeichnet || m.coverImage || m.coverAnimalImage ? 'Maskottchen neu zeichnen (KI)' : 'Maskottchen zeichnen (KI)'}
             </Button>
           </Tooltip>
         )}
@@ -208,12 +209,12 @@ export function DeckblattWerkzeuge({
         )}
         {(m.coverHead ?? STANDARD_KOPF) === 'themenbild' && (
           <Tooltip
-            label="Die Bild-KI zeichnet ein Titelbild zum Thema – im Hintergrund, mit Kontingent. Ohne Bild: Verlauf in der Fachfarbe."
+            label="Zeichnet das große Hintergrundbild oben im Kopf (Kopfstil „Themenbild“) neu: ein Bild zum Thema, ohne Maskottchen – im Hintergrund, mit Kontingent. Ohne Bild: Verlauf in der Fachfarbe."
             multiline
             w={260}
           >
-            <Button size="xs" variant="light" leftSection={<IconSparkles size={14} />} onClick={onThemenbild}>
-              {m.coverThemaBild ? 'Themenbild neu (KI)' : 'Themenbild zeichnen (KI)'}
+            <Button size="xs" variant="light" leftSection={<IconSparkles size={14} />} onClick={onThemenbild} data-themenbild-zeichnen>
+              {m.coverThemaBild ? 'Hintergrundbild neu (KI)' : 'Hintergrundbild zeichnen (KI)'}
             </Button>
           </Tooltip>
         )}
