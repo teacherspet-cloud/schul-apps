@@ -13,8 +13,9 @@ import {
   WidthType
 } from 'docx'
 import { imageRun, MM, NO_BORDERS, RED, run, unterLinie } from '../../../../shared/export/docxKit'
-import { ausmalZeichnung, graphZeichnung, punkteZeichnung, type EscapeZeichnung } from '../../render/escapeSvg'
-import { ESCAPE_ABLAUF, ESCAPE_FORMEN, escapeKette } from '../../didactics/escape'
+import { ausmalZeichnung, graphZeichnung, kreuzzahlZeichnung, punkteZeichnung, schablonenZeichnung, type EscapeZeichnung } from '../../render/escapeSvg'
+import { ESCAPE_ABLAUF, ESCAPE_ABLAUF_EINZEL, ESCAPE_ABLAUF_SUCHE, ESCAPE_FORMEN, escapeKette } from '../../didactics/escape'
+import { KOMPETENZEN } from '../../didactics/escapeQualitaet'
 import { zeige } from '../../didactics/escapeBasis'
 import type { EscapeBlock, EscapeMaterial } from '../../model/types'
 import { boxTable, spacer } from './bausteine'
@@ -43,7 +44,9 @@ export async function escapeDocx(ctx: Ctx, block: EscapeBlock): Promise<Child[]>
       new Paragraph({
         spacing: { before: 200, after: 80 },
         keepNext: true,
-        children: [run(glied?.letztes ? '🔒 Abschlusscode – damit öffnet ihr das Schloss:' : '🔒 Code dieses Rätsels:', { bold: true })]
+        children: [
+          run(glied?.letztes ? `🔒 Abschlusscode – damit öffnest ${glied.einzel ? 'du' : 'ihr'} das Schloss:` : '🔒 Code dieses Rätsels:', { bold: true })
+        ]
       }),
       new Table({
         layout: TableLayoutType.FIXED,
@@ -91,7 +94,9 @@ export async function escapeDocx(ctx: Ctx, block: EscapeBlock): Promise<Child[]>
               new Paragraph({
                 spacing: { after: 80 },
                 children: [
-                  run([`Dauer: ${sb.dauer}`, `Gruppen: ${sb.gruppe} Lernende`, `Ziel: ${sb.ziel}`].join('   ·   '), { size: ctx.size - 2 }),
+                  run([`Dauer: ${sb.dauer}`, block.einzel ? 'Einzelarbeit' : `Gruppen: ${sb.gruppe} Lernende`, `Ziel: ${sb.ziel}`].join('   ·   '), {
+                    size: ctx.size - 2
+                  }),
                   // Vorkenntnisse können Formeln enthalten ($f(x)=a\cdot b^x$) – darum als RichText (Befund Praxislauf 17.12.2026)
                   ...(sb.vorkenntnisse
                     ? [run('   ·   Vorkenntnisse: ', { size: ctx.size - 2 }), ...(await richRun(ctx, sb.vorkenntnisse, { size: ctx.size - 2 }))]
@@ -100,7 +105,7 @@ export async function escapeDocx(ctx: Ctx, block: EscapeBlock): Promise<Child[]>
               })
             ]
           : []),
-        ...ESCAPE_ABLAUF.map(
+        ...(block.suche ? ESCAPE_ABLAUF_SUCHE : block.einzel ? ESCAPE_ABLAUF_EINZEL : ESCAPE_ABLAUF).map(
           (a, i) => new Paragraph({ indent: { left: 280, hanging: 280 }, spacing: { after: 40 }, children: [run(`${i + 1}.\t${a}`, { size: ctx.size - 2 })] })
         )
       ]
@@ -123,7 +128,9 @@ export async function escapeDocx(ctx: Ctx, block: EscapeBlock): Promise<Child[]>
           rows: [
             new TableRow({
               tableHeader: true,
-              children: ['Nr.', 'Rätsel', 'Umschlag-Aufschrift', 'Code', 'So ergibt sich der Code'].map((t) => zelle(t, { kopf: true }))
+              children: ['Nr.', 'Rätsel', block.suche ? 'Seite trägt' : 'Umschlag-Aufschrift', 'Code', 'So ergibt sich der Code'].map((t) =>
+                zelle(t, { kopf: true })
+              )
             }),
             ...glieder.map(
               (g) =>
@@ -132,7 +139,7 @@ export async function escapeDocx(ctx: Ctx, block: EscapeBlock): Promise<Child[]>
                   children: [
                     zelle(String(g.nr)),
                     zelle(`${g.titel}${g.form ? `\n${ESCAPE_FORMEN.find((f) => f.value === g.form)?.label ?? ''}` : ''}`),
-                    zelle(g.oeffnetMit ? `CODE ${g.oeffnetMit}` : 'STARTRÄTSEL'),
+                    zelle(g.oeffnetMit ? `CODE ${g.oeffnetMit}` : 'START'),
                     zelle(`${g.code || '–'}${g.letztes ? '\nAbschlusscode' : ''}`, { rot: true, fett: true }),
                     zelle(g.herleitung)
                   ]
@@ -142,16 +149,81 @@ export async function escapeDocx(ctx: Ctx, block: EscapeBlock): Promise<Child[]>
         }),
         spacer()
       )
+      const b = block.bericht
+      if (b) {
+        const breiten2 = [0.06, 0.28, 0.66].map((x) => Math.floor(ctx.contentWidth * x))
+        aus.push(
+          new Paragraph({
+            keepNext: true,
+            spacing: { after: 60 },
+            children: [
+              run(
+                `Qualitätsprüfung · Stufe ${b.stufe}${
+                  b.kompetenzen.length ? ` · Kompetenzen ${b.kompetenzen.join(', ')}` : ''
+                } · direkte Funktionswerte ${Math.round(b.anteilWert * 100)} %${
+                  b.abhaengigkeiten.length ? ` · Bezüge ${b.abhaengigkeiten.map((a) => `${a.von}→${a.nach} (${a.wert})`).join(', ')}` : ''
+                }`,
+                { bold: true, size: ctx.size - 2 }
+              )
+            ]
+          }),
+          new Table({
+            layout: TableLayoutType.FIXED,
+            width: { size: ctx.contentWidth, type: WidthType.DXA },
+            columnWidths: breiten2,
+            rows: b.pruefungen.map(
+              (p) =>
+                new TableRow({
+                  cantSplit: true,
+                  children: [
+                    zelle(p.ok ? '✓' : '✗', { fett: true }),
+                    zelle(`${p.name}\n${p.art === 'hart' ? 'Programmprüfung' : 'Einschätzung'}`),
+                    zelle(p.text)
+                  ]
+                })
+            )
+          }),
+          spacer()
+        )
+      }
     }
     aus.push(
       new Paragraph({
         keepNext: true,
         spacing: { after: 120 },
         children: [marke('EINSTIEG'), run('  '), run(block.title || 'Einstieg', { bold: true, size: ctx.size + 4 })]
-      }),
-      boxTable(ctx, await rich(ctx, block.text), { leftColor: ctx.accent, fill: tint(ctx.accent, 0.05) }),
-      spacer()
+      })
     )
+    const text = await rich(ctx, block.text)
+    if (block.bild?.startsWith('data:image/')) {
+      // Szenenbild rechts neben dem Text (Word kennt kein Umfließen in Tabellen – zwei Spalten)
+      const bildMm = 50
+      const links = ctx.contentWidth - Math.round((bildMm + 6) * MM)
+      aus.push(
+        new Table({
+          layout: TableLayoutType.FIXED,
+          width: { size: ctx.contentWidth, type: WidthType.DXA },
+          columnWidths: [links, ctx.contentWidth - links],
+          rows: [
+            new TableRow({
+              children: [
+                new TableCell({
+                  width: { size: links, type: WidthType.DXA },
+                  borders: NO_BORDERS,
+                  children: [boxTable(ctx, text, { leftColor: ctx.accent, fill: tint(ctx.accent, 0.05) })]
+                }),
+                new TableCell({
+                  width: { size: ctx.contentWidth - links, type: WidthType.DXA },
+                  borders: NO_BORDERS,
+                  children: [new Paragraph({ alignment: AlignmentType.RIGHT, children: [imageRun(block.bild, bildMm * PX_MM, bildMm * PX_MM)] })]
+                })
+              ]
+            })
+          ]
+        }),
+        spacer()
+      )
+    } else aus.push(boxTable(ctx, text, { leftColor: ctx.accent, fill: tint(ctx.accent, 0.05) }), spacer())
     return aus
   }
 
@@ -163,10 +235,10 @@ export async function escapeDocx(ctx: Ctx, block: EscapeBlock): Promise<Child[]>
       spacing: { after: 120 },
       border: unterLinie({ style: BorderStyle.SINGLE, size: 12, color: ctx.accent, space: 4 }),
       children: [
-        marke(`🔒 ${glied?.oeffnetMit ? `CODE ${glied.oeffnetMit}` : 'STARTRÄTSEL'}`),
+        marke(`🔒 ${glied?.oeffnetMit ? `CODE ${glied.oeffnetMit}` : glied?.suche ? 'START' : 'STARTRÄTSEL'}`),
         run('  '),
         run(block.title || 'Rätsel', { bold: true, size: ctx.size + 4 }),
-        ...(glied ? [run(`   Rätsel ${glied.nr}`, { color: '666666', size: ctx.size - 2 })] : [])
+        ...(glied && (!glied.suche || key) ? [run(`   Rätsel ${glied.nr}`, { color: '666666', size: ctx.size - 2 })] : [])
       ]
     }),
     ...(await rich(ctx, block.text)),
@@ -178,7 +250,24 @@ export async function escapeDocx(ctx: Ctx, block: EscapeBlock): Promise<Child[]>
     aus.push(
       new Paragraph({
         spacing: { after: 120 },
-        children: [run(`Code: ${block.code || '–'}`, { bold: true, color: RED }), run(block.herleitung ? ` – ${block.herleitung}` : '', { color: RED })]
+        children: [
+          run(`Code: ${block.code || '–'}`, { bold: true, color: RED }),
+          run(block.herleitung ? ` – ${block.herleitung}` : '', { color: RED }),
+          ...(block.afb || block.kompetenzen?.length || block.bezuege?.length
+            ? [
+                run(
+                  `   (${[
+                    block.afb ? `AFB ${block.afb}` : '',
+                    (block.kompetenzen ?? []).map((k) => `${k} ${KOMPETENZEN[k] ?? ''}`).join(', '),
+                    block.bezuege?.length ? `braucht ${block.bezuege.map((x) => `${x.wert} aus Rätsel ${x.von}`).join(', ')}` : ''
+                  ]
+                    .filter(Boolean)
+                    .join(' · ')})`,
+                  { color: '666666', size: ctx.size - 3 }
+                )
+              ]
+            : [])
+        ]
       })
     )
   return aus
@@ -287,11 +376,77 @@ async function materialDocx(ctx: Ctx, m: EscapeMaterial, key: boolean): Promise<
     const bilder = await Promise.all(m.felder.map((f, i) => bild(ctx, punkteZeichnung(f.punkte, key, `Feld ${i + 1}`))))
     return [new Paragraph({ alignment: AlignmentType.CENTER, children: bilder.flatMap((b, i) => (i ? [run('     '), b] : [b])) }), spacer()]
   }
+  if (m.art === 'labyrinth') {
+    const felder: { feld: string; inhalt: Child[] }[] = [
+      ...(await Promise.all(
+        m.stationen.map(async (st, i) => ({
+          feld: st.feld ?? String(i + 1),
+          inhalt: [
+            new Paragraph({ spacing: { after: 40 }, children: [run(`Feld ${st.feld ?? i + 1}`, { bold: true, color: ctx.accent })] }),
+            ...(await rich(ctx, zeige(st.aussage))),
+            new Paragraph({
+              spacing: { before: 60 },
+              children: [
+                run(`wahr ⟨${st.wahr}⟩ → Feld ${st.zielWahr ?? '…'}`, {
+                  bold: key && st.richtig === 'wahr',
+                  color: key && st.richtig === 'wahr' ? RED : undefined,
+                  size: klein
+                }),
+                run('     '),
+                run(`falsch ⟨${st.falsch}⟩ → Feld ${st.zielFalsch ?? '…'}`, {
+                  bold: key && st.richtig === 'falsch',
+                  color: key && st.richtig === 'falsch' ? RED : undefined,
+                  size: klein
+                })
+              ]
+            })
+          ]
+        }))
+      )),
+      ...(m.sackgassen ?? []).map((sg) => ({
+        feld: sg.feld,
+        inhalt: [
+          new Paragraph({ spacing: { after: 40 }, children: [run(`Feld ${sg.feld}`, { bold: true, color: ctx.accent })] }),
+          new Paragraph({ children: [run(`Sackgasse! Zurück zu Feld ${sg.zurueck} und noch einmal prüfen.`, { italics: true })] })
+        ]
+      })),
+      ...(m.ziel
+        ? [
+            {
+              feld: m.ziel,
+              inhalt: [
+                new Paragraph({ spacing: { after: 40 }, children: [run(`Feld ${m.ziel}`, { bold: true, color: ctx.accent })] }),
+                new Paragraph({ children: [run('AUSGANG – geschafft! Die Zeichen eurer Türen ergeben den Code.', { bold: true })] })
+              ]
+            }
+          ]
+        : [])
+    ].sort((a, b) => a.feld.localeCompare(b.feld))
+    return [
+      kartenTabelle(
+        ctx,
+        felder.map((f) => f.inhalt)
+      ),
+      spacer()
+    ]
+  }
+  if (m.art === 'kreuzzahl') return [new Paragraph({ alignment: AlignmentType.CENTER, children: [await bild(ctx, kreuzzahlZeichnung(m, key))] }), spacer()]
+  if (m.art === 'lochschablone')
+    return [
+      new Paragraph({
+        children: [run('Zahlenfeld (Kästchen mit euren Ergebnissen ausschneiden) und Buchstabenfeld', { bold: true, color: ctx.accent, size: klein })]
+      }),
+      new Paragraph({
+        alignment: AlignmentType.CENTER,
+        children: [await bild(ctx, schablonenZeichnung(m, 'zahlen', key)), run('      '), await bild(ctx, schablonenZeichnung(m, 'buchstaben', key))]
+      }),
+      spacer()
+    ]
   const karten = await Promise.all(
     m.karten.map(async (k) => [
       new Paragraph({
         spacing: { after: 60 },
-        children: [run(`Person ${k.person} · nur vorlesen, nicht zeigen`, { bold: true, color: ctx.accent, size: klein })]
+        children: [run(m.einzel ? `Infokarte ${k.person}` : `Person ${k.person} · nur vorlesen, nicht zeigen`, { bold: true, color: ctx.accent, size: klein })]
       }),
       ...(await rich(ctx, zeige(k.text)))
     ])

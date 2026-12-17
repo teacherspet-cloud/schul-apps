@@ -60,7 +60,9 @@ import { kriseMelden, kriseVerdacht } from './krise'
 import { kiSperre, LAEUFT_SCHON } from './kiSperre'
 import { feedbackOhneLeck, hinweisOhneLeck } from '../shared/blattKiSchutz'
 import {
+  anrede,
   befundLage,
+  codeNormal,
   codePruefen,
   escapeFreigabeAus,
   escapeHinweisAnfrage,
@@ -70,12 +72,29 @@ import {
   escapeUebersicht,
   hinweisVerraet,
   HINWEIS_CODEBILDUNG,
+  HINWEIS_CODEBILDUNG_DU,
   naechsteKarte,
   neuerStand,
   type EscapeBefund,
   type EscapeFreigabe,
   type EscapeStand
 } from '../shared/escapeDigital'
+import {
+  anwesende,
+  bereitMelden,
+  ESCAPE_GRUPPE_HOECHSTENS,
+  ESCAPE_WEG_MS,
+  gruppeAus,
+  gruppenWerte,
+  neueGruppe,
+  notizDazu,
+  stabGeben,
+  stabHalter,
+  verteilen,
+  vorschlagSetzen,
+  zufallsGruppen,
+  type EscapeGruppe
+} from '../shared/escapeGruppe'
 import { neueMarke } from '../shared/kiSchutz'
 import type { Rueckmeldung } from '../renderer/src/modules/rueckmeldung/model/types'
 import { ohneNamen } from '../renderer/src/modules/rueckmeldung/generation'
@@ -149,6 +168,12 @@ CREATE TABLE IF NOT EXISTS blatt_gaeste (
   freigabe_id TEXT NOT NULL REFERENCES blatt_freigaben(id) ON DELETE CASCADE,
   nutzer_id TEXT NOT NULL REFERENCES nutzer(id) ON DELETE CASCADE,
   PRIMARY KEY (freigabe_id, nutzer_id)
+);
+CREATE TABLE IF NOT EXISTS escape_gruppen (
+  freigabe_id TEXT NOT NULL REFERENCES blatt_freigaben(id) ON DELETE CASCADE,
+  id TEXT NOT NULL,
+  daten TEXT NOT NULL,
+  PRIMARY KEY (freigabe_id, id)
 );`
 
 let bereit = false
@@ -290,6 +315,125 @@ function escapeStandSpeichern(z: Zeile, schuelerId: string, s: EscapeStand): voi
     .run(z.id, schuelerId)
   db().prepare('UPDATE blatt_abgaben SET escape_raum = ? WHERE freigabe_id = ? AND schueler_id = ?').run(JSON.stringify(s), z.id, schuelerId)
 }
+
+// ---------- Escape Room in Gruppen (Etappe 6, 17.12.2026; shared/escapeGruppe.ts) ----------
+
+/** Anwesenheit nur im Speicher (Abruf alle paar Sekunden – kein Schreiben in die Datenbank); nach einem Neustart zählen 2 Minuten neu */
+const escAnwesend = new Map<string, number>()
+const escMelden = (fid: string, uid: string): void => void escAnwesend.set(`${fid}|${uid}`, Date.now())
+const escZuletzt =
+  (fid: string) =>
+  (uid: string): number =>
+    escAnwesend.get(`${fid}|${uid}`) ?? 0
+function escGruppen(fid: string): EscapeGruppe[] {
+  return (db().prepare('SELECT daten FROM escape_gruppen WHERE freigabe_id = ? ORDER BY id').all(fid) as { daten: string }[])
+    .map((r) => gruppeAus(json_(r.daten, null as unknown)))
+    .filter((g): g is EscapeGruppe => Boolean(g))
+}
+const escGruppe = (fid: string, gid: string): EscapeGruppe | null => escGruppen(fid).find((g) => g.id === gid) ?? null
+const escMeineGruppe = (fid: string, uid: string): EscapeGruppe | null => escGruppen(fid).find((g) => g.mitglieder.includes(uid)) ?? null
+function escGruppeSpeichern(fid: string, g: EscapeGruppe): void {
+  const da = db().prepare('SELECT 1 FROM escape_gruppen WHERE freigabe_id = ? AND id = ?').get(fid, g.id)
+  if (da) db().prepare('UPDATE escape_gruppen SET daten = ? WHERE freigabe_id = ? AND id = ?').run(JSON.stringify(g), fid, g.id)
+  else db().prepare('INSERT INTO escape_gruppen (freigabe_id, id, daten) VALUES (?, ?, ?)').run(fid, g.id, JSON.stringify(g))
+}
+const escGruppeLoeschen = (fid: string, gid: string): void => void db().prepare('DELETE FROM escape_gruppen WHERE freigabe_id = ? AND id = ?').run(fid, gid)
+/** Eine Person aus allen Gruppen der Freigabe nehmen; selbst gebildete Gruppen ohne Mitglieder fallen weg */
+function escAustreten(fid: string, uid: string): void {
+  for (const g of escGruppen(fid)) {
+    if (!g.mitglieder.includes(uid)) continue
+    const rest = g.mitglieder.filter((m) => m !== uid)
+    if (!rest.length && g.von === 'lernende') escGruppeLoeschen(fid, g.id)
+    else escGruppeSpeichern(fid, { ...g, mitglieder: rest, bereit: g.bereit.filter((m) => m !== uid), ...(g.stab === uid ? { stab: rest[0] ?? '' } : {}) })
+  }
+}
+function escNeueGruppe(fid: string, mitglieder: string[], von: EscapeGruppe['von']): EscapeGruppe {
+  const alle = escGruppen(fid)
+  const codes = new Set(alle.map((g) => g.code))
+  let code = ''
+  do code = Array.from(randomBytes(4), (b) => CODE_ZEICHEN[b % CODE_ZEICHEN.length]).join('')
+  while (codes.has(code))
+  const nr = alle.reduce((m, g) => Math.max(m, Number(/(\d+)$/.exec(g.name)?.[1] ?? 0)), 0) + 1
+  const g = neueGruppe(`g${randomBytes(6).toString('hex')}`, `Gruppe ${nr}`, code, mitglieder, von, Date.now())
+  escGruppeSpeichern(fid, g)
+  return g
+}
+/** Vorname für die Gruppe (Mitlernende kennen sich; Gäste haben ihren Spitznamen) */
+const escName = (uid: string): string => (nutzerNachId(uid)?.name ?? '').trim().split(/\s+/)[0] || 'Jemand'
+/** Alle, für die das Blatt gedacht ist (Lerngruppe bzw. genannte Lernende, per Code Beigetretene, wer schon etwas hat) */
+function escLernende(z: Zeile): string[] {
+  const nur = json_(z.schueler, [] as string[])
+  const g = z.lerngruppe_id ? lerngruppe(z.lerngruppe_id) : null
+  const ausGruppe = g ? mitgliederVon(g).filter((n) => !nur.length || nur.includes(n.benutzer)) : alleNutzer().filter((n) => n.rolle === 'schueler' && nur.includes(n.benutzer))
+  const perCode = (db().prepare('SELECT nutzer_id FROM blatt_gaeste WHERE freigabe_id = ?').all(z.id) as { nutzer_id: string }[]).map((x) => x.nutzer_id)
+  const mit = (db().prepare(`SELECT schueler_id FROM blatt_abgaben WHERE freigabe_id = ? AND schueler_id ${OHNE_VORSCHAU}`).all(z.id) as { schueler_id: string }[]).map(
+    (x) => x.schueler_id
+  )
+  return [...new Set([...ausGruppe.map((n) => n.id), ...perCode, ...mit])]
+}
+
+/** Escape-Stand einer Person – oder, bei Gruppen, ihrer Gruppe (ohne Gruppe: Stufe 1 zum Ansehen, nichts gespeichert) */
+function escKontext(z: Zeile, uid: string): { esc: EscapeFreigabe; gruppe: EscapeGruppe | null; stand: EscapeStand } | null {
+  const esc = escapeVon(z)
+  if (!esc) return null
+  if (esc.gruppen) {
+    const gruppe = escMeineGruppe(z.id, uid)
+    return { esc, gruppe, stand: gruppe ? gruppe.stand : neuerStand(0) }
+  }
+  return { esc, gruppe: null, stand: escapeStandVon(z, uid) }
+}
+/** Stand sichern – bei Gruppen in die FRISCH gelesene Gruppe (zwischen Lesen und Schreiben kann eine KI-Antwort liegen) */
+function escStandSichern(z: Zeile, uid: string, gruppe: EscapeGruppe | null, stand: EscapeStand): void {
+  if (!gruppe) return escapeStandSpeichern(z, uid, stand)
+  const frisch = escGruppe(z.id, gruppe.id)
+  if (frisch) escGruppeSpeichern(z.id, { ...frisch, stand })
+}
+/** Was die Gruppe live sieht (Etappe 6): Mitglieder mit Rolle und Teilen, Vorschlag, Stab, Einträge der Teile, Notizen */
+function escLive(z: Zeile, esc: EscapeFreigabe, g: EscapeGruppe, uid: string, feldAufgabe: Record<string, number>) {
+  const jetzt = Date.now()
+  const zuletzt = escZuletzt(z.id)
+  const da = anwesende(g, zuletzt, jetzt)
+  const r = esc.raetsel[g.stand.stufe - 1]
+  const v = verteilen(da, r?.aufgaben ?? [], g.stand.stufe)
+  const idx = (id: string): number => g.mitglieder.indexOf(id)
+  const fa = Object.fromEntries(Object.entries(feldAufgabe).filter(([, nr]) => r?.aufgaben.includes(nr)))
+  const werte = gruppenWerte(v, g.mitglieder, (m) => json_(abgabeVon(z.id, m)?.antworten ?? '{}', {} as Record<string, string>), fa)
+  const stab = stabHalter(g, da)
+  return {
+    name: g.name,
+    code: g.code,
+    ich: idx(uid),
+    mitglieder: g.mitglieder.map((m, i) => ({
+      i,
+      name: escName(m),
+      da: jetzt - zuletzt(m) < ESCAPE_WEG_MS,
+      pruefer: v.pruefer === m,
+      teile: Object.entries(v.besitz)
+        .filter(([, b]) => b === m)
+        .map(([nr]) => Number(nr)),
+      bereit: g.bereit.includes(m) && codeNormal(g.vorschlag) !== '',
+      stab: m === stab
+    })),
+    vorschlag: g.vorschlag,
+    bereit: g.bereit.filter((m) => da.includes(m)).length,
+    anwesend: da.length,
+    reihenfolge: da.map(idx),
+    besitz: Object.fromEntries(Object.entries(v.besitz).map(([nr, m]) => [nr, idx(m)])),
+    werte: Object.fromEntries(Object.entries(werte).map(([fid, w]) => [fid, { wert: w.wert, von: idx(w.von) }])),
+    notizen: Object.entries(g.notizen)
+      .filter(([k]) => k.startsWith(`${g.stand.stufe}:`))
+      .flatMap(([k, l]) => l.map((n) => ({ nr: Number(k.split(':')[1]), von: escName(n.von), text: n.text })))
+  }
+}
+export type EscapeLive = ReturnType<typeof escLive>
+/** Feld → Aufgabe aus den Feldern, die die App mitschickt */
+const feldAufgabeAus = (roh: unknown): Record<string, number> =>
+  Object.fromEntries(
+    (Array.isArray(roh) ? roh.slice(0, 2000) : [])
+      .map((f) => (f ?? {}) as { id?: unknown; nr?: unknown })
+      .filter((f) => typeof f.id === 'string' && /^f\d{1,4}$/.test(f.id) && Number.isInteger(f.nr))
+      .map((f) => [f.id as string, f.nr as number])
+  )
 
 const freigabe = (id: string): Zeile | null => (db().prepare('SELECT * FROM blatt_freigaben WHERE id = ?').get(id) as Zeile | undefined) ?? null
 const nachCode = (code: string): Zeile | null =>
@@ -797,14 +941,15 @@ export function blaetterRoute(aufruf: Aufruf, adresse = ''): (k: Anfrage) => Pro
       const a = abgabeVon(z.id, ich.id)
       if (req.method === 'GET' && url.pathname === '/s/api/blatt') {
         // Escape Room (17.12.2026): nur die Seiten bis zum erreichten Rätsel – spätere kommen erst mit dem richtigen Code
-        const esc = escapeVon(z)
-        const escStand = esc ? escapeStandVon(z, ich.id) : null
+        // Gruppen (Etappe 6): der Stand der Gruppe; ohne Gruppe nur der Einstieg mit Rätsel 1
+        const ek = escKontext(z, ich.id)
+        if (ek?.gruppe) escMelden(z.id, ich.id)
         // NUR die Schülerfassung – Aufgaben ohne Erwartungen
         return (
           json(res, 200, {
             ...kurz(z, ich),
-            html: esc && escStand ? escapeHtmlBis(z.html, escStand.stufe) : z.html,
-            ...(esc && escStand ? { escape: escapeSicht(esc, escStand, Date.now()) } : {}),
+            html: ek ? escapeHtmlBis(z.html, ek.stand.stufe) : z.html,
+            ...(ek ? { escape: escapeSicht(ek.esc, ek.stand, Date.now(), Boolean(ek.gruppe)) } : {}),
             runden: e.runden + extraVon(z.id, ich.id),
             // Lösungsblatt erst nach dem ersten Einreichen (03.10.2026)
             ...((a?.abgaben ?? 0) > 0 && (z as Zeile & { loesung?: string }).loesung ? { loesung: (z as Zeile & { loesung?: string }).loesung } : {}),
@@ -885,11 +1030,98 @@ export function blaetterRoute(aufruf: Aufruf, adresse = ''): (k: Anfrage) => Pro
             )
       }
       // Escape Room (17.12.2026): Code prüfen – das Programm vergleicht, Codes verlassen den Server nie
-      if (url.pathname === '/s/api/blatt/escape/code') {
+      // ---------- Escape Room in Gruppen (Etappe 6): Gruppe bilden, live abrufen, Vorschlag, Stab, Notizen
+      if (url.pathname.startsWith('/s/api/blatt/escape/gruppe') || url.pathname === '/s/api/blatt/escape/vorschlag' || url.pathname === '/s/api/blatt/escape/stab' || url.pathname === '/s/api/blatt/escape/notiz') {
         const esc = escapeVon(z)
-        if (!esc) return (json(res, 404, { fehler: 'Dieses Blatt ist kein Escape Room.' }), true)
+        if (!esc?.gruppen) return (json(res, 404, { fehler: 'Dieser Escape Room ist nicht für Gruppen freigegeben.' }), true)
         const jetzt = Date.now()
-        const r = codePruefen(esc, escapeStandVon(z, ich.id), k0.code, jetzt)
+        escMelden(z.id, ich.id)
+        const antwort = (g: EscapeGruppe | null): boolean =>
+          (json(res, 200, {
+            gruppe: g ? escLive(z, esc, g, ich.id, feldAufgabeAus(k0.felder)) : null,
+            escape: escapeSicht(esc, g?.stand ?? neuerStand(0), jetzt, Boolean(g))
+          }),
+          true)
+        if (url.pathname === '/s/api/blatt/escape/gruppe') return antwort(escMeineGruppe(z.id, ich.id))
+        if (url.pathname === '/s/api/blatt/escape/gruppe/gruenden') {
+          const alt = escMeineGruppe(z.id, ich.id)
+          if (alt) return antwort(alt)
+          const g = escNeueGruppe(z.id, [ich.id], 'lernende')
+          protokolliereServer('arbeitsblatt', 'Escape Room: Gruppe gegründet', ich.id)
+          return antwort(g)
+        }
+        if (url.pathname === '/s/api/blatt/escape/gruppe/beitreten') {
+          const code = String(k0.code ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '')
+          const g = escGruppen(z.id).find((x) => x.code === code)
+          if (!g) return (json(res, 404, { fehler: 'Diesen Gruppencode gibt es hier nicht.' }), true)
+          if (g.mitglieder.includes(ich.id)) return antwort(g)
+          if (g.mitglieder.length >= ESCAPE_GRUPPE_HOECHSTENS) return (json(res, 409, { fehler: `Die Gruppe ist voll (höchstens ${ESCAPE_GRUPPE_HOECHSTENS}).` }), true)
+          escAustreten(z.id, ich.id)
+          const frisch = escGruppe(z.id, g.id) ?? g
+          const neu = { ...frisch, mitglieder: [...frisch.mitglieder, ich.id] }
+          escGruppeSpeichern(z.id, neu)
+          return antwort(neu)
+        }
+        if (url.pathname === '/s/api/blatt/escape/gruppe/verlassen') {
+          const g = escMeineGruppe(z.id, ich.id)
+          // Von der Lehrkraft eingeteilt: nur sie ändert die Gruppe
+          if (g?.von === 'lehrkraft') return (json(res, 409, { fehler: 'Deine Lehrkraft hat die Gruppen eingeteilt – sie kann dich umsetzen.' }), true)
+          escAustreten(z.id, ich.id)
+          return antwort(null)
+        }
+        const g = escMeineGruppe(z.id, ich.id)
+        if (!g) return (json(res, 409, { fehler: 'Du bist noch in keiner Gruppe.' }), true)
+        const da = anwesende(g, escZuletzt(z.id), jetzt)
+        if (url.pathname === '/s/api/blatt/escape/vorschlag') {
+          const neu = vorschlagSetzen(g, k0.code)
+          escGruppeSpeichern(z.id, neu)
+          return antwort(neu)
+        }
+        if (url.pathname === '/s/api/blatt/escape/stab') {
+          const an = g.mitglieder[Number(k0.an)]
+          // Der Halter darf weitergeben; ist er weg, nimmt ihn jede*r
+          const neu = an ? stabGeben({ ...g, stab: stabHalter(g, da) }, ich.id, an, da) : null
+          if (!neu) return (json(res, 409, { fehler: 'Den Hilfe-Stab gibt nur weiter, wer ihn hat.' }), true)
+          escGruppeSpeichern(z.id, neu)
+          return antwort(neu)
+        }
+        // Notiz zu einer Aufgabe des aktuellen Rätsels („Zeigen statt Schieben")
+        const nr = Number(k0.nr)
+        if (!esc.raetsel[g.stand.stufe - 1]?.aufgaben.includes(nr)) return (json(res, 400, { fehler: 'Diese Aufgabe gehört nicht zum aktuellen Rätsel.' }), true)
+        const neu = notizDazu(g, ich.id, nr, k0.text)
+        if (!neu) return (json(res, 400, { fehler: 'Die Notiz ist leer.' }), true)
+        if (injektionsVerdacht(String(k0.text ?? ''))) protokolliereServer('arbeitsblatt', 'Escape Room: auffällige Notiz', ich.id)
+        escGruppeSpeichern(z.id, neu)
+        return antwort(neu)
+      }
+      if (url.pathname === '/s/api/blatt/escape/code') {
+        const ek = escKontext(z, ich.id)
+        if (!ek) return (json(res, 404, { fehler: 'Dieses Blatt ist kein Escape Room.' }), true)
+        const { esc } = ek
+        const jetzt = Date.now()
+        if (esc.gruppen && !ek.gruppe) return (json(res, 409, { fehler: 'Bildet zuerst eine Gruppe.' }), true)
+        // Gruppen: erst prüfen, wenn ALLE Anwesenden „Öffnen" für denselben Code getippt haben
+        let vorschlag: unknown = k0.code
+        if (ek.gruppe) {
+          escMelden(z.id, ich.id)
+          const da = anwesende(ek.gruppe, escZuletzt(z.id), jetzt)
+          const b = bereitMelden(ek.gruppe, ich.id, k0.code, da)
+          if (!b.alle || ek.gruppe.stand.sperreBis > jetzt) {
+            escGruppeSpeichern(z.id, b.gruppe)
+            return (
+              json(res, 200, {
+                ergebnis: ek.gruppe.stand.sperreBis > jetzt ? 'gesperrt' : 'warten',
+                bereit: b.gruppe.bereit.filter((m) => da.includes(m)).length,
+                anwesend: da.length,
+                escape: escapeSicht(esc, ek.gruppe.stand, jetzt, true)
+              }),
+              true
+            )
+          }
+          vorschlag = b.gruppe.vorschlag
+          escGruppeSpeichern(z.id, { ...b.gruppe, bereit: [] })
+        }
+        const r = codePruefen(esc, ek.stand, vorschlag, jetzt)
         // Bremse (abgestimmt): nach 3 falschen Codes 1 Minute Pause – dazu die nächste Hilfekarte
         let karte: string | null = null
         if (r.art === 'falsch' && r.pause) {
@@ -899,38 +1131,68 @@ export function blaetterRoute(aufruf: Aufruf, adresse = ''): (k: Anfrage) => Pro
             r.stand.hinweise = { ...r.stand.hinweise, [k]: [...(r.stand.hinweise[k] ?? []), { text: karte, art: 'karte', zeit: jetzt }] }
           }
         }
-        if (r.art !== 'gesperrt' && r.art !== 'fertig') escapeStandSpeichern(z, ich.id, r.stand)
+        if (r.art !== 'gesperrt' && r.art !== 'fertig') escStandSichern(z, ich.id, ek.gruppe, r.stand)
+        if (r.art === 'richtig' && ek.gruppe) {
+          const frisch = escGruppe(z.id, ek.gruppe.id)
+          if (frisch) escGruppeSpeichern(z.id, { ...frisch, vorschlag: '', bereit: [] })
+        }
         if (r.art === 'richtig') protokolliereServer('arbeitsblatt', `Escape Room: Rätsel ${r.stand.stufe - 1} gelöst`, ich.id)
-        return (json(res, 200, { ergebnis: r.art, ...(r.art === 'falsch' ? { pause: r.pause } : {}), escape: escapeSicht(esc, r.stand, jetzt) }), true)
+        return (json(res, 200, { ergebnis: r.art, ...(r.art === 'falsch' ? { pause: r.pause } : {}), escape: escapeSicht(esc, r.stand, jetzt, Boolean(ek.gruppe)) }), true)
       }
       // Escape Room (Etappe 5): gelegte Karten speichern – nur die Form wird geprüft, die Richtigkeit verrät erst das Schloss
       if (url.pathname === '/s/api/blatt/escape/legen') {
-        const esc = escapeVon(z)
-        const stand = esc ? escapeStandVon(z, ich.id) : null
+        const ek = escKontext(z, ich.id)
+        const stand = ek?.stand
         const nr = Number(k0.nr)
-        const legen = esc?.raetsel[nr - 1]?.legen
-        if (!esc || !stand || !legen || nr > stand.stufe) return (json(res, 400, { fehler: 'Für dieses Rätsel gibt es nichts zu legen.' }), true)
+        const legen = ek?.esc.raetsel[nr - 1]?.legen
+        if (!ek || !stand || !legen || nr > stand.stufe || (ek.esc.gruppen && !ek.gruppe)) return (json(res, 400, { fehler: 'Für dieses Rätsel gibt es nichts zu legen.' }), true)
+        // Gruppen: legen darf, wem die (erste) Aufgabe des Rätsels gehört – die anderen sehen live zu
+        if (ek.gruppe) {
+          const r = ek.esc.raetsel[nr - 1]
+          const v = verteilen(anwesende(ek.gruppe, escZuletzt(z.id), Date.now()), r.aufgaben, ek.gruppe.stand.stufe)
+          if (r.aufgaben.length && v.besitz[r.aufgaben[0]] !== ich.id) return (json(res, 409, { fehler: 'Diesen Teil legt gerade jemand anderes aus eurer Gruppe.' }), true)
+        }
         const lage = escapeLageAus(legen, k0.lage)
         if (!lage) return (json(res, 400, { fehler: 'Die Lage konnte nicht gespeichert werden.' }), true)
-        escapeStandSpeichern(z, ich.id, { ...stand, lagen: { ...(stand.lagen ?? {}), [String(nr)]: lage } })
+        escStandSichern(z, ich.id, ek.gruppe, { ...stand, lagen: { ...(stand.lagen ?? {}), [String(nr)]: lage } })
         return (json(res, 200, { ok: true }), true)
       }
       // Escape Room: Hinweis – das Programm prüft die Einträge des aktuellen Rätsels, die KI formuliert nur den Hinweis;
       // ohne prüfbare Fehler, ohne KI oder nach 3 KI-Hinweisen: die Hilfekarten der Lehrkraft der Reihe nach
       if (url.pathname === '/s/api/blatt/escape/tipp') {
-        const esc = escapeVon(z)
-        if (!esc) return (json(res, 404, { fehler: 'Dieses Blatt ist kein Escape Room.' }), true)
-        const frei = kiSperre('blatt', z.id, ich.id)
+        const ek0 = escKontext(z, ich.id)
+        if (!ek0) return (json(res, 404, { fehler: 'Dieses Blatt ist kein Escape Room.' }), true)
+        const { esc } = ek0
+        if (esc.gruppen && !ek0.gruppe) return (json(res, 409, { fehler: 'Bildet zuerst eine Gruppe.' }), true)
+        const du = (ihr: string, d: string): string => anrede(esc.einzel, ihr, d)
+        // Gruppen: einen Tipp holt, wer den Hilfe-Stab hat
+        if (ek0.gruppe) {
+          escMelden(z.id, ich.id)
+          const halter = stabHalter(ek0.gruppe, anwesende(ek0.gruppe, escZuletzt(z.id), Date.now()))
+          if (halter !== ich.id) return (json(res, 409, { fehler: `Den Hilfe-Stab hat gerade ${escName(halter)}. Bittet um den Stab, um einen Tipp zu holen.` }), true)
+        }
+        const frei = kiSperre('blatt', ek0.gruppe ? `${z.id}:${ek0.gruppe.id}` : z.id, ek0.gruppe ? ek0.gruppe.id : ich.id)
         if (!frei) return (json(res, 429, { fehler: LAEUFT_SCHON }), true)
         try {
           const jetzt = Date.now()
-          const stand = escapeStandVon(z, ich.id)
+          const { stand, gruppe } = ek0
           const r = esc.raetsel[stand.stufe - 1]
-          if (!r) return (json(res, 409, { fehler: 'Ihr habt alle Rätsel gelöst.' }), true)
-          const k = String(stand.stufe)
+          if (!r) return (json(res, 409, { fehler: du('Ihr habt alle Rätsel gelöst.', 'Du hast alle Rätsel gelöst.') }), true)
+          const stufe = stand.stufe
+          const k = String(stufe)
           const bisher = stand.hinweise[k] ?? []
-          const antworten = bereinigeAntworten(k0.antworten)
-          if (Object.keys(antworten).length) speichern(antworten, null)
+          const eigeneAntworten = bereinigeAntworten(k0.antworten)
+          if (Object.keys(eigeneAntworten).length) speichern(eigeneAntworten, null)
+          // Gruppen: geprüft wird, was die Besitzer der Teile eingetragen haben
+          let antworten = eigeneAntworten
+          let besitz: Record<number, string> = {}
+          if (gruppe) {
+            const v = verteilen(anwesende(gruppe, escZuletzt(z.id), jetzt), r.aufgaben, stufe)
+            besitz = v.besitz
+            const fa = Object.fromEntries(Object.entries(feldAufgabeAus(k0.felder)).filter(([, nr]) => r.aufgaben.includes(nr)))
+            const werte = gruppenWerte(v, gruppe.mitglieder, (m) => (m === ich.id ? eigeneAntworten : json_(abgabeVon(z.id, m)?.antworten ?? '{}', {} as Record<string, string>)), fa)
+            antworten = { ...eigeneAntworten, ...Object.fromEntries(Object.entries(werte).map(([fid, w]) => [fid, w.wert])) }
+          }
           const alleAufgaben = json_(z.aufgaben, [] as BlattAufgabe[])
           const eigene = alleAufgaben.filter((a) => r.aufgaben.includes(a.nr))
           const felder = felderAusBlatt(z, k0.felder, antworten).filter((f) => r.aufgaben.includes(f.nr))
@@ -952,17 +1214,31 @@ export function blaetterRoute(aufruf: Aufruf, adresse = ''): (k: Anfrage) => Pro
           }
           const lage = befundLage(befund)
           const lk = nutzerNachId(z.lehrkraft_id)
+          // Gruppen: an wen sich der Hinweis richtet (Besitzer*in der ersten fehlerhaften Aufgabe)
+          const ersteFalsche = befund.aufgaben.find((a) => a.richtig < a.gesamt)
+          const an = gruppe && ersteFalsche && besitz[ersteFalsche.nr] ? escName(besitz[ersteFalsche.nr]) : ''
+          const aktuell = (): { stand: EscapeStand; gruppe: EscapeGruppe | null } | null => {
+            const frisch = gruppe ? escGruppe(z.id, gruppe.id) : null
+            const st = gruppe ? frisch?.stand : escapeStandVon(z, ich.id)
+            return st && st.stufe === stufe ? { stand: st, gruppe: frisch } : null
+          }
+          let letzter: EscapeStand = stand
           const merken = (text: string, art: 'karte' | 'ki'): void => {
-            stand.hinweise = { ...stand.hinweise, [k]: [...bisher, { text, art, zeit: jetzt }] }
-            escapeStandSpeichern(z, ich.id, stand)
+            const a = aktuell()
+            if (!a) return
+            a.stand.hinweise = { ...a.stand.hinweise, [k]: [...(a.stand.hinweise[k] ?? []), { text, art, zeit: jetzt }] }
+            escStandSichern(z, ich.id, gruppe, a.stand)
+            letzter = a.stand
           }
           const karteGeben = (): boolean => {
-            const karte = naechsteKarte(esc, stand)
+            const karte = naechsteKarte(esc, aktuell()?.stand ?? stand)
             if (!karte) return false
             merken(karte, 'karte')
             return true
           }
-          if (lage === 'alles-richtig' && !bisher.some((h) => h.text === HINWEIS_CODEBILDUNG)) merken(HINWEIS_CODEBILDUNG, 'ki')
+          const keinerMehr = du('Für dieses Rätsel gibt es keine weiteren Hinweise. Fragt eure Lehrkraft.', 'Für dieses Rätsel gibt es keine weiteren Hinweise. Frag deine Lehrkraft.')
+          const codeHinweis = esc.einzel ? HINWEIS_CODEBILDUNG_DU : HINWEIS_CODEBILDUNG
+          if (lage === 'alles-richtig' && !bisher.some((h) => h.text === codeHinweis)) merken(codeHinweis, 'ki')
           else if (lage === 'fehler' && bisher.filter((h) => h.art === 'ki').length < 3 && lk) {
             try {
               const antwort = await imNutzer(alsNutzer(lk), () =>
@@ -974,7 +1250,9 @@ export function blaetterRoute(aufruf: Aufruf, adresse = ''): (k: Anfrage) => Pro
                     aufgaben: eigene.map((a) => ({ nr: a.nr, anweisung: a.anweisung, erwartung: a.erwartung ?? '' })),
                     tipps: r.tipps,
                     frueher: bisher.map((h) => h.text),
-                    marke: neueMarke('EINTRAEGE')
+                    marke: neueMarke('EINTRAEGE'),
+                    ...(esc.einzel ? { einzel: true } : {}),
+                    ...(an ? { an } : {})
                   })
                 ])
               )
@@ -982,23 +1260,23 @@ export function blaetterRoute(aufruf: Aufruf, adresse = ''): (k: Anfrage) => Pro
               const ergebnisse = eigene.flatMap((a) => (a.erwartung ?? '').match(/\d+(?:[.,]\d+)?/g) ?? [])
               const eingetragen = befund.aufgaben.flatMap((a) => a.falsch.map((f) => f.eingetragen)).join(' ')
               const { hinweis, ersetzt } = hinweisOhneLeck(roh, `${r.code} ${eigene.map((a) => a.erwartung ?? '').join(' ')}`, eingetragen)
-              if (roh && !ersetzt && !hinweisVerraet(hinweis, r.code, ergebnisse)) merken(hinweis, 'ki')
+              if (roh && !ersetzt && !hinweisVerraet(hinweis, r.code, ergebnisse)) merken(an ? `Für ${an} (Aufgabe ${ersteFalsche!.nr}): ${hinweis}` : hinweis, 'ki')
               else {
                 protokolliereServer('arbeitsblatt', 'Escape Room: KI-Hinweis verworfen (Lösungsfilter)', ich.id)
-                if (!karteGeben()) return (json(res, 409, { fehler: 'Für dieses Rätsel gibt es keine weiteren Hinweise. Fragt eure Lehrkraft.' }), true)
+                if (!karteGeben()) return (json(res, 409, { fehler: keinerMehr }), true)
               }
             } catch (err) {
               protokolliereServer('arbeitsblatt', `Escape Room: KI-Hinweis fehlgeschlagen (${fehlerKurz(err)})`, ich.id)
-              if (!karteGeben()) return (json(res, 503, { fehler: kiGrenzeMeldung(err) ?? 'Gerade gibt es keinen Hinweis. Fragt eure Lehrkraft.' }), true)
+              if (!karteGeben())
+                return (json(res, 503, { fehler: kiGrenzeMeldung(err) ?? du('Gerade gibt es keinen Hinweis. Fragt eure Lehrkraft.', 'Gerade gibt es keinen Hinweis. Frag deine Lehrkraft.') }), true)
             }
-          } else if (!karteGeben()) return (json(res, 409, { fehler: 'Für dieses Rätsel gibt es keine weiteren Hinweise. Fragt eure Lehrkraft.' }), true)
+          } else if (!karteGeben()) return (json(res, 409, { fehler: keinerMehr }), true)
           protokolliereServer('arbeitsblatt', 'Escape Room: Hinweis gegeben', ich.id)
-          return (json(res, 200, { escape: escapeSicht(esc, stand, jetzt) }), true)
+          return (json(res, 200, { escape: escapeSicht(esc, aktuell()?.stand ?? letzter, jetzt, Boolean(gruppe)) }), true)
         } finally {
           frei()
         }
       }
-      // Hilfekarte geöffnet (06.10.2026): je Aufgabe die höchste Zahl geöffneter Karten
       if (url.pathname === '/s/api/blatt/hilfe') {
         const nr = Number(k0.nr)
         const karten = Math.max(0, Math.min(20, Math.round(Number(k0.karten) || 0)))
@@ -1442,6 +1720,7 @@ export function blaetterRoute(aufruf: Aufruf, adresse = ''): (k: Anfrage) => Pro
       const zeilen = db().prepare(`SELECT * FROM blatt_abgaben WHERE freigabe_id = ? AND schueler_id ${OHNE_VORSCHAU} ORDER BY aktualisiert DESC`).all(z.id) as unknown as Abgabe[]
       const nummern = json_(z.aufgaben, [] as BlattAufgabe[]).map((x) => x.nr)
       const escLk = escapeVon(z)
+      const escGruppenLk = escLk?.gruppen ? escGruppen(z.id) : []
       // Ampel je Aufgabe und Person (05.10.2026)
       const ampeln = (a: Abgabe): Record<string, Ampel> => {
         const verlauf = json_(a.aufgaben_feedback ?? '{}', {} as AufgabenVerlauf)
@@ -1465,7 +1744,14 @@ export function blaetterRoute(aufruf: Aufruf, adresse = ''): (k: Anfrage) => Pro
         // Antwort mit Anweisungen an die KI (22.10.2026): kleiner Hinweis „bitte selbst prüfen"
         kiHinweis: Number(a.ki_hinweis ?? 0) > 0,
         // Escape Room (17.12.2026): Rätsel, Fehlversuche, Hinweise, Pause – ohne Zeiten
-        ...(escLk && a.escape_raum ? { escape: escapeUebersicht(escLk, json_(a.escape_raum, neuerStand(0)), Date.now()) } : {})
+        ...(escLk?.gruppen
+          ? (() => {
+              const g = escGruppenLk.find((x) => x.mitglieder.includes(a.schueler_id))
+              return g ? { escape: escapeUebersicht(escLk, g.stand, Date.now()), escapeGruppe: g.name } : {}
+            })()
+          : escLk && a.escape_raum
+            ? { escape: escapeUebersicht(escLk, json_(a.escape_raum, neuerStand(0)), Date.now()) }
+            : {})
       }))
       // Beigetreten, aber noch nichts bearbeitet: auch sie stehen in der Liste
       const begonnen = new Set(zeilen.map((a) => a.schueler_id))
@@ -1496,7 +1782,36 @@ export function blaetterRoute(aufruf: Aufruf, adresse = ''): (k: Anfrage) => Pro
           rueckmeldungId: z.rueckmeldung_id,
           aufgaben: nummern,
           einstellungen: einstellungenVon(z),
-          ...(escLk ? { escape: { raetsel: escLk.raetsel.map((r) => ({ nr: r.nr, titel: r.titel })) } } : {}),
+          ...(escLk
+            ? {
+                escape: {
+                  raetsel: escLk.raetsel.map((r) => ({ nr: r.nr, titel: r.titel })),
+                  ...(escLk.einzel ? { einzel: true } : {}),
+                  // Gruppen live (Etappe 6): Gruppen mit Mitgliedern und Stand – ohne Zeiten; dazu alle, die noch keiner Gruppe angehören
+                  ...(escLk.gruppen
+                    ? (() => {
+                        const jetzt = Date.now()
+                        const name = (id: string): string => namen.get(id)?.name || namen.get(id)?.benutzer || 'Unbekannt'
+                        const drin = new Set(escGruppenLk.flatMap((g) => g.mitglieder))
+                        return {
+                          gruppen: escGruppenLk.map((g) => ({
+                            id: g.id,
+                            name: g.name,
+                            code: g.code,
+                            von: g.von,
+                            mitglieder: g.mitglieder.map((m) => ({ id: m, name: name(m), da: jetzt - escZuletzt(z.id)(m) < ESCAPE_WEG_MS })),
+                            stand: escapeUebersicht(escLk, g.stand, jetzt)
+                          })),
+                          ohneGruppe: escLernende(z)
+                            .filter((id) => !drin.has(id))
+                            .map((id) => ({ id, name: name(id) }))
+                            .sort((x, y) => x.name.localeCompare(y.name, 'de'))
+                        }
+                      })()
+                    : {})
+                }
+              }
+            : {}),
           // Nach Namen statt nach letzter Aktivität (23.10.2026): die Reihenfolge verrät sonst Arbeitszeiten
           abgaben: abgaben.sort((x, y) => (x.name || x.benutzer).localeCompare(y.name || y.benutzer, 'de'))
         }),
@@ -1547,6 +1862,40 @@ export function blaetterRoute(aufruf: Aufruf, adresse = ''): (k: Anfrage) => Pro
       )
     }
     // Themenbereich der Freigabe (09.10.2026, „Themenbereich ändern …" bzw. Ziehen in „Freigegebene Blätter"); leer = automatisch
+    /*
+     * Escape Room in Gruppen (Etappe 6): Lehrkraft teilt ein – zufällig (Größe), eine Person umsetzen (in eine Gruppe,
+     * eine neue oder heraus) oder eine Gruppe auflösen. Der Stand einer Gruppe bleibt beim Umsetzen erhalten.
+     */
+    if (req.method === 'POST' && teile[1] === 'escape-gruppen') {
+      const esc = escapeVon(z)
+      if (!esc?.gruppen) return (json(res, 400, { fehler: 'Dieses Blatt ist kein Escape Room in Gruppen.' }), true)
+      const k0 = (await k.koerper()) as Record<string, unknown>
+      const lernende = escLernende(z)
+      if (k0.aktion === 'zufall') {
+        // Neu einteilen: begonnene Gruppen bleiben nur, wenn die Lehrkraft das will (behalten = true)
+        const alt = escGruppen(z.id)
+        const behalten = k0.behalten === true ? alt.filter((g) => g.stand.stufe > 1 || g.stand.versuche.length) : []
+        for (const g of alt) if (!behalten.includes(g)) escGruppeLoeschen(z.id, g.id)
+        const frei = lernende.filter((id) => !behalten.some((g) => g.mitglieder.includes(id)))
+        for (const m of zufallsGruppen(frei, Number(k0.groesse))) escNeueGruppe(z.id, m, 'lehrkraft')
+      } else if (k0.aktion === 'setzen') {
+        const wer = String(k0.nutzer ?? '')
+        if (!lernende.includes(wer)) return (json(res, 400, { fehler: 'Diese Person gehört nicht zu diesem Blatt.' }), true)
+        const ziel = String(k0.gruppe ?? '')
+        const g = ziel && ziel !== 'neu' ? escGruppe(z.id, ziel) : null
+        if (ziel && ziel !== 'neu' && !g) return (json(res, 404, { fehler: 'Diese Gruppe gibt es nicht mehr.' }), true)
+        if (g && g.mitglieder.length >= ESCAPE_GRUPPE_HOECHSTENS) return (json(res, 409, { fehler: `Höchstens ${ESCAPE_GRUPPE_HOECHSTENS} Personen je Gruppe.` }), true)
+        escAustreten(z.id, wer)
+        if (ziel === 'neu') escNeueGruppe(z.id, [wer], 'lehrkraft')
+        else if (g) {
+          const frisch = escGruppe(z.id, g.id) ?? g
+          escGruppeSpeichern(z.id, { ...frisch, von: 'lehrkraft', mitglieder: [...frisch.mitglieder, wer] })
+        }
+      } else if (k0.aktion === 'aufloesen') escGruppeLoeschen(z.id, String(k0.gruppe ?? ''))
+      else return (json(res, 400, { fehler: 'Unbekannte Aktion.' }), true)
+      protokolliereServer('arbeitsblatt', 'Escape Room: Gruppen eingeteilt', ich.id)
+      return (json(res, 200, { ok: true }), true)
+    }
     if (req.method === 'POST' && teile[1] === 'themenbereich') {
       const k0 = (await k.koerper()) as Record<string, unknown>
       const name = typeof k0.themenbereich === 'string' ? k0.themenbereich.trim().slice(0, 160) : ''
@@ -1874,6 +2223,8 @@ export function reihenBlattAnlegen(e: {
   /** Schrittweise Freischaltung, Merkkästen am Ende (05.10.2026) */
   schrittweise?: boolean
   merkAmEnde?: boolean
+  /** Escape Room (17.12.2026): wie bei der direkten Freigabe – nur auf dem Server */
+  escape?: unknown
 }): string {
   const einstellungen: BlattEinstellungen = {
     feedback: true,
@@ -1914,6 +2265,8 @@ export function reihenBlattAnlegen(e: {
   db()
     .prepare('UPDATE blatt_freigaben SET fach = ?, thema = ?, merk = ?, loesung = ? WHERE id = ?')
     .run((e.fach ?? '').slice(0, 60), (e.thema ?? '').slice(0, 160), JSON.stringify(merkBereinigt(e.merk)), loesungBereinigt(e.loesung), id)
+  const esc = e.escape ? escapeFreigabeAus(e.escape) : null
+  if (esc) db().prepare('UPDATE blatt_freigaben SET escape_raum = ? WHERE id = ?').run(JSON.stringify(esc), id)
   return id
 }
 

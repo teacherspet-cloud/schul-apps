@@ -424,7 +424,8 @@ function verknuepfe(z: ZuweisungZeile, r: Reihe): void {
           merk: i.merk ?? [],
           loesung: i.loesung,
           schrittweise: i.schrittweise,
-          merkAmEnde: i.merkAmEnde
+          merkAmEnde: i.merkAmEnde,
+          escape: i.escape
         })
       else if (i.art === 'rueckmeldung' && i.vorlage)
         v[s.id] = verknuepfteFreigabeAnlegen({

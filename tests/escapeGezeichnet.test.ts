@@ -14,7 +14,7 @@ const meta = {
   topic: 'Exponentielles Wachstum',
   subjectId: 'mathematik'
 } as unknown as WorksheetMeta
-const setup: EscapeSetup = { formen: ['domino', 'trio', 'ausmal', 'punkte', 'verteilt'], geschichte: '', gruppe: '3–4' }
+const setup: EscapeSetup = { formen: ['domino', 'trio', 'ausmal', 'punkte', 'verteilt'], geschichte: '', gruppe: '3–4', stufe: 1 }
 const leer = {
   teile: [],
   loesungswort: '',
@@ -42,10 +42,10 @@ const antwort: EscapeAntwort = {
       einleitung: '',
       tipp1: 'a',
       tipp2: 'b',
-      loesungswort: 'POTENZ',
+      loesungswort: 'GURKEN',
       karten: [
-        { text: '2^5', rechnung: '2^5' },
-        { text: '3^4', rechnung: '3^4' },
+        { text: '2^7', rechnung: '2^7' },
+        { text: '7^3', rechnung: '7^3' },
         { text: '50 · 2^2', rechnung: '50 · 2^2' },
         { text: '10 · 3^3', rechnung: '10 · 3^3' },
         { text: '1000 · 0,5^3', rechnung: '1000 · 0,5^3' },
@@ -135,7 +135,7 @@ const { glieder } = escapeKette(gebaut.bloecke)
 
 describe('Etappe 2: gezeichnete Rätsel', () => {
   it('baut alle fünf Formen ohne Befund, Material steht nach dem Kopf', () => {
-    expect(gebaut.probleme).toEqual([])
+    expect(gebaut.probleme, gebaut.probleme.join('\n')).toEqual([])
     expect(glieder.map((g) => g.form)).toEqual(['domino', 'trio', 'ausmal', 'punkte', 'verteilt'])
     const i = gebaut.bloecke.findIndex((b) => b.type === 'escape' && b.rolle === 'raetsel')
     expect(gebaut.bloecke[i + 1]).toMatchObject({ type: 'escape', rolle: 'material', form: 'domino' })
@@ -147,8 +147,8 @@ describe('Etappe 2: gezeichnete Rätsel', () => {
     expect(reihe[0].links).toBe('START')
     expect(reihe[reihe.length - 1].rechts).toBe('ZIEL')
     for (let k = 1; k < reihe.length; k++) expect(reihe[k].links).toBe(deZahl(rechne(reihe[k - 1].rechts)!))
-    expect(reihe.map((k) => k.buchstabe).join('')).toBe('POTENZ')
-    expect(glieder[0].code).toBe('POTENZ')
+    expect(reihe.map((k) => k.buchstabe).join('')).toBe('GURKEN')
+    expect(glieder[0].code).toBe('GURKEN')
     expect(m.kette).not.toEqual(m.kette.map((_, i) => i))
   })
   it('Trio: Ziffern der passenden Graphen ergeben den Code, Situationen passen', () => {

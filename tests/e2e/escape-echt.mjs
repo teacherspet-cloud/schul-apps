@@ -32,29 +32,39 @@ await warteAufOberflaeche(page)
 try {
   await page.click('[aria-label="Arbeitsblatt"]')
   await page.waitForTimeout(600)
-  await page.evaluate((formen) => {
-    const st = window.__selftest
-    st.wsMitTafelbild()
-    const ws = structuredClone(st.wsJetzt())
-    ws.meta = {
-      ...ws.meta,
-      title: '',
-      subjectId: 'mathematik',
-      subjectLabel: 'Mathematik',
-      grade: 10,
-      topic: 'Exponentielles Wachstum',
-      learningGoals:
-        'Die Lernenden können exponentielles Wachstum und exponentielle Abnahme mit f(x) = a · b^x beschreiben, Wertetabellen erstellen und Wachstumsfaktoren bestimmen.',
-      priorKnowledge: '',
-      sheetType: 'uebung',
-      boardPlan: false,
-      escape: { formen, geschichte: '', gruppe: '2–4' }
+  await page.evaluate(
+    (formen) => {
+      const st = window.__selftest
+      st.wsMitTafelbild()
+      const ws = structuredClone(st.wsJetzt())
+      ws.meta = {
+        ...ws.meta,
+        title: '',
+        subjectId: 'mathematik',
+        subjectLabel: 'Mathematik',
+        grade: 10,
+        topic: 'Exponentielles Wachstum',
+        learningGoals:
+          'Die Lernenden können exponentielles Wachstum und exponentielle Abnahme mit f(x) = a · b^x beschreiben, Wertetabellen erstellen und Wachstumsfaktoren bestimmen.',
+        priorKnowledge: '',
+        sheetType: 'uebung',
+        boardPlan: false,
+        escape: { geschichte: '', gruppe: '2–4', ...formen }
+      }
+      delete ws.meta.board
+      ws.outline = null
+      ws.sheets = [{ ...ws.sheets[0], blocks: [] }]
+      st.setWorksheet(ws, 0)
+    },
+    {
+      // Umbau 17.12.2026: Stufe, Einzelarbeit, Ausgabe und Bild per Umgebung (ESCAPE_STUFE=1–5, ESCAPE_EINZEL=1, ESCAPE_AUSGABE=suche, ESCAPE_BILD=0)
+      formen: (process.env.ESCAPE_FORMEN ?? 'tabelle,fehler,sortieren,luecken').split(','),
+      stufe: Number(process.env.ESCAPE_STUFE ?? 3),
+      ...(process.env.ESCAPE_EINZEL ? { einzel: true } : {}),
+      ...(process.env.ESCAPE_AUSGABE === 'suche' ? { ausgabe: 'suche' } : {}),
+      ...(process.env.ESCAPE_BILD === '0' ? { bild: false } : {})
     }
-    delete ws.meta.board
-    ws.outline = null
-    ws.sheets = [{ ...ws.sheets[0], blocks: [] }]
-    st.setWorksheet(ws, 0)
-  }, (process.env.ESCAPE_FORMEN ?? 'tabelle,fehler,sortieren,luecken').split(','))
+  )
   await page.waitForTimeout(1200)
   const start = Date.now()
   await page.locator('[data-escape-erstellen]').click()

@@ -4,10 +4,11 @@
  * alles nach. Was nicht stimmt, geht EINMAL mit den Befunden zurück an die KI; bleibt danach etwas offen, steht es als
  * Hinweis am Rätsel (die Lehrkraft sieht es im Editor). Niveaufassungen gibt es hier nicht – ein Escape Room für alle.
  */
+import { generateAiImage, GREEN_SCREEN_PROMPT, imageGenerationAvailable } from '../../../shared/images'
 import { newId } from '../../vokabeltest/model/random'
 import { ESCAPE_SCHEMA, escapeBloecke, escapeRegeln, escapeReihenfolge, STANDARD_ESCAPE, type EscapeAntwort } from '../didactics/escape'
 import type { LearnerProfile } from '../didactics/profile'
-import type { Worksheet } from '../model/types'
+import type { EscapeBlock, Worksheet, WsBlock } from '../model/types'
 import type { AiCall } from './generate'
 import { systemPrompt } from './prompts'
 
@@ -27,7 +28,8 @@ export async function escapeBlattErzeugen(ws: Worksheet, profile: LearnerProfile
     .join('\n\n')
   melde?.('Die KI entwirft Geschichte und Rätsel …')
   let d = await ai<Antwort>({ system: systemPrompt(ws.meta, profile), user: auftrag, schemaName: 'escape_room', schema: ESCAPE_SCHEMA })
-  let gebaut = escapeBloecke(ws.meta, setup, d)
+  const seed = Math.floor(Math.random() * 2 ** 31)
+  let gebaut = escapeBloecke(ws.meta, setup, d, seed)
   if (gebaut.probleme.length) {
     melde?.('Die App hat nachgerechnet – die KI bessert einzelne Rätsel nach …')
     const zweite = await ai<Antwort>({
@@ -42,13 +44,25 @@ export async function escapeBlattErzeugen(ws: Worksheet, profile: LearnerProfile
       schema: ESCAPE_SCHEMA
     }).catch(() => null)
     if (zweite) {
-      const neu = escapeBloecke(ws.meta, setup, zweite)
+      const neu = escapeBloecke(ws.meta, setup, zweite, seed)
       // Nur übernehmen, wenn es wirklich besser ist
       if (neu.probleme.length < gebaut.probleme.length) {
         d = zweite
         gebaut = neu
       }
     }
+  }
+  // Szenenbild zur Geschichte (abgestimmt 17.12.2026: automatisch, abschaltbar): freigestellt, damit der Text es umfließt.
+  // Nur Bild-KI für die Szene – nie für mathematische Darstellungen (die zeichnet die App selbst).
+  const einstieg = gebaut.bloecke.find((b): b is EscapeBlock => b.type === 'escape' && b.rolle === 'einstieg')
+  if (einstieg) {
+    einstieg.roh = d
+    einstieg.seed = seed
+  }
+  if (einstieg && setup.bild !== false && einstieg.text && (await imageGenerationAvailable())) {
+    melde?.('Die Bild-KI zeichnet die Szene zur Geschichte …')
+    const bild = await escapeSzene(einstieg.title, einstieg.text).catch(() => null)
+    if (bild) einstieg.bild = bild
   }
   const rest = gebaut.probleme.length ? ` Offen nach dem Nachrechnen: ${gebaut.probleme.join(' ')}` : ''
   return {
@@ -60,4 +74,90 @@ export async function escapeBlattErzeugen(ws: Worksheet, profile: LearnerProfile
     },
     sheets: [{ id: newId(), label: 'Escape Room', blocks: gebaut.bloecke }]
   }
+}
+
+/** Szene zur Einstiegsgeschichte: ein Motiv ohne Schrift, Zahlen und Formeln, freigestellt (transparenter Grund) */
+export function escapeSzenenPrompt(titel: string, text: string): string {
+  const kern = text
+    .replace(/\$[^$]*\$/g, '')
+    .replace(/\s+/g, ' ')
+    .slice(0, 600)
+  return `A friendly, slightly mysterious illustration for a school escape-room story titled "${titel}". Scene: ${kern}. Clean modern comic style with soft colours, one compact scene (a vignette, not a full rectangle), suitable for 14–16 year olds, not scary. Absolutely no text, no letters, no numbers, no formulas, no diagrams, no codes, no screens showing digits. ${GREEN_SCREEN_PROMPT}`
+}
+
+async function escapeSzene(titel: string, text: string): Promise<string> {
+  return (await generateAiImage(escapeSzenenPrompt(titel, text), 768)).dataUrl
+}
+
+/** Die Bausteine eines Rätsels: vom Kopf bis einschließlich Schloss */
+function raetselBereich(bloecke: WsBlock[], kopfId: string): [number, number] {
+  const a = bloecke.findIndex((b) => b.id === kopfId)
+  if (a < 0) return [-1, -1]
+  let e = a + 1
+  while (e < bloecke.length && !(bloecke[e].type === 'escape' && (bloecke[e] as EscapeBlock).rolle === 'raetsel')) {
+    if (bloecke[e].type === 'escape' && (bloecke[e] as EscapeBlock).rolle === 'schloss') return [a, e + 1]
+    e++
+  }
+  return [a, e]
+}
+
+/**
+ * „Rätsel neu erzeugen" (Umbau 17.12.2026): Die KI liefert NUR dieses Rätsel neu, passend zu Geschichte und Stufe; die
+ * App setzt es in die gespeicherte Antwort ein und prüft die GANZE Kette erneut (Bezüge späterer Rätsel auf dieses,
+ * Wiederholungen, Stufenregeln). Ersetzt werden nur die Bausteine dieses Rätsels und der Bericht im Einstieg – was die
+ * Lehrkraft an anderen Rätseln geändert hat, bleibt.
+ */
+export async function escapeRaetselNeu(
+  ws: Worksheet,
+  sheetId: string,
+  kopfId: string,
+  profile: LearnerProfile,
+  ai: AiCall,
+  wunsch = ''
+): Promise<{ bloecke: WsBlock[]; probleme: string[] }> {
+  const sheet = ws.sheets.find((x) => x.id === sheetId)
+  if (!sheet) throw new Error('Blatt nicht gefunden.')
+  const einstieg = sheet.blocks.find((b): b is EscapeBlock => b.type === 'escape' && b.rolle === 'einstieg')
+  const kopf = sheet.blocks.find((b): b is EscapeBlock => b.id === kopfId && b.type === 'escape' && b.rolle === 'raetsel')
+  if (!einstieg || !kopf) throw new Error('Rätsel nicht gefunden.')
+  const roh = einstieg.roh as Antwort | undefined
+  if (!roh?.raetsel?.length) throw new Error('Dieser Escape Room stammt aus einer älteren Fassung – bitte einmal ganz neu erzeugen.')
+  const setup = { ...STANDARD_ESCAPE, ...ws.meta.escape }
+  const formen = escapeReihenfolge(setup.formen)
+  const reihe = sheet.blocks.filter((b): b is EscapeBlock => b.type === 'escape' && b.rolle === 'raetsel')
+  const nr = kopf.kettenNr ?? reihe.indexOf(kopf) + 1
+  const form = formen[nr - 1]
+  const auftrag = [
+    `Thema: „${ws.meta.topic}".`,
+    escapeRegeln(ws.meta, setup, formen),
+    `Deine bisherige Antwort:\n${JSON.stringify(roh)}`,
+    `Erzeuge NUR Rätsel ${nr} (Form ${form}) NEU – mit anderen Aufgaben, anderen Zahlen und anderem Sachkontext, passend zu Geschichte und Stufe. Beachte die Bezüge: Spätere Rätsel, die einen Wert aus Rätsel ${nr} brauchen, müssen weiter funktionieren (gleiche Größe mit demselben Wert behalten oder den Bezug im späteren Rätsel nicht verletzen).`,
+    wunsch.trim() ? `Wunsch der Lehrkraft für dieses Rätsel (hat Vorrang): ${wunsch.trim()}` : '',
+    'Liefere die VOLLSTÄNDIGE Antwort; Geschichte und alle anderen Rätsel unverändert.'
+  ]
+    .filter(Boolean)
+    .join('\n\n')
+  const seed = einstieg.seed ?? 1
+  const versuch = async (zusatz = ''): Promise<{ d: Antwort; g: ReturnType<typeof escapeBloecke> }> => {
+    const neu = await ai<Antwort>({ system: systemPrompt(ws.meta, profile), user: auftrag + zusatz, schemaName: 'escape_room', schema: ESCAPE_SCHEMA })
+    const ersatz = neu.raetsel?.[nr - 1]?.form === form ? neu.raetsel[nr - 1] : neu.raetsel?.find((r) => r.form === form)
+    if (!ersatz) throw new Error(`Die KI hat kein Rätsel der Form „${form}" geliefert.`)
+    const d: Antwort = { ...roh, raetsel: roh.raetsel!.map((r, i) => (i === nr - 1 ? ersatz : r)) }
+    return { d, g: escapeBloecke(ws.meta, setup, d, seed) }
+  }
+  let { d, g } = await versuch()
+  const hier = (p: string[]): string[] => p.filter((x) => x.includes(`Rätsel ${nr}`) || /Bezug|Wiederhol|dieselbe|Stufe/.test(x))
+  if (hier(g.probleme).length) {
+    const zweiter = await versuch(`\n\nDie App hat beim ersten Entwurf diese Probleme gefunden:\n- ${hier(g.probleme).join('\n- ')}`).catch(() => null)
+    if (zweiter && zweiter.g.probleme.length < g.probleme.length) ({ d, g } = zweiter)
+  }
+  const neuKopf = g.bloecke.find((b): b is EscapeBlock => b.type === 'escape' && b.rolle === 'raetsel' && b.kettenNr === nr)
+  if (!neuKopf) throw new Error('Das neue Rätsel ließ sich nicht bauen.')
+  const [na, ne] = raetselBereich(g.bloecke, neuKopf.id)
+  const [a, e] = raetselBereich(sheet.blocks, kopf.id)
+  const neuEinstieg = g.bloecke[0] as EscapeBlock
+  const bloecke = [...sheet.blocks.slice(0, a), ...g.bloecke.slice(na, ne), ...sheet.blocks.slice(e)].map((b) =>
+    b.id === einstieg.id ? { ...einstieg, roh: d, bericht: neuEinstieg.bericht } : b
+  )
+  return { bloecke, probleme: g.probleme }
 }

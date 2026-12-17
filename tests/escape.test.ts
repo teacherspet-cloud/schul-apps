@@ -5,6 +5,7 @@ import {
   escapeKette,
   escapeReihenfolge,
   STANDARD_ESCAPE,
+  lueckenKollision,
   termWert,
   type EscapeAntwort
 } from '../src/renderer/src/modules/arbeitsblatt/didactics/escape'
@@ -125,7 +126,7 @@ const antwort: EscapeAntwort = {
       einleitung: '',
       tipp1: 'a',
       tipp2: 'b',
-      loesungswort: 'FAKTOR',
+      loesungswort: 'PINSEL',
       karten: [
         { text: '2^3', rechnung: '2^3' },
         { text: '2^4', rechnung: '2^4' },
@@ -153,17 +154,20 @@ const antwort: EscapeAntwort = {
   ]
 }
 
+/** Die bisherigen Testdaten entsprechen Stufe 1 (direkte Werte, keine Bezüge) */
+const ALT = { ...STANDARD_ESCAPE, stufe: 1 as const }
+
 describe('Mappe', () => {
-  const { bloecke, probleme } = escapeBloecke(meta, STANDARD_ESCAPE, antwort, 42)
+  const { bloecke, probleme } = escapeBloecke(meta, ALT, antwort, 42)
   const { je, glieder } = escapeKette(bloecke)
   it('baut vier Rätsel mit nachgerechneten Codes', () => {
-    expect(probleme).toEqual([])
+    expect(probleme, probleme.join('\n')).toEqual([])
     expect(glieder.map((g) => g.form)).toEqual(['tabelle', 'fehler', 'sortieren', 'luecken'])
     expect(glieder[1].code).toBe('324')
-    expect(glieder[2].code).toBe('FAKTOR')
+    expect(glieder[2].code).toBe('PINSEL')
     expect(glieder[3].letztes).toBe(true)
-    expect(Number(glieder[3].code)).toBeGreaterThanOrEqual(100)
-    expect(Number(glieder[3].code)).toBeLessThanOrEqual(999)
+    // Lückentext: eine Ziffer je Satz (5 Sätze), erste nicht 0
+    expect(glieder[3].code).toMatch(/^[1-9]\d{4}$/)
   })
   it('Kette: jedes Rätsel öffnet mit dem Code des vorigen', () => {
     expect(glieder[0].oeffnetMit).toBeUndefined()
@@ -194,16 +198,28 @@ describe('Mappe', () => {
   })
   it('Sortieren: Buchstaben in Wertreihenfolge, Anzeige gemischt', () => {
     const t = bloecke.find((b): b is TaskBlock => b.type === 'task' && b.answer.kind === 'ordering')!
-    expect(t.answer.items.map((x) => x.slice(2, 3)).join('')).toBe('FAKTOR')
+    expect(t.answer.items.map((x) => x.slice(2, 3)).join('')).toBe('PINSEL')
     expect(t.answer.displayOrder).not.toEqual([0, 1, 2, 3, 4, 5])
   })
-  it('Lückentext: Ablenker, die eine Lösung sind, fallen weg; Summe = Code', () => {
+  it('Lückentext: Ablenker, die eine Lösung sind, fallen weg; Code = Ziffern in Satzreihenfolge', () => {
     const kopf = bloecke.find((b): b is EscapeBlock => b.type === 'escape' && b.form === 'luecken')!
     expect(kopf.kasten).toHaveLength(7)
-    const rechnung = bloecke.filter((b): b is TaskBlock => b.type === 'task' && b.answer.kind === 'gapText').pop()!
-    const zahlen = [...rechnung.answer.gapText.matchAll(/\[\[(\d+)\]\]/g)].map((m) => Number(m[1]))
-    expect(zahlen.slice(0, -1).reduce((a, b) => a + b, 0)).toBe(zahlen[zahlen.length - 1])
-    expect(String(zahlen[zahlen.length - 1])).toBe(glieder[3].code)
+    const ziffern = kopf.kasten!.map((w) => Number(/⟨(\d)⟩/.exec(w)![1]))
+    expect(new Set(ziffern).size).toBe(ziffern.length)
+    const zeile = bloecke.filter((b): b is TaskBlock => b.type === 'task' && b.answer.kind === 'gapText').pop()!
+    const code = [...zeile.answer.gapText.matchAll(/\[\[(\d)\]\]/g)].map((m) => m[1]).join('')
+    expect(code).toBe(glieder[3].code)
+    expect(code[0]).not.toBe('0')
+  })
+  it('Lückentext: keine falsche Zuordnung ergibt denselben Code (positionsabhängig)', () => {
+    for (let n = 3; n <= 6; n++)
+      for (let a = 0; a <= 3 && n + a <= 10; a++)
+        expect(
+          lueckenKollision(
+            [...Array(n + a).keys()].map((i) => (i * 7 + 3) % 10),
+            n
+          )
+        ).toBe(false)
   })
   it('meldet, was nicht nachrechenbar ist', () => {
     const kaputt: EscapeAntwort = {
@@ -216,7 +232,7 @@ describe('Mappe', () => {
           : r
       )
     }
-    const { probleme: p } = escapeBloecke(meta, STANDARD_ESCAPE, kaputt, 1)
+    const { probleme: p } = escapeBloecke(meta, ALT, kaputt, 1)
     expect(p.some((x) => /keine glatten Werte/.test(x))).toBe(true)
     expect(p.some((x) => /rechnet falsch, ist aber nicht als Fehlerzeile/.test(x))).toBe(true)
   })
@@ -229,10 +245,10 @@ describe('Druck und Word (17.12.2026)', () => {
     const { buildWorksheetHtml } = await import('../src/renderer/src/modules/arbeitsblatt/render/printHtml')
     const { buildWorksheetDocx } = await import('../src/renderer/src/modules/arbeitsblatt/export/docx')
     const basis = JSON.parse(readFileSync('tests/fixtures/beispiel.arbeitsblatt', 'utf8')).worksheet
-    const { bloecke } = escapeBloecke(meta, STANDARD_ESCAPE, antwort, 42)
+    const { bloecke } = escapeBloecke(meta, ALT, antwort, 42)
     const ws = {
       ...basis,
-      meta: { ...basis.meta, coverPage: false, subjectId: 'mathematik', subjectLabel: 'Mathematik', grade: 10, escape: STANDARD_ESCAPE },
+      meta: { ...basis.meta, coverPage: false, subjectId: 'mathematik', subjectLabel: 'Mathematik', grade: 10, escape: ALT },
       sheets: [{ ...basis.sheets[0], blocks: bloecke }]
     }
     const blatt = buildWorksheetHtml(ws, new Map(), { sheetIds: [ws.sheets[0].id], includeKey: false }, null, '')

@@ -78,7 +78,7 @@ import { markeGilt, markenAusVerlauf, pruefRunden, type AbgabeFeedback, type Fel
 import { ReiheWeiterNachBlatt } from './ReiheWeiter'
 import { eingabenAus, eingabeVerbuchen, PLAUS_SCHLUESSEL, ZUORDNUNG_SCHLUESSEL } from '@shared/blattAuswertung'
 import { holen, senden } from './serverApi'
-import { EscapeSchloss } from './EscapeSchloss'
+import { EscapeSchloss, type EscapeLiveSicht } from './EscapeSchloss'
 import type { EscapeSicht } from '@shared/escapeDigital'
 import { BogenAnsicht, type FeedbackBogen } from './SchuelerBereich'
 import { KiMarke } from './KiMarke'
@@ -1024,6 +1024,37 @@ function AusfuellenInnen({
     setAntworten((a) => (a[ZUORDNUNG_SCHLUESSEL] === zuordnung ? a : { ...a, [ZUORDNUNG_SCHLUESSEL]: zuordnung }))
   }, [gemessen, lehrkraft])
   // Mit Kästchen-Text und Stelle im Lösungsschlüssel (08.10.2026) – für die KI und die automatische Prüfung
+  // Escape Room live in Gruppen (Etappe 6): Teile anderer Personen nur ansehen, ihr Wert kommt vom Server
+  const [live, setLive] = useState<EscapeLiveSicht | null>(null)
+  const fremd = useMemo(() => {
+    if (!live || live.ich < 0) return undefined
+    const aus: Record<string, { wert: string; name: string }> = {}
+    for (const f of gemessen?.felder ?? []) {
+      const b = live.besitz[String(f.nr)]
+      if (b === undefined || b === live.ich) continue
+      aus[f.id] = { wert: live.werte[f.id]?.wert ?? '', name: live.mitglieder[b]?.name ?? 'jemand anderes' }
+    }
+    return aus
+  }, [live, gemessen])
+  // Nach dem Öffnen (Blatt neu geladen): zum neuen Rätsel rollen – einmal, sobald die Seiten stehen
+  const gerollt = useRef(false)
+  useEffect(() => {
+    const stufe = d.escape?.stufe ?? 0
+    if (gerollt.current || !gemessen || stufe < 2 || d.escape?.fertig) return
+    const ziel = document.querySelector<HTMLElement>(`[data-escape-nr="${stufe}"]`)
+    if (!ziel) return
+    gerollt.current = true
+    window.setTimeout(() => ziel.scrollIntoView({ behavior: 'smooth', block: 'start' }), 150)
+  }, [gemessen, d.escape])
+  // Verteiltes Wissen in der Gruppe: jede anwesende Person sieht nur ihre Infokarte(n)
+  useEffect(() => {
+    const karten = [...document.querySelectorAll<HTMLElement>('[data-escape-person]')]
+    const platz = live ? live.reihenfolge.indexOf(live.ich) : -1
+    karten.forEach((k, i) => {
+      const meine = !live || platz < 0 || i % Math.max(1, live.reihenfolge.length) === platz
+      k.style.visibility = meine ? '' : 'hidden'
+    })
+  }, [live, gemessen])
   const felderAlsDaten = (): { id: string; nr: number; art: string; seite: number; text?: string; bezug?: string }[] =>
     (gemessen?.felder ?? []).map((f) => ({
       id: f.id,
@@ -1447,6 +1478,8 @@ function AusfuellenInnen({
           <EscapeSchloss
             id={d.id}
             sicht={d.escape}
+            felder={() => felderAlsDaten()}
+            live={setLive}
             nurAnsehen={Boolean(lehrkraft) || !schreibbar}
             vorbereiten={async () => {
               await sichern()
@@ -1547,6 +1580,7 @@ function AusfuellenInnen({
                   {gemessen && (
                     <SichtKontext.Provider value={sicht}>
                       <Ebene
+                        fremd={fremd}
                         grossKlein={grossKlein}
                         breite={dokBreite}
                         felder={felderSichtbar}
@@ -1879,6 +1913,8 @@ function aufgabeEnde(a: AufgabeInfo, aufgaben: AufgabeInfo[], felder: Feld[], s:
 function Ebene(p: {
   /** Breite des Dokuments (mit Querseiten 1123 px) */
   breite?: number
+  /** Escape Room live in Gruppen (Etappe 6): Felder, die eine andere Person bearbeitet – nur ansehen, mit ihrem Wert */
+  fremd?: Record<string, { wert: string; name: string }>
   felder: Feld[]
   seiten: Seite[]
   aufgaben: AufgabeInfo[]
@@ -2006,7 +2042,8 @@ function Ebene(p: {
       }}
     >
       {p.felder.map((f) => {
-        const wert = p.antworten[f.id] ?? ''
+        const fr = p.fremd?.[f.id]
+        const wert = fr ? fr.wert : p.antworten[f.id] ?? ''
         const stil: React.CSSProperties = {
           position: 'absolute',
           left: f.x,
@@ -2027,7 +2064,7 @@ function Ebene(p: {
             <button
               key={f.id}
               type="button"
-              disabled={p.gesperrt}
+              disabled={p.gesperrt || Boolean(fr)}
               onClick={() => p.setze(f.id, wert ? '' : 'x')}
               aria-label={f.text ? `Ankreuzen: ${f.text}` : 'Ankreuzen'}
               style={{ ...stil, padding: 0, cursor: 'pointer', fontSize: Math.min(f.w, f.h) * 0.9, lineHeight: 1, fontWeight: 700 }}
@@ -2064,7 +2101,8 @@ function Ebene(p: {
             <input
               key={f.id}
               value={wert}
-              disabled={p.gesperrt}
+              disabled={p.gesperrt || Boolean(fr)}
+              title={fr ? `Bearbeitet ${fr.name}` : undefined}
               onChange={(e) => p.setze(f.id, eingabeWert(e.currentTarget, p.grossKlein, !f.satzMitte))}
               onFocus={() => setFokus(f.id)}
               onBlur={() => setFokus((x) => (x === f.id ? null : x))}
@@ -2107,7 +2145,8 @@ function Ebene(p: {
               else flaechen.current.delete(f.id)
             }}
             value={wert}
-            disabled={p.gesperrt}
+            disabled={p.gesperrt || Boolean(fr)}
+            title={fr ? `Bearbeitet ${fr.name}` : undefined}
             onChange={(e) => p.setze(f.id, eingabeWert(e.currentTarget, p.grossKlein))}
             autoComplete="off"
             autoCorrect="off"

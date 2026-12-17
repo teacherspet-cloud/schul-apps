@@ -1,8 +1,9 @@
 import { RichText } from '../../../../shared/richtext/RichText'
-import { ESCAPE_ABLAUF, ESCAPE_FORMEN } from '../../didactics/escape'
+import { ESCAPE_ABLAUF, ESCAPE_ABLAUF_EINZEL, ESCAPE_ABLAUF_SUCHE, ESCAPE_FORMEN } from '../../didactics/escape'
+import { KOMPETENZEN } from '../../didactics/escapeQualitaet'
 import { zeige } from '../../didactics/escapeBasis'
 import type { EscapeBlock, EscapeMaterial } from '../../model/types'
-import { ausmalZeichnung, escapeDataUrl, graphZeichnung, punkteZeichnung, type EscapeZeichnung } from '../escapeSvg'
+import { ausmalZeichnung, escapeDataUrl, graphZeichnung, kreuzzahlZeichnung, punkteZeichnung, schablonenZeichnung, type EscapeZeichnung } from '../escapeSvg'
 import type { PlacedItem } from '../paginate'
 import { isEditMode, isKeyMode, useWs } from '../WsContext'
 import { Feld, FortsetzungsHinweis, useSetter } from './hilfen'
@@ -109,16 +110,117 @@ function materialEinheiten(m: EscapeMaterial, key: boolean): React.JSX.Element[]
         ))}
       </div>
     ]
+  if (m.art === 'labyrinth') {
+    // Felder alphabetisch (= zufällig gegenüber der Kette): Stationen, Sackgassen, Ausgang
+    const felder: { feld: string; el: React.JSX.Element }[] = [
+      ...m.stationen.map((st, i) => ({
+        feld: st.feld ?? String(i + 1),
+        el: (
+          <div className="ws-escape-station" data-escape-station>
+            <div className="ws-escape-station-kopf">Feld {st.feld ?? i + 1}</div>
+            <RichText value={zeige(st.aussage)} editable={false} />
+            <div className="ws-escape-tueren">
+              <span className={key && st.richtig === 'wahr' ? 'ws-escape-tuer ws-escape-tuer-key' : 'ws-escape-tuer'}>
+                wahr ⟨{st.wahr}⟩ → Feld {st.zielWahr ?? '…'}
+              </span>
+              <span className={key && st.richtig === 'falsch' ? 'ws-escape-tuer ws-escape-tuer-key' : 'ws-escape-tuer'}>
+                falsch ⟨{st.falsch}⟩ → Feld {st.zielFalsch ?? '…'}
+              </span>
+            </div>
+          </div>
+        )
+      })),
+      ...(m.sackgassen ?? []).map((sg) => ({
+        feld: sg.feld,
+        el: (
+          <div className="ws-escape-station ws-escape-sackgasse">
+            <div className="ws-escape-station-kopf">Feld {sg.feld}</div>
+            Sackgasse! Zurück zu Feld {sg.zurueck} und noch einmal prüfen.
+          </div>
+        )
+      })),
+      ...(m.ziel
+        ? [
+            {
+              feld: m.ziel,
+              el: (
+                <div className="ws-escape-station ws-escape-ausgang">
+                  <div className="ws-escape-station-kopf">Feld {m.ziel}</div>
+                  AUSGANG – geschafft! Die Zeichen eurer Türen ergeben den Code.
+                </div>
+              )
+            }
+          ]
+        : [])
+    ].sort((a, b) => a.feld.localeCompare(b.feld))
+    return paare(felder).map((reihe, r) => (
+      <div key={`l${r}`} className="ws-escape-reihe" data-unit>
+        {reihe.map((f) => (
+          <div key={f.feld} className="ws-escape-labyrinth-feld">
+            {f.el}
+          </div>
+        ))}
+      </div>
+    ))
+  }
+  if (m.art === 'kreuzzahl')
+    return [
+      <div key="gitter" className="ws-escape-ausmal" data-unit>
+        <Bild z={kreuzzahlZeichnung(m, key)} alt="Kreuzzahlgitter" />
+      </div>
+    ]
+  if (m.art === 'lochschablone')
+    return [
+      <div key="schablone" className="ws-escape-reihe ws-escape-schablone" data-unit>
+        <div>
+          <div className="ws-escape-karte-marke">Zahlenfeld (Kästchen mit euren Ergebnissen ausschneiden)</div>
+          <Bild z={schablonenZeichnung(m, 'zahlen', key)} alt="Zahlenfeld" />
+        </div>
+        <div>
+          <div className="ws-escape-karte-marke">Buchstabenfeld</div>
+          <Bild z={schablonenZeichnung(m, 'buchstaben', key)} alt="Buchstabenfeld" />
+        </div>
+      </div>
+    ]
   return paare(m.karten).map((reihe, r) => (
     <div key={`v${r}`} className="ws-escape-reihe" data-unit>
       {reihe.map((k) => (
-        <div key={k.person} className="ws-escape-info" data-escape-info>
-          <div className="ws-escape-info-kopf">Person {k.person} · nur vorlesen, nicht zeigen</div>
+        <div key={k.person} className="ws-escape-info" data-escape-info data-escape-person={k.person}>
+          <div className="ws-escape-info-kopf">{m.einzel ? `Infokarte ${k.person}` : `Person ${k.person} · nur vorlesen, nicht zeigen`}</div>
           <RichText value={zeige(k.text)} editable={false} />
         </div>
       ))}
     </div>
   ))
+}
+
+/** Qualitätsbericht (Lehrkraftteil): Stufe, Kompetenzen, Anteil direkter Funktionswerte, Bezüge, Prüfungen */
+function BerichtTabelle({ bericht }: { bericht: NonNullable<EscapeBlock['bericht']> }): React.JSX.Element {
+  return (
+    <table className="ws-escape-uebersicht ws-escape-bericht" data-unit data-escape-bericht>
+      <thead>
+        <tr>
+          <th colSpan={3}>
+            Qualitätsprüfung · Stufe {bericht.stufe} · {bericht.kompetenzen.length ? `Kompetenzen ${bericht.kompetenzen.join(', ')} · ` : ''}direkte
+            Funktionswerte {Math.round(bericht.anteilWert * 100)} %
+            {bericht.abhaengigkeiten.length ? ` · Bezüge: ${bericht.abhaengigkeiten.map((a) => `${a.von}→${a.nach} (${a.wert})`).join(', ')}` : ''}
+          </th>
+        </tr>
+      </thead>
+      <tbody>
+        {bericht.pruefungen.map((p, i) => (
+          <tr key={i}>
+            <td>{p.ok ? '✓' : '✗'}</td>
+            <td>
+              {p.name}
+              <div className="ws-escape-form">{p.art === 'hart' ? 'Programmprüfung' : 'Einschätzung'}</div>
+            </td>
+            <td>{p.text}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  )
 }
 
 export function EscapeView({ block, placed }: { block: EscapeBlock; placed?: PlacedItem }): React.JSX.Element | null {
@@ -134,7 +236,9 @@ export function EscapeView({ block, placed }: { block: EscapeBlock; placed?: Pla
     return (
       <div className="ws-block ws-escape-schlossfeld" data-escape-schloss={glied?.nr ?? ''} data-unit>
         <SchlossSymbol />
-        <span className="ws-escape-schloss-text">{glied?.letztes ? 'Abschlusscode – damit öffnet ihr das Schloss:' : 'Code dieses Rätsels:'}</span>
+        <span className="ws-escape-schloss-text">
+          {glied?.letztes ? `Abschlusscode – damit öffnest ${glied.einzel ? 'du' : 'ihr'} das Schloss:` : 'Code dieses Rätsels:'}
+        </span>
         <span className="ws-escape-kaestchen">
           {Array.from({ length: laenge }, (_, i) => (
             <span key={i} className={`ws-escape-kasten ${key ? 'ws-escape-kasten-key' : ''}`}>
@@ -159,7 +263,7 @@ export function EscapeView({ block, placed }: { block: EscapeBlock; placed?: Pla
           {sb && (
             <div className="ws-escape-steckbrief">
               <span>Dauer: {sb.dauer}</span>
-              <span>Gruppen: {sb.gruppe} Lernende</span>
+              <span>{block.einzel ? 'Einzelarbeit' : `Gruppen: ${sb.gruppe} Lernende`}</span>
               <span>Ziel: {sb.ziel}</span>
               {sb.vorkenntnisse && (
                 <span>
@@ -169,7 +273,7 @@ export function EscapeView({ block, placed }: { block: EscapeBlock; placed?: Pla
             </div>
           )}
           <ol className="ws-escape-ablauf">
-            {ESCAPE_ABLAUF.map((a, i) => (
+            {(block.suche ? ESCAPE_ABLAUF_SUCHE : block.einzel ? ESCAPE_ABLAUF_EINZEL : ESCAPE_ABLAUF).map((a, i) => (
               <li key={i}>{a}</li>
             ))}
           </ol>
@@ -179,7 +283,7 @@ export function EscapeView({ block, placed }: { block: EscapeBlock; placed?: Pla
             <tr>
               <th>Nr.</th>
               <th>Rätsel</th>
-              <th>Umschlag-Aufschrift</th>
+              <th>{block.suche ? 'Seite trägt' : 'Umschlag-Aufschrift'}</th>
               <th>Code</th>
               <th>So ergibt sich der Code</th>
             </tr>
@@ -192,7 +296,7 @@ export function EscapeView({ block, placed }: { block: EscapeBlock; placed?: Pla
                   {g.titel}
                   {g.form ? <div className="ws-escape-form">{ESCAPE_FORMEN.find((f) => f.value === g.form)?.label}</div> : null}
                 </td>
-                <td>{g.oeffnetMit ? `CODE ${g.oeffnetMit}` : 'STARTRÄTSEL'}</td>
+                <td>{g.oeffnetMit ? `CODE ${g.oeffnetMit}` : 'START'}</td>
                 <td className="ws-escape-code-key">
                   {g.code || '–'}
                   {g.letztes ? <div className="ws-escape-form">Abschlusscode</div> : null}
@@ -203,6 +307,7 @@ export function EscapeView({ block, placed }: { block: EscapeBlock; placed?: Pla
           </tbody>
         </table>
       )
+      if (block.bericht) einheiten.push(<BerichtTabelle key="bericht" bericht={block.bericht} />)
     }
     einheiten.push(
       <div key="kopf" className="ws-escape-einstieg-kopf" data-unit>
@@ -210,6 +315,17 @@ export function EscapeView({ block, placed }: { block: EscapeBlock; placed?: Pla
         <Feld className="ws-escape-titel" value={block.title} editable={schreiben} placeholder="Titel der Geschichte" onChange={set((d, v) => (d.title = v))} />
       </div>,
       <div key="text" className="ws-escape-geschichte" data-unit>
+        {block.bild && (
+          // Freigestellt: der Text schmiegt sich an die Umrisse (shape-outside am Alphakanal)
+          <img
+            className="ws-escape-szene"
+            src={block.bild}
+            alt=""
+            aria-hidden
+            style={{ shapeOutside: `url("${block.bild}")`, shapeMargin: '2mm' }}
+            data-escape-szene
+          />
+        )}
         <RichText
           value={block.text}
           editable={schreiben}
@@ -223,10 +339,10 @@ export function EscapeView({ block, placed }: { block: EscapeBlock; placed?: Pla
     einheiten.push(
       <div key="leiste" className="ws-escape-leiste" data-unit data-escape-nr={glied?.nr}>
         <span className="ws-escape-marke">
-          <SchlossSymbol /> {glied?.oeffnetMit ? `CODE ${glied.oeffnetMit}` : 'STARTRÄTSEL'}
+          <SchlossSymbol /> {glied?.oeffnetMit ? `CODE ${glied.oeffnetMit}` : glied?.suche ? 'START' : 'STARTRÄTSEL'}
         </span>
         <Feld className="ws-escape-titel" value={block.title} editable={schreiben} placeholder="Titel des Rätsels" onChange={set((d, v) => (d.title = v))} />
-        {glied && <span className="ws-escape-nr">Rätsel {glied.nr}</span>}
+        {glied && (!glied.suche || key) && <span className="ws-escape-nr">Rätsel {glied.nr}</span>}
       </div>,
       <div key="schritte" className="ws-escape-schritte" data-unit>
         <RichText value={block.text} editable={schreiben} placeholder="Schritt 1: …" onChange={set((d, v) => (d.text = v))} />
@@ -255,6 +371,17 @@ export function EscapeView({ block, placed }: { block: EscapeBlock; placed?: Pla
           />
           <span> – </span>
           <Feld value={block.herleitung ?? ''} editable={schreiben} placeholder="So ergibt sich der Code" onChange={set((d, v) => (d.herleitung = v))} />
+          {(block.kompetenzen?.length || block.afb || block.bezuege?.length) && (
+            <div className="ws-escape-form">
+              {[
+                block.afb ? `AFB ${block.afb}` : '',
+                block.kompetenzen?.length ? block.kompetenzen.map((k) => `${k} ${KOMPETENZEN[k] ?? ''}`).join(', ') : '',
+                block.bezuege?.length ? `braucht ${block.bezuege.map((b) => `${b.wert} aus Rätsel ${b.von}`).join(', ')}` : ''
+              ]
+                .filter(Boolean)
+                .join(' · ')}
+            </div>
+          )}
         </div>
       )
   }

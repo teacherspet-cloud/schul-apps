@@ -1117,7 +1117,32 @@ export type WsBlockType = WsBlock['type']
  */
 export type EscapeRolle = 'einstieg' | 'raetsel' | 'schloss' | 'material'
 /** Rätselformen: Etappe 1 (luecken … sortieren), Etappe 2 gezeichnet (domino … verteilt) – abgestimmt 17.12.2026 */
-export type EscapeForm = 'luecken' | 'fehler' | 'tabelle' | 'sortieren' | 'domino' | 'trio' | 'ausmal' | 'punkte' | 'verteilt'
+export type EscapeForm =
+  | 'luecken'
+  | 'fehler'
+  | 'tabelle'
+  | 'sortieren'
+  | 'domino'
+  | 'trio'
+  | 'ausmal'
+  | 'punkte'
+  | 'verteilt'
+  | 'labyrinth'
+  | 'kreuzzahl'
+  | 'lochschablone'
+
+/** Schwierigkeit (Umbau 17.12.2026, fünf Stufen abgestimmt): 1 Grundlagen · 2 Anwendung · 3 Vernetzung · 4 Transfer · 5 Problemlösen */
+export type EscapeStufe = 1 | 2 | 3 | 4 | 5
+
+/** Ergebnis der Qualitätsprüfung (Lehrkraftteil): je Prüfung bestanden/Hinweis, hart (Programm) oder heuristisch */
+export interface EscapeBericht {
+  stufe: EscapeStufe
+  kompetenzen: string[]
+  /** Anteil reiner Funktionswert-Aufgaben an allen Rechenaufgaben (0–1) */
+  anteilWert: number
+  abhaengigkeiten: { von: number; nach: number; wert: string }[]
+  pruefungen: { name: string; ok: boolean; art: 'hart' | 'heuristisch'; text: string }[]
+}
 
 /** Ein Wert im Koordinatenfenster eines Graphen (Graph-Term-Situation) */
 export interface EscapeFenster {
@@ -1153,7 +1178,35 @@ export type EscapeMaterial =
       /** je Ziffer ein Feld; Punkte in Feldkoordinaten (0–2 breit, 0–4 hoch, y nach unten); `nr` = Platz in der Reihenfolge (0 = Ablenker) */
       felder: { punkte: { x: number; y: number; wert: string; nr: number }[] }[]
     }
-  | { art: 'verteilt'; karten: { person: string; text: string }[] }
+  | { art: 'verteilt'; karten: { person: string; text: string }[]; einzel?: boolean }
+  | {
+      art: 'labyrinth'
+      /**
+       * Stationen der Reihe nach; je Station eine Aussage und zwei Türen (wahr/falsch) mit Zeichen; `richtig` = Tür zur
+       * nächsten Station. Auf dem Blatt stehen die Felder gemischt unter Buchstaben (`feld`); jede Tür nennt nur das Feld,
+       * zu dem sie führt (`zielWahr`/`zielFalsch`) – ob dort die nächste Station oder eine Sackgasse wartet, sieht man erst dort.
+       */
+      stationen: { aussage: string; wahr: string; falsch: string; richtig: 'wahr' | 'falsch'; feld?: string; zielWahr?: string; zielFalsch?: string }[]
+      /** Sackgassen-Felder (Buchstabe, Station, zu der man zurück muss) und das Zielfeld */
+      sackgassen?: { feld: string; zurueck: string }[]
+      ziel?: string
+    }
+  | {
+      art: 'kreuzzahl'
+      zeilen: number
+      spalten: number
+      /** Zellen mit Ziffer (Lösung), Nummer am Anfang eines Eintrags, markiert = gehört zum Code */
+      zellen: { r: number; c: number; ziffer: string; nr?: number; markiert?: boolean }[]
+      eintraege: { nr: number; richtung: 'waagerecht' | 'senkrecht'; text: string }[]
+    }
+  | {
+      art: 'lochschablone'
+      groesse: number
+      /** Zahlenfeld (Zeilen × Spalten = groesse²) und Buchstabenfeld gleicher Lage; `loch` = richtige Ergebnisse */
+      zahlen: string[]
+      buchstaben: string[]
+      loch: boolean[]
+    }
 
 export interface EscapeBlock extends BaseBlock {
   type: 'escape'
@@ -1173,6 +1226,24 @@ export interface EscapeBlock extends BaseBlock {
   steckbrief?: { dauer: string; gruppe: string; vorkenntnisse: string; ziel: string }
   /** material: gezeichnetes Material des Rätsels (Etappe 2) */
   material?: EscapeMaterial
+  /** einstieg: Einzelarbeit (Ansprache „du", Ablauf für Einzelne) */
+  einzel?: boolean
+  /** einstieg: Szenenbild zur Geschichte (Bild-KI, data:-URL oder Medienpfad); der Text umfließt es */
+  bild?: string
+  /** einstieg: Ergebnis der Qualitätsprüfung (Lehrkraftteil) */
+  bericht?: EscapeBericht
+  /** einstieg: Suchmodus – alle Rätselseiten gemischt, ohne Nummern, gekennzeichnet nur durch den Zugangscode */
+  suche?: boolean
+  /** raetsel: Platz in der Codekette (ab 1) – im Suchmodus stehen die Rätsel gemischt */
+  kettenNr?: number
+  /** raetsel: geprüfte Kompetenzen (K01–K08) und Anforderungsbereich */
+  kompetenzen?: string[]
+  afb?: 'I' | 'II' | 'III'
+  /** raetsel: Bezüge auf frühere Rätsel (Nummer in der Kette und genutzter Wert) */
+  bezuege?: { von: number; wert: string }[]
+  /** einstieg: Antwort der KI und Saat – für „Rätsel neu erzeugen" (die Prüfung über die ganze Kette läuft erneut) */
+  roh?: unknown
+  seed?: number
 }
 
 /** Einstellungen eines Escape Rooms (Schritt 1) */
@@ -1183,6 +1254,16 @@ export interface EscapeSetup {
   geschichte: string
   /** Gruppengröße, z. B. „2–4" */
   gruppe: string
+  /** Einzelarbeit statt Gruppen (17.12.2026): Ansprache „du", verteiltes Wissen ohne Vorlesen, Ablauf für Einzelne */
+  einzel?: boolean
+  /** Schwierigkeit 1–5 (Standard 3 Vernetzung) */
+  stufe?: EscapeStufe
+  /** Ausgabe auf Papier: Umschläge (Standard) oder Suchmodus (alle Seiten gemischt) */
+  ausgabe?: 'umschlag' | 'suche'
+  /** Szenenbild zur Geschichte (Standard an) */
+  bild?: boolean
+  /** Logarithmen als Vorkenntnis freigegeben (sonst müssen Zeitpunkte durch Probieren/Tabellen lösbar sein) */
+  logarithmus?: boolean
 }
 
 /** Einstellungen eines Diktatblatts (Schritt 1) – Vor- und Nachbereitung nur, wenn die Lehrkraft sie wählt */

@@ -34,7 +34,7 @@ import { buildWorksheetHtml } from './render/printHtml'
 import { useArbeitsblatt } from './store'
 import { messeSeiten } from './render/seitenMessen'
 import { taskNumbersFor } from './render/SheetPages'
-import { escapeFreigabeDaten, escapeStufenHtml, istEscapeBlatt } from './generation/escapeFreigabe'
+import { escapeFreigabeDaten, escapeKettenfolge, escapeStufenHtml, istEscapeBlatt } from './generation/escapeFreigabe'
 import { aufgabenSchluessel } from './blattSchluessel'
 import FreigabePlanen, { GeplantMarke, planGeaendert, planKnopf, planKoerper, planMeldung, planStart, type PlanWahl } from '../../shared/components/FreigabePlanen'
 import { gruppenAuswahl } from '../../shared/lerngruppenWahl'
@@ -234,6 +234,8 @@ export function BlattFreigabeDialog({
   const [loesungZeigen, setLoesungZeigen] = useState(true)
   // Schrittweise Freischaltung und Merkkästen am Ende (05.10.2026)
   const [schrittweise, setSchrittweise] = useState(false)
+  // Escape Room (Etappe 6): Gruppen arbeiten live zusammen – jede Person am eigenen Gerät, gemeinsamer Stand
+  const [escGruppen, setEscGruppen] = useState(false)
   const [merkAmEnde, setMerkAmEnde] = useState(false)
   const mitAufgabenFeedback = schrittweise || merkAmEnde || (feedback && aufgabenFeedback)
   const runden = rundenWahl ?? (mitAufgabenFeedback ? 1 : 2)
@@ -283,13 +285,17 @@ export function BlattFreigabeDialog({
             sheets: aktuell.sheets.map((s) => ({ ...s, blocks: s.blocks.map((b) => (b.type === 'diktat' && toene.has(b.id) ? { ...b, ton: toene.get(b.id)! } : b)) }))
           }))
       }
+      // Escape Room im Suchmodus: online in Kettenreihenfolge (das Schloss gibt die Rätsel nacheinander frei)
+      quelle = escapeKettenfolge(quelle, sheet.id)
+      const blatt = quelle.sheets.find((x) => x.id === sheet.id) ?? sheet
       // Fassung mit Korrekturrand nach Wahl; weicht sie vom Original ab oder fehlt die Messung, neu messen (wie im Editor)
       const fassung = korrekturrand === Boolean(quelle.meta.correctionMargin) ? quelle : { ...quelle, meta: { ...quelle.meta, correctionMargin: korrekturrand } }
       const plaene = fassung === ws && layouts.size ? layouts : await messeSeiten(fassung, logo, schoolName)
       // Schülerfassung: nur dieses Blatt, OHNE Lösungsteil
       const html0 = buildWorksheetHtml(fassung, plaene, { sheetIds: [sheet.id], includeKey: false }, logo, schoolName)
       // Escape Room (17.12.2026): Rätsel nacheinander – Stufen im Blatt, Codes und Tipps nur auf dem Server
-      const escape = istEscapeBlatt(sheet) ? escapeFreigabeDaten(sheet) : null
+      const escape0 = istEscapeBlatt(blatt) ? escapeFreigabeDaten(blatt) : null
+      const escape = escape0 && !escape0.einzel && escGruppen ? { ...escape0, gruppen: true } : escape0
       if (istEscapeBlatt(sheet) && !escape) throw new Error('Mindestens ein Rätsel hat noch keinen Code – bitte im Editor ergänzen.')
       const html = escape ? escapeStufenHtml(html0) : html0
       const loesung = loesungZeigen
@@ -299,7 +305,7 @@ export function BlattFreigabeDialog({
         titel,
         html,
         // Escape Room: Hilfekarten gibt es am Schloss, nicht an der Aufgabe
-        aufgaben: escape ? blattAufgaben(sheet).map(({ hilfekarten: _h, ...a }) => a) : blattAufgaben(sheet),
+        aufgaben: escape ? blattAufgaben(blatt).map(({ hilfekarten: _h, ...a }) => a) : blattAufgaben(sheet),
         ...(escape ? { escape } : {}),
         rueckmeldung: blattRueckmeldung(ws, sheet, titel),
         fach: ws.meta.subjectLabel,
@@ -481,6 +487,15 @@ export function BlattFreigabeDialog({
           onChange={(e) => setKorrekturrand(e.currentTarget.checked)}
           data-freigabe-korrekturrand
         />
+        {sheet && istEscapeBlatt(sheet) && !escapeFreigabeDaten(sheet)?.einzel && (
+          <Checkbox
+            label="Gruppen arbeiten live zusammen"
+            description="Jede Person am eigenen Gerät: Die Gruppe teilt den Stand, jede bearbeitet eigene Aufgaben, geöffnet wird erst, wenn alle denselben Code bestätigen. Gruppen bilden die Lernenden selbst per Code – oder du teilst sie unter „Freigegebene Blätter“ ein."
+            checked={escGruppen}
+            onChange={(e) => setEscGruppen(e.currentTarget.checked)}
+            data-freigabe-escape-gruppen
+          />
+        )}
         <Checkbox
           label="Aufgaben schrittweise freischalten"
           description="Die nächste Aufgabe erscheint erst, wenn die vorige mindestens teilweise treffend gelöst ist (KI-Feedback je Aufgabe oder Freischaltung durch die Lehrkraft). Links neben jeder Aufgabe steht eine Ampel."

@@ -965,16 +965,20 @@ export default function TopicStep(): React.JSX.Element {
                       <NurExperte>
                         <SeitenWahl meta={meta} patch={patch} />
                       </NurExperte>
-                      <ZahlFeld
-                        label="Bearbeitungszeit (Min.)"
-                        min={5}
-                        max={180}
-                        step={5}
-                        value={meta.minutes}
-                        onChange={(v) => patch({ minutes: Number(v) || 45 })}
-                      />
-                      <NurExperte geaendert={Boolean(aufgabenSpanne(meta)) && `${spanneText(aufgabenSpanne(meta)!)} Aufgaben`}>
+                      {/* Escape Room (17.12.2026, Wunsch der Lehrkraft): Dauer und Aufgabenzahl ergeben sich aus den Rätseln */}
+                      {!istEscapeBlatt(meta) && (
+                        <ZahlFeld
+                          label="Bearbeitungszeit (Min.)"
+                          min={5}
+                          max={180}
+                          step={5}
+                          value={meta.minutes}
+                          onChange={(v) => patch({ minutes: Number(v) || 45 })}
+                        />
+                      )}
+                      <NurExperte geaendert={!istEscapeBlatt(meta) && Boolean(aufgabenSpanne(meta)) && `${spanneText(aufgabenSpanne(meta)!)} Aufgaben`}>
                         {/* Leer lassen heißt „Richtwert des Altersbands" – eine Zahl gilt genau, eine Spanne („5–10") als Rahmen (18.11.2026). */}
+                        {!istEscapeBlatt(meta) && (
                         <SpannenFeld
                           label="Zahl der Aufgaben"
                           description={
@@ -990,6 +994,7 @@ export default function TopicStep(): React.JSX.Element {
                           wert={aufgabenSpanne(meta)}
                           onChange={(s) => patch(aufgabenFelder(s))}
                         />
+                        )}
                       </NurExperte>
                       <NurExperte geaendert={Boolean(fragenSpanne(meta)) && `${spanneText(fragenSpanne(meta)!)} Fragen`}>
                         {(meta.skillFocus === 'listening' || meta.skillFocus === 'reading') && (

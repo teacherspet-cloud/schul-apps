@@ -96,6 +96,8 @@ export type SchrittInhalt =
       merkAmEnde?: boolean
       /** Lösungsblatt – sehen die Lernenden erst nach dem ersten Einreichen (03.10.2026) */
       loesung?: string
+      /** Escape Room (17.12.2026): Codes, Tipps und Aufgaben je Rätsel – nur für den Server (shared/escapeDigital.ts) */
+      escape?: unknown
       /**
        * Auswahl für diesen Schritt (05.10.2026): Bausteine/Teilaufgaben (Schlüssel `blockId` bzw.
        * `blockId/teilId`) freiwillig oder ausgeblendet – das Original bleibt unverändert.

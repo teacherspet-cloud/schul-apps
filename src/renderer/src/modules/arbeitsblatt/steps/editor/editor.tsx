@@ -8,7 +8,7 @@ import LmsExport from '../../../../shared/export/lms/LmsExport'
 import RueckmeldungKnopf from '../../../rueckmeldung/RueckmeldungKnopf'
 import BlattFreigabeKnopf from '../../BlattFreigabeKnopf'
 import SchuelerVorschauKnopf from '../../SchuelerVorschauKnopf'
-import { rasterAuftrag } from '../../auftraege'
+import { escapeRaetselAuftrag, rasterAuftrag } from '../../auftraege'
 import { StundenverlaufPanel } from '../StundenverlaufPanel'
 import BlattLeveln from '../BlattLeveln'
 import LevelnMenue from '../LevelnMenue'
@@ -343,8 +343,11 @@ function EditorInhalt(): React.JSX.Element {
 
   /** Ersetzt den Baustein durch einen neuen Entwurf; der bisherige Stand bleibt abrufbar. */
   const reviseBlock = (block: WsBlock, instruction = '', art: WunschArt = 'ueberarbeiten'): void =>
-    // Hörtext (01.10.2026): Das Skript ändert sich, die Aufgaben dazu ziehen mit – ein Rückgängig-Schritt
-    block.type === 'audio'
+    // Escape Room (17.12.2026): ein Rätsel neu – mit Prüfung der ganzen Kette (generation/escapeBlatt.ts)
+    block.type === 'escape' && block.rolle === 'raetsel'
+      ? escapeRaetselAuftrag(ws, docId, sheet.id, block.id, profile, instruction)
+      : // Hörtext (01.10.2026): Das Skript ändert sich, die Aufgaben dazu ziehen mit – ein Rückgängig-Schritt
+      block.type === 'audio'
       ? hoertextWunschAuftrag(ws, docId, block.id, art, instruction, profile)
       : // Folgekette (26.11.2026): Aufgaben und Hilfen, die darauf aufbauen, ziehen automatisch mit
         bausteinMitFolgeAuftrag(

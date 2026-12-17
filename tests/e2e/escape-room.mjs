@@ -43,7 +43,18 @@ try {
   await page.locator('[data-escape-schalter] label', { hasText: 'Escape Room' }).click()
   await page.waitForTimeout(600)
   pruefe((await page.locator('[data-escape-karte]').count()) === 1, 'Escape Room gewählt: Einstellkarte erscheint')
-  pruefe((await page.locator('[data-escape-form]').count()) === 9, 'neun Rätselformen zur Wahl (zwei Reihen)')
+  pruefe((await page.locator('[data-escape-form]').count()) === 12, 'zwölf Rätselformen zur Wahl (zwei Reihen, mit Labyrinth, Kreuzzahl, Lochschablone)')
+  // Umbau 17.12.2026: Schwierigkeit (5 Stufen), Ausgabe, Bild; Zeit und Aufgabenzahl ergeben sich aus den Rätseln
+  pruefe((await page.locator('[data-escape-stufe] label').count()) === 5, 'fünf Schwierigkeitsstufen')
+  pruefe(
+    (await page.locator('[data-escape-ausgabe]').count()) === 1 && (await page.locator('[data-escape-bild]').count()) === 1,
+    'Ausgabe (Umschläge/Suchmodus) und Bild-Schalter'
+  )
+  pruefe((await page.getByText('Bearbeitungszeit (Min.)').count()) === 0, 'kein Feld „Bearbeitungszeit" beim Escape Room')
+  await page.locator('[data-escape-arbeitsform] label', { hasText: 'Einzelarbeit' }).click()
+  await page.waitForTimeout(300)
+  pruefe((await page.getByText('Gruppengröße').count()) === 0, 'Einzelarbeit: keine Gruppengröße')
+  await page.locator('[data-escape-arbeitsform] label', { hasText: 'Gruppen' }).click()
   pruefe(
     (await page.locator('[data-escape-erstellen]').count()) === 1 && (await page.locator('[data-direkt-erstellen]').count()) === 0,
     'Knopf „Escape Room erstellen" statt Gliederung/Arbeitsblatt'

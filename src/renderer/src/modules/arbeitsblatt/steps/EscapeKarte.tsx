@@ -1,6 +1,8 @@
-import { Chip, Group, Paper, Select, Stack, Text, TextInput } from '@mantine/core'
+import { Chip, Group, Paper, SegmentedControl, Select, Stack, Switch, Text, TextInput } from '@mantine/core'
+import { NurExperte } from '../../../shared/components/NurExperte'
 import { ESCAPE_FORMEN, escapeDauer, escapeReihenfolge } from '../didactics/escape'
-import type { EscapeForm, EscapeSetup } from '../model/types'
+import { ESCAPE_STUFEN, stufeVon } from '../didactics/escapeQualitaet'
+import type { EscapeForm, EscapeSetup, EscapeStufe } from '../model/types'
 
 /**
  * Einstellungen eines Escape Rooms (17.12.2026, abgestimmt): Rätselformen (Mehrfachauswahl; die App ordnet so, dass das
@@ -8,8 +10,8 @@ import type { EscapeForm, EscapeSetup } from '../model/types'
  */
 /** Zwei Reihen (Etappe 2, 17.12.2026): Rätsel zum Rechnen und Schreiben, Rätsel mit Karten und Bildern (zum Ausschneiden) */
 const GRUPPEN: { titel: string; formen: EscapeForm[] }[] = [
-  { titel: 'Rechnen & Schreiben', formen: ['tabelle', 'fehler', 'sortieren', 'luecken'] },
-  { titel: 'Legen & Zeichnen', formen: ['domino', 'trio', 'ausmal', 'punkte', 'verteilt'] }
+  { titel: 'Rechnen & Schreiben', formen: ['tabelle', 'fehler', 'sortieren', 'luecken', 'labyrinth', 'kreuzzahl'] },
+  { titel: 'Legen & Zeichnen', formen: ['domino', 'trio', 'ausmal', 'punkte', 'verteilt', 'lochschablone'] }
 ]
 
 export default function EscapeKarte({ setup, onChange }: { setup: EscapeSetup; onChange: (s: EscapeSetup) => void }): React.JSX.Element {
@@ -21,9 +23,29 @@ export default function EscapeKarte({ setup, onChange }: { setup: EscapeSetup; o
     <Paper withBorder p="md" radius="md" data-escape-karte>
       <Stack gap="sm">
         <Text size="sm" c="dimmed">
-          Eine Rätselkette für Gruppen: Jedes Rätsel ergibt einen Code, das nächste Blatt trägt diesen Code als Überschrift und wird erst gegen den richtigen
-          Code ausgegeben. Die App rechnet alle Codes nach und legt die Hinweise für die Lehrkraft, die Codeübersicht und gestufte Hilfekarten an.
+          Eine Rätselkette: Jedes Rätsel ergibt einen Code, das nächste Blatt trägt diesen Code als Überschrift und wird erst gegen den richtigen Code
+          ausgegeben. Die App rechnet alle Codes nach und legt die Hinweise für die Lehrkraft, die Codeübersicht und gestufte Hilfekarten an. Dauer und Zahl der
+          Aufgaben ergeben sich aus den Rätseln.
         </Text>
+        <div>
+          <Text size="sm" fw={600} mb={4}>
+            Arbeitsform
+          </Text>
+          <SegmentedControl
+            data={[
+              { value: 'gruppe', label: 'Gruppen' },
+              { value: 'einzel', label: 'Einzelarbeit' }
+            ]}
+            value={setup.einzel ? 'einzel' : 'gruppe'}
+            onChange={(v) => set({ einzel: v === 'einzel' ? true : undefined })}
+            data-escape-arbeitsform
+          />
+          <Text size="xs" c="dimmed" mt={4}>
+            {setup.einzel
+              ? 'Die Texte wenden sich an eine einzelne Person; beim verteilten Wissen liegen alle Infokarten vor.'
+              : 'Die Gruppe löst die Rätsel gemeinsam; beim verteilten Wissen hat jede Person eine eigene Infokarte.'}
+          </Text>
+        </div>
         <div>
           <Text size="sm" fw={600}>
             Rätselformen (mehrere möglich)
@@ -50,7 +72,7 @@ export default function EscapeKarte({ setup, onChange }: { setup: EscapeSetup; o
           </Chip.Group>
           <Text size="xs" c={nurWort ? 'orange' : 'dimmed'} mt={6} data-escape-reihe>
             {nurWort ? 'Ein Rätsel mit Zahlencode kommt dazu (Abschlusscode). ' : ''}
-            Reihenfolge: {reihe.map((f, i) => `${i + 1}. ${label(f)}`).join(' → ')} · Dauer: {escapeDauer(reihe.length)}
+            Reihenfolge: {reihe.map((f, i) => `${i + 1}. ${label(f)}`).join(' → ')} · Dauer: {escapeDauer(reihe, setup.stufe)}
           </Text>
           {reihe.length > 5 && (
             <Text size="xs" c="orange" data-escape-lang>
@@ -58,6 +80,60 @@ export default function EscapeKarte({ setup, onChange }: { setup: EscapeSetup; o
             </Text>
           )}
         </div>
+        <div>
+          <Text size="sm" fw={600} mb={4}>
+            Schwierigkeit
+          </Text>
+          <SegmentedControl
+            fullWidth
+            data={ESCAPE_STUFEN.map((x) => ({ value: String(x.wert), label: `${x.wert} ${x.name}` }))}
+            value={String(stufeVon(setup.stufe))}
+            onChange={(v) => set({ stufe: Number(v) as EscapeStufe })}
+            data-escape-stufe
+          />
+          <Text size="xs" c="dimmed" mt={4}>
+            {ESCAPE_STUFEN.find((x) => x.wert === stufeVon(setup.stufe))?.beschreibung} Die Klassenstufe bestimmt den Stoff, die Schwierigkeit die Denkleistung.
+          </Text>
+        </div>
+        <Group grow align="start">
+          <div>
+            <Text size="sm" fw={600} mb={4}>
+              Ausgabe auf Papier
+            </Text>
+            <SegmentedControl
+              data={[
+                { value: 'umschlag', label: 'Umschläge' },
+                { value: 'suche', label: 'Suchmodus' }
+              ]}
+              value={setup.ausgabe ?? 'umschlag'}
+              onChange={(v) => set({ ausgabe: v === 'suche' ? 'suche' : undefined })}
+              data-escape-ausgabe
+            />
+            <Text size="xs" c="dimmed" mt={4}>
+              {setup.ausgabe === 'suche'
+                ? 'Alle Rätselseiten liegen gemischt aus, ohne Nummern; jede trägt den Code, der sie öffnet.'
+                : 'Jedes Rätsel in einem eigenen Umschlag, beschriftet mit dem Code, der ihn öffnet.'}
+            </Text>
+          </div>
+          <Stack gap={6} pt={4}>
+            <Switch
+              label="Bild zur Geschichte"
+              description="Die Bild-KI zeichnet eine Szene, die der Einstiegstext umfließt."
+              checked={setup.bild !== false}
+              onChange={(e) => set({ bild: e.currentTarget.checked ? undefined : false })}
+              data-escape-bild
+            />
+            <NurExperte geaendert={setup.logarithmus ? 'Logarithmen bekannt' : false}>
+              <Switch
+                label="Logarithmen sind bekannt"
+                description="Sonst müssen Zeitpunkte durch Probieren oder eine Tabelle lösbar sein."
+                checked={Boolean(setup.logarithmus)}
+                onChange={(e) => set({ logarithmus: e.currentTarget.checked || undefined })}
+                data-escape-log
+              />
+            </NurExperte>
+          </Stack>
+        </Group>
         <Group grow align="start">
           <TextInput
             label="Geschichte (optional)"
@@ -67,13 +143,15 @@ export default function EscapeKarte({ setup, onChange }: { setup: EscapeSetup; o
             onChange={(e) => set({ geschichte: e.currentTarget.value })}
             data-escape-geschichte
           />
-          <Select
-            label="Gruppengröße"
-            data={['2–3', '2–4', '3–4', '3–5']}
-            value={setup.gruppe}
-            onChange={(v) => v && set({ gruppe: v })}
-            allowDeselect={false}
-          />
+          {!setup.einzel && (
+            <Select
+              label="Gruppengröße"
+              data={['2–3', '2–4', '3–4', '3–5']}
+              value={setup.gruppe}
+              onChange={(v) => v && set({ gruppe: v })}
+              allowDeselect={false}
+            />
+          )}
         </Group>
       </Stack>
     </Paper>

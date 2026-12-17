@@ -1,0 +1,484 @@
+import { describe, expect, it, vi } from 'vitest'
+
+// Der Systemauftrag braucht das volle Lernprofil – für „Rätsel neu erzeugen" mit Attrappe genügt ein leerer
+vi.mock('../src/renderer/src/modules/arbeitsblatt/generation/prompts', async (orig) => ({ ...(await orig<object>()), systemPrompt: () => '' }))
+import {
+  escapeBloecke,
+  escapeKette,
+  lueckenKollision,
+  type EscapeAntwort,
+  type EscapeRaetselAntwort
+} from '../src/renderer/src/modules/arbeitsblatt/didactics/escape'
+import { alsDu } from '../src/renderer/src/modules/arbeitsblatt/didactics/escapeBasis'
+import {
+  baueKreuzzahl,
+  baueLabyrinth,
+  baueLochschablone,
+  kreuzGitter,
+  kreuzKette,
+  kreuzLage,
+  labyrinthGraph,
+  labyrinthWege
+} from '../src/renderer/src/modules/arbeitsblatt/didactics/escapeNeu'
+import {
+  artPasst,
+  escapeMinuten,
+  geschichteProbleme,
+  wiederholungen,
+  wortZuNah,
+  type RechenItem
+} from '../src/renderer/src/modules/arbeitsblatt/didactics/escapeQualitaet'
+import { createRng } from '../src/renderer/src/modules/vokabeltest/model/random'
+import type { EscapeBlock, EscapeSetup, TaskBlock, WorksheetMeta } from '../src/renderer/src/modules/arbeitsblatt/model/types'
+
+/**
+ * Umbau des Escape-Room-Generators (17.12.2026): Stufen, Umkehraufgaben, Bezüge zwischen Rätseln, positionsabhängiger
+ * Lückencode, Berichtigung in der Fehlersuche, neue Formen (Labyrinth, Kreuzzahl, Lochschablone), Suchmodus, Bericht.
+ */
+const meta = {
+  grade: 10,
+  sheetType: 'uebung',
+  schoolTypeName: 'Gymnasium',
+  topic: 'Exponentielles Wachstum',
+  subjectId: 'mathematik'
+} as unknown as WorksheetMeta
+
+const leer: EscapeRaetselAntwort = { form: 'tabelle', titel: '', einleitung: '', tipp1: 'a', tipp2: 'b', tipp3: 'c' }
+
+const tabelle: EscapeRaetselAntwort = {
+  ...leer,
+  form: 'tabelle',
+  titel: 'Die Petrischalen',
+  einleitung: 'Die Messprotokolle sind lückenhaft.',
+  teile: [
+    {
+      situation: 'Eine Bakterienkultur, stündlich gemessen.',
+      term: '50 · 2^x',
+      xName: 'Zeit x in h',
+      yName: 'Bakterien',
+      xWerte: ['0', '1', '2', '3', '4', '5', '6']
+    },
+    { situation: 'Hefezellen in einer Nährlösung.', term: '64 · 1,5^x', xName: 'Zeit x in h', yName: 'Anzahl', xWerte: ['0', '1', '2', '3', '4', '5', '6'] },
+    { situation: 'Ein Wirkstoff wird abgebaut.', term: '6400 · 0,5^x', xName: 'Zeit x in Tagen', yName: 'Menge in mg', xWerte: ['0', '1', '2', '3', '4', '5'] }
+  ]
+}
+
+const fehler: EscapeRaetselAntwort = {
+  ...leer,
+  form: 'fehler',
+  titel: 'Die falschen Notizen',
+  teile: [
+    {
+      aufgabe: 'Ein Bestand von 200 wächst um 50 % je Stunde. Wie groß ist er nach 3 Stunden?',
+      zeilen: [
+        { text: 'Anfangswert: 200', rechnung: '', ergebnis: '' },
+        { text: 'Faktor: 1,05', rechnung: '', ergebnis: '' },
+        { text: '200 · 1,05³ ≈ 231,5', rechnung: '200 · 1,05^3', ergebnis: '231,5' }
+      ],
+      fehlerZeile: '2',
+      erklaerung: '50 % sind der Faktor 1,5.',
+      korrektur: '200 · 1,5^3'
+    },
+    {
+      aufgabe: 'Ein Kapital von 1000 € wird 2 Jahre mit 10 % verzinst.',
+      zeilen: [
+        { text: 'Faktor: 1,1', rechnung: '', ergebnis: '' },
+        { text: '1000 · 1,1 · 2 = 2200', rechnung: '1000 · 1,1 · 2', ergebnis: '2200' },
+        { text: 'Nach 2 Jahren: 2200 €', rechnung: '', ergebnis: '' }
+      ],
+      fehlerZeile: '2',
+      erklaerung: 'Hoch 2 statt mal 2.',
+      korrektur: '1000 · 1,1^2'
+    },
+    {
+      aufgabe: 'Ein Stoff von 800 mg halbiert sich täglich. Wie viel ist nach 4 Tagen übrig?',
+      zeilen: [
+        { text: 'Faktor: 0,5', rechnung: '', ergebnis: '' },
+        { text: '800 · 0,5³ = 100', rechnung: '800 · 0,5^3', ergebnis: '100' },
+        { text: 'Nach 4 Tagen: 100 mg', rechnung: '', ergebnis: '' }
+      ],
+      fehlerZeile: '2',
+      erklaerung: 'Hochzahl 4, nicht 3.',
+      korrektur: '800 · 0,5^4'
+    }
+  ]
+}
+
+const sortieren: EscapeRaetselAntwort = {
+  ...leer,
+  form: 'sortieren',
+  titel: 'Die Laborkarten',
+  loesungswort: 'PINSEL',
+  karten: [
+    { text: 'Eine Kultur mit 80 Zellen wächst mit dem Faktor 2 je Stunde. Nach wie vielen Stunden sind es 2560?', rechnung: '5', art: 'zeit', bezug: '' },
+    { text: 'Nach 3 Tagen sind es 1350 Sporen, Faktor 1,5 je Tag. Wie viele waren es zu Beginn?', rechnung: '1350 / 1,5^3', art: 'anfang', bezug: '' },
+    { text: 'Ein Guthaben wächst in 2 Jahren von 2500 € auf 2704 €. Um wie viel Prozent je Jahr?', rechnung: '4', art: 'prozent', bezug: '' },
+    { text: 'Ein Bestand wächst in 2 Wochen von 300 auf 1200. Wie groß ist der Wachstumsfaktor je Woche?', rechnung: '2', art: 'faktor', bezug: '' },
+    {
+      text: 'Nehmt Startwert und Faktor der Hefezellen aus Rätsel 1. Wie viele Zellen sind es nach 4 Stunden?',
+      rechnung: '64 · 1,5^4',
+      art: 'wert',
+      bezug: '1'
+    },
+    {
+      text: 'Angebot A: 1000 € wachsen 2 Jahre mit dem Faktor 1,2. Angebot B: 1000 € plus 2 · 200 €. Um wie viel Euro ist A besser?',
+      rechnung: '1000 · 1,2^2 - (1000 + 2 · 200)',
+      art: 'vergleich',
+      bezug: ''
+    }
+  ]
+}
+
+const labyrinth: EscapeRaetselAntwort = {
+  ...leer,
+  form: 'labyrinth',
+  titel: 'Der Lüftungsschacht',
+  aussagen: [
+    { text: 'Bei einer Abnahme um 20 % je Jahr ist der Faktor 0,8.', wahr: 'wahr', rechnung: '', behauptet: '', art: 'sonstiges' },
+    { text: '500 · 1,1² = 600', wahr: 'falsch', rechnung: '500 · 1,1^2', behauptet: '600', art: 'vergleich' },
+    { text: '300 · 2³ = 2400', wahr: 'wahr', rechnung: '300 · 2^3', behauptet: '2400', art: 'vergleich' },
+    {
+      text: 'Bei 5 % Zunahme je Jahr verdoppelt sich ein Betrag in 10 Jahren genau (1,05^10 = 2).',
+      wahr: 'falsch',
+      rechnung: '1,05^10',
+      behauptet: '2',
+      art: 'vergleich'
+    },
+    { text: 'Ein Faktor von 1,25 bedeutet 25 % Zunahme.', wahr: 'wahr', rechnung: '', behauptet: '', art: 'sonstiges' }
+  ]
+}
+
+const luecken: EscapeRaetselAntwort = {
+  ...leer,
+  form: 'luecken',
+  titel: 'Der Merkzettel',
+  saetze: [
+    'Der Bestand wird je Zeitschritt mit dem [[Wachstumsfaktor]] multipliziert.',
+    'Ist der Faktor kleiner als 1, spricht man von [[Abnahme]].',
+    'Die Zeit bis zur Verdopplung heißt [[Verdopplungszeit]].',
+    'Der Wert bei x = 0 ist der [[Anfangswert]].'
+  ],
+  ablenker: ['Steigung', 'Achsenabschnitt']
+}
+
+const antwort: EscapeAntwort = {
+  titel: 'Ausbruch aus dem Labor',
+  geschichte: {
+    titel: 'Im Labor eingeschlossen',
+    text: 'Die Tür fällt ins Schloss. Jedes gelöste Rätsel liefert einen Code, der das nächste Rätsel öffnet. Beginnt mit dem ersten Rätsel.'
+  },
+  vorkenntnisse: 'Exponentialfunktionen',
+  raetsel: [tabelle, fehler, sortieren, labyrinth, luecken]
+}
+const setup: EscapeSetup = { formen: ['tabelle', 'fehler', 'sortieren', 'labyrinth', 'luecken'], geschichte: '', gruppe: '2–4', stufe: 3 }
+
+describe('Stufe 3: Umkehraufgaben, Bezüge, Berichtigung', () => {
+  const g = escapeBloecke(meta, setup, antwort, 11)
+  const { glieder } = escapeKette(g.bloecke)
+  it('baut ohne Befund und mit Bericht', () => {
+    expect(g.probleme, g.probleme.join('\n')).toEqual([])
+    const einstieg = g.bloecke[0] as EscapeBlock
+    expect(einstieg.bericht?.stufe).toBe(3)
+    expect(einstieg.bericht?.abhaengigkeiten).toEqual([{ von: 1, nach: 3, wert: '64, 1,5' }])
+    expect(einstieg.bericht?.anteilWert).toBeLessThanOrEqual(0.4)
+    expect(einstieg.bericht?.pruefungen.every((p) => p.art === 'heuristisch' || p.ok)).toBe(true)
+  })
+  it('Fehlersuche: Code = Fehlerzeilen 1 und 2, dann das berichtigte Ergebnis von Lösung 3', () => {
+    expect(glieder[1].code).toBe('2250')
+  })
+  it('Rätsel mit Bezug trägt den Wert, Hilfekarte nennt ihn (keine Sackgasse)', () => {
+    const kopf = g.bloecke.find((b): b is EscapeBlock => b.type === 'escape' && b.form === 'sortieren')!
+    expect(kopf.bezuege).toEqual([{ von: 1, wert: '64, 1,5' }])
+    const hilfe = g.bloecke.find((b) => b.type === 'scaffold' && b.title.includes('Laborkarten'))
+    expect(JSON.stringify(hilfe)).toContain('Aus Rätsel 1 braucht ihr 64 bzw. 1,5')
+  })
+  it('meldet: Faktor in der Situation, fehlende Berichtigung, Bezug ohne Quelle, falsche Umkehrart', () => {
+    const kaputt: EscapeAntwort = {
+      ...antwort,
+      raetsel: [
+        { ...tabelle, teile: tabelle.teile!.map((t, i) => (i === 0 ? { ...t, situation: 'Bakterien verdoppeln sich, Faktor 2 je Stunde.' } : t)) },
+        { ...fehler, teile: fehler.teile!.map((t, i) => (i === 2 ? { ...t, korrektur: '' } : t)) },
+        {
+          ...sortieren,
+          karten: sortieren.karten!.map((k, i) =>
+            i === 4 ? { ...k, rechnung: '77 · 1,5^4' } : i === 1 ? { ...k, text: 'Wie viele Sporen waren es zu Beginn?' } : k
+          )
+        },
+        labyrinth,
+        luecken
+      ]
+    }
+    const p = escapeBloecke(meta, setup, kaputt, 3).probleme.join('\n')
+    expect(p).toMatch(/nennt den Faktor \(2\)/)
+    expect(p).toMatch(/Berichtigung \(korrektur\) fehlt/)
+    expect(p).toMatch(/77 kommt weder im Text noch in Rätsel 1 vor/)
+    expect(p).toMatch(/ist als anfang angegeben, lässt sich aber aus den genannten Zahlen nicht so lösen/)
+  })
+  it('Geschichte gegen die Mechanik', () => {
+    expect(geschichteProbleme('Für jedes gelöste Rätsel erscheint ein Teil des Codes. Die Zeitmessung läuft.', 5)).toHaveLength(2)
+    expect(geschichteProbleme('Fünf Umschläge liegen bereit.', 4)[0]).toMatch(/fünf Umschläge/i)
+    expect(geschichteProbleme('Jeder Code öffnet das nächste Rätsel.', 4)).toEqual([])
+  })
+  it('Lösungswort: Fachbegriffe und Wörter aus der Geschichte sind zu leicht', () => {
+    expect(wortZuNah('FAKTOR', [])).toMatch(/Fach- oder Spielbegriff/)
+    expect(wortZuNah('KOMPASS', ['Im Labor liegt ein Kompass.'])).toMatch(/steht schon/)
+    expect(wortZuNah('PINSEL', ['Labor'])).toBeNull()
+  })
+  it('Wiederholungen: gleiche Rechnung mit anderen Worten', () => {
+    const it0 = (marke: string, text: string, rechnung: string): RechenItem => ({ nr: 1, marke, text, rechnung, wert: 1024, art: 'wert', bezug: 0 })
+    const w = wiederholungen([it0('A', '16 Datenpakete verdoppeln sich 6 Mal', '16 · 2^6'), it0('B', 'Sechsmal verdoppeln sich 16 Pakete', '16 · 2^6')], 3)
+    expect(w[0]).toMatch(/dieselbe Rechnung/)
+  })
+  it('Umkehrarten aus sichtbaren Zahlen', () => {
+    expect(artPasst('zeit', ['80 Zellen, Faktor 2 je Stunde. Wann 2560?'], 5)).toBe(true)
+    expect(artPasst('zeit', ['80 Zellen, Faktor 2 je Stunde. Wann 2560?'], 4)).toBe(false)
+    expect(artPasst('prozent', ['von 2500 auf 2704 in 2 Jahren'], 4)).toBe(true)
+    expect(artPasst('faktor', ['von 300 auf 1200 in 2 Wochen'], 2)).toBe(true)
+  })
+  it('Dauer aus Formen und Stufe', () => {
+    const leicht = escapeMinuten(['tabelle', 'luecken'], 1)
+    const schwer = escapeMinuten(['tabelle', 'luecken'], 5)
+    expect(schwer.von).toBeGreaterThan(leicht.von)
+  })
+})
+
+describe('Neue Formen', () => {
+  it('Labyrinth: genau ein Weg, Türen ergeben den Code, falsch bewertete Aussage wird erkannt', () => {
+    const g = baueLabyrinth(labyrinth, 4, createRng(5))
+    expect(g.probleme, g.probleme.join('\n')).toEqual([])
+    const m = g.material as Extract<NonNullable<typeof g.material>, { art: 'labyrinth' }>
+    expect(labyrinthWege(labyrinthGraph(m.stationen))).toHaveLength(1)
+    expect(m.stationen.map((s) => (s.richtig === 'wahr' ? s.wahr : s.falsch)).join('')).toBe(g.code)
+    // Felder: die richtige Tür führt zur nächsten Station, die falsche in eine Sackgasse
+    m.stationen.forEach((s, i) => {
+      const weiter = s.richtig === 'wahr' ? s.zielWahr : s.zielFalsch
+      const sack = s.richtig === 'wahr' ? s.zielFalsch : s.zielWahr
+      expect(weiter).toBe(i + 1 < m.stationen.length ? m.stationen[i + 1].feld : m.ziel)
+      expect(m.sackgassen!.find((x) => x.feld === sack)?.zurueck).toBe(s.feld)
+    })
+    const falsch = baueLabyrinth({ ...labyrinth, aussagen: labyrinth.aussagen!.map((a, i) => (i === 2 ? { ...a, wahr: 'falsch' } : a)) }, 4, createRng(5))
+    expect(falsch.probleme.join()).toMatch(/nachgerechnet aber wahr/)
+  })
+  it('Kreuzzahl: Kette verkettet Ende und Anfang, Gitter widerspruchsfrei, Code aus markierten Feldern', () => {
+    const zahlen = ['1250', '0640', '6561', '1024', '4096', '6250', '5120', '2048', '8192', '2187', '7290', '3125']
+    const kette = kreuzKette(zahlen)
+    expect(kette.length).toBeGreaterThanOrEqual(4)
+    for (let i = 1; i < kette.length; i++) expect(zahlen[kette[i]][0]).toBe(zahlen[kette[i - 1]].slice(-1))
+    expect(kreuzGitter(kreuzLage(kette.map((i) => zahlen[i])))).not.toBeNull()
+    const r: EscapeRaetselAntwort = {
+      ...leer,
+      form: 'kreuzzahl',
+      kreuzaufgaben: [
+        ['1000 · 1,25', '1000 · 1,25'],
+        ['5 · 2^10', '5 · 2^10'],
+        ['3^8', '3^8'],
+        ['2^10', '2^10'],
+        ['4^6', '4^6'],
+        ['10000 · 0,5^3', '10000 · 0,5^3'],
+        ['2^11', '2^11'],
+        ['2^13', '2^13'],
+        ['3^7', '3^7'],
+        ['10 · 3^6', '10 · 3^6'],
+        ['5^5', '5^5'],
+        ['4^5', '4^5']
+      ].map(([text, rechnung]) => ({ text: `Berechne ${text}.`, rechnung, art: 'wert', bezug: '' }))
+    }
+    const g = baueKreuzzahl(r, 2, createRng(9))
+    expect(g.probleme).toEqual([])
+    const m = g.material as Extract<NonNullable<typeof g.material>, { art: 'kreuzzahl' }>
+    const markiert = m.zellen.filter((z) => z.markiert).sort((a, b) => a.r - b.r || a.c - b.c)
+    expect(markiert.map((z) => z.ziffer).join('')).toBe(g.code)
+    expect(g.code).toMatch(/^[1-9]\d\d$/)
+  })
+  it('Lochschablone: Löcher zeilenweise = Lösungswort, Zahlen in den Löchern = richtige Ergebnisse', () => {
+    const r: EscapeRaetselAntwort = {
+      ...leer,
+      form: 'lochschablone',
+      loesungswort: 'GARTEN',
+      kurzaufgaben: [
+        ['2^5', '2 · 5'],
+        ['3^4', '3 · 4'],
+        ['100 · 1,5^2', '100 · 1,5 · 2'],
+        ['50 · 2^3', '50 · 2 · 3'],
+        ['1000 · 0,5^2', '1000 · 0,5 · 2'],
+        ['7^2', '7 · 2']
+      ].map(([rechnung, fehlrechnung]) => ({ text: `Berechne ${rechnung}.`, rechnung, fehlrechnung, art: 'wert', bezug: '' }))
+    }
+    const g = baueLochschablone(r, 3, createRng(2))
+    expect(g.probleme).toEqual([])
+    const m = g.material as Extract<NonNullable<typeof g.material>, { art: 'lochschablone' }>
+    expect(m.zahlen).toHaveLength(m.groesse ** 2)
+    expect(m.buchstaben.filter((_, i) => m.loch[i]).join('')).toBe('GARTEN')
+    expect(
+      m.zahlen
+        .filter((_, i) => m.loch[i])
+        .map((z) => Number(z.replace(/\./g, '').replace(',', '.')))
+        .sort((a, b) => a - b)
+    ).toEqual([32, 49, 81, 225, 250, 400])
+    expect(new Set(m.zahlen).size).toBe(m.zahlen.length)
+  })
+})
+
+describe('Suchmodus und Einzelarbeit', () => {
+  it('Rätsel gemischt (Start bleibt vorn), Kette folgt kettenNr', () => {
+    const g = escapeBloecke(meta, { ...setup, ausgabe: 'suche' }, antwort, 4)
+    const reihe = g.bloecke.filter((b): b is EscapeBlock => b.type === 'escape' && b.rolle === 'raetsel')
+    expect(reihe[0].kettenNr).toBe(1)
+    const { glieder, je } = escapeKette(g.bloecke)
+    expect(glieder.map((x) => x.form)).toEqual(setup.formen)
+    expect(glieder.every((x) => x.suche)).toBe(true)
+    // Schlösser gehören zum Rätsel davor im Blatt
+    const schloesser = g.bloecke.filter((b): b is EscapeBlock => b.type === 'escape' && b.rolle === 'schloss')
+    expect(schloesser.map((s) => je.get(s.id)?.raetselId)).toEqual(reihe.map((r) => r.id))
+    // Mindestens eine Saat mischt wirklich
+    const gemischt = [1, 2, 3, 4, 5, 6].some((seed) =>
+      escapeBloecke(meta, { ...setup, ausgabe: 'suche' }, antwort, seed)
+        .bloecke.filter((b): b is EscapeBlock => b.type === 'escape' && b.rolle === 'raetsel')
+        .some((b, i) => b.kettenNr !== i + 1)
+    )
+    expect(gemischt).toBe(true)
+  })
+  it('Einzelarbeit: feste Texte mit „du"', () => {
+    expect(alsDu('Berechnet die Werte und tragt sie ein.')).toBe('Berechne die Werte und trage sie ein.')
+    const g = escapeBloecke(meta, { ...setup, einzel: true }, antwort, 4)
+    const texte = g.bloecke.filter((b): b is TaskBlock => b.type === 'task').map((t) => t.instruction)
+    expect(texte.join(' ')).not.toMatch(/\b(Berechnet|Tragt|Setzt|Prüft)\b/)
+  })
+})
+
+describe('Massentest: 10.000 Saaten ohne KI', () => {
+  it('jede Saat: ohne Befund, Codes verschieden, Lückencode ohne Kollision, Kette vollständig', () => {
+    const fehlerhaft: string[] = []
+    for (let seed = 0; seed < 10000; seed++) {
+      const g = escapeBloecke(meta, { ...setup, ausgabe: seed % 2 ? 'suche' : undefined }, antwort, seed)
+      const { glieder } = escapeKette(g.bloecke)
+      const codes = glieder.map((x) => x.code)
+      const luecke = g.bloecke.find((b): b is EscapeBlock => b.type === 'escape' && b.form === 'luecken')!
+      const ziffern = luecke.kasten!.map((w) => Number(/⟨(\d)⟩/.exec(w)![1]))
+      // Kasten ist alphabetisch – die richtigen Ziffern in Satzreihenfolge stehen im Code
+      const richtig = [...glieder.find((x) => x.form === 'luecken')!.code].map(Number)
+      const kastenZiffern = [...richtig, ...ziffern.filter((z) => !richtig.includes(z))]
+      const fehlerSeed =
+        g.probleme.length > 0 ||
+        new Set(codes).size !== codes.length ||
+        codes.some((c) => !c) ||
+        glieder.length !== 5 ||
+        new Set(ziffern).size !== ziffern.length ||
+        richtig[0] === 0 ||
+        lueckenKollision(kastenZiffern, richtig.length)
+      if (fehlerSeed) fehlerhaft.push(`${seed}: ${g.probleme.join(' ')} ${codes.join(' / ')}`)
+    }
+    expect(fehlerhaft.slice(0, 5)).toEqual([])
+  }, 120000)
+})
+
+describe('Druck und Word: neue Formen, Bericht, Szenenbild, Suchmodus', () => {
+  it('rendert Labyrinth, Kreuzzahl und Lochschablone, Bericht im Lösungsteil; Word ohne Fehler', async () => {
+    const { readFileSync, writeFileSync } = await import('fs')
+    const JSZip = (await import('jszip')).default
+    const { buildWorksheetHtml } = await import('../src/renderer/src/modules/arbeitsblatt/render/printHtml')
+    const { buildWorksheetDocx } = await import('../src/renderer/src/modules/arbeitsblatt/export/docx')
+    const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII='
+    const deps = { logo: null, schoolName: '', sizer: async () => ({ width: 10, height: 10 }), raster: async () => PNG, sidebar: async () => PNG }
+    const kreuz: EscapeRaetselAntwort = {
+      ...leer,
+      form: 'kreuzzahl',
+      titel: 'Das Gitter',
+      kreuzaufgaben: ['1000 · 1,25', '5 · 2^10', '3^8', '2^10', '4^6', '10000 · 0,5^3', '2^11', '2^13', '3^7', '10 · 3^6', '5^5', '4^5'].map((r) => ({
+        text: `Berechne ${r}.`,
+        rechnung: r,
+        art: 'wert',
+        bezug: ''
+      }))
+    }
+    const loch: EscapeRaetselAntwort = {
+      ...leer,
+      form: 'lochschablone',
+      titel: 'Die Schablone',
+      loesungswort: 'GARTEN',
+      kurzaufgaben: ['2^5', '3^4', '100 · 1,5^2', '50 · 2^3', '1000 · 0,5^2', '7^2'].map((r) => ({
+        text: `Berechne ${r}.`,
+        rechnung: r,
+        fehlrechnung: '',
+        art: 'wert',
+        bezug: ''
+      }))
+    }
+    const s2: EscapeSetup = { formen: ['tabelle', 'labyrinth', 'lochschablone', 'kreuzzahl'], geschichte: '', gruppe: '2–4', stufe: 1, ausgabe: 'suche' }
+    const g = escapeBloecke(meta, s2, { ...antwort, raetsel: [tabelle, labyrinth, loch, kreuz] }, 8)
+    expect(g.probleme, g.probleme.join('\n')).toEqual([])
+    const einstieg = g.bloecke[0] as EscapeBlock
+    einstieg.bild = PNG
+    const basis = JSON.parse(readFileSync('tests/fixtures/beispiel.arbeitsblatt', 'utf8')).worksheet
+    const ws = {
+      ...basis,
+      meta: { ...basis.meta, coverPage: false, subjectId: 'mathematik', subjectLabel: 'Mathematik', grade: 10, escape: s2 },
+      sheets: [{ ...basis.sheets[0], blocks: g.bloecke }]
+    }
+    const blatt = buildWorksheetHtml(ws, new Map(), { sheetIds: [ws.sheets[0].id], includeKey: false }, null, '')
+    const loesung = buildWorksheetHtml(ws, new Map(), { sheetIds: [ws.sheets[0].id], includeKey: false, keyOnly: true }, null, '')
+    expect(blatt).toContain('data-escape-station')
+    expect(blatt).toContain('Sackgasse')
+    expect(blatt).toContain('Buchstabenfeld')
+    expect(blatt).toContain('data-escape-szene')
+    // Suchmodus: Schülerblatt ohne Rätselnummern, START statt STARTRÄTSEL
+    expect(blatt).not.toMatch(/class="ws-escape-nr"/)
+    expect(blatt).toContain('START')
+    expect(loesung).toContain('data-escape-bericht')
+    expect(loesung).toContain('Qualitätsprüfung')
+    expect(loesung).toContain('Seite trägt')
+    const doc = await (await JSZip.loadAsync(await buildWorksheetDocx(ws, { sheetIds: [ws.sheets[0].id], includeKey: true }, deps)))
+      .file('word/document.xml')!
+      .async('string')
+    expect(doc).toContain('Sackgasse')
+    expect(doc).toContain('Qualitätsprüfung')
+    if (process.env.ESCAPE_VORSCHAU) {
+      writeFileSync(`${process.env.ESCAPE_VORSCHAU}/blatt3.html`, blatt)
+      writeFileSync(`${process.env.ESCAPE_VORSCHAU}/loesung3.html`, loesung)
+      writeFileSync(`${process.env.ESCAPE_VORSCHAU}/bloecke3.json`, JSON.stringify(g.bloecke))
+    }
+  })
+})
+
+describe('Rätsel neu erzeugen', () => {
+  it('ersetzt nur die Bausteine des Rätsels, prüft die Kette neu und behält anderes', async () => {
+    const { escapeRaetselNeu } = await import('../src/renderer/src/modules/arbeitsblatt/generation/escapeBlatt')
+    const g = escapeBloecke(meta, setup, antwort, 11)
+    const einstieg = g.bloecke[0] as EscapeBlock
+    einstieg.roh = antwort
+    einstieg.seed = 11
+    const ws = {
+      meta: { ...meta, escape: setup, title: 'X' },
+      sheets: [{ id: 's1', label: 'Escape Room', blocks: g.bloecke }]
+    } as never
+    // Lehrkraft hat am Lückentext etwas geändert – das muss bleiben
+    const lk = g.bloecke.find((b): b is EscapeBlock => b.type === 'escape' && b.form === 'luecken')!
+    lk.title = 'Von Hand geändert'
+    const kopf = g.bloecke.find((b): b is EscapeBlock => b.type === 'escape' && b.form === 'labyrinth')!
+    const neuesLab = {
+      ...labyrinth,
+      titel: 'Der neue Schacht',
+      aussagen: labyrinth.aussagen!.map((a, i) => (i === 0 ? { ...a, text: 'Bei einer Abnahme um 10 % je Jahr ist der Faktor 0,9.' } : a))
+    }
+    const ai = (async () => ({ ...antwort, raetsel: antwort.raetsel!.map((r) => (r.form === 'labyrinth' ? neuesLab : r)) })) as never
+    const r = await escapeRaetselNeu(ws, 's1', kopf.id, {} as never, ai)
+    expect(r.probleme, r.probleme.join('\n')).toEqual([])
+    const titel = r.bloecke.filter((b): b is EscapeBlock => b.type === 'escape' && b.rolle === 'raetsel').map((b) => b.title)
+    expect(titel).toContain('Der neue Schacht')
+    expect(titel).toContain('Von Hand geändert')
+    expect(titel).not.toContain('Der Lüftungsschacht')
+    expect(r.bloecke.length).toBe(g.bloecke.length)
+    const e = r.bloecke[0] as EscapeBlock
+    expect((e.roh as EscapeAntwort).raetsel![3].titel).toBe('Der neue Schacht')
+    expect(escapeKette(r.bloecke).glieder).toHaveLength(5)
+  })
+})
+
+describe('Umkehraufgaben ohne zwei Bestände (Praxislauf C)', () => {
+  it('Prozentsatz aus Faktor und Faktor aus Prozentsatz sind lösbar', () => {
+    expect(artPasst('prozent', ['Bestimme den prozentualen Zuwachs bei einem Wachstumsfaktor von 1,25.'], 25)).toBe(true)
+    expect(artPasst('prozent', ['Bestimme die prozentuale Abnahme bei einem Abnahmefaktor von 0,85.'], 15)).toBe(true)
+    expect(artPasst('faktor', ['Ein Bestand nimmt jährlich um 15 % ab. Bestimme den Abnahmefaktor.'], 0.85)).toBe(true)
+    expect(artPasst('prozent', ['Bestimme den prozentualen Zuwachs bei einem Wachstumsfaktor von 1,25.'], 20)).toBe(false)
+  })
+})

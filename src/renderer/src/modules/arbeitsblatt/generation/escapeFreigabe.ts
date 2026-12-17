@@ -7,12 +7,32 @@ import { ENDE_MARKE, stufenMarke, type EscapeFreigabe, type EscapeLegen } from '
 import { plainText } from '../../../shared/richtext/parse'
 import { escapeKette } from '../didactics/escape'
 import { zeige } from '../didactics/escapeBasis'
-import type { EscapeMaterial, Sheet } from '../model/types'
+import type { EscapeBlock, EscapeMaterial, Sheet, Worksheet, WsBlock } from '../model/types'
 import { escapeDataUrl, graphZeichnung } from '../render/escapeSvg'
 import { taskNumbersFor } from '../render/SheetPages'
 
 /** Ist das Blatt ein Escape Room mit mindestens einem Rätsel? */
 export const istEscapeBlatt = (sheet: Sheet): boolean => sheet.blocks.some((b) => b.type === 'escape' && b.rolle === 'raetsel')
+
+/**
+ * Digital (Suchmodus, 17.12.2026): Online gibt das Schloss die Rätsel ohnehin nacheinander frei – die gemischte
+ * Papier-Reihenfolge wird dafür in Kettenreihenfolge gebracht (je Rätsel alles vom Kopf bis zum Schloss), ohne Suchmodus.
+ */
+export function escapeKettenfolge(ws: Worksheet, sheetId: string): Worksheet {
+  const sheet = ws.sheets.find((x) => x.id === sheetId)
+  if (!sheet || !sheet.blocks.some((b) => b.type === 'escape' && b.rolle === 'einstieg' && b.suche)) return ws
+  const vorne: WsBlock[] = []
+  const teile: { nr: number; bloecke: WsBlock[] }[] = []
+  const hinten: WsBlock[] = []
+  for (const b of sheet.blocks) {
+    if (b.type === 'escape' && b.rolle === 'raetsel') teile.push({ nr: b.kettenNr ?? teile.length + 1, bloecke: [b] })
+    else if (!teile.length) vorne.push(b.type === 'escape' && b.rolle === 'einstieg' ? ({ ...b, suche: undefined } as EscapeBlock) : b)
+    else if (teile[teile.length - 1].bloecke.some((x) => x.type === 'escape' && x.rolle === 'schloss')) hinten.push(b)
+    else teile[teile.length - 1].bloecke.push(b)
+  }
+  const bloecke = [...vorne, ...[...teile].sort((a, b) => a.nr - b.nr).flatMap((t) => t.bloecke), ...hinten]
+  return { ...ws, sheets: ws.sheets.map((x) => (x.id === sheetId ? { ...x, blocks: bloecke } : x)) }
+}
 
 /** Codes, Schritte, Hilfekarten und Aufgabennummern je Rätsel (Reihenfolge des Blatts) */
 export function escapeFreigabeDaten(sheet: Sheet): EscapeFreigabe | null {
@@ -35,7 +55,7 @@ export function escapeFreigabeDaten(sheet: Sheet): EscapeFreigabe | null {
     if (b.type === 'task' && nummern.has(b.id)) raetsel[aktuell].aufgaben.push(nummern.get(b.id)!)
     if (b.type === 'scaffold' && b.variant === 'hilfekarten') raetsel[aktuell].tipps.push(...b.items.map((x) => plainText(x).trim()).filter(Boolean))
   }
-  return { raetsel }
+  return { raetsel, ...(glieder[0]?.einzel ? { einzel: true } : {}) }
 }
 
 const anzeige = (t: string): string => plainText(zeige(t)).trim()

@@ -18,7 +18,8 @@
  *    Ziffer. Nur Ziffern, die sich in EINEM Zug zeichnen lassen (1, 2, 4, 5, 6, 7, 9), dazu Ablenkerpunkte.
  *  - Verteiltes Wissen: 3–4 Infokarten (Person A–D), nur vorlesen; jede Zahl der Rechnung muss auf einer Karte stehen.
  */
-import { arr, obj, str } from '../../../shared/aiSchema'
+import { arr, enumOf, obj, str } from '../../../shared/aiSchema'
+import { AUFGABEN_ARTEN } from './escapeQualitaet'
 import { shuffle, type Rng } from '../../vokabeltest/model/random'
 import { emptyAnswer } from '../model/factory'
 import type { EscapeFenster, EscapeMaterial } from '../model/types'
@@ -30,7 +31,7 @@ import { deZahl, ganz, rechne } from './escapeRechnen'
 
 export const GEZEICHNET_REGELN = {
   domino:
-    'FORM domino: Ein Lösungswort (loesungswort, ein Fachbegriff des Themas mit 5–7 Buchstaben, nur A–Z, Ä, Ö, Ü) und GENAU so viele kurze Aufgaben (karten) wie das Wort Buchstaben hat. Jede Aufgabe: was auf der Karte steht (text, kurz – sie passt auf eine halbe Dominokarte, z. B. „50 · 3^2" oder „Start 50, ×3 je Stunde: nach 2 h") und die Rechnung, die ihr Ergebnis ergibt (rechnung, z. B. „50 · 3^2"). WICHTIG: Der Text enthält ALLE Zahlen, die man zum Rechnen braucht (Startwert, Faktor oder Prozentsatz, Zeit) – die Rechnung selbst sehen die Lernenden NICHT. Falsch: „Berechne den Bestand nach 2 Schritten." Richtig: „200 Zellen, +50 % je Stunde: Bestand nach 2 h" oder „50 · 3²". Alle Ergebnisse sind GANZE Zahlen und verschieden. Die App baut daraus die Dominokette (START → Aufgabe → Ergebnis der Aufgabe auf der nächsten Karte → … → ZIEL) und setzt die Buchstaben.',
+    'FORM domino: Ein Lösungswort (loesungswort, ein THEMENFERNES Alltagswort mit 5–7 Buchstaben, nur A–Z, Ä, Ö, Ü – kein Fachbegriff, nichts aus der Geschichte, damit man es nicht erraten kann) und GENAU so viele kurze Aufgaben (karten) wie das Wort Buchstaben hat. Jede Aufgabe: was auf der Karte steht (text, kurz – sie passt auf eine halbe Dominokarte, z. B. „50 · 3^2" oder „Start 50, ×3 je Stunde: nach 2 h") und die Rechnung, die ihr Ergebnis ergibt (rechnung, z. B. „50 · 3^2"). WICHTIG: Der Text enthält ALLE Zahlen, die man zum Rechnen braucht (Startwert, Faktor oder Prozentsatz, Zeit) – die Rechnung selbst sehen die Lernenden NICHT. Falsch: „Berechne den Bestand nach 2 Schritten." Richtig: „200 Zellen, +50 % je Stunde: Bestand nach 2 h" oder „50 · 3²". Alle Ergebnisse sind GANZE Zahlen und verschieden. Die App baut daraus die Dominokette (START → Aufgabe → Ergebnis der Aufgabe auf der nächsten Karte → … → ZIEL) und setzt die Buchstaben.',
   trio: 'FORM trio (Graph – Term – Situation): GENAU DREI Trios (trios). Jedes Trio: ein Funktionsterm in x (term, Schulschreibweise, z. B. „100 · 1,5^x") und eine kurze Sachsituation (situation, 1–2 Sätze), die genau zu diesem Term passt, ihn aber nicht wörtlich nennt. Dazu GENAU EIN Ablenker-Term (ablenker, ein Term, zu dem es keine Situation gibt – z. B. ein naheliegender Verwechsler). Beschriftung der Achsen (achsen.x z. B. „Zeit in Stunden", achsen.y z. B. „Bestand"). WICHTIG: Alle vier Terme sind für x von 0 bis 6 positiv und liegen in DERSELBEN Größenordnung (z. B. alle zwischen 0 und 1000), damit man ihre Graphen im selben Koordinatensystem unterscheiden kann; sie unterscheiden sich deutlich im Startwert ODER im Faktor (Wachstum/Abnahme). Höchstens ZWEI der vier Terme nehmen ab, und abnehmende Terme unterscheiden sich im Startwert um mindestens ein Drittel (abnehmende Graphen laufen sonst dicht nebeneinander am Boden). Die App zeichnet die Graphen selbst aus den Termen.',
   ausmal:
     'FORM ausmal (Ausmalbild): 6–8 kurze Rechenaufgaben (kurzaufgaben). Jede: Aufgabentext (text, kurz, mit allen Zahlen); WICHTIG: Der Text enthält ALLE Zahlen, die man zum Rechnen braucht (Startwert, Faktor oder Prozentsatz, Zeit) – die Rechnung selbst sehen die Lernenden NICHT. Falsch: „Berechne den Bestand nach 2 Schritten." Richtig: „200 Zellen, +50 % je Stunde: Bestand nach 2 h" oder „50 · 3²". Dazu die Rechnung (rechnung, z. B. „200 · 1,5^2") und eine TYPISCHE FEHLRECHNUNG zu dieser Aufgabe (fehlrechnung, z. B. „200 · 0,5^2" oder „200 · 1,5 · 2" – ein Denkfehler, der ein anderes Ergebnis ergibt). Alle richtigen Ergebnisse sind GANZE Zahlen, verschieden und höchstens fünfstellig; die Fehlergebnisse unterscheiden sich von allen richtigen Ergebnissen. Die App versteckt damit den Code in einem Zahlenbild.',
@@ -46,19 +47,32 @@ export type GezeichneteForm = keyof typeof GEZEICHNET_REGELN
 export const GEZEICHNET_SCHEMA_FELDER = {
   trios: arr(obj({ term: str(), situation: str() }), 'trio: genau drei Trios, sonst leer'),
   achsen: obj({ x: str('trio: Beschriftung der x-Achse, sonst leer'), y: str('trio: Beschriftung der y-Achse, sonst leer') }),
-  kurzaufgaben: arr(obj({ text: str(), rechnung: str(), fehlrechnung: str() }), 'ausmal/punkte: kurze Rechenaufgaben, sonst leer'),
+  kurzaufgaben: arr(
+    obj({
+      text: str(),
+      rechnung: str(),
+      fehlrechnung: str(),
+      art: enumOf([...AUFGABEN_ARTEN]),
+      bezug: str('Nummer eines FRÜHEREN Rätsels, dessen Wert die Aufgabe braucht, sonst leer')
+    }),
+    'ausmal/punkte/lochschablone: kurze Rechenaufgaben, sonst leer'
+  ),
   infokarten: arr(str(), 'verteilt: Infokarten, sonst leer'),
   frage: str('verteilt: die Frage, sonst leer'),
-  rechnung: str('verteilt: die ganze Rechnung als ein Ausdruck, sonst leer')
+  rechnung: str('verteilt: die ganze Rechnung als ein Ausdruck, sonst leer'),
+  art: enumOf([...AUFGABEN_ARTEN]),
+  bezug: str('verteilt: Nummer eines FRÜHEREN Rätsels, dessen Wert gebraucht wird, sonst leer')
 }
 
 export interface GezeichnetAntwort {
   trios?: { term?: string; situation?: string }[]
   achsen?: { x?: string; y?: string }
-  kurzaufgaben?: { text?: string; rechnung?: string; fehlrechnung?: string }[]
+  kurzaufgaben?: { text?: string; rechnung?: string; fehlrechnung?: string; art?: string; bezug?: string }[]
   infokarten?: string[]
   frage?: string
   rechnung?: string
+  art?: string
+  bezug?: string
 }
 
 // ---------- Hilfen ----------
@@ -93,7 +107,7 @@ function kurz(r: EscapeRaetselAntwort & GezeichnetAntwort, marke: string, mindes
   const eindeutig = gut.filter((k) => (gesehen.has(k.wert!) ? false : (gesehen.add(k.wert!), true)))
   if (eindeutig.length < gut.length) probleme.push(`${marke}: Mehrere Aufgaben haben dasselbe Ergebnis – die Ergebnisse müssen verschieden sein.`)
   if (eindeutig.length < mindestens) probleme.push(`${marke}: Zu wenige brauchbare Aufgaben (${eindeutig.length}, nötig mindestens ${mindestens}).`)
-  ohneZahlen(marke, eindeutig, probleme)
+  // Zahlen im Text, Art und Bezüge prüft escapeBloecke zentral (escapeQualitaet.ts)
   const richtige = new Set(eindeutig.map((k) => k.wert!))
   const fehl = [...new Set(roh.map((k) => k.fehl).filter((f): f is number => f !== null && ganz(f) && f > 0 && !richtige.has(f)))]
   return { aufgaben: eindeutig.map((k) => ({ text: k.text, rechnung: k.rechnung, wert: k.wert! })), fehl }
@@ -143,7 +157,6 @@ export function baueDomino(r: EscapeRaetselAntwort, nr: number, rng: Rng): Gebau
   if (new Set(karten.map((k) => k.wert)).size < karten.length)
     probleme.push(`${marke}: Zwei Aufgaben haben dasselbe Ergebnis – die Kette wäre nicht eindeutig.`)
   if (probleme.length) return leer(probleme)
-  ohneZahlen(marke, karten, probleme)
   // Kette: Karte i trägt links das Ergebnis der Aufgabe davor (Karte 0: START), rechts Aufgabe i (letzte Karte: ZIEL)
   const kette = [
     ...karten.map((k, i) => ({ links: i === 0 ? 'START' : deZahl(karten[i - 1].wert!), rechts: k.text, buchstabe: wort[i] })),
@@ -476,7 +489,7 @@ export function bauePunkte(r: EscapeRaetselAntwort & GezeichnetAntwort, nr: numb
 
 // ---------- Verteiltes Wissen ----------
 
-export function baueVerteilt(r: EscapeRaetselAntwort & GezeichnetAntwort, nr: number): Gebaut {
+export function baueVerteilt(r: EscapeRaetselAntwort & GezeichnetAntwort, nr: number, einzel = false): Gebaut {
   const probleme: string[] = []
   const marke = `Rätsel ${nr} (Verteiltes Wissen)`
   const karten = (r.infokarten ?? []).map(s).filter(Boolean)
@@ -497,7 +510,9 @@ export function baueVerteilt(r: EscapeRaetselAntwort & GezeichnetAntwort, nr: nu
     const v = zahlWert(z)
     return !aufKarten.some((q) => nahe(q, v) || nahe(1 + q / 100, v) || nahe(1 - q / 100, v))
   })
-  if (fehlend.length) probleme.push(`${marke}: Die Zahl(en) ${fehlend.join(', ')} der Rechnung stehen auf keiner Karte.`)
+  // Mit Bezug auf ein früheres Rätsel oder als Umkehraufgabe prüft escapeBloecke zentral (escapeQualitaet.ts)
+  const zentral = Boolean(s(r.bezug)) || ['anfang', 'faktor', 'prozent', 'zeit'].includes(s(r.art))
+  if (fehlend.length && !zentral) probleme.push(`${marke}: Die Zahl(en) ${fehlend.join(', ')} der Rechnung stehen auf keiner Karte.`)
   if (probleme.length) return leer(probleme)
   const code = String(wert)
   return {
@@ -509,13 +524,21 @@ export function baueVerteilt(r: EscapeRaetselAntwort & GezeichnetAntwort, nr: nu
         'berechne'
       )
     ],
-    material: { art: 'verteilt', karten: karten.map((text, i) => ({ person: String.fromCharCode(65 + i), text })) },
+    material: { art: 'verteilt', karten: karten.map((text, i) => ({ person: String.fromCharCode(65 + i), text })), ...(einzel ? { einzel: true } : {}) },
     code,
     herleitung: `${rechnung} = ${deZahl(wert!)}`,
     schritte: [
-      'Schneidet die Infokarten aus. Jede Person bekommt eine Karte und liest sie vor – zeigen ist nicht erlaubt.',
-      'Beantwortet gemeinsam die Frage. Ihr braucht dafür die Angaben aller Karten.',
-      'Das Ergebnis (ohne Einheit) ist euer Code.'
+      ...(einzel
+        ? [
+            'Lies alle Infokarten genau. Jede Karte enthält einen Teil der Angaben.',
+            'Beantworte die Frage. Du brauchst dafür die Angaben aller Karten.',
+            'Das Ergebnis (ohne Einheit) ist dein Code.'
+          ]
+        : [
+            'Schneidet die Infokarten aus. Jede Person bekommt eine Karte und liest sie vor – zeigen ist nicht erlaubt.',
+            'Beantwortet gemeinsam die Frage. Ihr braucht dafür die Angaben aller Karten.',
+            'Das Ergebnis (ohne Einheit) ist euer Code.'
+          ])
     ],
     probleme
   }

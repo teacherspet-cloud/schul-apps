@@ -41,6 +41,8 @@ export const SENSIBEL: Record<string, string[]> = {
   // escape (17.12.2026): Codes und Hilfekarten des Escape Rooms bzw. Stand je Person
   blatt_freigaben: ['schueler', 'auswertung', 'titel', 'thema', 'html', 'aufgaben', 'loesung', 'merk', 'einstellungen', 'themenbereich', 'escape_raum'],
   blatt_abgaben: ['antworten', 'tinte', 'aufgaben_feedback', 'hilfen', 'freigeschaltet', 'escape_raum'],
+  // Escape Room in Gruppen (Etappe 6, 17.12.2026): Mitglieder, gemeinsamer Stand, Notizen der Lernenden
+  escape_gruppen: ['daten'],
   // Grammatik-Lern-App (06.10.2026); `art` verrät Förder-/Forderaufgaben einzelner Lernender (08.10.2026)
   gram_zuweisungen: ['schueler', 'titel', 'thema', 'paket', 'info', 'art', 'problem_aus'],
   gram_stand: ['daten'],

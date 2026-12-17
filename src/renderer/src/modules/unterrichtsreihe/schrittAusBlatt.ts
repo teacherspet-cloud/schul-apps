@@ -15,10 +15,11 @@ import { buildWorksheetHtml } from '../arbeitsblatt/render/printHtml'
 import { messeSeiten } from '../arbeitsblatt/render/seitenMessen'
 import { mitAuswahl, type Auswahl } from './auswahl'
 import { blattAufgaben, blattMerkkaesten, blattRueckmeldung, loesungFuerLernende } from '../arbeitsblatt/BlattFreigabeKnopf'
+import { escapeFreigabeDaten, escapeKettenfolge, escapeStufenHtml, istEscapeBlatt } from '../arbeitsblatt/generation/escapeFreigabe'
 
 type BlattInhalt = Extract<SchrittInhalt, { art: 'arbeitsblatt' }>
 export type BlattUebernahme = {
-  inhalt: Pick<BlattInhalt, 'quelle' | 'titel' | 'html' | 'aufgaben' | 'vorlage' | 'merk' | 'loesung' | 'varianten'>
+  inhalt: Pick<BlattInhalt, 'quelle' | 'titel' | 'html' | 'aufgaben' | 'vorlage' | 'merk' | 'loesung' | 'varianten' | 'escape'>
   titel: string
   lernziele: Lernziel[]
 }
@@ -32,7 +33,9 @@ export function blattLernziele(ws: Worksheet, sheetId: string): Lernziel[] {
 
 /** Die Fassung für die Lernenden: Auswahl angewandt, Korrekturrand nach Wahl (Vorgabe: an) – Original unverändert */
 export function blattFassung(original: Worksheet, auswahl?: Auswahl, korrekturrand = true): Worksheet {
-  const ws = mitAuswahl(original, auswahl)
+  // Escape Room im Suchmodus: online in Kettenreihenfolge (17.12.2026)
+  const ws0 = mitAuswahl(original, auswahl)
+  const ws = ws0.sheets[0] ? escapeKettenfolge(ws0, ws0.sheets[0].id) : ws0
   return { ...ws, meta: { ...ws.meta, correctionMargin: korrekturrand } }
 }
 
@@ -55,7 +58,11 @@ export function blattAlsSchritt(
   if (!sheet) throw new Error('Das Arbeitsblatt ist leer.')
   const titel = ws.meta.title || ws.meta.topic || name
   // Schülerfassung ohne Lösungen; Lösungen und Erwartungen nur für den Server
-  const html = buildWorksheetHtml(ws, layouts, { sheetIds: [sheet.id], includeKey: false }, logo, schule)
+  // Escape Room (17.12.2026): Stufen-Marken im Blatt, Codes und Tipps nur auf dem Server – wie bei der direkten Freigabe
+  const escape = istEscapeBlatt(sheet) ? escapeFreigabeDaten(sheet) : null
+  if (istEscapeBlatt(sheet) && !escape) throw new Error('Mindestens ein Rätsel des Escape Rooms hat noch keinen Code – bitte im Editor ergänzen.')
+  const html0 = buildWorksheetHtml(ws, layouts, { sheetIds: [sheet.id], includeKey: false }, logo, schule)
+  const html = escape ? escapeStufenHtml(html0) : html0
   // Lösungsblatt (sehen die Lernenden nach dem ersten Einreichen) und Niveaustufen aus den Blättern
   const loesung = (sid: string): string =>
     loesungFuerLernende(buildWorksheetHtml(ws, layouts, { sheetIds: [sid], includeKey: false, keyOnly: true }, logo, schule))
@@ -75,11 +82,12 @@ export function blattAlsSchritt(
       quelle: id,
       titel,
       html,
-      aufgaben: blattAufgaben(sheet),
+      aufgaben: escape ? blattAufgaben(sheet).map(({ hilfekarten: _h, ...a }) => a) : blattAufgaben(sheet),
       vorlage: blattRueckmeldung(ws, sheet, titel),
       merk: blattMerkkaesten(sheet),
       loesung: loesung(sheet.id),
-      varianten
+      varianten,
+      ...(escape ? { escape } : {})
     },
     titel,
     lernziele: blattLernziele(original, sheet.id)

@@ -15,7 +15,14 @@ import type { StructuredRequest } from './types'
 /** Was die Lehrkraft beim Freigeben mitschickt (Codes, Hilfekarten, Aufgaben je Rätsel) – bleibt auf dem Server */
 export interface EscapeFreigabe {
   raetsel: { nr: number; titel: string; code: string; schritte: string; tipps: string[]; aufgaben: number[]; legen?: EscapeLegen }[]
+  /** Einzelarbeit (17.12.2026): Ansprache „du" */
+  einzel?: boolean
+  /** Gruppen arbeiten live zusammen (Etappe 6): gemeinsamer Stand, Teile je Person, alle öffnen gemeinsam */
+  gruppen?: boolean
 }
+
+/** Ansprache je nach Arbeitsform: [Gruppe, einzeln] */
+export const anrede = (einzel: boolean | undefined, ihr: string, du: string): string => (einzel ? du : ihr)
 
 /**
  * Legematerial eines Rätsels für die Legefläche (Etappe 5, 17.12.2026) – OHNE Lösung: Domino ohne Kettenreihenfolge, Trio
@@ -158,8 +165,11 @@ export function escapeFreigabeAus(roh: unknown): EscapeFreigabe | null {
       ...(escapeLegenAus(x.legen) ? { legen: escapeLegenAus(x.legen) } : {})
     }
   })
-  return raetsel.every((x) => x.code) ? { raetsel } : null
+  if (!raetsel.every((x) => x.code)) return null
+  const einzel = r0(roh).einzel === true
+  return { raetsel, ...(einzel ? { einzel: true } : {}), ...(!einzel && r0(roh).gruppen === true ? { gruppen: true } : {}) }
 }
+const r0 = (roh: unknown): Record<string, unknown> => (roh ?? {}) as Record<string, unknown>
 
 export type CodeErgebnis =
   | { art: 'richtig'; stand: EscapeStand; fertig: boolean }
@@ -202,10 +212,12 @@ export function naechsteKarte(f: EscapeFreigabe, stand: EscapeStand): string | n
 }
 
 /** Für die Lernenden: was sie über den Stand wissen dürfen (keine Codes) */
-export function escapeSicht(f: EscapeFreigabe, stand: EscapeStand, jetzt: number) {
+export function escapeSicht(f: EscapeFreigabe, stand: EscapeStand, jetzt: number, inGruppe?: boolean) {
   const gesamt = f.raetsel.length
   const aktuell = f.raetsel[stand.stufe - 1]
   return {
+    ...(f.gruppen ? { gruppen: true, inGruppe: Boolean(inGruppe) } : {}),
+    ...(f.einzel ? { einzel: true } : {}),
     stufe: stand.stufe,
     gesamt,
     fertig: stand.stufe > gesamt,
@@ -260,6 +272,8 @@ export function befundLage(b: EscapeBefund): 'fehler' | 'alles-richtig' | 'nicht
 /** Fester Hinweis, wenn alle Aufgaben stimmen, der Code aber nicht – das Programm weiß es, die KI braucht es nicht */
 export const HINWEIS_CODEBILDUNG =
   'Eure Ergebnisse in den Aufgaben stimmen. Lest die Schritte des Rätsels noch einmal genau: Wie wird aus den Ergebnissen der Code – welche Ziffern oder Buchstaben, in welcher Reihenfolge?'
+export const HINWEIS_CODEBILDUNG_DU =
+  'Deine Ergebnisse in den Aufgaben stimmen. Lies die Schritte des Rätsels noch einmal genau: Wie wird aus den Ergebnissen der Code – welche Ziffern oder Buchstaben, in welcher Reihenfolge?'
 
 /**
  * KI-Anfrage für einen Hinweis (Etappe 4): Das PROGRAMM hat geprüft, welche Einträge falsch sind; die KI sagt nur, WO die
@@ -273,6 +287,10 @@ export function escapeHinweisAnfrage(x: {
   tipps: string[]
   frueher: string[]
   marke: string
+  /** Einzelarbeit: „du" statt „ihr" */
+  einzel?: boolean
+  /** Gruppe live: Name der Person, deren Teil den Fehler enthält (der Hinweis richtet sich an sie) */
+  an?: string
 }): StructuredRequest {
   const falsch = x.befund.aufgaben
     .filter((a) => a.richtig < a.gesamt)
@@ -284,7 +302,11 @@ export function escapeHinweisAnfrage(x: {
     )
   return {
     system: [
-      'Du bist eine zugewandte Mathematiklehrkraft und begleitest eine Gruppe in einem Escape Room. Die Gruppe hat einen falschen Code eingegeben. Ein Programm hat ihre Einträge mit dem Lösungsschlüssel geprüft (verbindlich). Du formulierst daraus EINEN kurzen Hinweis. Sprich die Gruppe mit „ihr" an.',
+      x.einzel
+        ? 'Du bist eine zugewandte Mathematiklehrkraft und begleitest eine Schülerin oder einen Schüler in einem Escape Room. Die Person hat einen falschen Code eingegeben. Ein Programm hat ihre Einträge mit dem Lösungsschlüssel geprüft (verbindlich). Du formulierst daraus EINEN kurzen Hinweis. Sprich die Person mit „du" an.'
+        : `Du bist eine zugewandte Mathematiklehrkraft und begleitest eine Gruppe in einem Escape Room. Die Gruppe hat einen falschen Code eingegeben. Ein Programm hat ihre Einträge mit dem Lösungsschlüssel geprüft (verbindlich). Du formulierst daraus EINEN kurzen Hinweis. Sprich die Gruppe mit „ihr" an.${
+            x.an ? ' Der Fehler steckt im Teil EINER Person der Gruppe – der Hinweis nennt die Aufgabe, nicht die Person (die App stellt den Namen davor).' : ''
+          }`,
       datenRegel(x.marke)
     ].join('\n'),
     user: [

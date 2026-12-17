@@ -109,3 +109,54 @@ export function punkteZeichnung(punkte: { x: number; y: number; wert: string; nr
   }
   return { svg: svgWrap(widthMm, heightMm, teile.join('')), widthMm, heightMm }
 }
+
+/** Kreuzzahlgitter (Etappe 7): leere Kästchen mit Eintragsnummer; markierte Kästchen grau; im Lösungsteil die Ziffern rot */
+export function kreuzzahlZeichnung(
+  m: { zeilen: number; spalten: number; zellen: { r: number; c: number; ziffer: string; nr?: number; markiert?: boolean }[] },
+  loesung: boolean,
+  maxBreiteMm = 150
+): EscapeZeichnung {
+  const zelle = Math.min(11, maxBreiteMm / m.spalten)
+  const widthMm = zelle * m.spalten + 0.6
+  const heightMm = zelle * m.zeilen + 0.6
+  const teile: string[] = []
+  for (const z of m.zellen) {
+    const x = 0.3 + z.c * zelle
+    const y = 0.3 + z.r * zelle
+    teile.push(
+      `<rect x="${round(x)}" y="${round(y)}" width="${round(zelle)}" height="${round(zelle)}" fill="${
+        z.markiert ? '#c9cfd6' : '#ffffff'
+      }" stroke="${ACHSE}" stroke-width="0.35"/>`
+    )
+    if (z.nr) teile.push(text(x + 0.9, y + 2.6, String(z.nr), { size: 2.3, anchor: 'start' }))
+    if (loesung)
+      teile.push(text(x + zelle / 2, y + zelle * 0.68, z.ziffer, { size: round(zelle * 0.52), bold: true }).replace('fill="', `fill="${ROT}" data-x="`))
+  }
+  return { svg: svgWrap(widthMm, heightMm, teile.join('')), widthMm, heightMm }
+}
+
+/** Lochschablone (Etappe 7): Zahlenfeld (zum Ausschneiden, gestrichelt) bzw. Buchstabenfeld gleicher Größe */
+export function schablonenZeichnung(
+  m: { groesse: number; zahlen: string[]; buchstaben: string[]; loch: boolean[] },
+  art: 'zahlen' | 'buchstaben',
+  loesung: boolean,
+  widthMm = 78
+): EscapeZeichnung {
+  const zelle = widthMm / m.groesse
+  const teile: string[] = []
+  const inhalt = art === 'zahlen' ? m.zahlen : m.buchstaben
+  const laengste = Math.max(...m.zahlen.map((z) => z.length))
+  const schrift = art === 'zahlen' ? Math.min(3.6, (zelle * 0.8) / Math.max(1, laengste * 0.56)) : Math.min(6, zelle * 0.5)
+  inhalt.forEach((w, i) => {
+    const x = (i % m.groesse) * zelle
+    const y = Math.floor(i / m.groesse) * zelle
+    const grau = loesung && m.loch[i]
+    teile.push(
+      `<rect x="${round(x + 0.2)}" y="${round(y + 0.2)}" width="${round(zelle - 0.4)}" height="${round(zelle - 0.4)}" fill="${
+        grau ? '#c9cfd6' : '#ffffff'
+      }" stroke="#7d8b97" stroke-width="0.3"${art === 'zahlen' ? ' stroke-dasharray="1.2 0.8"' : ''}/>`
+    )
+    teile.push(text(x + zelle / 2, y + zelle / 2 + schrift * 0.36, w, { size: round(schrift), bold: art === 'buchstaben' }))
+  })
+  return { svg: svgWrap(widthMm + 0.2, widthMm + 0.2, teile.join('')), widthMm: widthMm + 0.2, heightMm: widthMm + 0.2 }
+}

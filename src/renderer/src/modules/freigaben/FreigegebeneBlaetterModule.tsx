@@ -31,6 +31,7 @@ import { holen, senden } from '../onlinetest/serverApi'
 import { Zugang } from '../onlinetest/OnlinetestModule'
 import { Ausfuellen, type BlattDaten } from '../onlinetest/BlattAusfuellen'
 import type { EscapeUebersicht } from '@shared/escapeDigital'
+import { EscapeGruppen, type EscapeGruppenLk } from './EscapeGruppen'
 import { notifyError } from '../../shared/util'
 import { BlattWaehlenKnopf } from './BlattWaehlen'
 import { abgabeTeile, FortschrittsBalken } from '../../shared/components/FortschrittsBalken'
@@ -155,7 +156,7 @@ interface Detail {
     escape?: EscapeUebersicht
   }[]
   /** Escape Room: Rätsel der Freigabe */
-  escape?: { raetsel: { nr: number; titel: string }[] }
+  escape?: { raetsel: { nr: number; titel: string }[]; einzel?: boolean } & Partial<EscapeGruppenLk>
 }
 
 export function useFreigaben(active = true): { liste: Freigabe[] | null; laden: () => void } {
@@ -509,6 +510,7 @@ function FreigabeDetail({ id, zurueck }: { id: string; zurueck: () => void }): R
           )}
         </Group>
       </Group>
+      {d.escape?.gruppen && <EscapeGruppen id={id} daten={{ gruppen: d.escape.gruppen, ohneGruppe: d.escape.ohneGruppe ?? [] }} neu={laden} />}
       {auswertung.daten && d.abgaben.length > 0 && <AuswertungLeiste id={id} titel={d.titel} daten={auswertung.daten} setDaten={auswertung.setDaten} />}
       {!d.abgaben.length ? (
         <Text c="dimmed">Noch hat niemand begonnen.</Text>

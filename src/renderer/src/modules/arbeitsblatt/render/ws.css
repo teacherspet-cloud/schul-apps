@@ -4667,3 +4667,66 @@ html[data-griff-zug] * {
   margin-bottom: 1mm;
   color: var(--ws-accent, #1f4e8c);
 }
+
+/* Escape Room Umbau 17.12.2026: Szenenbild (Text umfließt es), Labyrinth, Lochschablone, Bericht */
+.ws-escape-geschichte::after {
+  content: '';
+  display: block;
+  clear: both;
+}
+.ws-escape-szene {
+  float: right;
+  width: 52mm;
+  max-width: 42%;
+  margin: 0 0 2mm 4mm;
+  border-radius: 2mm;
+}
+.ws-escape-labyrinth-feld {
+  flex: 1 1 0;
+  min-width: 0;
+}
+.ws-escape-station {
+  border: 0.4mm solid #7d8b97;
+  border-radius: 2mm;
+  padding: 2mm 3mm;
+  height: 100%;
+  box-sizing: border-box;
+}
+.ws-escape-station-kopf {
+  font-weight: 700;
+  color: var(--ws-accent, #1f4e8c);
+  margin-bottom: 1mm;
+}
+.ws-escape-sackgasse {
+  background: #f4f4f4;
+  font-style: italic;
+}
+.ws-escape-ausgang {
+  background: #eef5ee;
+  font-weight: 600;
+}
+.ws-escape-tueren {
+  display: flex;
+  gap: 3mm;
+  margin-top: 1.5mm;
+  flex-wrap: wrap;
+}
+.ws-escape-tuer {
+  border: 0.35mm solid #333c44;
+  border-radius: 2.5mm 2.5mm 0 0;
+  padding: 0.8mm 2.5mm;
+  font-size: 0.9em;
+}
+.ws-escape-tuer-key {
+  border-color: #c62828;
+  color: #c62828;
+  font-weight: 700;
+}
+.ws-escape-schablone {
+  justify-content: space-around;
+}
+.ws-escape-bericht td:first-child {
+  width: 6mm;
+  text-align: center;
+  font-weight: 700;
+}
