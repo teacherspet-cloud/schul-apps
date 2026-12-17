@@ -9,6 +9,8 @@ import { sehtextQuelle } from '../didactics/sehtext'
 import VersuchKarte from './VersuchKarte'
 import DiktatKarte from './DiktatKarte'
 import { istDiktatBlatt, STANDARD_DIKTAT } from '../didactics/diktat'
+import EscapeKarte from './EscapeKarte'
+import { escapeMoeglich, istEscapeBlatt, STANDARD_ESCAPE } from '../didactics/escape'
 import { versuchAuftrag } from '../auftraege'
 import { hatProtokolle } from '../didactics/protokoll'
 import { nimmFachVorgabe, nimmJahrgangVorgabe, nimmLerngruppeVorgabe, nimmThemaVorgabe } from '../../../shared/fachVorgabe'
@@ -420,7 +422,12 @@ export default function TopicStep(): React.JSX.Element {
           Zur bestehenden Gliederung
         </Button>
       )}
-      {experte ? (
+      {/* Escape Room (17.12.2026): keine Gliederung – die Mappe entsteht in einem Zug, auch im Expertenmodus */}
+      {istEscapeBlatt(meta) ? (
+        <Button size="md" leftSection={<IconSparkles size={18} />} disabled={Boolean(sperrgrund)} onClick={() => void direkt()} data-escape-erstellen>
+          Escape Room erstellen
+        </Button>
+      ) : experte ? (
         <Button size="md" leftSection={<IconListDetails size={18} />} disabled={Boolean(sperrgrund)} onClick={plan}>
           Gliederung planen
         </Button>
@@ -925,6 +932,28 @@ export default function TopicStep(): React.JSX.Element {
                       Art &amp; Umfang
                     </Title>
                     <Stack gap="sm">
+                      {/*
+                        Escape Room (17.12.2026, Wunsch der Lehrkraft „leicht findbar wie das Diktat"): gleich oben in
+                        „Art & Umfang", auch im Standardmodus – die Einstellungen erscheinen direkt darunter.
+                      */}
+                      {escapeMoeglich(meta.subjectId) && (
+                        <div>
+                          <Text size="sm" fw={500} mb={4}>
+                            Form des Materials
+                          </Text>
+                          <SegmentedControl
+                            fullWidth
+                            data={[
+                              { value: 'blatt', label: 'Arbeitsblatt' },
+                              { value: 'escape', label: '🔒 Escape Room' }
+                            ]}
+                            value={meta.escape ? 'escape' : 'blatt'}
+                            onChange={(v) => patch({ escape: v === 'escape' ? { ...STANDARD_ESCAPE, ...meta.escape } : undefined })}
+                            data-escape-schalter
+                          />
+                        </div>
+                      )}
+                      {escapeMoeglich(meta.subjectId) && meta.escape && <EscapeKarte setup={{ ...STANDARD_ESCAPE, ...meta.escape }} onChange={(escape) => patch({ escape })} />}
                       <Select
                         label="Art des Arbeitsblatts"
                         data={SHEET_TYPES.map((t) => ({ value: t.value, label: t.label }))}

@@ -78,6 +78,8 @@ import { markeGilt, markenAusVerlauf, pruefRunden, type AbgabeFeedback, type Fel
 import { ReiheWeiterNachBlatt } from './ReiheWeiter'
 import { eingabenAus, eingabeVerbuchen, PLAUS_SCHLUESSEL, ZUORDNUNG_SCHLUESSEL } from '@shared/blattAuswertung'
 import { holen, senden } from './serverApi'
+import { EscapeSchloss } from './EscapeSchloss'
+import type { EscapeSicht } from '@shared/escapeDigital'
 import { BogenAnsicht, type FeedbackBogen } from './SchuelerBereich'
 import { KiMarke } from './KiMarke'
 import { BildNachweisListe } from '../../shared/components/BildNachweis'
@@ -179,6 +181,8 @@ export interface BlattDaten {
   fassungen: { nr: number; zeit: string; bogen?: FeedbackBogen; fehler?: string; krise?: boolean }[]
   /** Lösungsblatt – nur nach dem ersten Einreichen (03.10.2026) */
   loesung?: string
+  /** Escape Room (17.12.2026): Stand am Schloss – das Blatt enthält nur die Seiten bis zum aktuellen Rätsel */
+  escape?: EscapeSicht
 }
 
 type AufgabenFb = {
@@ -599,12 +603,14 @@ function messen(doc: Document): { felder: Feld[]; seiten: Seite[]; aufgaben: Auf
 export default function BlattAusfuellen({ id }: { id: string }): React.JSX.Element {
   const [d, setD] = useState<BlattDaten | null | undefined>(undefined)
   const [fehler, setFehler] = useState('')
+  // Escape Room (17.12.2026): nach dem richtigen Code neu laden – das Blatt bekommt die Seiten des nächsten Rätsels
+  const [fassung, setFassung] = useState(0)
   useEffect(() => {
     void holen<BlattDaten>(`/s/api/blatt?id=${encodeURIComponent(id)}`).then(setD, (e: unknown) => {
       setFehler(e instanceof Error ? e.message : String(e))
       setD(null)
     })
-  }, [id])
+  }, [id, fassung])
   if (d === undefined)
     return (
       <Center py="xl">
@@ -612,7 +618,7 @@ export default function BlattAusfuellen({ id }: { id: string }): React.JSX.Eleme
       </Center>
     )
   if (!d) return <Alert color="orange">{fehler || 'Dieses Arbeitsblatt gibt es nicht.'}</Alert>
-  return <Ausfuellen d={d} />
+  return <Ausfuellen key={`${d.escape?.stufe ?? 0}`} d={d} neuLaden={() => setFassung((f) => f + 1)} />
 }
 
 /**
@@ -633,7 +639,7 @@ export type ProbeFeedback = (x: {
   objekte?: BlattObjekt[]
 }) => Promise<{ einschaetzung: string; text: string; krise?: boolean }>
 
-export function Ausfuellen(p: { d: BlattDaten; lehrkraft?: { zurueck: () => void }; probe?: ProbeFeedback }): React.JSX.Element {
+export function Ausfuellen(p: { d: BlattDaten; lehrkraft?: { zurueck: () => void }; probe?: ProbeFeedback; neuLaden?: () => void }): React.JSX.Element {
   return (
     <LehrkraftSicht.Provider value={Boolean(p.lehrkraft)}>
       <AusfuellenInnen {...p} />
@@ -641,7 +647,17 @@ export function Ausfuellen(p: { d: BlattDaten; lehrkraft?: { zurueck: () => void
   )
 }
 
-function AusfuellenInnen({ d, lehrkraft, probe }: { d: BlattDaten; lehrkraft?: { zurueck: () => void }; probe?: ProbeFeedback }): React.JSX.Element {
+function AusfuellenInnen({
+  d,
+  lehrkraft,
+  probe,
+  neuLaden
+}: {
+  d: BlattDaten
+  lehrkraft?: { zurueck: () => void }
+  probe?: ProbeFeedback
+  neuLaden?: () => void
+}): React.JSX.Element {
   const [antworten, setAntworten] = useState<Record<string, string>>(d.antworten)
   // Im Fachordner geöffnet (09.10.2026): dessen „Zurück" blättert zurück – kein eigener Rückweg
   const ordnerBlatt = useBlaettern()
@@ -1427,6 +1443,18 @@ function AusfuellenInnen({ d, lehrkraft, probe }: { d: BlattDaten; lehrkraft?: {
         )}
         {hilfe && <KrisenHilfe />}
         {pruefHinweis && <Alert color="orange">{pruefHinweis}</Alert>}
+        {d.escape && (
+          <EscapeSchloss
+            id={d.id}
+            sicht={d.escape}
+            nurAnsehen={Boolean(lehrkraft) || !schreibbar}
+            vorbereiten={async () => {
+              await sichern()
+              return { antworten: stand.current.antworten, felder: felderAlsDaten() }
+            }}
+            geoeffnet={() => neuLaden?.()}
+          />
+        )}
         {reiheId && genutzt > 0 && <ReiheWeiterNachBlatt zid={reiheId} blattId={d.id} stand={genutzt} />}
         {fassungen.at(-1)?.fehler && <Alert color="orange">{fassungen.at(-1)!.fehler} Deine Lehrkraft sieht dein Blatt trotzdem.</Alert>}
 

@@ -43,6 +43,7 @@ import { anredeFuerMeta } from './didactics/anrede'
 import { folgeketteAnpassen, folgeMeldung, LEERE_FOLGE } from './generation/folgekette'
 import { addVersion } from './model/versions'
 import { istDiktatBlatt } from './didactics/diktat'
+import { istEscapeBlatt } from './didactics/escape'
 import { anredeRegel } from '../../shared/anrede'
 import { lerngruppeSatz, ohneHinweise, wendeReparaturAn } from '../../shared/kiBeheben'
 import type { WorksheetMeta } from './model/types'
@@ -164,8 +165,8 @@ interface Plan {
 
 /** Material, Versuch, Gliederung – Schritt 1 → 2 (auch Teil des Direktwegs im Standardmodus) */
 async function planen(ws: Worksheet, k: Kontext): Promise<Plan> {
-  // Diktat (26.11.2026): keine Gliederung – das Blatt ist das Diktat (generation/diktatBlatt.ts)
-  if (istDiktatBlatt(ws.meta))
+  // Diktat (26.11.2026) und Escape Room (17.12.2026): keine Gliederung – die Mappe entsteht im eigenen Weg
+  if (istDiktatBlatt(ws.meta) || istEscapeBlatt(ws.meta))
     return {
       outline: { title: ws.meta.title || ws.meta.topic, learningGoals: [], minutes: 45, teacherNote: '', items: [] },
       material: null,

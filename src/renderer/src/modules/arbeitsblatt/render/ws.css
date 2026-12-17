@@ -4427,3 +4427,243 @@ html[data-griff-zug] * {
 .ws-maskottchen-klick .ws-cover-fox:hover {
   box-shadow: 0 0 0 3px rgba(34, 139, 230, 0.55);
 }
+
+/* Escape Room (17.12.2026, render/baustein/escape.tsx) */
+.ws-escape-leiste,
+.ws-escape-einstieg-kopf {
+  display: flex;
+  align-items: center;
+  gap: 3mm;
+  border-bottom: 0.6mm solid var(--ws-accent, #1c4f8a);
+  padding-bottom: 1.5mm;
+  margin-bottom: 2.5mm;
+}
+.ws-escape-marke {
+  display: inline-flex;
+  align-items: center;
+  gap: 1.5mm;
+  background: var(--ws-accent, #1c4f8a);
+  color: #fff;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  padding: 1mm 3mm;
+  border-radius: 1.5mm;
+  white-space: nowrap;
+}
+.ws-escape-titel {
+  font-size: 1.25em;
+  font-weight: 700;
+  flex: 1;
+}
+.ws-escape-nr {
+  color: #666;
+  font-size: 0.85em;
+  white-space: nowrap;
+}
+.ws-escape-schloss-symbol {
+  flex: none;
+}
+.ws-escape-schritte {
+  margin-bottom: 2.5mm;
+  line-height: 1.45;
+}
+.ws-escape-geschichte {
+  border: 0.3mm solid #bbb;
+  border-left: 1.5mm solid var(--ws-accent, #1c4f8a);
+  border-radius: 1.5mm;
+  padding: 3mm 4mm;
+  line-height: 1.55;
+  background: #fafafa;
+}
+.ws-escape-wortkasten {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1.5mm 3mm;
+  border: 0.3mm dashed #888;
+  border-radius: 1.5mm;
+  padding: 2mm 3mm;
+  margin-bottom: 3mm;
+}
+.ws-escape-wortkasten > span {
+  border: 0.25mm solid #aaa;
+  border-radius: 1mm;
+  padding: 0.5mm 2mm;
+  background: #fff;
+}
+.ws-escape-schlossfeld {
+  display: flex;
+  align-items: center;
+  gap: 3mm;
+  margin-top: 4mm;
+  padding: 2.5mm 4mm;
+  border: 0.5mm solid var(--ws-accent, #1c4f8a);
+  border-radius: 2mm;
+  color: var(--ws-accent, #1c4f8a);
+}
+.ws-escape-schloss-text {
+  font-weight: 700;
+  color: #222;
+}
+.ws-escape-kaestchen {
+  display: inline-flex;
+  gap: 1.5mm;
+  margin-left: auto;
+}
+.ws-escape-kasten {
+  width: 9mm;
+  height: 10mm;
+  border: 0.4mm solid #333;
+  border-radius: 1mm;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.3em;
+  font-weight: 700;
+  color: #222;
+}
+.ws-escape-kasten-key,
+.ws-escape-code-key {
+  color: #c00;
+  font-weight: 700;
+}
+.ws-escape-loesung {
+  color: #c00;
+  margin-bottom: 2mm;
+}
+.ws-escape-lehrkraft {
+  border: 0.4mm solid #c00;
+  border-radius: 2mm;
+  padding: 3mm 4mm;
+  margin-bottom: 3mm;
+}
+.ws-escape-lehrkraft-titel {
+  font-weight: 700;
+  font-size: 1.1em;
+  margin-bottom: 1.5mm;
+}
+.ws-escape-steckbrief {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1mm 5mm;
+  margin-bottom: 2mm;
+  font-size: 0.92em;
+}
+.ws-escape-ablauf {
+  margin: 0;
+  padding-left: 5mm;
+  font-size: 0.92em;
+}
+.ws-escape-ablauf li + li {
+  margin-top: 1mm;
+}
+.ws-escape-uebersicht {
+  width: 100%;
+  border-collapse: collapse;
+  margin-bottom: 4mm;
+  font-size: 0.9em;
+}
+.ws-escape-uebersicht th,
+.ws-escape-uebersicht td {
+  border: 0.25mm solid #999;
+  padding: 1mm 2mm;
+  vertical-align: top;
+  text-align: left;
+}
+.ws-escape-uebersicht th {
+  background: #eee;
+}
+.ws-escape-form {
+  color: #666;
+  font-size: 0.85em;
+  font-weight: 400;
+}
+
+/* Escape Room, Etappe 2: gezeichnetes Material (17.12.2026) */
+.ws-escape-reihe {
+  display: flex;
+  gap: 4mm;
+  margin: 2mm 0;
+  break-inside: avoid;
+}
+.ws-escape-reihe > * {
+  flex: 1 1 0;
+  min-width: 0;
+}
+.ws-escape-domino {
+  position: relative;
+  display: flex;
+  border: 0.4mm dashed #7d8b97;
+  border-radius: 1.5mm;
+  min-height: 16mm;
+}
+.ws-escape-domino-halb {
+  position: relative;
+  flex: 1 1 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 2mm 3mm;
+}
+.ws-escape-domino-links {
+  border-right: 0.5mm solid #333c44;
+  font-weight: 600;
+}
+.ws-escape-domino-buchstabe {
+  position: absolute;
+  top: 0.8mm;
+  right: 1.2mm;
+  font-weight: 700;
+  font-size: 0.85em;
+  color: var(--ws-accent, #1f4e8c);
+}
+.ws-escape-domino-platz {
+  position: absolute;
+  bottom: 0.6mm;
+  left: 1mm;
+  color: #c62828;
+  font-weight: 700;
+  font-size: 0.8em;
+}
+.ws-escape-karte,
+.ws-escape-info {
+  border: 0.4mm dashed #7d8b97;
+  border-radius: 1.5mm;
+  padding: 2mm 3mm;
+}
+.ws-escape-karte-marke {
+  display: inline-block;
+  min-width: 6mm;
+  margin-right: 2mm;
+  font-weight: 700;
+  color: var(--ws-accent, #1f4e8c);
+}
+.ws-escape-karte-key {
+  display: block;
+  margin-top: 1mm;
+  color: #c62828;
+  font-size: 0.85em;
+}
+.ws-escape-graph {
+  text-align: center;
+}
+.ws-escape-bild {
+  display: block;
+  max-width: 100%;
+  margin: 0 auto;
+}
+.ws-escape-ausmal {
+  margin: 2mm 0;
+}
+.ws-escape-punkte {
+  justify-content: space-around;
+}
+.ws-escape-punkte > * {
+  flex: 0 0 auto;
+}
+.ws-escape-info-kopf {
+  font-weight: 700;
+  font-size: 0.85em;
+  margin-bottom: 1mm;
+  color: var(--ws-accent, #1f4e8c);
+}

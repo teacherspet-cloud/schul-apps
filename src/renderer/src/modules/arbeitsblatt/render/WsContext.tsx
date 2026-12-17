@@ -19,6 +19,9 @@ export interface WsContextValue {
   actions?: WsActions
   /** Aufgabennummern je Baustein-ID */
   taskNumbers: Map<string, number>
+  /** Escape Room (17.12.2026, didactics/escape.ts): Glied der Rätselkette je Rätsel-Kopf und Schloss, dazu alle Glieder */
+  escapeKette?: Map<string, import('../didactics/escape').EscapeGlied>
+  escapeGlieder?: import('../didactics/escape').EscapeGlied[]
   /** Hilfen (Tipps, Satzanfänge, Wortspeicher, Hilfekarten) → Nummer ihrer Aufgabe (06.10.2026, didactics/aufgabenVerweise.ts) */
   hilfeFuer?: Map<string, number>
   /** Materialnummern (M1, M2 …) je Baustein-ID – von der App vergeben */

@@ -108,6 +108,15 @@ export function describeBlockMit(b: WsBlock, wortzahl: boolean): string {
       return `Abschnitt: ${b.title}`
     case 'gestaltet':
       return beschreibeGestaltet(b)
+    case 'escape':
+      // Escape Room (17.12.2026): Einstieg, Rätsel-Kopf mit Code, Schloss
+      return b.rolle === 'einstieg'
+        ? `Escape Room – Einstiegsgeschichte „${b.title}": ${b.text}`
+        : b.rolle === 'raetsel'
+          ? `Escape-Room-Rätsel „${b.title}" (${b.form ?? 'frei'}), Code ${b.code || '–'}: ${b.text}${b.kasten?.length ? ` | Wortkasten: ${b.kasten.join(', ')}` : ''}`
+          : b.rolle === 'material'
+            ? `Escape-Room-Material (${b.material?.art ?? b.form ?? 'frei'}) zum Rätsel „${b.title}" – von der App gezeichnet`
+            : 'Escape Room – Schloss: Codefelder für den Code des Rätsels'
     case 'diktat':
       return `Diktat „${b.title}" (${b.form}${b.phaenomene.length ? `, Schwerpunkt ${b.phaenomene.join(', ')}` : ''}): ${b.text.replace(/\s*\/\s*/g, ' ')}${b.zielwoerter.length ? ` | Zielwörter: ${b.zielwoerter.join(', ')}` : ''}`
     case 'protocol':

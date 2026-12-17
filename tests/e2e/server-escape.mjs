@@ -1,0 +1,247 @@
+// Escape Room digital (Etappe 4, 17.12.2026): Freigabe mit Stufen, Schloss am Schülerblatt, Bremse, Tipps, Übersicht der Lehrkraft.
+// Vorher: Server lokal mit KI-Attrappe („escape_hinweis"). Vorlage: ein erzeugter Escape Room als Worksheet-JSON
+// (ESCAPE_BLATT, z. B. aus tests/e2e/escape-echt.mjs → blatt.json).
+// Aufruf: node tests/e2e/server-escape.mjs <Ausgabeordner> [adresse] [admin] [passwort]
+import { chromium } from 'playwright-core'
+import { mkdirSync, readFileSync } from 'fs'
+import { join, resolve } from 'path'
+import { expertenmodus } from './warten.mjs'
+
+const out = resolve(process.argv[2] ?? 'test-results/server-escape')
+const A = process.argv[3] ?? 'http://localhost:18443'
+const admin = { benutzer: process.argv[4] ?? 't.kornahrens', passwort: process.argv[5] ?? 'test-notzugang-123' }
+mkdirSync(out, { recursive: true })
+const problems = []
+const pruefe = (ok, text) => {
+  if (!ok) problems.push(text)
+  console.log(`${ok ? '  ok  ' : '  !!  '} ${text}`)
+}
+const KOPF = { 'x-schulapps-token': 'server' }
+const KLASSE = `10e${Date.now() % 1000}`
+const ws = JSON.parse(readFileSync(process.env.ESCAPE_BLATT ?? '', 'utf8'))
+const codes = ws.sheets[0].blocks.filter((b) => b.type === 'escape' && b.rolle === 'raetsel').map((b) => b.code)
+
+const browser = await chromium.launch({ channel: 'msedge' })
+const zuLoeschen = []
+const verwaltung = await browser.newContext()
+const anmelden = (ctx, b, p) => ctx.request.post(`${A}/auth/lokal`, { form: { benutzer: b, passwort: p, ziel: '/' }, headers: { origin: A }, maxRedirects: 0 })
+try {
+  pruefe(codes.length >= 3 && codes.every(Boolean), `Vorlage: ${codes.length} Rätsel (${codes.join(' → ')})`)
+  await anmelden(verwaltung, admin.benutzer, admin.passwort)
+  const lehrer = await (
+    await verwaltung.request.post(`${A}/server/verwaltung/testkonto`, { headers: KOPF, data: { rolle: 'lehrkraft', name: 'Lea Testlehrerin' } })
+  ).json()
+  zuLoeschen.push(lehrer.id)
+  const liste = await (
+    await verwaltung.request.post(`${A}/server/verwaltung/klassenliste`, { headers: KOPF, data: { klasse: KLASSE, namen: 'Mia Probe' } })
+  ).json()
+  const mia = liste.angelegt[0]
+  const u0 = await (await verwaltung.request.get(`${A}/server/verwaltung/uebersicht`, { headers: KOPF })).json()
+  for (const n of u0.nutzer ?? []) if (n.benutzer === mia.benutzer) zuLoeschen.push(n.id)
+
+  // ---------- Lehrkraft: Escape Room ablegen und über die Oberfläche freigeben
+  const lk = await browser.newContext({ viewport: { width: 1400, height: 950 } })
+  await anmelden(lk, lehrer.benutzer, lehrer.passwort)
+  await lk.request.post(`${A}/api`, {
+    headers: KOPF,
+    data: { channel: 'sheets:save', args: [{ id: 'escape-probe', name: 'Escape-Probe', stats: { sheetCount: 1 }, payload: ws }] }
+  })
+  await lk.request.post(`${A}/server/lerngruppen/anlegen`, { headers: KOPF, data: { name: KLASSE, fach: 'Mathematik', iservGruppe: `klasse:${KLASSE}` } })
+  const p = await lk.newPage()
+  await p.goto(A)
+  await p.waitForTimeout(2500)
+  const spaeter = p.getByRole('button', { name: 'Später einrichten' })
+  if (await spaeter.isVisible().catch(() => false)) await spaeter.click()
+  await expertenmodus(p)
+  await p.locator('.app-leiste [aria-label="Arbeitsblatt"]').click()
+  await p
+    .getByRole('button', { name: /Meine Arbeitsblätter/ })
+    .first()
+    .click({ timeout: 4000 })
+    .catch(() => undefined)
+  await p.mouse.move(800, 700)
+  await p.waitForTimeout(500)
+  await p.locator(`[data-bibliothek-eintrag="Escape-Probe"]`).dblclick()
+  await p.locator('[data-blatt-freigeben-knopf]').waitFor({ timeout: 30000 })
+  await p.waitForTimeout(2500)
+  await p.locator('[data-blatt-freigeben-knopf]').click()
+  await p.getByRole('dialog').getByPlaceholder('wählen …').click()
+  await p.getByRole('option', { name: KLASSE }).click()
+  await p.locator('[data-blatt-freigeben]').click()
+  await p.waitForTimeout(4000)
+  const fr = (await (await lk.request.get(`${A}/server/blaetter`, { headers: KOPF })).json()).blaetter[0]
+  pruefe(Boolean(fr?.id), `Freigegeben (${fr?.titel})`)
+
+  // ---------- Mia: nur das erste Rätsel kommt an, keine Codes, keine Hilfekarten
+  const sm = await browser.newContext({ viewport: { width: 1024, height: 1366 }, hasTouch: true })
+  await anmelden(sm, mia.benutzer, mia.passwort)
+  await sm.request.post(`${A}/auth/passwort`, {
+    form: { alt: mia.passwort, neu: 'NeuesPasswort-99', neu2: 'NeuesPasswort-99', ziel: '/s/' },
+    headers: { origin: A },
+    maxRedirects: 0
+  })
+  const holeBlatt = async () => (await sm.request.get(`${A}/s/api/blatt?id=${fr.id}`, { headers: KOPF })).json()
+  const b1 = await holeBlatt()
+  const seiten = (h) => (h.match(/class="ws-page[ "]/g) ?? []).length
+  pruefe(b1.escape?.stufe === 1 && b1.escape?.gesamt === codes.length, `Stand: Rätsel ${b1.escape?.stufe} von ${b1.escape?.gesamt}`)
+  pruefe(!codes.some((c) => b1.html.includes(`CODE ${c}`)), 'Schülerblatt verrät keinen Code (keine späteren Rätselköpfe)')
+  pruefe(!/Tipp- und Hilfekarten/.test(b1.html), 'Hilfekarten-Seite fehlt im Schülerblatt')
+  pruefe(!JSON.stringify(b1.escape).includes(codes[0]), 'Schloss-Angaben enthalten den Code nicht')
+  console.log(`       Seiten in Stufe 1: ${seiten(b1.html)}`)
+
+  const s = await sm.newPage()
+  await s.goto(`${A}/s/b/${fr.id}`)
+  await s.locator('[data-escape-schloss-app="1"]').waitFor({ timeout: 20000 })
+  await s.locator('[data-escape-code]').fill('999')
+  await s.locator('[data-escape-oeffnen]').click()
+  await s.locator('[data-escape-meldung]').waitFor({ timeout: 10000 })
+  pruefe(/Leider falsch/.test(await s.locator('[data-escape-meldung]').innerText()), 'Falscher Code: „Leider falsch", noch 2 Versuche')
+  await s.screenshot({ path: join(out, '1-schloss-falsch.png') })
+  // ---------- Etappe 5: Legefläche – Domino per Antippen und Ziehen, herausnehmen, Lage bleibt gespeichert
+  const mats = ws.sheets[0].blocks.filter((b) => b.type === 'escape' && b.rolle === 'material').map((b) => b.material)
+  const dom = mats.find((m) => m.art === 'domino')
+  if (dom) {
+    await s.locator('[data-escape-legen]').click()
+    await s.locator('[data-escape-vorrat]').waitFor({ timeout: 10000 })
+    const ziehe = async (von, nach) => {
+      const a = await s.locator(von).boundingBox()
+      const b = await s.locator(nach).boundingBox()
+      await s.mouse.move(a.x + a.width / 2, a.y + a.height / 2)
+      await s.mouse.down()
+      await s.mouse.move(a.x + a.width / 2 + 20, a.y + a.height / 2 + 20, { steps: 4 })
+      await s.mouse.move(b.x + b.width / 2, b.y + b.height / 2, { steps: 8 })
+      await s.mouse.up()
+    }
+    for (const [k, i] of dom.kette.entries()) {
+      if (k === 1) await ziehe(`[data-escape-karte="${i}"]`, '[data-escape-kante="ende"]')
+      else {
+        await s.locator(`[data-escape-karte="${i}"]`).click()
+        await s.locator('[data-escape-kante="ende"]').click()
+      }
+    }
+    const abgelesen = async () => (await s.locator('[data-escape-abgelesen]').innerText()).replace(/\s+/g, '')
+    pruefe((await abgelesen()) === codes[0], `Domino gelegt (Antippen + Ziehen): Buchstaben „${await abgelesen()}"`)
+    await s.screenshot({ path: join(out, '1b-domino-gelegt.png') })
+    const letzte = dom.kette.at(-1)
+    await s.locator(`[data-escape-gelegt="${letzte}"]`).click()
+    pruefe((await s.locator(`[data-escape-karte="${letzte}"]`).count()) === 1, 'Gelegte Karte antippen nimmt sie wieder heraus')
+    // Vorne anlegen (freie Kante am Anfang) – rastet dort ein
+    await ziehe(`[data-escape-karte="${letzte}"]`, '[data-escape-kante="anfang"]')
+    pruefe((await s.locator('[data-escape-gelegt]').first().getAttribute('data-escape-gelegt')) === String(letzte), 'Karte rastet auch am Anfang der Kette ein')
+    await ziehe(`[data-escape-gelegt="${letzte}"]`, '[data-escape-kante="ende"]')
+    pruefe((await abgelesen()) === codes[0], 'Wieder ans Ende gezogen – Kette wie vorher')
+    await s.getByRole('button', { name: 'Fertig – zum Schloss' }).click()
+    await s.waitForTimeout(1200)
+    await s.reload()
+    await s.locator('[data-escape-schloss-app="1"]').waitFor({ timeout: 20000 })
+    await s.locator('[data-escape-legen]').click()
+    pruefe((await abgelesen()) === codes[0], 'Nach dem Neuladen liegt die Kette noch')
+    await s.getByRole('button', { name: 'Fertig – zum Schloss' }).click()
+  }
+  await s.locator('[data-escape-code]').fill(codes[0].toLowerCase())
+  await s.locator('[data-escape-oeffnen]').click()
+  const offen2 = await s
+    .locator('[data-escape-schloss-app="2"]')
+    .waitFor({ timeout: 20000 })
+    .then(
+      () => true,
+      () => false
+    )
+  pruefe(offen2, 'Richtiger Code (klein geschrieben) öffnet Rätsel 2, das Blatt lädt neu')
+  const b2 = await holeBlatt()
+  pruefe(
+    b2.html.includes(`CODE ${codes[0]}`) && !b2.html.includes(`CODE ${codes[1]}`) && seiten(b2.html) > seiten(b1.html),
+    'Blatt hat jetzt die Seiten von Rätsel 2, nicht mehr'
+  )
+  await s.waitForTimeout(1500)
+  await s.screenshot({ path: join(out, '2-raetsel2.png') })
+  // Trio: Graph zu Term A ziehen, Situation antippen und Feld antippen
+  const trio = mats[1]?.art === 'trio' ? mats[1] : null
+  if (trio) {
+    await s.locator('[data-escape-legen]').click()
+    const g = trio.loesung[0].graph
+    const a = await s.locator(`[data-escape-teil="g:${g}"]`).boundingBox()
+    const b = await s.locator('[data-escape-feld="A|graph"]').boundingBox()
+    await s.mouse.move(a.x + a.width / 2, a.y + a.height / 2)
+    await s.mouse.down()
+    await s.mouse.move(a.x + 40, a.y + 40, { steps: 4 })
+    await s.mouse.move(b.x + b.width / 2, b.y + b.height / 2, { steps: 10 })
+    await s.mouse.up()
+    await s.locator(`[data-escape-teil="s:${trio.loesung[0].situation}"]`).click()
+    await s.locator('[data-escape-feld="A|situation"]').click()
+    const fA = s.locator('[data-escape-feld="A|graph"] [data-escape-teil]')
+    pruefe((await fA.getAttribute('data-escape-teil')) === `g:${g}`, 'Trio: Graph eingerastet')
+    pruefe(
+      (await s.locator('[data-escape-feld="A|situation"] [data-escape-teil]').getAttribute('data-escape-teil')) === `s:${trio.loesung[0].situation}`,
+      'Trio: Situation per Antippen zugeordnet'
+    )
+    pruefe((await s.locator('[data-escape-abgelesen]').innerText()).startsWith(g), 'Trio: Ziffer abgelesen')
+    await s.screenshot({ path: join(out, '2b-trio.png') })
+    await s.getByRole('button', { name: 'Fertig – zum Schloss' }).click()
+  }
+
+  // Tipp: das Programm prüft (leere/falsche Einträge), die KI formuliert (Attrappe) – oder eine Hilfekarte
+  await s.locator('[data-escape-tipp]').click()
+  await s.locator('[data-escape-hinweis]').first().waitFor({ timeout: 20000 })
+  const art = await s.locator('[data-escape-hinweis]').first().getAttribute('data-escape-hinweis')
+  pruefe(art === 'ki' || art === 'karte', `Tipp erscheint (${art})`)
+  const tippText = await s.locator('[data-escape-hinweis]').first().innerText()
+  // Nur Codes, die die Gruppe noch nicht hat („FAKTOR" ist gelöst – das Wort „Faktor" darf im Tipp stehen)
+  pruefe(!codes.slice(1).some((c) => tippText.replace(/\s+/g, '').toUpperCase().includes(c)), `Tipp verrät keinen offenen Code: „${tippText.slice(0, 90)}"`)
+
+  // Bremse: 3 falsche Codes → Pause, Hilfekarte dazu; auch der richtige Code zählt in der Pause nicht
+  let r
+  for (let i = 0; i < 3; i++) r = await (await sm.request.post(`${A}/s/api/blatt/escape/code`, { headers: KOPF, data: { id: fr.id, code: 'XYZ' } })).json()
+  pruefe(r.pause === true && r.escape.sperreSekunden > 50, `Nach 3 Fehlern Pause (${r.escape.sperreSekunden} s)`)
+  pruefe(
+    r.escape.hinweise.some((h) => h.art === 'karte'),
+    'Zur Pause kommt eine Hilfekarte'
+  )
+  const gesperrt = await (await sm.request.post(`${A}/s/api/blatt/escape/code`, { headers: KOPF, data: { id: fr.id, code: codes[1] } })).json()
+  pruefe(gesperrt.ergebnis === 'gesperrt' && gesperrt.escape.stufe === 2, 'In der Pause zählt auch der richtige Code nicht')
+  await s.reload()
+  await s.locator('[data-escape-schloss-app="2"]').waitFor({ timeout: 20000 })
+  pruefe(/Pause/.test(await s.locator('[data-escape-oeffnen]').innerText()), 'Knopf zeigt die Pause (Countdown)')
+  await s.screenshot({ path: join(out, '3-pause.png') })
+
+  // ---------- Lehrkraft: Stand am Schloss, ohne Zeiten
+  const detail = await (await lk.request.get(`${A}/server/blaetter/${fr.id}`, { headers: KOPF })).json()
+  const e = detail.abgaben.find((a) => a.name === 'Mia Probe')?.escape
+  pruefe(
+    e?.stufe === 2 && e.falsch === 4 && e.hinweise >= 2 && e.gesperrt,
+    `Lehrkraft sieht Rätsel ${e?.stufe}, ${e?.falsch}× falsch, ${e?.hinweise} Tipps, Pause`
+  )
+  pruefe(!JSON.stringify(e ?? {}).match(/minute|zeit/i), 'Übersicht ohne Zeitangaben')
+  await p.goto(`${A}/`)
+  await p.waitForTimeout(1500)
+  await p.locator('.app-leiste [aria-label="Freigegebene Blätter"]').click()
+  await p.locator('[data-freigabe-oeffnen]').first().click()
+  await p.locator('[data-freigabe-detail]').waitFor({ timeout: 15000 })
+  const badge = await p
+    .locator('[data-escape-stand="2"]')
+    .waitFor({ timeout: 10000 })
+    .then(
+      () => true,
+      () => false
+    )
+  pruefe(badge, 'Badge „Rätsel 2/…" in „Freigegebene Blätter"')
+  await p.screenshot({ path: join(out, '4-lehrkraft.png') })
+  await lk.request.post(`${A}/server/blaetter/${fr.id}/loeschen`, { headers: KOPF, data: {} })
+} catch (e) {
+  pruefe(false, `Ablauf abgebrochen – ${e.message.split('\n').slice(0, 8).join(' | ')}`)
+  for (const [i, seite] of browser
+    .contexts()
+    .flatMap((c) => c.pages())
+    .entries())
+    await seite.screenshot({ path: join(out, `fehler-${i}.png`) }).catch(() => undefined)
+} finally {
+  for (const id of zuLoeschen) await verwaltung.request.post(`${A}/server/verwaltung/nutzer-loeschen`, { headers: KOPF, data: { id } }).catch(() => undefined)
+  pruefe(true, `Konten samt Daten gelöscht (${zuLoeschen.length})`)
+  await browser.close()
+}
+if (problems.length) {
+  console.log(`\n${problems.length} Problem(e):`)
+  for (const x of problems) console.log(` - ${x}`)
+  process.exit(1)
+}
+console.log('\nAlles in Ordnung.')

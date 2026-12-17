@@ -93,6 +93,9 @@ export function newBlock(type: WsBlockType, anrede: Anrede = 'du', lerngruppe: {
     case 'diktat':
       // Diktat (26.11.2026, didactics/diktat.ts): leer, Regeln nach dem abgestimmten Standard
       return { id, type, title: 'Diktat', form: 'klassisch', text: '', phaenomene: [], zielwoerter: [], kommasDiktiert: false, zaehlart: 'isb', sechsAbProzent: 10 }
+    case 'escape':
+      // Escape Room (17.12.2026, didactics/escape.ts): von Hand ein leeres Rätsel – Code und Herleitung trägt die Lehrkraft ein
+      return { id, type, rolle: 'raetsel', title: 'Rätsel', text: 'Schritt 1: …', code: '', herleitung: '', pageBreakBefore: true }
   }
 }
 
@@ -130,11 +133,12 @@ export const BLOCK_LABELS: Record<WsBlockType, string> = {
   illustration: 'Illustration (Maskottchen)',
   protocol: 'Versuchsprotokoll / Protokoll',
   diktat: 'Diktat (Deutsch)',
+  escape: 'Escape-Room-Rätsel',
   gestaltet: 'Gestalteter Baustein (Raster)'
 }
 
 /** Arten, die sich über die Einfügen-Menüs leer einfügen lassen – der freie Baustein entsteht über „Eigener Baustein mit KI …" */
-export const EINFUEGBARE_LABELS = Object.fromEntries(Object.entries(BLOCK_LABELS).filter(([typ]) => typ !== 'gestaltet')) as Partial<Record<WsBlockType, string>>
+export const EINFUEGBARE_LABELS = Object.fromEntries(Object.entries(BLOCK_LABELS).filter(([typ]) => typ !== 'gestaltet' && typ !== 'escape')) as Partial<Record<WsBlockType, string>>
 
 /**
  * Wörter, die `newBlock` als Platzhalter einsetzt. Sie stehen auf dem Blatt, sind aber kein

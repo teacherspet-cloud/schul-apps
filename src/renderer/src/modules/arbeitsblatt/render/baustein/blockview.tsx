@@ -29,6 +29,7 @@ import { TaskView } from './aufgabe'
 import { stripMaterialNo, GalleryView } from './galerie'
 import { ProtokollView } from './protokoll'
 import { DiktatView } from './diktat'
+import { EscapeView } from './escape'
 import { GestaltetView } from './gestaltet'
 import { EINSCHAETZUNG_KOPF, kopfSpracheVon, wortzahlText } from '../../../../shared/kopfSprache'
 import { anmerkungenVon, materialWortzahl, type Anmerkung } from '../../didactics/anmerkungen'
@@ -776,6 +777,8 @@ export function BlockInhalt({ block, placed }: { block: WsBlock; placed?: Placed
       return <DiktatView block={block} placed={placed} />
     case 'gestaltet':
       return <GestaltetView block={block} placed={placed} />
+    case 'escape':
+      return <EscapeView block={block} placed={placed} />
   }
 }
 

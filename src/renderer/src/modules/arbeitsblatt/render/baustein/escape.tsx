@@ -1,0 +1,269 @@
+import { RichText } from '../../../../shared/richtext/RichText'
+import { ESCAPE_ABLAUF, ESCAPE_FORMEN } from '../../didactics/escape'
+import { zeige } from '../../didactics/escapeBasis'
+import type { EscapeBlock, EscapeMaterial } from '../../model/types'
+import { ausmalZeichnung, escapeDataUrl, graphZeichnung, punkteZeichnung, type EscapeZeichnung } from '../escapeSvg'
+import type { PlacedItem } from '../paginate'
+import { isEditMode, isKeyMode, useWs } from '../WsContext'
+import { Feld, FortsetzungsHinweis, useSetter } from './hilfen'
+
+/**
+ * Escape Room (17.12.2026, didactics/escape.ts): drei Rollen eines Bausteins.
+ *  - Einstieg: die Geschichte; im Lösungsteil davor „Hinweise für die Lehrkraft" (Steckbrief, Ablauf, Codeübersicht).
+ *  - Rätsel-Kopf: Schloss-Leiste mit „STARTRÄTSEL" bzw. „CODE 230" (= der Code, der dieses Blatt öffnet), Titel, Schritte,
+ *    ggf. Wortkasten; im Lösungsteil der Code dieses Rätsels und seine Herleitung (rot).
+ *  - Schloss: ein Kästchen je Zeichen des Codes; im Lösungsteil ausgefüllt.
+ * Die Kette (wer öffnet wen) kommt aus dem Blatt (WsContext `escapeKette`), nicht aus dem Baustein – verschiebt oder
+ * ändert die Lehrkraft ein Rätsel, stimmen die Überschriften trotzdem. Jeder Teil ist eine Einheit für den Seitenumbruch.
+ */
+export function SchlossSymbol({ offen = false }: { offen?: boolean }): React.JSX.Element {
+  return (
+    <svg className="ws-escape-schloss-symbol" viewBox="0 0 24 28" width="18" height="21" aria-hidden>
+      <path d={offen ? 'M7 12 V8 a5 5 0 0 1 10 0' : 'M7 12 V8 a5 5 0 0 1 10 0 V12'} fill="none" stroke="currentColor" strokeWidth="2.4" />
+      <rect x="3" y="12" width="18" height="14" rx="2.5" fill="currentColor" />
+      <circle cx="12" cy="18" r="2" fill="#fff" />
+      <rect x="11.2" y="19" width="1.6" height="4" fill="#fff" />
+    </svg>
+  )
+}
+
+const Bild = ({ z, alt }: { z: EscapeZeichnung; alt: string }): React.JSX.Element => (
+  <img className="ws-escape-bild" src={escapeDataUrl(z)} alt={alt} style={{ width: `${z.widthMm}mm`, height: `${z.heightMm}mm` }} />
+)
+
+/** Paare bilden (zwei Karten oder Graphen je Zeile = eine Einheit für den Seitenumbruch) */
+const paare = <T,>(liste: T[], n = 2): T[][] => Array.from({ length: Math.ceil(liste.length / n) }, (_, i) => liste.slice(i * n, i * n + n))
+
+/**
+ * Gezeichnetes Material (Etappe 2, didactics/escapeGezeichnet.ts). Im Lösungsteil: Dominokarten mit ihrem Platz in der
+ * Kette, Trio-Zuordnung, ausgemalte Felder, nachgezogene Ziffern. Zum Ausschneiden gedachte Karten haben eine
+ * gestrichelte Schnittkante.
+ */
+function materialEinheiten(m: EscapeMaterial, key: boolean): React.JSX.Element[] {
+  if (m.art === 'domino')
+    return paare(m.karten.map((k, i) => ({ k, platz: m.kette.indexOf(i) }))).map((reihe, r) => (
+      <div key={`d${r}`} className="ws-escape-reihe" data-unit>
+        {reihe.map(({ k, platz }, i) => (
+          <div key={i} className="ws-escape-domino" data-escape-domino>
+            <div className="ws-escape-domino-halb ws-escape-domino-links">
+              <RichText value={zeige(k.links)} inline editable={false} />
+            </div>
+            <div className="ws-escape-domino-halb">
+              {k.buchstabe && <span className="ws-escape-domino-buchstabe">{k.buchstabe}</span>}
+              <RichText value={zeige(k.rechts)} inline editable={false} />
+            </div>
+            {key && <span className="ws-escape-domino-platz">{platz + 1}.</span>}
+          </div>
+        ))}
+      </div>
+    ))
+  if (m.art === 'trio') {
+    const achsen = { x: m.xName, y: m.yName }
+    return [
+      <div key="terme" className="ws-escape-reihe ws-escape-terme" data-unit>
+        {m.terme.map((t, i) => (
+          <div key={t.marke} className="ws-escape-karte">
+            <span className="ws-escape-karte-marke">{t.marke}</span>
+            <RichText value={zeige(t.term)} inline editable={false} />
+            {key && (
+              <span className="ws-escape-karte-key">
+                Graph {m.loesung[i]?.graph} · Situation {m.loesung[i]?.situation}
+              </span>
+            )}
+          </div>
+        ))}
+      </div>,
+      ...paare(m.graphen).map((reihe, r) => (
+        <div key={`g${r}`} className="ws-escape-reihe" data-unit>
+          {reihe.map((g) => (
+            <div key={g.ziffer} className="ws-escape-graph">
+              <Bild z={graphZeichnung(g.term, m.fenster, g.ziffer, achsen)} alt={`Graph ${g.ziffer}`} />
+              {key && <div className="ws-escape-karte-key">{zeige(g.term)}</div>}
+            </div>
+          ))}
+        </div>
+      )),
+      ...paare(m.situationen).map((reihe, r) => (
+        <div key={`s${r}`} className="ws-escape-reihe" data-unit>
+          {reihe.map((x) => (
+            <div key={x.marke} className="ws-escape-karte">
+              <span className="ws-escape-karte-marke">{x.marke}</span>
+              <RichText value={zeige(x.text)} inline editable={false} />
+            </div>
+          ))}
+        </div>
+      ))
+    ]
+  }
+  if (m.art === 'ausmal')
+    return [
+      <div key="bild" className="ws-escape-ausmal" data-unit>
+        <Bild z={ausmalZeichnung(m, key)} alt="Ausmalbild" />
+      </div>
+    ]
+  if (m.art === 'punkte')
+    return [
+      <div key="felder" className="ws-escape-reihe ws-escape-punkte" data-unit>
+        {m.felder.map((f, i) => (
+          <Bild key={i} z={punkteZeichnung(f.punkte, key, `Feld ${i + 1}`)} alt={`Feld ${i + 1}`} />
+        ))}
+      </div>
+    ]
+  return paare(m.karten).map((reihe, r) => (
+    <div key={`v${r}`} className="ws-escape-reihe" data-unit>
+      {reihe.map((k) => (
+        <div key={k.person} className="ws-escape-info" data-escape-info>
+          <div className="ws-escape-info-kopf">Person {k.person} · nur vorlesen, nicht zeigen</div>
+          <RichText value={zeige(k.text)} editable={false} />
+        </div>
+      ))}
+    </div>
+  ))
+}
+
+export function EscapeView({ block, placed }: { block: EscapeBlock; placed?: PlacedItem }): React.JSX.Element | null {
+  const ctx = useWs()
+  const schreiben = isEditMode(ctx.mode)
+  const key = isKeyMode(ctx.mode)
+  const set = useSetter(block)
+  const glied = ctx.escapeKette?.get(block.id)
+
+  if (block.rolle === 'schloss') {
+    const code = glied?.code ?? ''
+    const laenge = Math.max(3, code.length)
+    return (
+      <div className="ws-block ws-escape-schlossfeld" data-escape-schloss={glied?.nr ?? ''} data-unit>
+        <SchlossSymbol />
+        <span className="ws-escape-schloss-text">{glied?.letztes ? 'Abschlusscode – damit öffnet ihr das Schloss:' : 'Code dieses Rätsels:'}</span>
+        <span className="ws-escape-kaestchen">
+          {Array.from({ length: laenge }, (_, i) => (
+            <span key={i} className={`ws-escape-kasten ${key ? 'ws-escape-kasten-key' : ''}`}>
+              {key ? code[i] ?? '' : ''}
+            </span>
+          ))}
+        </span>
+      </div>
+    )
+  }
+
+  const einheiten: React.JSX.Element[] = []
+  if (block.rolle === 'material') {
+    if (block.material) einheiten.push(...materialEinheiten(block.material, key))
+  } else if (block.rolle === 'einstieg') {
+    if (key) {
+      const sb = block.steckbrief
+      const glieder = ctx.escapeGlieder ?? []
+      einheiten.push(
+        <div key="lk" className="ws-escape-lehrkraft" data-unit data-escape-lehrkraft>
+          <div className="ws-escape-lehrkraft-titel">Escape Room – Hinweise für die Lehrkraft</div>
+          {sb && (
+            <div className="ws-escape-steckbrief">
+              <span>Dauer: {sb.dauer}</span>
+              <span>Gruppen: {sb.gruppe} Lernende</span>
+              <span>Ziel: {sb.ziel}</span>
+              {sb.vorkenntnisse && (
+                <span>
+                  Vorkenntnisse: <RichText value={sb.vorkenntnisse} inline editable={false} />
+                </span>
+              )}
+            </div>
+          )}
+          <ol className="ws-escape-ablauf">
+            {ESCAPE_ABLAUF.map((a, i) => (
+              <li key={i}>{a}</li>
+            ))}
+          </ol>
+        </div>,
+        <table key="uebersicht" className="ws-escape-uebersicht" data-unit>
+          <thead>
+            <tr>
+              <th>Nr.</th>
+              <th>Rätsel</th>
+              <th>Umschlag-Aufschrift</th>
+              <th>Code</th>
+              <th>So ergibt sich der Code</th>
+            </tr>
+          </thead>
+          <tbody>
+            {glieder.map((g) => (
+              <tr key={g.raetselId}>
+                <td>{g.nr}</td>
+                <td>
+                  {g.titel}
+                  {g.form ? <div className="ws-escape-form">{ESCAPE_FORMEN.find((f) => f.value === g.form)?.label}</div> : null}
+                </td>
+                <td>{g.oeffnetMit ? `CODE ${g.oeffnetMit}` : 'STARTRÄTSEL'}</td>
+                <td className="ws-escape-code-key">
+                  {g.code || '–'}
+                  {g.letztes ? <div className="ws-escape-form">Abschlusscode</div> : null}
+                </td>
+                <td>{g.herleitung}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )
+    }
+    einheiten.push(
+      <div key="kopf" className="ws-escape-einstieg-kopf" data-unit>
+        <span className="ws-escape-marke">EINSTIEG</span>
+        <Feld className="ws-escape-titel" value={block.title} editable={schreiben} placeholder="Titel der Geschichte" onChange={set((d, v) => (d.title = v))} />
+      </div>,
+      <div key="text" className="ws-escape-geschichte" data-unit>
+        <RichText
+          value={block.text}
+          editable={schreiben}
+          placeholder="Die Geschichte, mit der der Escape Room beginnt …"
+          onChange={set((d, v) => (d.text = v))}
+        />
+      </div>
+    )
+  } else {
+    // Rätsel-Kopf
+    einheiten.push(
+      <div key="leiste" className="ws-escape-leiste" data-unit data-escape-nr={glied?.nr}>
+        <span className="ws-escape-marke">
+          <SchlossSymbol /> {glied?.oeffnetMit ? `CODE ${glied.oeffnetMit}` : 'STARTRÄTSEL'}
+        </span>
+        <Feld className="ws-escape-titel" value={block.title} editable={schreiben} placeholder="Titel des Rätsels" onChange={set((d, v) => (d.title = v))} />
+        {glied && <span className="ws-escape-nr">Rätsel {glied.nr}</span>}
+      </div>,
+      <div key="schritte" className="ws-escape-schritte" data-unit>
+        <RichText value={block.text} editable={schreiben} placeholder="Schritt 1: …" onChange={set((d, v) => (d.text = v))} />
+      </div>
+    )
+    if (block.kasten?.length)
+      einheiten.push(
+        <div key="kasten" className="ws-escape-wortkasten" data-unit>
+          {block.kasten.map((w, i) => (
+            <span key={i}>
+              <RichText value={w} inline editable={schreiben} onChange={set((d, v) => (d.kasten![i] = v))} />
+            </span>
+          ))}
+        </div>
+      )
+    if (key)
+      einheiten.push(
+        <div key="loesung" className="ws-escape-loesung" data-unit>
+          <span>Code: </span>
+          <Feld
+            className="ws-escape-code-key"
+            value={block.code ?? ''}
+            editable={schreiben}
+            placeholder="Code"
+            onChange={set((d, v) => (d.code = v.replace(/\s+/g, '').toUpperCase()))}
+          />
+          <span> – </span>
+          <Feld value={block.herleitung ?? ''} editable={schreiben} placeholder="So ergibt sich der Code" onChange={set((d, v) => (d.herleitung = v))} />
+        </div>
+      )
+  }
+  const von = placed?.from ?? 0
+  const bis = placed?.to ?? einheiten.length
+  return (
+    <div className={`ws-block ws-escape ws-escape-${block.rolle} ${placed?.continued ? 'ws-continued' : ''}`} data-escape={block.rolle}>
+      {von > 0 && <FortsetzungsHinweis bezeichnung={block.title || 'Escape Room'} />}
+      {einheiten.slice(von, bis)}
+    </div>
+  )
+}

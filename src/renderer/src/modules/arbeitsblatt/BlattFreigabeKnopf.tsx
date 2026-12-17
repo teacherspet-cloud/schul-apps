@@ -34,6 +34,7 @@ import { buildWorksheetHtml } from './render/printHtml'
 import { useArbeitsblatt } from './store'
 import { messeSeiten } from './render/seitenMessen'
 import { taskNumbersFor } from './render/SheetPages'
+import { escapeFreigabeDaten, escapeStufenHtml, istEscapeBlatt } from './generation/escapeFreigabe'
 import { aufgabenSchluessel } from './blattSchluessel'
 import FreigabePlanen, { GeplantMarke, planGeaendert, planKnopf, planKoerper, planMeldung, planStart, type PlanWahl } from '../../shared/components/FreigabePlanen'
 import { gruppenAuswahl } from '../../shared/lerngruppenWahl'
@@ -286,14 +287,20 @@ export function BlattFreigabeDialog({
       const fassung = korrekturrand === Boolean(quelle.meta.correctionMargin) ? quelle : { ...quelle, meta: { ...quelle.meta, correctionMargin: korrekturrand } }
       const plaene = fassung === ws && layouts.size ? layouts : await messeSeiten(fassung, logo, schoolName)
       // Schülerfassung: nur dieses Blatt, OHNE Lösungsteil
-      const html = buildWorksheetHtml(fassung, plaene, { sheetIds: [sheet.id], includeKey: false }, logo, schoolName)
+      const html0 = buildWorksheetHtml(fassung, plaene, { sheetIds: [sheet.id], includeKey: false }, logo, schoolName)
+      // Escape Room (17.12.2026): Rätsel nacheinander – Stufen im Blatt, Codes und Tipps nur auf dem Server
+      const escape = istEscapeBlatt(sheet) ? escapeFreigabeDaten(sheet) : null
+      if (istEscapeBlatt(sheet) && !escape) throw new Error('Mindestens ein Rätsel hat noch keinen Code – bitte im Editor ergänzen.')
+      const html = escape ? escapeStufenHtml(html0) : html0
       const loesung = loesungZeigen
         ? loesungFuerLernende(buildWorksheetHtml(fassung, plaene, { sheetIds: [sheet.id], includeKey: false, keyOnly: true }, logo, schoolName))
         : ''
       const r = await senden<{ id: string; code?: string; link?: string }>('/server/blaetter/freigeben', {
         titel,
         html,
-        aufgaben: blattAufgaben(sheet),
+        // Escape Room: Hilfekarten gibt es am Schloss, nicht an der Aufgabe
+        aufgaben: escape ? blattAufgaben(sheet).map(({ hilfekarten: _h, ...a }) => a) : blattAufgaben(sheet),
+        ...(escape ? { escape } : {}),
         rueckmeldung: blattRueckmeldung(ws, sheet, titel),
         fach: ws.meta.subjectLabel,
         thema: ws.meta.topic,

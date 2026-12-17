@@ -59,6 +59,24 @@ import { kiGrenzeMeldung } from '../shared/kiGrenzen'
 import { kriseMelden, kriseVerdacht } from './krise'
 import { kiSperre, LAEUFT_SCHON } from './kiSperre'
 import { feedbackOhneLeck, hinweisOhneLeck } from '../shared/blattKiSchutz'
+import {
+  befundLage,
+  codePruefen,
+  escapeFreigabeAus,
+  escapeHinweisAnfrage,
+  escapeLageAus,
+  escapeHtmlBis,
+  escapeSicht,
+  escapeUebersicht,
+  hinweisVerraet,
+  HINWEIS_CODEBILDUNG,
+  naechsteKarte,
+  neuerStand,
+  type EscapeBefund,
+  type EscapeFreigabe,
+  type EscapeStand
+} from '../shared/escapeDigital'
+import { neueMarke } from '../shared/kiSchutz'
 import type { Rueckmeldung } from '../renderer/src/modules/rueckmeldung/model/types'
 import { ohneNamen } from '../renderer/src/modules/rueckmeldung/generation'
 import { abschrift, abschriftZaehlt, blattText, deckeln } from '../shared/abschrift'
@@ -164,6 +182,9 @@ const db = () => {
     if (!spalten.has('spitznamen')) d.exec('ALTER TABLE blatt_freigaben ADD COLUMN spitznamen INTEGER NOT NULL DEFAULT 0')
     // Hinweis für die Lehrkraft (22.10.2026, KI-Sicherheitsprüfung): Zeitpunkt der letzten Antwort mit Anweisungen an die KI
     if (!sp2.has('ki_hinweis')) d.exec('ALTER TABLE blatt_abgaben ADD COLUMN ki_hinweis INTEGER NOT NULL DEFAULT 0')
+    // Escape Room digital (17.12.2026; verschlüsselt, feldschutz.ts): Codes/Hilfekarten der Freigabe, Stand je Person
+    if (!spalten.has('escape_raum')) d.exec("ALTER TABLE blatt_freigaben ADD COLUMN escape_raum TEXT NOT NULL DEFAULT ''")
+    if (!sp2.has('escape_raum')) d.exec("ALTER TABLE blatt_abgaben ADD COLUMN escape_raum TEXT NOT NULL DEFAULT ''")
     bereit = true
   }
   return d
@@ -243,6 +264,31 @@ interface Abgabe {
   hilfen?: string
   /** Zeitpunkt der letzten Antwort mit Anweisungen an die KI (22.10.2026), 0 = keine */
   ki_hinweis?: number
+  /** Escape Room (17.12.2026): Stand als JSON (EscapeStand) */
+  escape_raum?: string
+}
+
+/** Escape Room der Freigabe (Codes, Hilfekarten, Aufgaben je Rätsel) – null bei gewöhnlichen Blättern */
+const escapeVon = (z: Zeile): EscapeFreigabe | null => {
+  const roh = (z as Zeile & { escape_raum?: string }).escape_raum
+  return roh ? escapeFreigabeAus(json_(roh, null as unknown)) : null
+}
+/** Stand einer Person; legt die Abgabezeile an, wenn sie fehlt */
+function escapeStandVon(z: Zeile, schuelerId: string): EscapeStand {
+  const a = abgabeVon(z.id, schuelerId)
+  const s = a?.escape_raum ? json_(a.escape_raum, null as EscapeStand | null) : null
+  if (s && Number.isInteger(s.stufe)) return s
+  const neu = neuerStand(Date.now())
+  escapeStandSpeichern(z, schuelerId, neu)
+  return neu
+}
+function escapeStandSpeichern(z: Zeile, schuelerId: string, s: EscapeStand): void {
+  db()
+    .prepare(
+      "INSERT OR IGNORE INTO blatt_abgaben (freigabe_id, schueler_id, antworten, tinte, aufgaben_feedback, abgaben, aktualisiert) VALUES (?, ?, '{}', '{}', '{}', 0, 0)"
+    )
+    .run(z.id, schuelerId)
+  db().prepare('UPDATE blatt_abgaben SET escape_raum = ? WHERE freigabe_id = ? AND schueler_id = ?').run(JSON.stringify(s), z.id, schuelerId)
 }
 
 const freigabe = (id: string): Zeile | null => (db().prepare('SELECT * FROM blatt_freigaben WHERE id = ?').get(id) as Zeile | undefined) ?? null
@@ -750,11 +796,15 @@ export function blaetterRoute(aufruf: Aufruf, adresse = ''): (k: Anfrage) => Pro
       const e = einstellungenVon(z)
       const a = abgabeVon(z.id, ich.id)
       if (req.method === 'GET' && url.pathname === '/s/api/blatt') {
+        // Escape Room (17.12.2026): nur die Seiten bis zum erreichten Rätsel – spätere kommen erst mit dem richtigen Code
+        const esc = escapeVon(z)
+        const escStand = esc ? escapeStandVon(z, ich.id) : null
         // NUR die Schülerfassung – Aufgaben ohne Erwartungen
         return (
           json(res, 200, {
             ...kurz(z, ich),
-            html: z.html,
+            html: esc && escStand ? escapeHtmlBis(z.html, escStand.stufe) : z.html,
+            ...(esc && escStand ? { escape: escapeSicht(esc, escStand, Date.now()) } : {}),
             runden: e.runden + extraVon(z.id, ich.id),
             // Lösungsblatt erst nach dem ersten Einreichen (03.10.2026)
             ...((a?.abgaben ?? 0) > 0 && (z as Zeile & { loesung?: string }).loesung ? { loesung: (z as Zeile & { loesung?: string }).loesung } : {}),
@@ -833,6 +883,120 @@ export function blaetterRoute(aufruf: Aufruf, adresse = ''): (k: Anfrage) => Pro
               z.id,
               ich.id
             )
+      }
+      // Escape Room (17.12.2026): Code prüfen – das Programm vergleicht, Codes verlassen den Server nie
+      if (url.pathname === '/s/api/blatt/escape/code') {
+        const esc = escapeVon(z)
+        if (!esc) return (json(res, 404, { fehler: 'Dieses Blatt ist kein Escape Room.' }), true)
+        const jetzt = Date.now()
+        const r = codePruefen(esc, escapeStandVon(z, ich.id), k0.code, jetzt)
+        // Bremse (abgestimmt): nach 3 falschen Codes 1 Minute Pause – dazu die nächste Hilfekarte
+        let karte: string | null = null
+        if (r.art === 'falsch' && r.pause) {
+          karte = naechsteKarte(esc, r.stand)
+          if (karte) {
+            const k = String(r.stand.stufe)
+            r.stand.hinweise = { ...r.stand.hinweise, [k]: [...(r.stand.hinweise[k] ?? []), { text: karte, art: 'karte', zeit: jetzt }] }
+          }
+        }
+        if (r.art !== 'gesperrt' && r.art !== 'fertig') escapeStandSpeichern(z, ich.id, r.stand)
+        if (r.art === 'richtig') protokolliereServer('arbeitsblatt', `Escape Room: Rätsel ${r.stand.stufe - 1} gelöst`, ich.id)
+        return (json(res, 200, { ergebnis: r.art, ...(r.art === 'falsch' ? { pause: r.pause } : {}), escape: escapeSicht(esc, r.stand, jetzt) }), true)
+      }
+      // Escape Room (Etappe 5): gelegte Karten speichern – nur die Form wird geprüft, die Richtigkeit verrät erst das Schloss
+      if (url.pathname === '/s/api/blatt/escape/legen') {
+        const esc = escapeVon(z)
+        const stand = esc ? escapeStandVon(z, ich.id) : null
+        const nr = Number(k0.nr)
+        const legen = esc?.raetsel[nr - 1]?.legen
+        if (!esc || !stand || !legen || nr > stand.stufe) return (json(res, 400, { fehler: 'Für dieses Rätsel gibt es nichts zu legen.' }), true)
+        const lage = escapeLageAus(legen, k0.lage)
+        if (!lage) return (json(res, 400, { fehler: 'Die Lage konnte nicht gespeichert werden.' }), true)
+        escapeStandSpeichern(z, ich.id, { ...stand, lagen: { ...(stand.lagen ?? {}), [String(nr)]: lage } })
+        return (json(res, 200, { ok: true }), true)
+      }
+      // Escape Room: Hinweis – das Programm prüft die Einträge des aktuellen Rätsels, die KI formuliert nur den Hinweis;
+      // ohne prüfbare Fehler, ohne KI oder nach 3 KI-Hinweisen: die Hilfekarten der Lehrkraft der Reihe nach
+      if (url.pathname === '/s/api/blatt/escape/tipp') {
+        const esc = escapeVon(z)
+        if (!esc) return (json(res, 404, { fehler: 'Dieses Blatt ist kein Escape Room.' }), true)
+        const frei = kiSperre('blatt', z.id, ich.id)
+        if (!frei) return (json(res, 429, { fehler: LAEUFT_SCHON }), true)
+        try {
+          const jetzt = Date.now()
+          const stand = escapeStandVon(z, ich.id)
+          const r = esc.raetsel[stand.stufe - 1]
+          if (!r) return (json(res, 409, { fehler: 'Ihr habt alle Rätsel gelöst.' }), true)
+          const k = String(stand.stufe)
+          const bisher = stand.hinweise[k] ?? []
+          const antworten = bereinigeAntworten(k0.antworten)
+          if (Object.keys(antworten).length) speichern(antworten, null)
+          const alleAufgaben = json_(z.aufgaben, [] as BlattAufgabe[])
+          const eigene = alleAufgaben.filter((a) => r.aufgaben.includes(a.nr))
+          const felder = felderAusBlatt(z, k0.felder, antworten).filter((f) => r.aufgaben.includes(f.nr))
+          const { marken, aufgaben: auto } = autoPruefen(eigene, felder, antworten)
+          const befund: EscapeBefund = {
+            aufgaben: eigene.map((a) => {
+              const e0 = auto[String(a.nr)]
+              const ff = felder.filter((f) => f.nr === a.nr)
+              return {
+                nr: a.nr,
+                richtig: e0?.richtig ?? 0,
+                gesamt: e0?.gesamt ?? 0,
+                falsch: ff
+                  .filter((f) => marken[f.id] && marken[f.id].m !== 'r')
+                  .slice(0, 12)
+                  .map((f, i) => ({ wo: f.text ? f.text.replace(/\s+/g, ' ').trim().slice(0, 80) : `Feld ${i + 1}`, eingetragen: (antworten[f.id] ?? '').slice(0, 60) }))
+              }
+            })
+          }
+          const lage = befundLage(befund)
+          const lk = nutzerNachId(z.lehrkraft_id)
+          const merken = (text: string, art: 'karte' | 'ki'): void => {
+            stand.hinweise = { ...stand.hinweise, [k]: [...bisher, { text, art, zeit: jetzt }] }
+            escapeStandSpeichern(z, ich.id, stand)
+          }
+          const karteGeben = (): boolean => {
+            const karte = naechsteKarte(esc, stand)
+            if (!karte) return false
+            merken(karte, 'karte')
+            return true
+          }
+          if (lage === 'alles-richtig' && !bisher.some((h) => h.text === HINWEIS_CODEBILDUNG)) merken(HINWEIS_CODEBILDUNG, 'ki')
+          else if (lage === 'fehler' && bisher.filter((h) => h.art === 'ki').length < 3 && lk) {
+            try {
+              const antwort = await imNutzer(alsNutzer(lk), () =>
+                aufruf('ai:structured', [
+                  escapeHinweisAnfrage({
+                    titel: r.titel,
+                    schritte: r.schritte,
+                    befund,
+                    aufgaben: eigene.map((a) => ({ nr: a.nr, anweisung: a.anweisung, erwartung: a.erwartung ?? '' })),
+                    tipps: r.tipps,
+                    frueher: bisher.map((h) => h.text),
+                    marke: neueMarke('EINTRAEGE')
+                  })
+                ])
+              )
+              const roh = String((antwort as { hinweis?: unknown } | null)?.hinweis ?? '').trim().slice(0, 400)
+              const ergebnisse = eigene.flatMap((a) => (a.erwartung ?? '').match(/\d+(?:[.,]\d+)?/g) ?? [])
+              const eingetragen = befund.aufgaben.flatMap((a) => a.falsch.map((f) => f.eingetragen)).join(' ')
+              const { hinweis, ersetzt } = hinweisOhneLeck(roh, `${r.code} ${eigene.map((a) => a.erwartung ?? '').join(' ')}`, eingetragen)
+              if (roh && !ersetzt && !hinweisVerraet(hinweis, r.code, ergebnisse)) merken(hinweis, 'ki')
+              else {
+                protokolliereServer('arbeitsblatt', 'Escape Room: KI-Hinweis verworfen (Lösungsfilter)', ich.id)
+                if (!karteGeben()) return (json(res, 409, { fehler: 'Für dieses Rätsel gibt es keine weiteren Hinweise. Fragt eure Lehrkraft.' }), true)
+              }
+            } catch (err) {
+              protokolliereServer('arbeitsblatt', `Escape Room: KI-Hinweis fehlgeschlagen (${fehlerKurz(err)})`, ich.id)
+              if (!karteGeben()) return (json(res, 503, { fehler: kiGrenzeMeldung(err) ?? 'Gerade gibt es keinen Hinweis. Fragt eure Lehrkraft.' }), true)
+            }
+          } else if (!karteGeben()) return (json(res, 409, { fehler: 'Für dieses Rätsel gibt es keine weiteren Hinweise. Fragt eure Lehrkraft.' }), true)
+          protokolliereServer('arbeitsblatt', 'Escape Room: Hinweis gegeben', ich.id)
+          return (json(res, 200, { escape: escapeSicht(esc, stand, jetzt) }), true)
+        } finally {
+          frei()
+        }
       }
       // Hilfekarte geöffnet (06.10.2026): je Aufgabe die höchste Zahl geöffneter Karten
       if (url.pathname === '/s/api/blatt/hilfe') {
@@ -1247,6 +1411,9 @@ export function blaetterRoute(aufruf: Aufruf, adresse = ''): (k: Anfrage) => Pro
           loesungBereinigt(k0.loesung),
           id
         )
+      // Escape Room (17.12.2026): Codes und Hilfekarten nur auf dem Server; das Blatt hat dafür Stufen-Marken
+      const esc = k0.escape ? escapeFreigabeAus(k0.escape) : null
+      if (esc) db().prepare('UPDATE blatt_freigaben SET escape_raum = ? WHERE id = ?').run(JSON.stringify(esc), id)
       // „Planen …" (09.10.2026): sichtbar erst ab dem gewählten Zeitpunkt
       const geplant = nachFreigabe('blatt', [id], k0, ich.id, g?.id ?? '')
       protokolliereServer('arbeitsblatt', geplant ? 'Arbeitsblatt-Freigabe geplant' : 'Arbeitsblatt für Lernende freigegeben', ich.id)
@@ -1274,6 +1441,7 @@ export function blaetterRoute(aufruf: Aufruf, adresse = ''): (k: Anfrage) => Pro
       )
       const zeilen = db().prepare(`SELECT * FROM blatt_abgaben WHERE freigabe_id = ? AND schueler_id ${OHNE_VORSCHAU} ORDER BY aktualisiert DESC`).all(z.id) as unknown as Abgabe[]
       const nummern = json_(z.aufgaben, [] as BlattAufgabe[]).map((x) => x.nr)
+      const escLk = escapeVon(z)
       // Ampel je Aufgabe und Person (05.10.2026)
       const ampeln = (a: Abgabe): Record<string, Ampel> => {
         const verlauf = json_(a.aufgaben_feedback ?? '{}', {} as AufgabenVerlauf)
@@ -1295,7 +1463,9 @@ export function blaetterRoute(aufruf: Aufruf, adresse = ''): (k: Anfrage) => Pro
         abgegebenAm: a.abgaben > 0 ? nurTag(blattFassungen(z.rueckmeldung_id, a.schueler_id).at(-1)?.zeit) : '',
         fassungen: blattFassungen(z.rueckmeldung_id, a.schueler_id).map((f) => ({ nr: f.nr, zeit: nurTag(f.zeit), bogen: f.volleBogen, fehler: f.fehler })),
         // Antwort mit Anweisungen an die KI (22.10.2026): kleiner Hinweis „bitte selbst prüfen"
-        kiHinweis: Number(a.ki_hinweis ?? 0) > 0
+        kiHinweis: Number(a.ki_hinweis ?? 0) > 0,
+        // Escape Room (17.12.2026): Rätsel, Fehlversuche, Hinweise, Pause – ohne Zeiten
+        ...(escLk && a.escape_raum ? { escape: escapeUebersicht(escLk, json_(a.escape_raum, neuerStand(0)), Date.now()) } : {})
       }))
       // Beigetreten, aber noch nichts bearbeitet: auch sie stehen in der Liste
       const begonnen = new Set(zeilen.map((a) => a.schueler_id))
@@ -1326,6 +1496,7 @@ export function blaetterRoute(aufruf: Aufruf, adresse = ''): (k: Anfrage) => Pro
           rueckmeldungId: z.rueckmeldung_id,
           aufgaben: nummern,
           einstellungen: einstellungenVon(z),
+          ...(escLk ? { escape: { raetsel: escLk.raetsel.map((r) => ({ nr: r.nr, titel: r.titel })) } } : {}),
           // Nach Namen statt nach letzter Aktivität (23.10.2026): die Reihenfolge verrät sonst Arbeitszeiten
           abgaben: abgaben.sort((x, y) => (x.name || x.benutzer).localeCompare(y.name || y.benutzer, 'de'))
         }),

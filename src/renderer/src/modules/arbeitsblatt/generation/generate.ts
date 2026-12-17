@@ -1,6 +1,8 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { istDiktatBlatt } from '../didactics/diktat'
 import { diktatBlattErzeugen } from './diktatBlatt'
+import { istEscapeBlatt } from '../didactics/escape'
+import { escapeBlattErzeugen } from './escapeBlatt'
 import { LUECKEN_PRUEFUNG_DE } from '@shared/luecken'
 import { sehverstehenMitVideo } from '../didactics/sehtext'
 import { wunschAuftrag, type WunschArt } from '../../../shared/kiWunsch'
@@ -1028,6 +1030,8 @@ export async function generateWorksheet(ws: Worksheet, profile: LearnerProfile, 
   const { meta } = ws
   // Diktat (26.11.2026): eigener Weg, eine Anfrage – das Diktat steht im Zentrum (generation/diktatBlatt.ts)
   if (istDiktatBlatt(meta)) return diktatBlattErzeugen(ws, profile, opts.ai, (m) => opts.onProgress?.(m, 0, 1))
+  // Escape Room (17.12.2026): eigener Weg – Kette, Codes und Lücken setzt die App und rechnet sie nach (generation/escapeBlatt.ts)
+  if (istEscapeBlatt(meta)) return escapeBlattErzeugen(ws, profile, opts.ai, (m) => opts.onProgress?.(m, 0, 1))
   const levels: (Stars | null)[] =
     meta.differentiation.levels > 1 && meta.differentiation.mode === 'separate' ? ([1, 2, 3] as Stars[]).slice(0, meta.differentiation.levels) : [null]
   /*

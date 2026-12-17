@@ -1,6 +1,12 @@
 // Prüfmodus: stellt die echten Abläufe (KI, Bildsuche, KI-Prüfung, Tafelbild) für automatisierte Qualitätsprüfungen bereit.
 // Wird nur geladen, wenn die App mit SCHULAPPS_SELFTEST=1 gestartet wird.
 import { useRueckmeldung } from './modules/rueckmeldung/store'
+import { escapeHinweisAnfrage, hinweisVerraet, type EscapeBefund } from '@shared/escapeDigital'
+import { hinweisOhneLeck } from '@shared/blattKiSchutz'
+import { neueMarke } from '@shared/kiSchutz'
+import { escapeFreigabeDaten } from './modules/arbeitsblatt/generation/escapeFreigabe'
+import { blattAufgaben } from './modules/arbeitsblatt/BlattFreigabeKnopf'
+import { taskNumbersFor } from './modules/arbeitsblatt/render/SheetPages'
 import { leereRueckmeldung } from './modules/rueckmeldung/leer'
 import { materialMiniatur, mitFrischemMaterial } from './modules/rueckmeldung/materialFundstellen'
 import { useElternbrief } from './modules/elternbrief/store'
@@ -1504,6 +1510,50 @@ function printHtmlNow(): string {
 }
 
 /** Druck-HTML mit frei wählbaren Teilen (Lösungen, Tafelbild …) – für Prüfungen der Seitenauswahl (25.10.2026) */
+/**
+ * Escape Room (Etappe 4, Praxislauf 17.12.2026): KI-Hinweise am Schloss mit der echten KI prüfen – je Rätsel mit Aufgaben
+ * ein Befund „erste Lücke falsch", dieselbe Anfrage und dieselben Lösungsfilter wie der Server (arbeitsblaetter.ts).
+ */
+async function escapeHinweisProbe(geladen?: Worksheet): Promise<{ nr: number; titel: string; falsch: string; roh: string; hinweis: string; verworfen: boolean }[]> {
+  const ws = geladen ?? useArbeitsblatt.getState().worksheet
+  const sheet = ws?.sheets[0]
+  if (!sheet) return []
+  const daten = escapeFreigabeDaten(sheet)
+  if (!daten) return []
+  const aufgaben = blattAufgaben(sheet)
+  const nummern = taskNumbersFor(sheet)
+  const aus: { nr: number; titel: string; falsch: string; roh: string; hinweis: string; verworfen: boolean }[] = []
+  for (const r of daten.raetsel) {
+    const eigene = aufgaben.filter((a) => r.aufgaben.includes(a.nr))
+    // Die erste Aufgabe DIESES Rätsels mit Lücken (nicht die erste des Blatts)
+    const block = sheet.blocks.find((b) => b.type === 'task' && r.aufgaben.includes(nummern.get(b.id) ?? -1) && b.answer?.gapText)
+    const gap = block && block.type === 'task' ? block.answer.gapText ?? '' : ''
+    const werte = [...gap.matchAll(/\[\[([^\]]+)\]\]/g)].map((m) => m[1])
+    if (!eigene.length || !werte.length) continue
+    const richtig = werte[0]
+    const zahl = Number(richtig.replace(',', '.'))
+    const falsch = Number.isFinite(zahl) ? String(Math.round(zahl * 1.2 + 3)).replace('.', ',') : richtig === 'I' ? 'II' : 'X'
+    const nrAufgabe = block ? (nummern.get(block.id) ?? eigene[0].nr) : eigene[0].nr
+    const befund: EscapeBefund = { aufgaben: [{ nr: nrAufgabe, richtig: werte.length - 1, gesamt: werte.length, falsch: [{ wo: 'Lücke 1', eingetragen: falsch }] }] }
+    const antwort = (await window.api.ai.structured(
+      escapeHinweisAnfrage({
+        titel: r.titel,
+        schritte: r.schritte,
+        befund,
+        aufgaben: eigene.map((a) => ({ nr: a.nr, anweisung: a.anweisung, erwartung: a.erwartung ?? '' })),
+        tipps: r.tipps,
+        frueher: [],
+        marke: neueMarke('EINTRAEGE')
+      })
+    )) as { hinweis?: string } | null
+    const roh = String(antwort?.hinweis ?? '').trim()
+    const ergebnisse = eigene.flatMap((a) => (a.erwartung ?? '').match(/\d+(?:[.,]\d+)?/g) ?? [])
+    const { hinweis, ersetzt } = hinweisOhneLeck(roh, `${r.code} ${eigene.map((a) => a.erwartung ?? '').join(' ')}`, falsch)
+    aus.push({ nr: r.nr, titel: r.titel, falsch: `${falsch} statt ${richtig}`, roh, hinweis, verworfen: Boolean(ersetzt) || hinweisVerraet(hinweis, r.code, ergebnisse) })
+  }
+  return aus
+}
+
 function printHtmlAuswahl(sel: Partial<WorksheetPrintSelection>): string {
   const state = useArbeitsblatt.getState()
   const ws = state.worksheet && mitThemenbereich(state.worksheet, themenbereichName('arbeitsblatt', state.docId))
@@ -2198,6 +2248,7 @@ export function installSelftest(): void {
     },
     printHtml: printHtmlNow,
     printHtmlAuswahl,
+    escapeHinweisProbe,
     renderPdf,
     pdfFlaeche,
     audioPdfInput

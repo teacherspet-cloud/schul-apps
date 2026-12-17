@@ -530,6 +530,9 @@ function convertBlockRoh(b: any, rng: Rng, images: { index: number; dataUrl: str
     case 'protocol':
       // Platzhalter: Die App setzt das Protokoll aus dem ausgearbeiteten Versuch ein (setzeVersuchEin)
       return { ...base, type, title: text(b.title) || 'Versuchsprotokoll', art: 'versuch', stufe: 'offen', stil: 'praesens', abschnitte: [] }
+    case 'escape':
+      // Escape Room (17.12.2026): entsteht nur im eigenen Weg (generation/escapeBlatt.ts) – Kette und Codes setzt die App
+      return null
     case 'diktat':
       // Diktat (26.11.2026): entsteht im eigenen Weg (generation/diktatBlatt.ts); hier nur ein lesbarer Rückfall
       return {

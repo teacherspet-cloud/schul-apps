@@ -30,6 +30,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { holen, senden } from '../onlinetest/serverApi'
 import { Zugang } from '../onlinetest/OnlinetestModule'
 import { Ausfuellen, type BlattDaten } from '../onlinetest/BlattAusfuellen'
+import type { EscapeUebersicht } from '@shared/escapeDigital'
 import { notifyError } from '../../shared/util'
 import { BlattWaehlenKnopf } from './BlattWaehlen'
 import { abgabeTeile, FortschrittsBalken } from '../../shared/components/FortschrittsBalken'
@@ -107,6 +108,21 @@ export function freigabeEintraege(liste: Freigabe[], blaetter: SavedWorksheetMet
   })
 }
 
+/** Escape Room (17.12.2026): Rätsel, Fehlversuche, Hinweise und Pause einer Person */
+function EscapeStandBadge({ e }: { e: EscapeUebersicht }): React.JSX.Element {
+  const je = e.je.filter((r) => r.falsch || r.hinweise).map((r) => `Rätsel ${r.nr}: ${r.falsch} falsch, ${r.hinweise} Tipp(s)`)
+  return (
+    <Tooltip label={je.length ? je.join(' · ') : 'Noch keine Fehlversuche und Tipps'} multiline w={280}>
+      <Badge size="xs" variant="light" color={e.fertig ? 'green' : e.gesperrt ? 'orange' : 'blue'} ml={6} data-escape-stand={e.fertig ? 'fertig' : e.stufe}>
+        {e.fertig ? '🔓 alle Rätsel gelöst' : `🔒 Rätsel ${e.stufe}/${e.gesamt}`}
+        {e.falsch ? ` · ${e.falsch}× falsch` : ''}
+        {e.hinweise ? ` · ${e.hinweise} Tipp${e.hinweise === 1 ? '' : 's'}` : ''}
+        {e.gesperrt ? ' · Pause' : ''}
+      </Badge>
+    </Tooltip>
+  )
+}
+
 interface Detail {
   id: string
   titel: string
@@ -135,7 +151,11 @@ interface Detail {
     fassungen: { nr: number; zeit: string; fehler?: string }[]
     /** Eine Antwort enthielt Anweisungen an die KI (22.10.2026, KI-Sicherheitsprüfung) – bitte selbst prüfen */
     kiHinweis?: boolean
+    /** Escape Room (17.12.2026): Stand am Schloss – ohne Zeiten */
+    escape?: EscapeUebersicht
   }[]
+  /** Escape Room: Rätsel der Freigabe */
+  escape?: { raetsel: { nr: number; titel: string }[] }
 }
 
 export function useFreigaben(active = true): { liste: Freigabe[] | null; laden: () => void } {
@@ -397,6 +417,21 @@ function FreigabeDetail({ id, zurueck }: { id: string; zurueck: () => void }): R
     void holen<{ blaetter: Freigabe[] }>('/server/blaetter').then((x) => setKurz(x.blaetter.find((f) => f.id === id) ?? null))
   }, [id])
   useEffect(() => laden(), [laden])
+  // Escape Room (17.12.2026): Stand am Schloss alle 15 s nachladen (nur diese Angaben – sonst nichts neu)
+  const [escLive, setEscLive] = useState<Record<string, EscapeUebersicht>>({})
+  const istEscape = Boolean(d?.escape)
+  useEffect(() => {
+    if (!istEscape) return
+    const t = setInterval(
+      () =>
+        void holen<Detail>(`/server/blaetter/${id}`).then(
+          (x) => setEscLive(Object.fromEntries(x.abgaben.flatMap((a) => (a.escape ? [[a.id, a.escape]] : [])))),
+          () => undefined
+        ),
+      15_000
+    )
+    return () => clearInterval(t)
+  }, [id, istEscape])
   if (blatt)
     return (
       <Container size="xl" py="lg">
@@ -499,6 +534,7 @@ function FreigabeDetail({ id, zurueck }: { id: string; zurueck: () => void }): R
                       {a.gast ? 'Gast per QR' : 'per Code'}
                     </Badge>
                   )}
+                  {(escLive[a.id] ?? a.escape) && <EscapeStandBadge e={(escLive[a.id] ?? a.escape)!} />}
                   {a.kiHinweis && (
                     <Tooltip label="Antwort enthält Anweisungen an die KI – bitte selbst prüfen" multiline w={260}>
                       <Badge size="xs" variant="light" color="orange" ml={6} data-ki-hinweis>

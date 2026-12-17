@@ -130,6 +130,8 @@ export interface SeitenAbweichung {
  * Faustregeln der App.
  */
 export function seitenAbweichung(meta: SeitenMeta, sheet: Sheet, gezaehlt: number): SeitenAbweichung | null {
+  // Escape Room (17.12.2026): jedes Rätsel beginnt gewollt auf einer neuen Seite – keine Seitenvorgabe, kein „zusammenlegen"
+  if (sheet.blocks.some((b) => b.type === 'escape')) return null
   const vorgabe = seitenVorgabe(meta)
   if (!vorgabe || gezaehlt <= 0) return null
   if (gezaehlt >= vorgabe.min && gezaehlt <= vorgabe.max) return null

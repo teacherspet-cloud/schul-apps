@@ -1,3 +1,4 @@
+import { escapeKette } from '../didactics/escape'
 import { hilfenZuordnung } from '../didactics/aufgabenVerweise'
 import { tabelleZuGrossDaneben } from '../didactics/tabelleDaneben'
 import { inhaltsForm, querBausteine, SEITE_MM } from '../model/seitenformat'
@@ -177,6 +178,8 @@ export function contextFor(ws: Worksheet, sheet: Sheet, mode: WsMode, extra: Par
     // Schreiblinien und Ausfüllzellen nach Jahrgang (02.10.2026) – dieselbe Regel wie `--ws-linie` in PageFrame
     schreibRegel: schreibRegelFuerMeta(ws.meta),
     taskNumbers: taskNumbersFor(sheet),
+    // Escape Room (17.12.2026): Kette aus dem Blatt – „CODE 230" folgt dem Code des vorigen Rätsels
+    ...(sheet.blocks.some((b) => b.type === 'escape') ? (({ je, glieder }) => ({ escapeKette: je, escapeGlieder: glieder }))(escapeKette(sheet.blocks)) : {}),
     hilfeFuer: hilfenZuordnung(sheet),
     materialNumbers: materialNumbersFor(sheet),
     phaseStarts: viewingPhaseStarts(sheet),
@@ -874,7 +877,19 @@ function linienAuffuellen(
  * Ausdrücke – sie stehen zweispaltig (`column-count`), ein Stück davon ließe sich nicht messen.
  */
 // 30.11.2026: auch das Diktat (Lehrkraftblatt im Editor lief sonst über den Rand)
-const TEILBAR = new Set<WsBlock['type']>(['text', 'table', 'task', 'protocol', 'infoBox', 'learningGoals', 'scaffold', 'selfCheck', 'workspace', 'diktat'])
+const TEILBAR = new Set<WsBlock['type']>([
+  'text',
+  'table',
+  'task',
+  'protocol',
+  'infoBox',
+  'learningGoals',
+  'scaffold',
+  'selfCheck',
+  'workspace',
+  'diktat',
+  'escape'
+])
 
 const KEIN_ABZUG = new Map<string, number[]>()
 /** So oft wird nach der Prüfung höchstens neu umbrochen – danach bleibt es beim letzten Stand */

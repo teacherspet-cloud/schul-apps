@@ -1102,8 +1102,88 @@ export type WsBlock =
   | ProtocolBlock
   | DiktatBlock
   | GestaltetBlock
+  | EscapeBlock
 
 export type WsBlockType = WsBlock['type']
+
+/**
+ * Escape Room (17.12.2026, Wunsch einer Mathematiklehrkraft; Methode nach den Breakout-Bänden der Verlage, eigene Umsetzung –
+ * didactics/escape.ts). Eine Mappe: Einstiegsgeschichte, dann je Rätsel eine neue Seite mit Schloss-Kopf („CODE 230" =
+ * der Code des vorigen Rätsels öffnet dieses Blatt), den Aufgaben (gewöhnliche Aufgaben-Bausteine) und dem Schloss am
+ * Ende, in das die Gruppe den Code dieses Rätsels einträgt. Codes rechnet das PROGRAMM aus (didactics/escape.ts).
+ *  - `einstieg`: Geschichte; im Lösungsteil davor die Hinweise für die Lehrkraft (Steckbrief, Ablauf, Codeübersicht)
+ *  - `raetsel`: Kopf eines Rätsels (neue Seite) mit Schritten und ggf. Wortkasten; trägt Code und Herleitung
+ *  - `schloss`: Codefelder am Ende des Rätsels (Kästchen je Zeichen); Code kommt aus dem Rätsel davor
+ */
+export type EscapeRolle = 'einstieg' | 'raetsel' | 'schloss' | 'material'
+/** Rätselformen: Etappe 1 (luecken … sortieren), Etappe 2 gezeichnet (domino … verteilt) – abgestimmt 17.12.2026 */
+export type EscapeForm = 'luecken' | 'fehler' | 'tabelle' | 'sortieren' | 'domino' | 'trio' | 'ausmal' | 'punkte' | 'verteilt'
+
+/** Ein Wert im Koordinatenfenster eines Graphen (Graph-Term-Situation) */
+export interface EscapeFenster {
+  xMax: number
+  yMax: number
+  yStep: number
+}
+
+/**
+ * Gezeichnetes Material eines Rätsels (Etappe 2, 17.12.2026) – die App baut es aus der KI-Antwort und rechnet es nach:
+ *  - domino: Karten [links | rechts] mit Buchstabe; in Kettenreihenfolge ergeben die Buchstaben das Lösungswort
+ *  - trio: Terme (A, B, C …), Graphen (gezeichnet aus dem Term, mit Ziffer) und Situationen (I, II, III …)
+ *  - ausmal: Zahlenfelder; die Felder mit richtigen Ergebnissen bilden die Ziffern des Codes
+ *  - punkte: je Ziffer ein Feld mit beschrifteten Punkten; in Aufgabenreihenfolge verbunden ergibt sich die Ziffer
+ *  - verteilt: Infokarten je Person (nur vorlesen, nicht zeigen)
+ */
+export type EscapeMaterial =
+  | { art: 'domino'; karten: { links: string; rechts: string; buchstabe: string }[]; kette: number[] }
+  | {
+      art: 'trio'
+      fenster: EscapeFenster
+      terme: { marke: string; term: string }[]
+      graphen: { ziffer: string; term: string }[]
+      situationen: { marke: string; text: string }[]
+      /** je Term (Reihenfolge der Terme): Ziffer des Graphen und Marke der Situation */
+      loesung: { graph: string; situation: string }[]
+      xName: string
+      yName: string
+    }
+  | { art: 'ausmal'; spalten: number; zeilen: number; zellen: { wert: string; farbig: boolean }[] }
+  | {
+      art: 'punkte'
+      /** je Ziffer ein Feld; Punkte in Feldkoordinaten (0–2 breit, 0–4 hoch, y nach unten); `nr` = Platz in der Reihenfolge (0 = Ablenker) */
+      felder: { punkte: { x: number; y: number; wert: string; nr: number }[] }[]
+    }
+  | { art: 'verteilt'; karten: { person: string; text: string }[] }
+
+export interface EscapeBlock extends BaseBlock {
+  type: 'escape'
+  rolle: EscapeRolle
+  title: string
+  /** einstieg: die Geschichte · raetsel: die Schritte (je Zeile ein Schritt) */
+  text: string
+  /** raetsel: Form des Rätsels */
+  form?: EscapeForm
+  /** raetsel: Code, den dieses Rätsel ergibt (Zahl oder Wort, ohne Leerzeichen) */
+  code?: string
+  /** raetsel: Wie sich der Code ergibt – nur für die Lehrkraft */
+  herleitung?: string
+  /** raetsel: Wortkasten (Lückentext mit Zahlen: „Wachstumsfaktor ⟨12⟩"), auf dem Schülerblatt unter den Schritten */
+  kasten?: string[]
+  /** einstieg: Steckbrief für die Lehrkraft */
+  steckbrief?: { dauer: string; gruppe: string; vorkenntnisse: string; ziel: string }
+  /** material: gezeichnetes Material des Rätsels (Etappe 2) */
+  material?: EscapeMaterial
+}
+
+/** Einstellungen eines Escape Rooms (Schritt 1) */
+export interface EscapeSetup {
+  /** Gewählte Rätselformen in dieser Reihenfolge (mindestens eine mit Zahlencode – der Abschlusscode ist eine Zahl) */
+  formen: EscapeForm[]
+  /** Wunsch zur Rahmenhandlung (frei; leer = die KI wählt passend zum Thema) */
+  geschichte: string
+  /** Gruppengröße, z. B. „2–4" */
+  gruppe: string
+}
 
 /** Einstellungen eines Diktatblatts (Schritt 1) – Vor- und Nachbereitung nur, wenn die Lehrkraft sie wählt */
 export interface DiktatSetup {
@@ -1431,6 +1511,8 @@ export interface WorksheetMeta {
   versuch?: VersuchSetup
   /** Diktat (Deutsch, 26.11.2026, didactics/diktat.ts) – fehlt = kein Diktatblatt */
   diktat?: DiktatSetup
+  /** Escape Room (17.12.2026, didactics/escape.ts) – gesetzt = das Blatt entsteht als Rätselkette mit Codes */
+  escape?: EscapeSetup
   sheetType: SheetType
   /**
    * Vorgegebene Seitenzahl als Richtwert bzw. Untergrenze einer Spanne – 0 = automatisch, die
