@@ -1519,7 +1519,7 @@ async function escapeHinweisProbe(geladen?: Worksheet): Promise<{ nr: number; ti
   const ws = geladen ?? useArbeitsblatt.getState().worksheet
   const sheet = ws?.sheets[0]
   if (!sheet) return []
-  const daten = escapeFreigabeDaten(sheet)
+  const daten = escapeFreigabeDaten(sheet, ws?.meta.subjectId)
   if (!daten) return []
   const aufgaben = blattAufgaben(sheet)
   const nummern = taskNumbersFor(sheet)
@@ -1573,7 +1573,9 @@ async function escapeHinweisProbe(geladen?: Worksheet): Promise<{ nr: number; ti
         aufgaben: eigene.map((a) => ({ nr: a.nr, anweisung: a.anweisung, erwartung: a.erwartung ?? '' })),
         tipps: r.tipps,
         frueher: [],
-        marke: neueMarke('EINTRAEGE')
+        marke: neueMarke('EINTRAEGE'),
+        ...(daten.fach ? { fach: daten.fach } : {}),
+        ...(daten.en ? { en: true } : {})
       })
     )) as { hinweis?: string } | null
     const roh = String(antwort?.hinweis ?? '').trim()

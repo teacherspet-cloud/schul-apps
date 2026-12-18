@@ -57,6 +57,24 @@ import {
   type GezeichnetAntwort
 } from './escapeGezeichnet'
 import { deZahl, ganz, rechne, stimmt } from './escapeRechnen'
+import {
+  allesEnglisch,
+  baueGrammatik,
+  baueTextfehler,
+  baueTextlabyrinth,
+  baueZeitstrahl,
+  baueZuordnung,
+  escapeFachVon,
+  verteiltGeschichte,
+  FACH_ESCAPE_SCHEMA,
+  FACH_FORMEN,
+  fachBericht,
+  fachRegeln,
+  fachStufenName,
+  quellenZeile,
+  STANDARD_FACH,
+  type FachRaetselAntwort
+} from './escapeFach'
 
 export { termWert }
 
@@ -132,13 +150,28 @@ export const ESCAPE_FORMEN: { value: EscapeForm; label: string; beschreibung: st
     label: 'Lochschablone',
     beschreibung: 'Felder mit den Ergebnissen ausschneiden und auf das Buchstabenfeld legen – die Löcher zeigen das Lösungswort.',
     code: 'wort'
-  }
+  },
+  // Englisch/Geschichte (18.12.2026) – Beschriftung je Fach in escapeFach.ts (FACH_FORM_INFO)
+  { value: 'grammatik', label: 'Grammatik-Lücken', beschreibung: 'Sätze mit je einer Lücke, Formen im Wortkasten mit Ziffern.', code: 'zahl' },
+  { value: 'zuordnung', label: 'Domino (Zuordnung)', beschreibung: 'Paare als Dominokette; die Buchstaben ergeben ein Lösungswort.', code: 'wort' },
+  { value: 'textfehler', label: 'Fehlersuche im Text', beschreibung: 'Text mit drei Fehlern; die Zeilennummern ergeben den Code.', code: 'zahl' },
+  { value: 'textlabyrinth', label: 'Labyrinth am Text', beschreibung: 'Aussagen am Text prüfen; die Türen ergeben den Code.', code: 'zahl' },
+  { value: 'zeitstrahl', label: 'Zeitstrahl', beschreibung: 'Ereignisse chronologisch ordnen; die Buchstaben ergeben ein Lösungswort.', code: 'wort' }
 ]
+
+/** Formen, die es nur in Englisch/Geschichte gibt (in Mathematik nicht wählbar) */
+const NUR_FACH: EscapeForm[] = ['grammatik', 'zuordnung', 'textfehler', 'textlabyrinth', 'zeitstrahl']
 
 export const STANDARD_ESCAPE: EscapeSetup = { formen: ['tabelle', 'fehler', 'sortieren', 'luecken'], geschichte: '', gruppe: '2–4', stufe: 3, bild: true }
 
-/** Escape Room in Etappe 1 nur in Mathematik (die Formen rechnen) */
-export const escapeMoeglich = (subjectId: string): boolean => subjectId === 'mathematik'
+/** Grundeinstellung je Fach (Englisch/Geschichte mit eigenen Formen, 18.12.2026) */
+export const standardEscape = (subjectId: string): EscapeSetup => {
+  const fach = escapeFachVon(subjectId)
+  return fach ? { ...STANDARD_ESCAPE, formen: STANDARD_FACH[fach] } : STANDARD_ESCAPE
+}
+
+/** Escape Room in Mathematik (die Formen rechnen) und seit 18.12.2026 in Englisch und Geschichte (escapeFach.ts) */
+export const escapeMoeglich = (subjectId: string): boolean => subjectId === 'mathematik' || escapeFachVon(subjectId) !== null
 export const istEscapeBlatt = (meta: Pick<WorksheetMeta, 'escape' | 'subjectId'>): boolean => Boolean(meta.escape) && escapeMoeglich(meta.subjectId)
 
 const formInfo = (f: EscapeForm) => ESCAPE_FORMEN.find((x) => x.value === f)!
@@ -151,17 +184,21 @@ const themaVon = (meta?: Pick<WorksheetMeta, 'topic' | 'learningGoals'>): string
  * Funktionen bzw. Zuordnungen mit Graphen; bei anderen Themen erfand die KI dafür Exponentialterme. Liefert den Grund
  * oder null. Ohne Thema (alte Aufrufe) passt alles.
  */
-export function escapeFormPasst(form: EscapeForm, meta?: Pick<WorksheetMeta, 'topic' | 'learningGoals'>): string | null {
+export function escapeFormPasst(form: EscapeForm, meta?: Pick<WorksheetMeta, 'topic' | 'learningGoals'> & { subjectId?: string }): string | null {
+  const fach = escapeFachVon(meta?.subjectId)
+  if (fach) return FACH_FORMEN[fach].includes(form) ? null : `Diese Form gibt es in ${fach === 'englisch' ? 'Englisch' : 'Geschichte'} nicht.`
+  if (NUR_FACH.includes(form)) return 'Diese Form gibt es nur in Englisch und Geschichte.'
   if (!meta || !s(meta.topic)) return null
   if (form === 'trio' && !istFunktionsThema(themaVon(meta))) return 'Graph – Term – Situation passt nur zu Themen mit Funktionen oder Zuordnungen (Graphen).'
   return null
 }
 
 /** Reihenfolge der Rätsel: wie gewählt (ohne Formen, die nicht zum Thema passen), das letzte ergibt eine Zahl (Abschlusscode) */
-export function escapeReihenfolge(formen: EscapeForm[], meta?: Pick<WorksheetMeta, 'topic' | 'learningGoals'>): EscapeForm[] {
+export function escapeReihenfolge(formen: EscapeForm[], meta?: Pick<WorksheetMeta, 'topic' | 'learningGoals'> & { subjectId?: string }): EscapeForm[] {
+  const fach = escapeFachVon(meta?.subjectId)
   const gueltig = [...new Set(formen.filter((f) => ESCAPE_FORMEN.some((x) => x.value === f) && !escapeFormPasst(f, meta)))]
-  const liste = gueltig.length ? gueltig : STANDARD_ESCAPE.formen
-  if (!liste.some((f) => formInfo(f).code === 'zahl')) return [...liste, 'tabelle']
+  const liste = gueltig.length ? gueltig : fach ? STANDARD_FACH[fach] : STANDARD_ESCAPE.formen
+  if (!liste.some((f) => formInfo(f).code === 'zahl')) return [...liste, fach ? 'textfehler' : 'tabelle']
   const letzteZahl = [...liste].reverse().find((f) => formInfo(f).code === 'zahl')!
   return formInfo(liste[liste.length - 1]).code === 'zahl' ? liste : [...liste.filter((f) => f !== letzteZahl), letzteZahl]
 }
@@ -250,7 +287,7 @@ const wortAnregungen = (n = 8): string[] =>
     .map((x) => x[1])
 
 /** Regeln je Form: Wachstumsthema mit seinen Beispielen, sonst themenneutral */
-const formRegeln = (exp: boolean): Record<EscapeForm, string> => ({
+const formRegeln = (exp: boolean): Partial<Record<EscapeForm, string>> => ({
   ...gezeichnetRegeln(exp),
   ...neuRegeln(exp),
   ...(exp ? FORM_REGELN_EXP : FORM_REGELN_ALLG)
@@ -263,7 +300,13 @@ const formRegeln = (exp: boolean): Record<EscapeForm, string> => ({
 const RECHNER =
   'RECHNUNGEN (rechnung, korrektur, fehlrechnung, term): Die App rechnet sie nach. Erlaubt: Zahlen mit Dezimalkomma, + − · : ^ und Klammern, Brüche als a/b, √(…) für Wurzeln, π, sin(…), cos(…), tan(…) im Gradmaß und arcsin(…), arccos(…), arctan(…) (Ergebnis in Grad), runde(Wert; Stellen) – Stellen = Nachkommastellen, −1 auf Zehner, −2 auf Hunderter, −3 auf Tausender –, ggT(a; b), kgV(a; b), abs(…), max(a; b), min(a; b). Argumente mit „;" trennen. Keine Variablen außer x im Term, keine Wörter, kein Logarithmus. Die rechnung ist IMMER der Rechenweg, nie bloß das Ergebnis (Runden: „runde(18462; -3)", nicht „18000"; Pythagoras: „√(5^2 + 12^2)"). Ergibt das Thema keine ganze Zahl (π, Wurzeln, Winkel), rundet die rechnung mit runde(…) auf eine ganze Zahl, und der Aufgabentext sagt, worauf gerundet wird. Der Text nennt die Stelle in Worten („auf Tausender"), nie als Zahl, und schreibt keine Hilfszahlen eines Verfahrens hin (z. B. 5 oder 49 beim Runden, 1 beim Nachfolger) – die App kennt sie.'
 
+/** Antwortschema der KI je Fach */
+export const escapeSchema = (meta: Pick<WorksheetMeta, 'subjectId'>): typeof ESCAPE_SCHEMA =>
+  (escapeFachVon(meta.subjectId) ? FACH_ESCAPE_SCHEMA : ESCAPE_SCHEMA) as typeof ESCAPE_SCHEMA
+
 export function escapeRegeln(meta: WorksheetMeta, setup: EscapeSetup, formen: EscapeForm[]): string {
+  const fach = escapeFachVon(meta.subjectId)
+  if (fach) return fachRegeln(meta, setup, formen, fach)
   const stufe = stufeVon(setup.stufe)
   const st = ESCAPE_STUFEN.find((x) => x.wert === stufe)!
   const exp = istExpThema(`${meta.topic} ${meta.learningGoals ?? ''}`)
@@ -746,6 +789,8 @@ export function escapeBloecke(
   const stufe = stufeVon(setup.stufe)
   const exp = istExpThema(`${meta.topic} ${meta.learningGoals ?? ''}`)
   const suche = setup.ausgabe === 'suche'
+  const fach = escapeFachVon(meta.subjectId)
+  const en = allesEnglisch(meta)
   const probleme: string[] = []
   const raetsel = d.raetsel ?? []
   const einstieg: EscapeBlock = {
@@ -756,20 +801,25 @@ export function escapeBloecke(
     text: s(d.geschichte?.text),
     ...(setup.einzel ? { einzel: true } : {}),
     ...(suche ? { suche: true } : {}),
+    ...(en ? { en: true } : {}),
     steckbrief: {
       dauer: escapeDauer(formen, stufe),
       gruppe: setup.einzel ? 'Einzelarbeit' : setup.gruppe || '2–4',
       vorkenntnisse: s(d.vorkenntnisse),
-      ziel: `${
-        meta.sheetType === 'wiederholung' ? 'Wiederholung' : meta.sheetType === 'erarbeitung' ? 'Anwendung' : 'Festigung'
-      } · Stufe ${stufe} (${stufenName(stufe)})`
+      ziel: `${meta.sheetType === 'wiederholung' ? 'Wiederholung' : meta.sheetType === 'erarbeitung' ? 'Anwendung' : 'Festigung'} · Stufe ${stufe} (${
+        fach ? fachStufenName(fach, stufe) : stufenName(stufe)
+      })`
     }
   }
   if (!einstieg.text) probleme.push('Die Einstiegsgeschichte fehlt.')
   else {
     probleme.push(...geschichteProbleme(einstieg.text, formen.length))
     // Die Spielregeln schreibt die App – sie stimmen damit immer mit der Mechanik überein (18.12.2026)
-    einstieg.text = `${einstieg.text}\n\n${escapeSpielregeln(formen.length, suche, suche && setup.ablenker !== false, Boolean(setup.einzel))}`
+    einstieg.text = `${einstieg.text}\n\n${
+      en
+        ? spielregelnEn(formen.length, suche, suche && setup.ablenker !== false)
+        : escapeSpielregeln(formen.length, suche, suche && setup.ablenker !== false, Boolean(setup.einzel))
+    }`
   }
   // Erst alle Rätsel bauen, dann übergreifend prüfen (Bezüge brauchen die Werte früherer Rätsel)
   const gebaut: { nr: number; form: EscapeForm; r: EscapeRaetselAntwort; g: Gebaut; items: RechenItem[]; liefert: number[] }[] = []
@@ -787,16 +837,25 @@ export function escapeBloecke(
       trio: () => baueTrio(r, nr, rng),
       ausmal: () => baueAusmal(r, nr, rng),
       punkte: () => bauePunkte(r, nr, rng),
-      verteilt: () => baueVerteilt(r, nr, Boolean(setup.einzel)),
+      verteilt: () =>
+        fach === 'geschichte'
+          ? verteiltGeschichte(baueVerteilt(r, nr, Boolean(setup.einzel)), r as FachRaetselAntwort, nr)
+          : baueVerteilt(r, nr, Boolean(setup.einzel)),
       labyrinth: () => baueLabyrinth(r, nr, rng),
       kreuzzahl: () => baueKreuzzahl(r, nr, rng),
-      lochschablone: () => baueLochschablone(r, nr, rng)
+      lochschablone: () => baueLochschablone(r, nr, rng),
+      grammatik: () => baueGrammatik(r as FachRaetselAntwort, nr, rng, en),
+      zuordnung: () => baueZuordnung(r as FachRaetselAntwort, nr, rng, en),
+      textfehler: () => baueTextfehler(r as FachRaetselAntwort, nr, en, fach ?? 'englisch'),
+      textlabyrinth: () => baueTextlabyrinth(r as FachRaetselAntwort, nr, rng, en, fach ?? 'englisch'),
+      zeitstrahl: () => baueZeitstrahl(r as FachRaetselAntwort, nr, rng)
     }
     const g0 = bauer[form]()
     // Einzelarbeit: feste Anweisungen der App mit „du" (die Texte der KI kommen schon so)
-    const g: Gebaut = setup.einzel
-      ? { ...g0, schritte: g0.schritte.map(alsDu), bloecke: g0.bloecke.map((b) => (b.type === 'task' ? { ...b, instruction: alsDu(b.instruction) } : b)) }
-      : g0
+    const g: Gebaut =
+      setup.einzel && !en
+        ? { ...g0, schritte: g0.schritte.map(alsDu), bloecke: g0.bloecke.map((b) => (b.type === 'task' ? { ...b, instruction: alsDu(b.instruction) } : b)) }
+        : g0
     probleme.push(...g.probleme)
     const items = rechenItems(form, r, nr, (g0 as Gebaut & { genutzt?: number[] }).genutzt)
     gebaut.push({ nr, form, r, g, items, liefert: liefertVon(form, r, items) })
@@ -895,17 +954,36 @@ export function escapeBloecke(
       art: 'heuristisch' as const,
       text: geschichteProbleme(einstieg.text, formen.length).join(' ') || 'Keine Widersprüche zur Code-Mechanik gefunden (Stichwortprüfung).'
     },
-    {
-      name: 'Wiederholungen',
-      ok: !wiederholungen(alleItems, stufe).length,
-      art: 'hart' as const,
-      text: wiederholungen(alleItems, stufe).join(' ') || `${alleItems.length} Rechenaufgaben, keine doppelt.`
-    }
+    // Englisch/Geschichte: keine Rechenaufgaben – die Prüfung entfällt (Praxislauf 18.12.2026)
+    ...(fach
+      ? []
+      : [
+          {
+            name: 'Wiederholungen',
+            ok: !wiederholungen(alleItems, stufe).length,
+            art: 'hart' as const,
+            text: wiederholungen(alleItems, stufe).join(' ') || `${alleItems.length} Rechenaufgaben, keine doppelt.`
+          }
+        ])
   ]
   if (new Set(codes).size < codes.length) probleme.push('Zwei Rätsel ergeben denselben Code – die Kette wäre mehrdeutig.')
-  const pruefung = stufenPruefung(stufe, formen, alleItems, bezuege, zusatz, exp)
-  probleme.push(...pruefung.probleme)
-  einstieg.bericht = pruefung.bericht
+  if (fach) {
+    // Englisch/Geschichte: keine Rechenregeln der Mathematik; Bericht mit Quellenkennzeichnung (Geschichte)
+    const quellenFehler = gebaut
+      .filter((x) => x.form === 'textlabyrinth')
+      .map((x) => quellenZeile((x.r as FachRaetselAntwort).quelle, fach).problem)
+      .filter(Boolean)
+    einstieg.bericht = fachBericht(fach, stufe, zusatz, {
+      kennzeichnung: !quellenFehler.length,
+      text: quellenFehler.length
+        ? quellenFehler.join(' ')
+        : 'Quellen der KI tragen den Hinweis „nachempfunden"; echte Quellen nennen ihre Herkunft. Infokarten bitte beim Durchsehen prüfen.'
+    })
+  } else {
+    const pruefung = stufenPruefung(stufe, formen, alleItems, bezuege, zusatz, exp)
+    probleme.push(...pruefung.probleme)
+    einstieg.bericht = pruefung.bericht
+  }
   // ---- Bausteine: Suchmodus mischt die Rätsel (das Starträtsel bleibt vorn), die Kette steht in kettenNr
   const gruppen: WsBlock[][] = []
   const reihe = suche && gebaut.length > 2 ? [gebaut[0], ...shuffle(gebaut.slice(1), rng)] : gebaut
@@ -942,8 +1020,8 @@ export function escapeBloecke(
       id: newId(),
       type: 'scaffold',
       variant: 'hilfekarten',
-      title: suche ? titel : `Rätsel ${nr}: ${titel}`,
-      items: [s(r.tipp1), s(r.tipp2), s(r.tipp3), setup.einzel ? alsDu(bezugKarte) : bezugKarte].filter(Boolean)
+      title: suche ? titel : `${en ? 'Puzzle' : 'Rätsel'} ${nr}: ${titel}`,
+      items: [s(r.tipp1), s(r.tipp2), s(r.tipp3), setup.einzel && !en ? alsDu(bezugKarte) : bezugKarte].filter(Boolean)
     }
     const schloss: EscapeBlock = { id: newId(), type: 'escape', rolle: 'schloss', title: '', text: '' }
     const material: EscapeBlock[] = g.material ? [{ id: newId(), type: 'escape', rolle: 'material', title: titel, text: '', form, material: g.material }] : []
@@ -966,10 +1044,12 @@ export function escapeBloecke(
         rolle: 'ablenker',
         // Gleicher Titel wie die echte Seite: am Titel lässt sich die richtige Seite nicht erkennen
         title: s(ziel.r.titel) || formInfo(ziel.form).label,
-        text: ablenkerHinweis(a, /[A-Z]/i.test(quelle.g.code), Boolean(setup.einzel)),
+        text: en
+          ? '**Dead end!** This way does not go on. Check again how your code is formed – the order and every single sign. Then go back to the page whose code you have just found.'
+          : ablenkerHinweis(a, /[A-Z]/i.test(quelle.g.code), Boolean(setup.einzel), Boolean(fach)),
         code: a.code,
         statt: quelle.g.code.toUpperCase(),
-        herleitung: ablenkerHerleitung(a, quelle.g.code.toUpperCase()),
+        herleitung: ablenkerHerleitung(a, quelle.g.code.toUpperCase(), Boolean(fach)),
         pageBreakBefore: true
       }
       gruppen.splice(1 + Math.floor(rng() * gruppen.length), 0, [seite])
@@ -977,6 +1057,20 @@ export function escapeBloecke(
   }
   const bloecke: WsBlock[] = [einstieg, ...gruppen.flat()]
   return { bloecke, probleme, titel: s(d.titel) }
+}
+
+/** Spielregeln auf Englisch (Englisch ab Jg. 7) */
+export function spielregelnEn(anzahl: number, suche: boolean, ablenker: boolean): string {
+  return [
+    `**How to get out:** There are ${anzahl} puzzles in front of you.`,
+    suche
+      ? 'Every puzzle you solve gives you a code. Look for the page with exactly this code – that is where you go on.'
+      : 'Every puzzle you solve gives you a code that opens the next puzzle.',
+    suche && ablenker ? 'Careful: some pages have a code that is only nearly right – they lead to a dead end.' : '',
+    'The code of the last puzzle opens the lock. Start with the first puzzle.'
+  ]
+    .filter(Boolean)
+    .join(' ')
 }
 
 const ZAHLWOERTER = ['null', 'ein', 'zwei', 'drei', 'vier', 'fünf', 'sechs', 'sieben', 'acht', 'neun', 'zehn', 'elf', 'zwölf']
@@ -1086,6 +1180,8 @@ export interface EscapeGlied {
   einzel?: boolean
   /** Suchmodus: Seiten ohne Rätselnummer, gekennzeichnet durch den Zugangscode */
   suche?: boolean
+  /** Feste Texte auf Englisch (Englisch ab Jg. 7) */
+  en?: boolean
 }
 
 /** Die Kette eines Blattes: je Baustein (Rätsel-Kopf UND Schloss) sein Glied; dazu alle Glieder der Reihe nach */
@@ -1103,6 +1199,7 @@ export function escapeKette(bloecke: WsBlock[]): { je: Map<string, EscapeGlied>;
   const je = new Map<string, EscapeGlied>()
   const einzel = bloecke.some((b) => b.type === 'escape' && b.rolle === 'einstieg' && b.einzel)
   const suche = bloecke.some((b) => b.type === 'escape' && b.rolle === 'einstieg' && b.suche)
+  const en = bloecke.some((b) => b.type === 'escape' && b.rolle === 'einstieg' && b.en)
   // Suchmodus: die Rätsel stehen gemischt; die Kette folgt kettenNr (fehlt sie, gilt die Reihenfolge im Blatt)
   const reihe = bloecke.filter((b): b is EscapeBlock => b.type === 'escape' && b.rolle === 'raetsel')
   const sortiert = reihe.map((b, i) => ({ b, platz: b.kettenNr ?? i + 1, i })).sort((x, y) => x.platz - y.platz || x.i - y.i)
@@ -1111,6 +1208,7 @@ export function escapeKette(bloecke: WsBlock[]): { je: Map<string, EscapeGlied>;
     const g: EscapeGlied = {
       ...(einzel ? { einzel: true } : {}),
       ...(suche ? { suche: true } : {}),
+      ...(en ? { en: true } : {}),
       nr: glieder.length + 1,
       raetselId: b.id,
       titel: b.title,

@@ -40,15 +40,17 @@ try {
       ws.meta = {
         ...ws.meta,
         title: '',
-        subjectId: 'mathematik',
-        subjectLabel: 'Mathematik',
+        // Fach per Umgebung (18.12.2026): ESCAPE_FACH=englisch|geschichte, sonst Mathematik
+        subjectId: formen.fach,
+        subjectLabel: { mathematik: 'Mathematik', englisch: 'Englisch', geschichte: 'Geschichte' }[formen.fach] ?? formen.fach,
         grade: formen.klasse,
         topic: formen.thema,
         learningGoals: formen.ziele,
         priorKnowledge: '',
         sheetType: 'uebung',
         boardPlan: false,
-        escape: { geschichte: '', gruppe: '2–4', ...formen.escape }
+        escape: { geschichte: '', gruppe: '2–4', ...formen.escape },
+        ...(formen.fach === 'englisch' ? { languageMode: 'target', cefrLevel: formen.klasse >= 9 ? 'B1' : 'A2' } : {})
       }
       delete ws.meta.board
       ws.outline = null
@@ -57,6 +59,7 @@ try {
     },
     {
       // Thema per Umgebung (18.12.2026): ESCAPE_THEMA, ESCAPE_KLASSE, ESCAPE_ZIELE – Standard exponentielles Wachstum Jg. 10
+      fach: process.env.ESCAPE_FACH ?? 'mathematik',
       thema: process.env.ESCAPE_THEMA ?? 'Exponentielles Wachstum',
       klasse: Number(process.env.ESCAPE_KLASSE ?? 10),
       ziele:
@@ -68,7 +71,8 @@ try {
       stufe: Number(process.env.ESCAPE_STUFE ?? 3),
       ...(process.env.ESCAPE_EINZEL ? { einzel: true } : {}),
       ...(process.env.ESCAPE_AUSGABE === 'suche' ? { ausgabe: 'suche' } : {}),
-      ...(process.env.ESCAPE_BILD === '0' ? { bild: false } : {})
+      ...(process.env.ESCAPE_BILD === '0' ? { bild: false } : {}),
+      ...(process.env.ESCAPE_QUELLEN ? { quellen: process.env.ESCAPE_QUELLEN } : {})
       }
     }
   )

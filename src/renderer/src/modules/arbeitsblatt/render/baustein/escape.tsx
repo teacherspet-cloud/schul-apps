@@ -111,20 +111,26 @@ function materialEinheiten(m: EscapeMaterial, key: boolean): React.JSX.Element[]
       </div>
     ]
   if (m.art === 'labyrinth') {
+    // Türen je Fach (18.12.2026): Geschichte belegt/widerlegt, Englisch true/false; Englisch ab Jg. 7 mit englischen Texten
+    const tw = m.tueren?.wahr ?? 'wahr'
+    const tf = m.tueren?.falsch ?? 'falsch'
+    const feldWort = m.en ? 'Field' : 'Feld'
     // Felder alphabetisch (= zufällig gegenüber der Kette): Stationen, Sackgassen, Ausgang
     const felder: { feld: string; el: React.JSX.Element }[] = [
       ...m.stationen.map((st, i) => ({
         feld: st.feld ?? String(i + 1),
         el: (
           <div className="ws-escape-station" data-escape-station>
-            <div className="ws-escape-station-kopf">Feld {st.feld ?? i + 1}</div>
+            <div className="ws-escape-station-kopf">
+              {feldWort} {st.feld ?? i + 1}
+            </div>
             <RichText value={zeige(st.aussage)} editable={false} />
             <div className="ws-escape-tueren">
               <span className={key && st.richtig === 'wahr' ? 'ws-escape-tuer ws-escape-tuer-key' : 'ws-escape-tuer'}>
-                wahr ⟨{st.wahr}⟩ → Feld {st.zielWahr ?? '…'}
+                {tw} ⟨{st.wahr}⟩ → {feldWort} {st.zielWahr ?? '…'}
               </span>
               <span className={key && st.richtig === 'falsch' ? 'ws-escape-tuer ws-escape-tuer-key' : 'ws-escape-tuer'}>
-                falsch ⟨{st.falsch}⟩ → Feld {st.zielFalsch ?? '…'}
+                {tf} ⟨{st.falsch}⟩ → {feldWort} {st.zielFalsch ?? '…'}
               </span>
             </div>
           </div>
@@ -134,8 +140,10 @@ function materialEinheiten(m: EscapeMaterial, key: boolean): React.JSX.Element[]
         feld: sg.feld,
         el: (
           <div className="ws-escape-station ws-escape-sackgasse">
-            <div className="ws-escape-station-kopf">Feld {sg.feld}</div>
-            Sackgasse! Zurück zu Feld {sg.zurueck} und noch einmal prüfen.
+            <div className="ws-escape-station-kopf">
+              {feldWort} {sg.feld}
+            </div>
+            {m.en ? `Dead end! Go back to field ${sg.zurueck} and check again.` : `Sackgasse! Zurück zu Feld ${sg.zurueck} und noch einmal prüfen.`}
           </div>
         )
       })),
@@ -145,8 +153,10 @@ function materialEinheiten(m: EscapeMaterial, key: boolean): React.JSX.Element[]
               feld: m.ziel,
               el: (
                 <div className="ws-escape-station ws-escape-ausgang">
-                  <div className="ws-escape-station-kopf">Feld {m.ziel}</div>
-                  AUSGANG – geschafft! Die Zeichen eurer Türen ergeben den Code.
+                  <div className="ws-escape-station-kopf">
+                    {feldWort} {m.ziel}
+                  </div>
+                  {m.en ? 'EXIT – you made it! The signs of your doors are your code.' : 'AUSGANG – geschafft! Die Zeichen eurer Türen ergeben den Code.'}
                 </div>
               )
             }
@@ -237,7 +247,13 @@ export function EscapeView({ block, placed }: { block: EscapeBlock; placed?: Pla
       <div className="ws-block ws-escape-schlossfeld" data-escape-schloss={glied?.nr ?? ''} data-unit>
         <SchlossSymbol />
         <span className="ws-escape-schloss-text">
-          {glied?.letztes ? `Abschlusscode – damit öffnest ${glied.einzel ? 'du' : 'ihr'} das Schloss:` : 'Code dieses Rätsels:'}
+          {glied?.en
+            ? glied.letztes
+              ? 'Final code – it opens the lock:'
+              : 'Code of this puzzle:'
+            : glied?.letztes
+            ? `Abschlusscode – damit öffnest ${glied.einzel ? 'du' : 'ihr'} das Schloss:`
+            : 'Code dieses Rätsels:'}
         </span>
         <span className="ws-escape-kaestchen">
           {Array.from({ length: laenge }, (_, i) => (
@@ -377,10 +393,14 @@ export function EscapeView({ block, placed }: { block: EscapeBlock; placed?: Pla
     einheiten.push(
       <div key="leiste" className="ws-escape-leiste" data-unit data-escape-nr={glied?.nr}>
         <span className="ws-escape-marke">
-          <SchlossSymbol /> {glied?.oeffnetMit ? `CODE ${glied.oeffnetMit}` : glied?.suche ? 'START' : 'STARTRÄTSEL'}
+          <SchlossSymbol /> {glied?.oeffnetMit ? `CODE ${glied.oeffnetMit}` : glied?.suche ? 'START' : glied?.en ? 'START PUZZLE' : 'STARTRÄTSEL'}
         </span>
         <Feld className="ws-escape-titel" value={block.title} editable={schreiben} placeholder="Titel des Rätsels" onChange={set((d, v) => (d.title = v))} />
-        {glied && (!glied.suche || key) && <span className="ws-escape-nr">Rätsel {glied.nr}</span>}
+        {glied && (!glied.suche || key) && (
+          <span className="ws-escape-nr">
+            {glied.en ? 'Puzzle' : 'Rätsel'} {glied.nr}
+          </span>
+        )}
       </div>,
       <div key="schritte" className="ws-escape-schritte" data-unit>
         <RichText value={block.text} editable={schreiben} placeholder="Schritt 1: …" onChange={set((d, v) => (d.text = v))} />

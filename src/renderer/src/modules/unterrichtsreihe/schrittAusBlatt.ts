@@ -59,7 +59,7 @@ export function blattAlsSchritt(
   const titel = ws.meta.title || ws.meta.topic || name
   // Schülerfassung ohne Lösungen; Lösungen und Erwartungen nur für den Server
   // Escape Room (17.12.2026): Stufen-Marken im Blatt, Codes und Tipps nur auf dem Server – wie bei der direkten Freigabe
-  const escape = istEscapeBlatt(sheet) ? escapeFreigabeDaten(sheet) : null
+  const escape = istEscapeBlatt(sheet) ? escapeFreigabeDaten(sheet, ws.meta.subjectId) : null
   if (istEscapeBlatt(sheet) && !escape) throw new Error('Mindestens ein Rätsel des Escape Rooms hat noch keinen Code – bitte im Editor ergänzen.')
   const html0 = buildWorksheetHtml(ws, layouts, { sheetIds: [sheet.id], includeKey: false }, logo, schule)
   const html = escape ? escapeStufenHtml(html0) : html0

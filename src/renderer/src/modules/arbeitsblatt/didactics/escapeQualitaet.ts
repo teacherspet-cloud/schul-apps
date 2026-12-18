@@ -508,7 +508,13 @@ const FORM_MINUTEN: Record<EscapeForm, number> = {
   verteilt: 8,
   labyrinth: 9,
   kreuzzahl: 12,
-  lochschablone: 11
+  lochschablone: 11,
+  // Englisch/Geschichte (18.12.2026): Lesetexte brauchen Zeit
+  grammatik: 7,
+  zuordnung: 10,
+  textfehler: 9,
+  textlabyrinth: 12,
+  zeitstrahl: 8
 }
 const STUFEN_FAKTOR: Record<EscapeStufe, number> = { 1: 0.8, 2: 0.9, 3: 1, 4: 1.15, 5: 1.3 }
 /** Geschätzte Bearbeitungszeit (ohne Einstieg und Besprechung) */

@@ -1208,6 +1208,14 @@ export function useSheetLayouts(ws: Worksheet | null, logo: string | null, schoo
         const height = rahmen.height
         const block = sheet.blocks.find((b) => b.id === id)
         /*
+         * Seitenumbruch eines SEITLICHEN Bildes (18.12.2026, Rollenspiel: Porträt links, Rollenkarte daneben): Bild und
+         * Folgebaustein werden als EIN Baustein gemessen – der des Folgebausteins. Der Umbruch am Bild ging dabei verloren.
+         */
+        const davor = block ? sheet.blocks[sheet.blocks.indexOf(block) - 1] : undefined
+        // Lehrerbaustein auf dem Schülerblatt (nicht gezeichnet, Höhe 0): sein Umbruch gäbe eine leere Seite (Rollenspiel-Prüfbericht)
+        const ausgeblendet = Boolean(block?.nurLoesung) && height === 0
+        const umbruch = !ausgeblendet && Boolean(block?.pageBreakBefore || (davor?.pageBreakBefore && wrap.querySelector('.ws-side-image')))
+        /*
          * Einheiten des Bausteins selbst: nicht die eines seitlich danebenstehenden Bausteins
          * (eine Tabelle neben der Aufgabe brachte sonst ihre Zeilen in die Rechnung der Aufgabe)
          * und keine, die in einer anderen Einheit stecken.
@@ -1352,7 +1360,7 @@ export function useSheetLayouts(ws: Worksheet | null, logo: string | null, schoo
              * Stelle geteilt; dass die Aufgabenstellung nicht allein unten steht, sichern Kopf +
              * erste Einheit und die gebundenen Einheiten.
              */
-            pageBreakBefore: block?.pageBreakBefore,
+            pageBreakBefore: umbruch,
             continuedHead: Math.max(0, headHeight - vorlauf) + wiederholt
           })
         } else {
@@ -1362,7 +1370,7 @@ export function useSheetLayouts(ws: Worksheet | null, logo: string | null, schoo
             height,
             ...(noteUnits ? { noteUnits, noteRule } : {}),
             keepWithNext: block?.type === 'divider',
-            pageBreakBefore: block?.pageBreakBefore
+            pageBreakBefore: umbruch
           })
         }
       })

@@ -45,7 +45,16 @@ export async function escapeDocx(ctx: Ctx, block: EscapeBlock): Promise<Child[]>
         spacing: { before: 200, after: 80 },
         keepNext: true,
         children: [
-          run(glied?.letztes ? `🔒 Abschlusscode – damit öffnest ${glied.einzel ? 'du' : 'ihr'} das Schloss:` : '🔒 Code dieses Rätsels:', { bold: true })
+          run(
+            glied?.en
+              ? glied.letztes
+                ? '🔒 Final code – it opens the lock:'
+                : '🔒 Code of this puzzle:'
+              : glied?.letztes
+              ? `🔒 Abschlusscode – damit öffnest ${glied.einzel ? 'du' : 'ihr'} das Schloss:`
+              : '🔒 Code dieses Rätsels:',
+            { bold: true }
+          )
         ]
       }),
       new Table({
@@ -263,7 +272,7 @@ export async function escapeDocx(ctx: Ctx, block: EscapeBlock): Promise<Child[]>
       spacing: { after: 120 },
       border: unterLinie({ style: BorderStyle.SINGLE, size: 12, color: ctx.accent, space: 4 }),
       children: [
-        marke(`🔒 ${glied?.oeffnetMit ? `CODE ${glied.oeffnetMit}` : glied?.suche ? 'START' : 'STARTRÄTSEL'}`),
+        marke(`🔒 ${glied?.oeffnetMit ? `CODE ${glied.oeffnetMit}` : glied?.suche ? 'START' : glied?.en ? 'START PUZZLE' : 'STARTRÄTSEL'}`),
         run('  '),
         run(block.title || 'Rätsel', { bold: true, size: ctx.size + 4 }),
         ...(glied && (!glied.suche || key) ? [run(`   Rätsel ${glied.nr}`, { color: '666666', size: ctx.size - 2 })] : [])
@@ -405,23 +414,27 @@ async function materialDocx(ctx: Ctx, m: EscapeMaterial, key: boolean): Promise<
     return [new Paragraph({ alignment: AlignmentType.CENTER, children: bilder.flatMap((b, i) => (i ? [run('     '), b] : [b])) }), spacer()]
   }
   if (m.art === 'labyrinth') {
+    // Türen je Fach und englische Texte (18.12.2026) wie in der Vorschau
+    const tw = m.tueren?.wahr ?? 'wahr'
+    const tf = m.tueren?.falsch ?? 'falsch'
+    const fw = m.en ? 'Field' : 'Feld'
     const felder: { feld: string; inhalt: Child[] }[] = [
       ...(await Promise.all(
         m.stationen.map(async (st, i) => ({
           feld: st.feld ?? String(i + 1),
           inhalt: [
-            new Paragraph({ spacing: { after: 40 }, children: [run(`Feld ${st.feld ?? i + 1}`, { bold: true, color: ctx.accent })] }),
+            new Paragraph({ spacing: { after: 40 }, children: [run(`${fw} ${st.feld ?? i + 1}`, { bold: true, color: ctx.accent })] }),
             ...(await rich(ctx, zeige(st.aussage))),
             new Paragraph({
               spacing: { before: 60 },
               children: [
-                run(`wahr ⟨${st.wahr}⟩ → Feld ${st.zielWahr ?? '…'}`, {
+                run(`${tw} ⟨${st.wahr}⟩ → ${fw} ${st.zielWahr ?? '…'}`, {
                   bold: key && st.richtig === 'wahr',
                   color: key && st.richtig === 'wahr' ? RED : undefined,
                   size: klein
                 }),
                 run('     '),
-                run(`falsch ⟨${st.falsch}⟩ → Feld ${st.zielFalsch ?? '…'}`, {
+                run(`${tf} ⟨${st.falsch}⟩ → ${fw} ${st.zielFalsch ?? '…'}`, {
                   bold: key && st.richtig === 'falsch',
                   color: key && st.richtig === 'falsch' ? RED : undefined,
                   size: klein
@@ -434,8 +447,14 @@ async function materialDocx(ctx: Ctx, m: EscapeMaterial, key: boolean): Promise<
       ...(m.sackgassen ?? []).map((sg) => ({
         feld: sg.feld,
         inhalt: [
-          new Paragraph({ spacing: { after: 40 }, children: [run(`Feld ${sg.feld}`, { bold: true, color: ctx.accent })] }),
-          new Paragraph({ children: [run(`Sackgasse! Zurück zu Feld ${sg.zurueck} und noch einmal prüfen.`, { italics: true })] })
+          new Paragraph({ spacing: { after: 40 }, children: [run(`${fw} ${sg.feld}`, { bold: true, color: ctx.accent })] }),
+          new Paragraph({
+            children: [
+              run(m.en ? `Dead end! Go back to field ${sg.zurueck} and check again.` : `Sackgasse! Zurück zu Feld ${sg.zurueck} und noch einmal prüfen.`, {
+                italics: true
+              })
+            ]
+          })
         ]
       })),
       ...(m.ziel
@@ -443,8 +462,15 @@ async function materialDocx(ctx: Ctx, m: EscapeMaterial, key: boolean): Promise<
             {
               feld: m.ziel,
               inhalt: [
-                new Paragraph({ spacing: { after: 40 }, children: [run(`Feld ${m.ziel}`, { bold: true, color: ctx.accent })] }),
-                new Paragraph({ children: [run('AUSGANG – geschafft! Die Zeichen eurer Türen ergeben den Code.', { bold: true })] })
+                new Paragraph({ spacing: { after: 40 }, children: [run(`${fw} ${m.ziel}`, { bold: true, color: ctx.accent })] }),
+                new Paragraph({
+                  children: [
+                    run(
+                      m.en ? 'EXIT – you made it! The signs of your doors are your code.' : 'AUSGANG – geschafft! Die Zeichen eurer Türen ergeben den Code.',
+                      { bold: true }
+                    )
+                  ]
+                })
               ]
             }
           ]

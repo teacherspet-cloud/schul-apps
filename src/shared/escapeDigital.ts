@@ -19,6 +19,10 @@ export interface EscapeFreigabe {
   einzel?: boolean
   /** Gruppen arbeiten live zusammen (Etappe 6): gemeinsamer Stand, Teile je Person, alle öffnen gemeinsam */
   gruppen?: boolean
+  /** Fach (18.12.2026): Englisch/Geschichte – Rolle der KI beim Hinweis am Schloss */
+  fach?: 'englisch' | 'geschichte'
+  /** Englisch ab Jg. 7: Hinweise am Schloss auf Englisch */
+  en?: boolean
 }
 
 /** Ansprache je nach Arbeitsform: [Gruppe, einzeln] */
@@ -175,7 +179,14 @@ export function escapeFreigabeAus(roh: unknown): EscapeFreigabe | null {
   })
   if (!raetsel.every((x) => x.code)) return null
   const einzel = r0(roh).einzel === true
-  return { raetsel, ...(einzel ? { einzel: true } : {}), ...(!einzel && r0(roh).gruppen === true ? { gruppen: true } : {}) }
+  const fach = r0(roh).fach === 'englisch' || r0(roh).fach === 'geschichte' ? (r0(roh).fach as 'englisch' | 'geschichte') : undefined
+  return {
+    raetsel,
+    ...(einzel ? { einzel: true } : {}),
+    ...(!einzel && r0(roh).gruppen === true ? { gruppen: true } : {}),
+    ...(fach ? { fach } : {}),
+    ...(fach === 'englisch' && r0(roh).en === true ? { en: true } : {})
+  }
 }
 const r0 = (roh: unknown): Record<string, unknown> => (roh ?? {}) as Record<string, unknown>
 
@@ -282,6 +293,11 @@ export const HINWEIS_CODEBILDUNG =
   'Eure Ergebnisse in den Aufgaben stimmen. Lest die Schritte des Rätsels noch einmal genau: Wie wird aus den Ergebnissen der Code – welche Ziffern oder Buchstaben, in welcher Reihenfolge?'
 export const HINWEIS_CODEBILDUNG_DU =
   'Deine Ergebnisse in den Aufgaben stimmen. Lies die Schritte des Rätsels noch einmal genau: Wie wird aus den Ergebnissen der Code – welche Ziffern oder Buchstaben, in welcher Reihenfolge?'
+/** Englisch ab Jg. 7 (18.12.2026) */
+export const HINWEIS_CODEBILDUNG_EN =
+  'Your answers in the tasks are right. Read the steps of the puzzle again carefully: how do your answers make the code – which numbers or letters, in which order?'
+/** Rolle der KI je Fach */
+const ROLLE = (fach?: string): string => (fach === 'englisch' ? 'Englischlehrkraft' : fach === 'geschichte' ? 'Geschichtslehrkraft' : 'Mathematiklehrkraft')
 
 /**
  * KI-Anfrage für einen Hinweis (Etappe 4): Das PROGRAMM hat geprüft, welche Einträge falsch sind; die KI sagt nur, WO die
@@ -299,6 +315,9 @@ export function escapeHinweisAnfrage(x: {
   einzel?: boolean
   /** Gruppe live: Name der Person, deren Teil den Fehler enthält (der Hinweis richtet sich an sie) */
   an?: string
+  /** Fach und Sprache des Hinweises (Englisch/Geschichte, 18.12.2026) */
+  fach?: string
+  en?: boolean
 }): StructuredRequest {
   const falsch = x.befund.aufgaben
     .filter((a) => a.richtig < a.gesamt)
@@ -311,18 +330,29 @@ export function escapeHinweisAnfrage(x: {
   return {
     system: [
       x.einzel
-        ? 'Du bist eine zugewandte Mathematiklehrkraft und begleitest eine Schülerin oder einen Schüler in einem Escape Room. Die Person hat einen falschen Code eingegeben. Ein Programm hat ihre Einträge mit dem Lösungsschlüssel geprüft (verbindlich). Du formulierst daraus EINEN kurzen Hinweis. Sprich die Person mit „du" an.'
-        : `Du bist eine zugewandte Mathematiklehrkraft und begleitest eine Gruppe in einem Escape Room. Die Gruppe hat einen falschen Code eingegeben. Ein Programm hat ihre Einträge mit dem Lösungsschlüssel geprüft (verbindlich). Du formulierst daraus EINEN kurzen Hinweis. Sprich die Gruppe mit „ihr" an.${
+        ? `Du bist eine zugewandte ${ROLLE(
+            x.fach
+          )} und begleitest eine Schülerin oder einen Schüler in einem Escape Room. Die Person hat einen falschen Code eingegeben. Ein Programm hat ihre Einträge mit dem Lösungsschlüssel geprüft (verbindlich). Du formulierst daraus EINEN kurzen Hinweis. Sprich die Person mit „du" an.`
+        : `Du bist eine zugewandte ${ROLLE(
+            x.fach
+          )} und begleitest eine Gruppe in einem Escape Room. Die Gruppe hat einen falschen Code eingegeben. Ein Programm hat ihre Einträge mit dem Lösungsschlüssel geprüft (verbindlich). Du formulierst daraus EINEN kurzen Hinweis. Sprich die Gruppe mit „ihr" an.${
             x.an ? ' Der Fehler steckt im Teil EINER Person der Gruppe – der Hinweis nennt die Aufgabe, nicht die Person (die App stellt den Namen davor).' : ''
           }`,
       datenRegel(x.marke)
     ].join('\n'),
     user: [
       'REGELN:',
-      '- Höchstens zwei kurze Sätze. Nenne die Aufgabe bzw. die Zeile, in der der Fehler steckt, und einen Denkanstoß (welche Rechenregel, welcher Wert, welcher Schritt), der zeigt, WIE man ihn findet.',
+      `- Höchstens zwei kurze Sätze. Nenne die Aufgabe bzw. die Zeile, in der der Fehler steckt, und einen Denkanstoß (${
+        x.fach === 'englisch'
+          ? 'welches Signalwort, welche Regel, welche Textstelle'
+          : x.fach === 'geschichte'
+          ? 'welche Stelle der Quelle, welcher Zusammenhang, welche Zeitangabe'
+          : 'welche Rechenregel, welcher Wert, welcher Schritt'
+      }), der zeigt, WIE man ihn findet.`,
+      x.en ? '- Schreibe den Hinweis auf ENGLISCH, einfach und kurz (die Klasse arbeitet einsprachig).' : '',
       '- Verrate NIEMALS ein Ergebnis, eine Zahl aus der Lösung, einen Buchstaben oder den Code – auch nicht umschrieben oder als Rechnung mit Ergebnis.',
       '- Wiederhole keinen früheren Hinweis; geh einen kleinen Schritt weiter.',
-      '- Keine Allgemeinplätze („Rechnet noch einmal nach") ohne zu sagen, WAS genau.',
+      '- Keine Allgemeinplätze („Rechnet noch einmal nach", „Lest genau") ohne zu sagen, WAS genau.',
       `RÄTSEL: ${x.titel}`,
       `SCHRITTE DES RÄTSELS:\n${x.schritte}`,
       ...x.aufgaben.map((a) => `AUFGABE ${a.nr}: ${a.anweisung}\nERWARTUNG UND LÖSUNG (nur für dich, nicht verraten):\n${a.erwartung}`),

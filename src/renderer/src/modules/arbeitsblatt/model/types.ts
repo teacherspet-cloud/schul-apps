@@ -1130,6 +1130,12 @@ export type EscapeForm =
   | 'labyrinth'
   | 'kreuzzahl'
   | 'lochschablone'
+  // Englisch/Geschichte (18.12.2026, didactics/escapeFach.ts): Codes aus Lösungsbuchstaben, Zeilen und Jahreszahlen
+  | 'grammatik'
+  | 'zuordnung'
+  | 'textfehler'
+  | 'textlabyrinth'
+  | 'zeitstrahl'
 
 /** Schwierigkeit (Umbau 17.12.2026, fünf Stufen abgestimmt): 1 Grundlagen · 2 Anwendung · 3 Vernetzung · 4 Transfer · 5 Problemlösen */
 export type EscapeStufe = 1 | 2 | 3 | 4 | 5
@@ -1190,6 +1196,10 @@ export type EscapeMaterial =
       /** Sackgassen-Felder (Buchstabe, Station, zu der man zurück muss) und das Zielfeld */
       sackgassen?: { feld: string; zurueck: string }[]
       ziel?: string
+      /** Beschriftung der Türen (Geschichte „belegt/widerlegt", Englisch „true/false"); fehlt = wahr/falsch */
+      tueren?: { wahr: string; falsch: string }
+      /** Feste Texte auf Englisch (Englisch ab Jg. 7) */
+      en?: boolean
     }
   | {
       art: 'kreuzzahl'
@@ -1228,6 +1238,8 @@ export interface EscapeBlock extends BaseBlock {
   material?: EscapeMaterial
   /** einstieg: Einzelarbeit (Ansprache „du", Ablauf für Einzelne) */
   einzel?: boolean
+  /** einstieg: feste Texte für die Lernenden auf Englisch (Englisch ab Jg. 7, 18.12.2026) */
+  en?: boolean
   /** einstieg: Szenenbild zur Geschichte (Bild-KI, data:-URL oder Medienpfad); der Text umfließt es */
   bild?: string
   /** einstieg: Ergebnis der Qualitätsprüfung (Lehrkraftteil) */
@@ -1250,6 +1262,30 @@ export interface EscapeBlock extends BaseBlock {
 }
 
 /** Einstellungen eines Escape Rooms (Schritt 1) */
+/** Format eines Rollenspiels (abgestimmt 18.12.2026) */
+export type RollenFormat = 'konferenz' | 'dialog' | 'fishbowl' | 'talkshow'
+
+/**
+ * Rollenspiel als eigene Materialform (18.12.2026, abgestimmt): Geschichte mit vorgegebenen historischen Rollen
+ * (Format, Ablauf je Format wählbar), Englisch folgt. Rollen, Szenario und Streitfragen liefert die KI, Ablauf und
+ * Prüfungen das Programm (didactics/rollenspiel.ts).
+ */
+export interface RollenspielSetup {
+  format: RollenFormat
+  /** Ablauf passend zum Format (didactics/rollenspiel.ts ROLLEN_FORMATE); fehlt = der erste des Formats */
+  ablauf?: string
+  /** Zahl der Spielrollen (ohne Moderation) */
+  anzahl?: number
+  /** Entscheidungssituation, die gespielt wird (optional) – sonst schlägt die KI eine vor */
+  anlass?: string
+  /** Gewünschte Rollen (optional), z. B. „Clemenceau, Wilson, Lloyd George, Brockdorff-Rantzau" */
+  rollen?: string
+  /** Eigene Quellen der Lehrkraft (Wortlaut bleibt unverändert) */
+  quellen?: string
+  /** Porträts und Karten von Wikimedia Commons (gemeinfrei/CC, mit Bildnachweis) – Standard an */
+  bilder?: boolean
+}
+
 export interface EscapeSetup {
   /** Gewählte Rätselformen in dieser Reihenfolge (mindestens eine mit Zahlencode – der Abschlusscode ist eine Zahl) */
   formen: EscapeForm[]
@@ -1269,6 +1305,8 @@ export interface EscapeSetup {
   bild?: boolean
   /** Logarithmen als Vorkenntnis freigegeben (sonst müssen Zeitpunkte durch Probieren/Tabellen lösbar sein) */
   logarithmus?: boolean
+  /** Geschichte: eigene Quellentexte der Lehrkraft (haben Vorrang vor nachempfundenen Quellen der KI) */
+  quellen?: string
 }
 
 /** Einstellungen eines Diktatblatts (Schritt 1) – Vor- und Nachbereitung nur, wenn die Lehrkraft sie wählt */
@@ -1599,6 +1637,8 @@ export interface WorksheetMeta {
   diktat?: DiktatSetup
   /** Escape Room (17.12.2026, didactics/escape.ts) – gesetzt = das Blatt entsteht als Rätselkette mit Codes */
   escape?: EscapeSetup
+  /** Rollenspiel (18.12.2026, didactics/rollenspiel.ts) – gesetzt = das Material entsteht als Rollenspiel mit Rollenkarten */
+  rollenspiel?: RollenspielSetup
   sheetType: SheetType
   /**
    * Vorgegebene Seitenzahl als Richtwert bzw. Untergrenze einer Spanne – 0 = automatisch, die

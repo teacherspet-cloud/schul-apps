@@ -302,7 +302,7 @@ export function BlattFreigabeDialog({
       // Schülerfassung: nur dieses Blatt, OHNE Lösungsteil
       const html0 = buildWorksheetHtml(fassung, plaene, { sheetIds: [sheet.id], includeKey: false }, logo, schoolName)
       // Escape Room (17.12.2026): Rätsel nacheinander – Stufen im Blatt, Codes und Tipps nur auf dem Server
-      const escape0 = istEscapeBlatt(blatt) ? escapeFreigabeDaten(blatt) : null
+      const escape0 = istEscapeBlatt(blatt) ? escapeFreigabeDaten(blatt, ws.meta.subjectId) : null
       const escape = escape0 && !escape0.einzel && escGruppen ? { ...escape0, gruppen: true } : escape0
       if (istEscapeBlatt(sheet) && !escape) throw new Error('Mindestens ein Rätsel hat noch keinen Code – bitte im Editor ergänzen.')
       const html = escape ? escapeStufenHtml(html0) : html0

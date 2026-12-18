@@ -37,7 +37,7 @@ export function escapeKettenfolge(ws: Worksheet, sheetId: string): Worksheet {
 }
 
 /** Codes, Schritte, Hilfekarten und Aufgabennummern je Rätsel (Reihenfolge des Blatts) */
-export function escapeFreigabeDaten(sheet: Sheet): EscapeFreigabe | null {
+export function escapeFreigabeDaten(sheet: Sheet, subjectId?: string): EscapeFreigabe | null {
   const { glieder } = escapeKette(sheet.blocks)
   if (!glieder.length || glieder.some((g) => !g.code)) return null
   const nummern = taskNumbersFor(sheet)
@@ -57,7 +57,9 @@ export function escapeFreigabeDaten(sheet: Sheet): EscapeFreigabe | null {
     if (b.type === 'task' && nummern.has(b.id)) raetsel[aktuell].aufgaben.push(nummern.get(b.id)!)
     if (b.type === 'scaffold' && b.variant === 'hilfekarten') raetsel[aktuell].tipps.push(...b.items.map((x) => plainText(x).trim()).filter(Boolean))
   }
-  return { raetsel, ...(glieder[0]?.einzel ? { einzel: true } : {}) }
+  // Fach und Sprache für die Hinweise am Schloss (Englisch/Geschichte, 18.12.2026)
+  const fach = subjectId === 'englisch' || subjectId === 'geschichte' ? subjectId : undefined
+  return { raetsel, ...(glieder[0]?.einzel ? { einzel: true } : {}), ...(fach ? { fach } : {}), ...(fach === 'englisch' && glieder[0]?.en ? { en: true } : {}) }
 }
 
 const anzeige = (t: string): string => plainText(zeige(t)).trim()

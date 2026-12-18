@@ -98,6 +98,15 @@ export function blattOhneFehlendeBilder(sheet: Sheet): { sheet: Sheet; bericht: 
 
   const gestrichen = new Set<string>()
   const fehlendeIds = new Set(weg.map((b) => b.id))
+  // Seitenumbruch und Seitenformat des Bildes gehen an den folgenden Baustein (18.12.2026, Rollenspiel: Porträt fehlte,
+  // die nächste Rollenkarte rutschte dadurch auf die Seite der vorigen)
+  blocks = blocks.map((b, i) => {
+    if (fehlendeIds.has(b.id)) return b
+    let j = i - 1
+    let umbruch = false
+    while (j >= 0 && fehlendeIds.has(blocks[j].id)) umbruch ||= Boolean(blocks[j--].pageBreakBefore)
+    return umbruch && !b.pageBreakBefore ? { ...b, pageBreakBefore: true } : b
+  })
   blocks = blocks.filter((b) => !fehlendeIds.has(b.id))
 
   for (const bild of weg) {

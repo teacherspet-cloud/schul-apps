@@ -1,7 +1,8 @@
-import { Chip, Group, Paper, SegmentedControl, Select, Stack, Switch, Text, TextInput } from '@mantine/core'
+import { Chip, Group, Paper, SegmentedControl, Select, Stack, Switch, Text, Textarea, TextInput } from '@mantine/core'
 import { NurExperte } from '../../../shared/components/NurExperte'
 import { ESCAPE_FORMEN, escapeDauer, escapeFormPasst, escapeReihenfolge } from '../didactics/escape'
 import { ESCAPE_STUFEN, stufeVon } from '../didactics/escapeQualitaet'
+import { escapeFachVon, FACH_FORM_INFO, FACH_FORMEN, FACH_STUFEN } from '../didactics/escapeFach'
 import type { EscapeForm, EscapeSetup, EscapeStufe, WorksheetMeta } from '../model/types'
 
 /**
@@ -22,20 +23,31 @@ export default function EscapeKarte({
   setup: EscapeSetup
   onChange: (s: EscapeSetup) => void
   /** Thema und Lernziele: Formen, die nicht passen, sind gesperrt (18.12.2026) */
-  thema?: Pick<WorksheetMeta, 'topic' | 'learningGoals'>
+  thema?: Pick<WorksheetMeta, 'topic' | 'learningGoals'> & { subjectId?: string }
 }): React.JSX.Element {
   const set = (p: Partial<EscapeSetup>): void => onChange({ ...setup, ...p })
+  // Englisch/Geschichte (18.12.2026): eigene Formen, Stufen und Beschriftungen
+  const fach = escapeFachVon(thema?.subjectId)
+  const gruppen = fach ? [{ titel: '', formen: FACH_FORMEN[fach] }] : GRUPPEN
+  const stufen = fach
+    ? FACH_STUFEN[fach].map((x) => ({ wert: x.wert, name: x.name, beschreibung: x.prompt.replace(/^STUFE \d – [^:]+: /, '') }))
+    : ESCAPE_STUFEN
   const reihe = escapeReihenfolge(setup.formen, thema)
-  const gesperrt = ESCAPE_FORMEN.map((f) => ({ form: f, grund: escapeFormPasst(f.value, thema) })).filter((x) => x.grund)
-  const label = (f: EscapeForm): string => ESCAPE_FORMEN.find((x) => x.value === f)?.label ?? f
+  const sichtbar = gruppen.flatMap((g) => g.formen)
+  const gesperrt = ESCAPE_FORMEN.filter((f) => sichtbar.includes(f.value))
+    .map((f) => ({ form: f, grund: escapeFormPasst(f.value, thema) }))
+    .filter((x) => x.grund)
+  const label = (f: EscapeForm): string => (fach ? FACH_FORM_INFO[fach][f]?.label : undefined) ?? ESCAPE_FORMEN.find((x) => x.value === f)?.label ?? f
+  const beschreibung = (f: EscapeForm): string =>
+    (fach ? FACH_FORM_INFO[fach][f]?.beschreibung : undefined) ?? ESCAPE_FORMEN.find((x) => x.value === f)?.beschreibung ?? ''
   const nurWort = setup.formen.length > 0 && setup.formen.every((f) => ESCAPE_FORMEN.find((x) => x.value === f)?.code === 'wort')
   return (
     <Paper withBorder p="md" radius="md" data-escape-karte>
       <Stack gap="sm">
         <Text size="sm" c="dimmed">
           Eine Rätselkette: Jedes Rätsel ergibt einen Code, das nächste Blatt trägt diesen Code als Überschrift und wird erst gegen den richtigen Code
-          ausgegeben. Die App rechnet alle Codes nach und legt die Hinweise für die Lehrkraft, die Codeübersicht und gestufte Hilfekarten an. Dauer und Zahl der
-          Aufgaben ergeben sich aus den Rätseln.
+          ausgegeben. Die App {fach ? 'bildet und prüft' : 'rechnet'} alle Codes {fach ? '' : 'nach '}und legt die Hinweise für die Lehrkraft, die Codeübersicht
+          und gestufte Hilfekarten an. Dauer und Zahl der Aufgaben ergeben sich aus den Rätseln.
         </Text>
         <div>
           <Text size="sm" fw={600} mb={4}>
@@ -64,22 +76,24 @@ export default function EscapeKarte({
             Je Form ein Rätsel. Das letzte Rätsel ergibt immer eine Zahl – den Abschlusscode für das Zahlenschloss.
           </Text>
           <Chip.Group multiple value={setup.formen} onChange={(v) => set({ formen: ESCAPE_FORMEN.map((f) => f.value).filter((f) => v.includes(f)) })}>
-            {GRUPPEN.map((g) => (
+            {gruppen.map((g) => (
               <div key={g.titel} style={{ marginBottom: 6 }}>
-                <Text size="xs" c="dimmed" mb={3}>
-                  {g.titel}
-                </Text>
+                {g.titel && (
+                  <Text size="xs" c="dimmed" mb={3}>
+                    {g.titel}
+                  </Text>
+                )}
                 <Group gap={6}>
                   {ESCAPE_FORMEN.filter((f) => g.formen.includes(f.value)).map((f) => (
                     <Chip
                       key={f.value}
                       value={f.value}
                       size="xs"
-                      title={escapeFormPasst(f.value, thema) ?? f.beschreibung}
+                      title={escapeFormPasst(f.value, thema) ?? beschreibung(f.value)}
                       disabled={Boolean(escapeFormPasst(f.value, thema))}
                       data-escape-form={f.value}
                     >
-                      {f.label}
+                      {label(f.value)}
                       {f.code === 'wort' ? ' (Wort)' : ''}
                     </Chip>
                   ))}
@@ -108,13 +122,13 @@ export default function EscapeKarte({
           </Text>
           <SegmentedControl
             fullWidth
-            data={ESCAPE_STUFEN.map((x) => ({ value: String(x.wert), label: `${x.wert} ${x.name}` }))}
+            data={stufen.map((x) => ({ value: String(x.wert), label: `${x.wert} ${x.name}` }))}
             value={String(stufeVon(setup.stufe))}
             onChange={(v) => set({ stufe: Number(v) as EscapeStufe })}
             data-escape-stufe
           />
           <Text size="xs" c="dimmed" mt={4}>
-            {ESCAPE_STUFEN.find((x) => x.wert === stufeVon(setup.stufe))?.beschreibung} Die Klassenstufe bestimmt den Stoff, die Schwierigkeit die Denkleistung.
+            {stufen.find((x) => x.wert === stufeVon(setup.stufe))?.beschreibung} Die Klassenstufe bestimmt den Stoff, die Schwierigkeit die Denkleistung.
           </Text>
         </div>
         <Group grow align="start">
@@ -154,22 +168,30 @@ export default function EscapeKarte({
               onChange={(e) => set({ bild: e.currentTarget.checked ? undefined : false })}
               data-escape-bild
             />
-            <NurExperte geaendert={setup.logarithmus ? 'Logarithmen bekannt' : false}>
-              <Switch
-                label="Logarithmen sind bekannt"
-                description="Sonst müssen Zeitpunkte durch Probieren oder eine Tabelle lösbar sein."
-                checked={Boolean(setup.logarithmus)}
-                onChange={(e) => set({ logarithmus: e.currentTarget.checked || undefined })}
-                data-escape-log
-              />
-            </NurExperte>
+            {!fach && (
+              <NurExperte geaendert={setup.logarithmus ? 'Logarithmen bekannt' : false}>
+                <Switch
+                  label="Logarithmen sind bekannt"
+                  description="Sonst müssen Zeitpunkte durch Probieren oder eine Tabelle lösbar sein."
+                  checked={Boolean(setup.logarithmus)}
+                  onChange={(e) => set({ logarithmus: e.currentTarget.checked || undefined })}
+                  data-escape-log
+                />
+              </NurExperte>
+            )}
           </Stack>
         </Group>
         <Group grow align="start">
           <TextInput
             label="Geschichte (optional)"
             description="Leer lassen: Die KI wählt eine Rahmenhandlung passend zum Thema."
-            placeholder="z. B. eingeschlossen im Labor, ein Virus breitet sich aus"
+            placeholder={
+              fach === 'geschichte'
+                ? 'z. B. nach Schließung im Stadtmuseum eingeschlossen'
+                : fach === 'englisch'
+                ? 'z. B. locked in a London museum after closing time'
+                : 'z. B. eingeschlossen im Labor, ein Virus breitet sich aus'
+            }
             value={setup.geschichte}
             onChange={(e) => set({ geschichte: e.currentTarget.value })}
             data-escape-geschichte
@@ -184,6 +206,18 @@ export default function EscapeKarte({
             />
           )}
         </Group>
+        {fach === 'geschichte' && (
+          <Textarea
+            label="Eigene Quellen (optional)"
+            description="Quellentexte mit Herkunft (Verfasser, Jahr, Fundstelle). Die KI baut die Rätsel daraus und verändert den Wortlaut nicht; ohne eigene Quellen schreibt sie nachempfundene, gekennzeichnete Quellen."
+            autosize
+            minRows={2}
+            maxRows={8}
+            value={setup.quellen ?? ''}
+            onChange={(e) => set({ quellen: e.currentTarget.value || undefined })}
+            data-escape-quellen
+          />
+        )}
       </Stack>
     </Paper>
   )

@@ -10,7 +10,9 @@ import VersuchKarte from './VersuchKarte'
 import DiktatKarte from './DiktatKarte'
 import { istDiktatBlatt, STANDARD_DIKTAT } from '../didactics/diktat'
 import EscapeKarte from './EscapeKarte'
-import { escapeMoeglich, istEscapeBlatt, STANDARD_ESCAPE } from '../didactics/escape'
+import RollenspielKarte from './RollenspielKarte'
+import { istRollenspielBlatt, rollenspielMoeglich, STANDARD_ROLLENSPIEL } from '../didactics/rollenspiel'
+import { escapeMoeglich, istEscapeBlatt, standardEscape } from '../didactics/escape'
 import { versuchAuftrag } from '../auftraege'
 import { hatProtokolle } from '../didactics/protokoll'
 import { nimmFachVorgabe, nimmJahrgangVorgabe, nimmLerngruppeVorgabe, nimmThemaVorgabe } from '../../../shared/fachVorgabe'
@@ -426,6 +428,11 @@ export default function TopicStep(): React.JSX.Element {
       {istEscapeBlatt(meta) ? (
         <Button size="md" leftSection={<IconSparkles size={18} />} disabled={Boolean(sperrgrund)} onClick={() => void direkt()} data-escape-erstellen>
           Escape Room erstellen
+        </Button>
+      ) : istRollenspielBlatt(meta) ? (
+        /* Rollenspiel (18.12.2026): wie der Escape Room ohne Gliederung */
+        <Button size="md" leftSection={<IconSparkles size={18} />} disabled={Boolean(sperrgrund)} onClick={() => void direkt()} data-rollenspiel-erstellen>
+          Rollenspiel erstellen
         </Button>
       ) : experte ? (
         <Button size="md" leftSection={<IconListDetails size={18} />} disabled={Boolean(sperrgrund)} onClick={plan}>
@@ -936,7 +943,7 @@ export default function TopicStep(): React.JSX.Element {
                         Escape Room (17.12.2026, Wunsch der Lehrkraft „leicht findbar wie das Diktat"): gleich oben in
                         „Art & Umfang", auch im Standardmodus – die Einstellungen erscheinen direkt darunter.
                       */}
-                      {escapeMoeglich(meta.subjectId) && (
+                      {(escapeMoeglich(meta.subjectId) || rollenspielMoeglich(meta.subjectId)) && (
                         <div>
                           <Text size="sm" fw={500} mb={4}>
                             Form des Materials
@@ -945,15 +952,24 @@ export default function TopicStep(): React.JSX.Element {
                             fullWidth
                             data={[
                               { value: 'blatt', label: 'Arbeitsblatt' },
-                              { value: 'escape', label: '🔒 Escape Room' }
+                              ...(escapeMoeglich(meta.subjectId) ? [{ value: 'escape', label: '🔒 Escape Room' }] : []),
+                              ...(rollenspielMoeglich(meta.subjectId) ? [{ value: 'rollenspiel', label: '🎭 Rollenspiel' }] : [])
                             ]}
-                            value={meta.escape ? 'escape' : 'blatt'}
-                            onChange={(v) => patch({ escape: v === 'escape' ? { ...STANDARD_ESCAPE, ...meta.escape } : undefined })}
+                            value={istRollenspielBlatt(meta) ? 'rollenspiel' : meta.escape ? 'escape' : 'blatt'}
+                            onChange={(v) =>
+                              patch({
+                                escape: v === 'escape' ? { ...standardEscape(meta.subjectId), ...meta.escape } : undefined,
+                                rollenspiel: v === 'rollenspiel' ? { ...STANDARD_ROLLENSPIEL, ...meta.rollenspiel } : undefined
+                              })
+                            }
                             data-escape-schalter
                           />
                         </div>
                       )}
-                      {escapeMoeglich(meta.subjectId) && meta.escape && <EscapeKarte setup={{ ...STANDARD_ESCAPE, ...meta.escape }} onChange={(escape) => patch({ escape })} thema={meta} />}
+                      {istRollenspielBlatt(meta) && (
+                        <RollenspielKarte setup={{ ...STANDARD_ROLLENSPIEL, ...meta.rollenspiel }} onChange={(rollenspiel) => patch({ rollenspiel })} thema={meta} />
+                      )}
+                      {escapeMoeglich(meta.subjectId) && meta.escape && <EscapeKarte setup={{ ...standardEscape(meta.subjectId), ...meta.escape }} onChange={(escape) => patch({ escape })} thema={meta} />}
                       <Select
                         label="Art des Arbeitsblatts"
                         data={SHEET_TYPES.map((t) => ({ value: t.value, label: t.label }))}
@@ -966,7 +982,7 @@ export default function TopicStep(): React.JSX.Element {
                         <SeitenWahl meta={meta} patch={patch} />
                       </NurExperte>
                       {/* Escape Room (17.12.2026, Wunsch der Lehrkraft): Dauer und Aufgabenzahl ergeben sich aus den Rätseln */}
-                      {!istEscapeBlatt(meta) && (
+                      {!istEscapeBlatt(meta) && !istRollenspielBlatt(meta) && (
                         <ZahlFeld
                           label="Bearbeitungszeit (Min.)"
                           min={5}
@@ -978,7 +994,7 @@ export default function TopicStep(): React.JSX.Element {
                       )}
                       <NurExperte geaendert={!istEscapeBlatt(meta) && Boolean(aufgabenSpanne(meta)) && `${spanneText(aufgabenSpanne(meta)!)} Aufgaben`}>
                         {/* Leer lassen heißt „Richtwert des Altersbands" – eine Zahl gilt genau, eine Spanne („5–10") als Rahmen (18.11.2026). */}
-                        {!istEscapeBlatt(meta) && (
+                        {!istEscapeBlatt(meta) && !istRollenspielBlatt(meta) && (
                         <SpannenFeld
                           label="Zahl der Aufgaben"
                           description={

@@ -73,6 +73,7 @@ import {
   hinweisVerraet,
   HINWEIS_CODEBILDUNG,
   HINWEIS_CODEBILDUNG_DU,
+  HINWEIS_CODEBILDUNG_EN,
   naechsteKarte,
   neuerStand,
   type EscapeBefund,
@@ -1240,7 +1241,7 @@ export function blaetterRoute(aufruf: Aufruf, adresse = ''): (k: Anfrage) => Pro
             return true
           }
           const keinerMehr = du('Für dieses Rätsel gibt es keine weiteren Hinweise. Fragt eure Lehrkraft.', 'Für dieses Rätsel gibt es keine weiteren Hinweise. Frag deine Lehrkraft.')
-          const codeHinweis = esc.einzel ? HINWEIS_CODEBILDUNG_DU : HINWEIS_CODEBILDUNG
+          const codeHinweis = esc.en ? HINWEIS_CODEBILDUNG_EN : esc.einzel ? HINWEIS_CODEBILDUNG_DU : HINWEIS_CODEBILDUNG
           if (lage === 'alles-richtig' && !bisher.some((h) => h.text === codeHinweis)) merken(codeHinweis, 'ki')
           else if (lage === 'fehler' && bisher.filter((h) => h.art === 'ki').length < 3 && lk) {
             try {
@@ -1255,7 +1256,9 @@ export function blaetterRoute(aufruf: Aufruf, adresse = ''): (k: Anfrage) => Pro
                     frueher: bisher.map((h) => h.text),
                     marke: neueMarke('EINTRAEGE'),
                     ...(esc.einzel ? { einzel: true } : {}),
-                    ...(an ? { an } : {})
+                    ...(an ? { an } : {}),
+                    ...(esc.fach ? { fach: esc.fach } : {}),
+                    ...(esc.en ? { en: true } : {})
                   })
                 ])
               )

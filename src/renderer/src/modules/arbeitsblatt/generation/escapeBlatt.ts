@@ -6,7 +6,9 @@
  */
 import { generateAiImage, GREEN_SCREEN_PROMPT, imageGenerationAvailable } from '../../../shared/images'
 import { newId } from '../../vokabeltest/model/random'
-import { ESCAPE_SCHEMA, escapeBloecke, escapeRegeln, escapeReihenfolge, STANDARD_ESCAPE, type EscapeAntwort } from '../didactics/escape'
+import { escapeBloecke, escapeRegeln, escapeReihenfolge, escapeSchema, STANDARD_ESCAPE, type EscapeAntwort } from '../didactics/escape'
+import { escapeFachVon, jahresAngaben, type FachRaetselAntwort } from '../didactics/escapeFach'
+import { arr, enumOf, obj, str } from '../../../shared/aiSchema'
 import type { LearnerProfile } from '../didactics/profile'
 import type { EscapeBlock, Worksheet, WsBlock } from '../model/types'
 import type { AiCall } from './generate'
@@ -27,7 +29,7 @@ export async function escapeBlattErzeugen(ws: Worksheet, profile: LearnerProfile
     .filter(Boolean)
     .join('\n\n')
   melde?.('Die KI entwirft Geschichte und Rätsel …')
-  let d = await ai<Antwort>({ system: systemPrompt(ws.meta, profile), user: auftrag, schemaName: 'escape_room', schema: ESCAPE_SCHEMA })
+  let d = await ai<Antwort>({ system: systemPrompt(ws.meta, profile), user: auftrag, schemaName: 'escape_room', schema: escapeSchema(ws.meta) })
   const seed = Math.floor(Math.random() * 2 ** 31)
   let gebaut = escapeBloecke(ws.meta, setup, d, seed)
   if (gebaut.probleme.length) {
@@ -41,7 +43,7 @@ export async function escapeBlattErzeugen(ws: Worksheet, profile: LearnerProfile
         'Liefere die VOLLSTÄNDIGE Antwort noch einmal, mit diesen Stellen berichtigt. Was schon stimmt, bleibt unverändert.'
       ].join('\n\n'),
       schemaName: 'escape_room',
-      schema: ESCAPE_SCHEMA
+      schema: escapeSchema(ws.meta)
     }).catch(() => null)
     if (zweite) {
       const neu = escapeBloecke(ws.meta, setup, zweite, seed)
@@ -51,6 +53,13 @@ export async function escapeBlattErzeugen(ws: Worksheet, profile: LearnerProfile
         gebaut = neu
       }
     }
+  }
+  // Geschichte (18.12.2026, abgestimmt): Jahreszahlen prüft eine zweite KI-Anfrage; Abweichungen in den Prüfbericht
+  if (escapeFachVon(ws.meta.subjectId) === 'geschichte') {
+    melde?.('Eine zweite KI-Anfrage prüft die Jahreszahlen …')
+    const probe = await jahreszahlenPruefen(d, ws, profile, ai).catch(() => null)
+    const ein = gebaut.bloecke.find((b): b is EscapeBlock => b.type === 'escape' && b.rolle === 'einstieg')
+    if (probe && ein?.bericht) ein.bericht = { ...ein.bericht, pruefungen: [...ein.bericht.pruefungen, probe] }
   }
   // Szenenbild zur Geschichte (abgestimmt 17.12.2026: automatisch, abschaltbar): freigestellt, damit der Text es umfließt.
   // Nur Bild-KI für die Szene – nie für mathematische Darstellungen (die zeichnet die App selbst).
@@ -73,6 +82,40 @@ export async function escapeBlattErzeugen(ws: Worksheet, profile: LearnerProfile
       teacherNote: `${(d.teacherNote ?? '').trim()}${rest}`.trim() || ws.meta.teacherNote
     },
     sheets: [{ id: newId(), label: 'Escape Room', blocks: gebaut.bloecke }]
+  }
+}
+
+const JAHRE_SCHEMA = obj({
+  pruefungen: arr(obj({ text: str(), jahr: str(), urteil: enumOf(['stimmt', 'falsch', 'unsicher']), richtig: str('richtige Jahreszahl, sonst leer') }))
+})
+
+/** Zweite Prüfung der Jahreszahlen (Geschichte): jede Angabe einzeln, ohne die Rätsel zu kennen */
+async function jahreszahlenPruefen(
+  d: EscapeAntwort,
+  ws: Worksheet,
+  profile: LearnerProfile,
+  ai: AiCall
+): Promise<{ name: string; ok: boolean; art: 'heuristisch'; text: string } | null> {
+  const angaben = (d.raetsel ?? []).flatMap((r) => jahresAngaben(r as FachRaetselAntwort))
+  if (!angaben.length) return null
+  const r = await ai<{ pruefungen?: { text?: string; jahr?: string; urteil?: string; richtig?: string }[] }>({
+    system: systemPrompt(ws.meta, profile),
+    user: `Prüfe als Geschichtslehrkraft jede Jahreszahl einzeln nach gesichertem Schulbuchwissen. Urteil: „stimmt", „falsch" (dann richtig = die richtige Jahreszahl) oder „unsicher" (umstritten, je nach Zählung verschieden oder nicht eindeutig). Angaben:\n${angaben
+      .map((a, i) => `${i + 1}. ${a.text} – ${a.jahr}`)
+      .join('\n')}`,
+    schemaName: 'escape_jahre',
+    schema: JAHRE_SCHEMA
+  })
+  const auffaellig = (r.pruefungen ?? []).filter((p) => p.urteil && p.urteil !== 'stimmt')
+  return {
+    name: 'Jahreszahlen zweitgeprüft',
+    ok: !auffaellig.length,
+    art: 'heuristisch',
+    text: auffaellig.length
+      ? `Bitte prüfen: ${auffaellig
+          .map((p) => `„${p.text ?? ''}" (${p.jahr ?? ''}) – ${p.urteil === 'falsch' ? `laut zweiter Prüfung ${p.richtig || 'anders'}` : 'unsicher'}`)
+          .join('; ')}.`
+      : `${angaben.length} Jahreszahlen in einer zweiten, unabhängigen KI-Anfrage bestätigt.`
   }
 }
 
@@ -139,7 +182,7 @@ export async function escapeRaetselNeu(
     .join('\n\n')
   const seed = einstieg.seed ?? 1
   const versuch = async (zusatz = ''): Promise<{ d: Antwort; g: ReturnType<typeof escapeBloecke> }> => {
-    const neu = await ai<Antwort>({ system: systemPrompt(ws.meta, profile), user: auftrag + zusatz, schemaName: 'escape_room', schema: ESCAPE_SCHEMA })
+    const neu = await ai<Antwort>({ system: systemPrompt(ws.meta, profile), user: auftrag + zusatz, schemaName: 'escape_room', schema: escapeSchema(ws.meta) })
     const ersatz = neu.raetsel?.[nr - 1]?.form === form ? neu.raetsel[nr - 1] : neu.raetsel?.find((r) => r.form === form)
     if (!ersatz) throw new Error(`Die KI hat kein Rätsel der Form „${form}" geliefert.`)
     const d: Antwort = { ...roh, raetsel: roh.raetsel!.map((r, i) => (i === nr - 1 ? ersatz : r)) }
