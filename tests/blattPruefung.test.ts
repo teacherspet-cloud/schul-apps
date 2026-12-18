@@ -160,6 +160,23 @@ describe('automatische Prüfung beim Einreichen', () => {
     expect(e.aufgaben['1']).toEqual({ richtig: 1, gesamt: 2, nurAuto: false })
   })
 
+  it('Ausfülltabelle: nur im Escape Room mit Schlüssel, Zahlen nach dem Wert (18.12.2026)', () => {
+    const b = aufgabe({ kind: 'tableFill', headers: ['x', 'y'], rows: [['1', ''], ['', '12,5'], ['3', '']], solutionRows: [['', '4'], ['2', ''], ['', '1200']] })
+    // gewöhnliche Blätter: Tabellen bewertet weiter die KI
+    expect(aufgabenSchluessel(b)).toBeUndefined()
+    const s = aufgabenSchluessel(b, [], { tabellen: true })
+    expect(s).toEqual({ teile: [{ teil: -1, art: 'zelle', zellen: [{ r: 0, c: 1, loesung: '4' }, { r: 1, c: 0, loesung: '2' }, { r: 2, c: 1, loesung: '1200' }] }] })
+    expect(schluesselBereinigt(s)).toEqual(s)
+    expect(bezugAus('-1.zelle.2.1')).toEqual({ teil: -1, art: 'zelle', i: 2, spalte: 1 })
+    const a: BlattAufgabe = { nr: 1, anweisung: 'A', erwartung: '', schluessel: s }
+    const felder = [feld('f0', 1, 'flaeche', '-1.zelle.0.1'), feld('f1', 1, 'flaeche', '-1.zelle.1.0'), feld('f2', 1, 'flaeche', '-1.zelle.2.1')]
+    const e = autoPruefen([a], felder, { f0: '4', f1: '3', f2: '1.200' })
+    expect(e.marken).toEqual({ f0: { m: 'r', w: '4' }, f1: { m: 'f', w: '3' }, f2: { m: 'r', w: '1.200' } })
+    expect(e.aufgaben['1']).toMatchObject({ richtig: 2, gesamt: 3, nurAuto: true })
+    // fehlende Lösung in einer Zelle: kein Schlüssel (sonst wäre die Zelle nie richtig)
+    expect(aufgabenSchluessel(aufgabe({ kind: 'tableFill', headers: ['x'], rows: [['']], solutionRows: [['']] }), [], { tabellen: true })).toBeUndefined()
+  })
+
   it('ältere Freigabe ohne Schlüssel: aus der Erwartung geprüft', () => {
     const b = aufgabe({ kind: 'multipleChoice', options: ['went', 'goed'], correct: [0] })
     const ohneSchluessel: BlattAufgabe = { nr: 1, anweisung: 'A', erwartung: describeBlock(b) }

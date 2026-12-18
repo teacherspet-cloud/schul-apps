@@ -429,7 +429,7 @@ export function teilbareAntwort(
               )
             }
             return (
-              <td key={c} className="ws-cell-empty">
+              <td key={c} className="ws-cell-empty" data-zelle={`${r}.${c}`}>
                 {key && (
                   <Zelle
                     className="ws-key-text"

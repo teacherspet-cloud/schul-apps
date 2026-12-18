@@ -5,6 +5,7 @@ import { escapeHinweisAnfrage, hinweisVerraet, type EscapeBefund } from '@shared
 import { hinweisOhneLeck } from '@shared/blattKiSchutz'
 import { neueMarke } from '@shared/kiSchutz'
 import { escapeFreigabeDaten } from './modules/arbeitsblatt/generation/escapeFreigabe'
+import { plainText } from './shared/richtext/parse'
 import { blattAufgaben } from './modules/arbeitsblatt/BlattFreigabeKnopf'
 import { taskNumbersFor } from './modules/arbeitsblatt/render/SheetPages'
 import { leereRueckmeldung } from './modules/rueckmeldung/leer'
@@ -1525,16 +1526,45 @@ async function escapeHinweisProbe(geladen?: Worksheet): Promise<{ nr: number; ti
   const aus: { nr: number; titel: string; falsch: string; roh: string; hinweis: string; verworfen: boolean }[] = []
   for (const r of daten.raetsel) {
     const eigene = aufgaben.filter((a) => r.aufgaben.includes(a.nr))
-    // Die erste Aufgabe DIESES Rätsels mit Lücken (nicht die erste des Blatts)
-    const block = sheet.blocks.find((b) => b.type === 'task' && r.aufgaben.includes(nummern.get(b.id) ?? -1) && b.answer?.gapText)
-    const gap = block && block.type === 'task' ? block.answer.gapText ?? '' : ''
-    const werte = [...gap.matchAll(/\[\[([^\]]+)\]\]/g)].map((m) => m[1])
-    if (!eigene.length || !werte.length) continue
-    const richtig = werte[0]
-    const zahl = Number(richtig.replace(',', '.'))
-    const falsch = Number.isFinite(zahl) ? String(Math.round(zahl * 1.2 + 3)).replace('.', ',') : richtig === 'I' ? 'II' : 'X'
-    const nrAufgabe = block ? (nummern.get(block.id) ?? eigene[0].nr) : eigene[0].nr
-    const befund: EscapeBefund = { aufgaben: [{ nr: nrAufgabe, richtig: werte.length - 1, gesamt: werte.length, falsch: [{ wo: 'Lücke 1', eingetragen: falsch }] }] }
+    // Die erste Aufgabe DIESES Rätsels mit Lücken, Tabelle oder Reihenfolge (18.12.2026: auch Wertetabelle/Sortieren)
+    const block = sheet.blocks.find(
+      (b) => b.type === 'task' && r.aufgaben.includes(nummern.get(b.id) ?? -1) && (b.answer?.gapText || b.answer?.kind === 'tableFill' || b.answer?.kind === 'ordering')
+    )
+    if (!eigene.length || !block || block.type !== 'task') continue
+    const a = block.answer
+    const nrAufgabe = nummern.get(block.id) ?? eigene[0].nr
+    let wo = 'Lücke 1'
+    let richtig = ''
+    let falsch = ''
+    let gesamt = 0
+    const verfaelscht = (w: string): string => {
+      const zahl = Number(w.replace(/\s/g, '').replace(',', '.'))
+      return Number.isFinite(zahl) ? String(Math.round(zahl * 1.2 + 3)).replace('.', ',') : w === 'I' ? 'II' : 'X'
+    }
+    if (a.kind === 'tableFill') {
+      const leer = a.rows.flatMap((row, zr) => row.flatMap((z, c) => (!String(z ?? '').trim() ? [{ zr, c }] : [])))
+      if (!leer.length) continue
+      const { zr, c } = leer[0]
+      richtig = plainText(a.solutionRows?.[zr]?.[c] ?? '').trim()
+      falsch = verfaelscht(richtig)
+      wo = [a.rows[zr].map((z) => plainText(z).trim()).filter(Boolean).join(' '), plainText(a.headers[c] ?? '').trim()].filter(Boolean).join(' – ')
+      gesamt = leer.length
+    } else if (a.kind === 'ordering') {
+      const anzeige = a.displayOrder?.length === a.items.length ? a.displayOrder : a.items.map((_, i) => i)
+      if (anzeige.length < 2) continue
+      // Die ersten beiden angezeigten Zeilen vertauscht nummeriert
+      richtig = String(anzeige[0] + 1)
+      falsch = String(anzeige[1] + 1)
+      wo = plainText(a.items[anzeige[0]]).trim().slice(0, 80)
+      gesamt = anzeige.length
+    } else {
+      const werte = [...(a.gapText ?? '').matchAll(/\[\[([^\]]+)\]\]/g)].map((m) => m[1])
+      if (!werte.length) continue
+      richtig = werte[0]
+      falsch = verfaelscht(richtig)
+      gesamt = werte.length
+    }
+    const befund: EscapeBefund = { aufgaben: [{ nr: nrAufgabe, richtig: gesamt - (a.kind === 'ordering' ? 2 : 1), gesamt, falsch: [{ wo, eingetragen: falsch }] }] }
     const antwort = (await window.api.ai.structured(
       escapeHinweisAnfrage({
         titel: r.titel,

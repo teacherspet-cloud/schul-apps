@@ -11,7 +11,7 @@ import { lueckenLoesungen } from '@shared/blattPruefung'
 import type { Answer, DiktatBlock, TaskBlock, WsBlock } from './model/types'
 import { diktatOhnePausen } from './didactics/diktat'
 
-function teilVon(a: Answer, teil: number): SchluesselTeil | null {
+function teilVon(a: Answer, teil: number, tabellen = false): SchluesselTeil | null {
   switch (a.kind) {
     case 'multipleChoice': {
       const optionen = (a.options ?? []).map((o) => plainText(o).trim())
@@ -34,12 +34,24 @@ function teilVon(a: Answer, teil: number): SchluesselTeil | null {
       const anzeige = a.displayOrder?.length === a.items.length ? a.displayOrder : a.items.map((_, i) => i)
       return { teil, art: 'ordnen', nummern: anzeige.map((k) => k + 1) }
     }
+    case 'tableFill': {
+      // Nur im Escape Room (18.12.2026): leere Zellen mit fester Lösung prüft das Programm – sonst bewertet die KI
+      if (!tabellen) return null
+      const zellen = a.rows.flatMap((row, r) =>
+        row.flatMap((zelle, c) => {
+          const loesung = plainText(a.solutionRows?.[r]?.[c] ?? '').trim()
+          return !String(zelle ?? '').trim() ? [{ r, c, loesung }] : []
+        })
+      )
+      return zellen.length && zellen.every((z) => z.loesung) ? { teil, art: 'zelle', zellen } : null
+    }
     default:
       return null
   }
 }
 
-export function aufgabenSchluessel(b: TaskBlock, bloecke: WsBlock[] = []): AufgabenSchluessel | undefined {
+/** `tabellen`: Ausfülltabellen mit fester Lösung mitprüfen (nur Escape Room, 18.12.2026) */
+export function aufgabenSchluessel(b: TaskBlock, bloecke: WsBlock[] = [], opts: { tabellen?: boolean } = {}): AufgabenSchluessel | undefined {
   /*
    * Niederschrift eines Diktats (26.11.2026): klassisch – der ganze Text gegen den Diktattext (shared/diktat.ts);
    * Lückendiktat – die Lücken GENAU (Groß/klein zählt, anders als bei Verstehenslücken).
@@ -54,6 +66,6 @@ export function aufgabenSchluessel(b: TaskBlock, bloecke: WsBlock[] = []): Aufga
       teile: [{ teil: -1, art: 'diktat', text: diktatOhnePausen(diktat.text), regeln: { zaehlart: diktat.zaehlart, kommasDiktiert: diktat.kommasDiktiert, sechsAbProzent: diktat.sechsAbProzent } }]
     }
   }
-  const teile = (b.parts.length ? b.parts.map((p, i) => teilVon(p.answer, i)) : [teilVon(b.answer, -1)]).filter((t): t is SchluesselTeil => Boolean(t))
+  const teile = (b.parts.length ? b.parts.map((p, i) => teilVon(p.answer, i, opts.tabellen)) : [teilVon(b.answer, -1, opts.tabellen)]).filter((t): t is SchluesselTeil => Boolean(t))
   return teile.length ? { teile } : undefined
 }

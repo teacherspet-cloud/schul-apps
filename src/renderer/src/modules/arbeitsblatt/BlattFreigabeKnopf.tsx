@@ -50,12 +50,13 @@ export function blattAufgaben(sheet: Sheet): BlattAufgabe[] {
   for (const b of sheet.blocks)
     if (b.type === 'scaffold' && b.variant === 'hilfekarten' && zuordnung.has(b.id))
       karten.set(zuordnung.get(b.id)!, (karten.get(zuordnung.get(b.id)!) ?? 0) + b.items.filter((x) => x.trim()).length)
+  const escape = istEscapeBlatt(sheet)
   return sheet.blocks.flatMap((b) => {
     if (b.type !== 'task') return []
     const nr = nummern.get(b.id) ?? 0
     const teile = b.parts.map((p, i) => `${String.fromCharCode(97 + i)}) ${plainText(p.instruction)}`)
     // Lösungsschlüssel für die automatische Prüfung beim Einreichen (08.10.2026)
-    const schluessel = aufgabenSchluessel(b, sheet.blocks)
+    const schluessel = aufgabenSchluessel(b, sheet.blocks, { tabellen: escape })
     return [
       {
         nr,

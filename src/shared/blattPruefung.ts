@@ -32,6 +32,11 @@ export type SchluesselTeil =
   | { teil: number; art: 'zuordnen'; paare: number[] }
   /** Ordnen: je angezeigter Zeile die richtige Nummer (1 …) */
   | { teil: number; art: 'ordnen'; nummern: number[] }
+  /**
+   * Ausfülltabelle (18.12.2026, nur Escape Room): je leere Zelle Zeile, Spalte und Lösung. Sonst bewertet die KI Tabellen –
+   * am Escape-Schloss braucht das Programm aber die genaue Stelle für den Hinweis (Wertetabelle bekam vorher nur Hilfekarten).
+   */
+  | { teil: number; art: 'zelle'; zellen: { r: number; c: number; loesung: string }[] }
 
 /** Ampel eines Diktats nach dem Notenvorschlag: 1–2 sicher, 3–4 teilweise, sonst noch nicht (Faustregel) */
 export const diktatEinschaetzung = (note: number): 'sicher' | 'teilweise' | 'noch nicht' => (note <= 2 ? 'sicher' : note <= 4 ? 'teilweise' : 'noch nicht')
@@ -50,7 +55,7 @@ export interface Bezug {
   spalte?: number
 }
 
-const BEZUG = /^(-1|\d{1,2})\.(mc|rf|luecke|zuordnen|ordnen)\.(\d{1,3})(?:\.(\d{1,2}))?$/
+const BEZUG = /^(-1|\d{1,2})\.(mc|rf|luecke|zuordnen|ordnen|zelle)\.(\d{1,3})(?:\.(\d{1,2}))?$/
 
 export function bezugAus(roh: unknown): Bezug | null {
   const m = BEZUG.exec(String(roh ?? ''))
@@ -59,6 +64,24 @@ export function bezugAus(roh: unknown): Bezug | null {
 }
 
 export const bezugText = (b: Bezug): string => `${b.teil}.${b.art}.${b.i}${b.spalte !== undefined ? `.${b.spalte}` : ''}`
+
+/** Zahl aus einem Eintrag wie „1 200", „1.200", „12,5" oder „12.5" – sonst null */
+export function zahlAus(t: string): number | null {
+  let x = t.normalize('NFKC').replace(/[\s\u202f]/g, '').replace(/[−–]/g, '-')
+  if (!/^-?[\d.,]+$/.test(x) || !/\d/.test(x)) return null
+  if (x.includes(',')) x = x.replace(/\./g, '').replace(',', '.')
+  else if (/^-?\d{1,3}(\.\d{3})+$/.test(x)) x = x.replace(/\./g, '')
+  const n = Number(x)
+  return Number.isFinite(n) ? n : null
+}
+
+/** Tabellenzelle (Escape Room, 18.12.2026): wie eine Lücke, Zahlen aber nach dem Wert („12.5" = „12,5", „1.200" = „1200") */
+export const zelleRichtig = (eintrag: string, loesung: string): boolean => {
+  if (lueckeRichtig(eintrag, loesung)) return true
+  const a = zahlAus(eintrag)
+  const b = zahlAus(loesung)
+  return a !== null && b !== null && Math.abs(a - b) < 1e-9 * Math.max(1, Math.abs(b))
+}
 
 // ---------------------------------------------------------------- Lücken vergleichen
 
@@ -194,6 +217,15 @@ export function schluesselBereinigt(roh: unknown): AufgabenSchluessel | undefine
       case 'ordnen': {
         const nummern = zahlen(t.nummern, 200)
         return nummern.length ? [{ teil, art: 'ordnen', nummern }] : []
+      }
+      case 'zelle': {
+        const zellen = (Array.isArray(t.zellen) ? t.zellen : []).slice(0, 200).flatMap((z0) => {
+          const z = (z0 ?? {}) as Record<string, unknown>
+          const r = Number(z.r)
+          const c = Number(z.c)
+          return Number.isInteger(r) && r >= 0 && r <= 999 && Number.isInteger(c) && c >= 0 && c <= 99 ? [{ r, c, loesung: text(z.loesung) }] : []
+        })
+        return zellen.length ? [{ teil, art: 'zelle', zellen }] : []
       }
       default:
         return []
@@ -342,6 +374,18 @@ export function autoPruefen(
             if (gewaehlt.includes(k)) marke(z[k]!, ok ? 'r' : 'f')
             else if (opts.letzteRunde && k === soll && !ok) marke(z[k]!, 'fehlt')
           }
+        })
+      } else if (t.art === 'zelle') {
+        const reihe = t.zellen.map((z) => an(z.r, z.c))
+        if (fs.length !== t.zellen.length || reihe.some((f) => !f)) continue
+        reihe.forEach((f, i) => {
+          const w = wert(f!)
+          geprueft.add(f!.id)
+          gesamt++
+          const ok = zelleRichtig(w, t.zellen[i].loesung)
+          if (ok) richtig++
+          if (w.trim()) marke(f!, ok ? 'r' : 'f')
+          else if (opts.letzteRunde) marke(f!, 'fehlt')
         })
       } else {
         const soll: string[] = t.art === 'luecke' ? t.loesungen : t.art === 'zuordnen' ? t.paare.map(String) : t.nummern.map(String)

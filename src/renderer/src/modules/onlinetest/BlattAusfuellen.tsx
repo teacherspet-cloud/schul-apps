@@ -492,6 +492,9 @@ function messen(doc: Document): { felder: Feld[]; seiten: Seite[]; aufgaben: Auf
         const c = tr ? [...tr.children].indexOf(el) : -1
         const kopf = c >= 0 ? text(el.closest('table')?.querySelectorAll('thead th')[c]) : ''
         beschriftung = [text(tr?.querySelector('td:not(.ws-cell-empty)')), kopf].filter(Boolean).join(' – ')
+        // Stelle im Schlüssel (18.12.2026): Zeile.Spalte der Tabelle – zählt nur, wo der Schlüssel Zellen kennt (Escape Room)
+        const zelle = /^(\d{1,3})\.(\d{1,2})$/.exec(el.getAttribute('data-zelle') ?? '')
+        if (n > 0 && zelle) bezug = `${teil}.zelle.${zelle[1]}.${zelle[2]}`
       }
       // Lücke mitten im Satz? Text davor im selben Absatz bzw. in derselben Zelle (18.11.2026, Befund der Lehrkraft:
       // der erste Buchstabe wurde auch mitten im Satz großgeschrieben)

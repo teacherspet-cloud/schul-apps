@@ -108,9 +108,26 @@ try {
   await s.locator('[data-escape-meldung]').waitFor({ timeout: 10000 })
   pruefe(/Leider falsch/.test(await s.locator('[data-escape-meldung]').innerText()), 'Falscher Code: „Leider falsch", noch 2 Versuche')
   await s.screenshot({ path: join(out, '1-schloss-falsch.png') })
+  // Wertetabelle als erstes Rätsel (18.12.2026): leere Zellen tragen ihre Stelle im Schlüssel – das Programm prüft sie,
+  // also kommt ein KI-Hinweis (vorher nur Hilfekarten, weil Tabellen nicht prüfbar waren)
+  const raetselFolge = ws.sheets[0].blocks
+    .filter((b) => b.type === 'escape' && b.rolle === 'raetsel')
+    .map((b, i) => ({ form: b.form, nr: b.kettenNr ?? i + 1 }))
+    .sort((a, b) => a.nr - b.nr)
+  if (raetselFolge[0]?.form === 'tabelle') {
+    const tippAnfrage = s.waitForRequest((r) => r.url().includes('/escape/tipp'), { timeout: 20000 }).catch(() => null)
+    await s.locator('[data-escape-tipp]').click()
+    await s.locator('[data-escape-hinweis]').first().waitFor({ timeout: 20000 })
+    const anfrage = await tippAnfrage
+    const felder = JSON.parse(anfrage?.postData() ?? '{}').felder ?? []
+    const zellen = felder.filter((f) => /\.zelle\.\d+\.\d+$/.test(f.bezug ?? ''))
+    pruefe(zellen.length > 0, `Wertetabelle: ${zellen.length} Zellen mit Stelle im Schlüssel gemessen`)
+    const art1 = await s.locator('[data-escape-hinweis]').first().getAttribute('data-escape-hinweis')
+    pruefe(art1 === 'ki', `Wertetabelle: Programm prüft die Zellen, Hinweis von der KI statt Hilfekarte (${art1})`)
+  }
   // ---------- Etappe 5: Legefläche – Domino per Antippen und Ziehen, herausnehmen, Lage bleibt gespeichert
   const mats = ws.sheets[0].blocks.filter((b) => b.type === 'escape' && b.rolle === 'material').map((b) => b.material)
-  const dom = mats.find((m) => m.art === 'domino')
+  const dom = raetselFolge[0]?.form === 'domino' ? mats.find((m) => m.art === 'domino') : undefined
   if (dom) {
     await s.locator('[data-escape-legen]').click()
     await s.locator('[data-escape-vorrat]').waitFor({ timeout: 10000 })
