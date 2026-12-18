@@ -135,11 +135,19 @@ export const codeNormal = (c: unknown): string =>
 export const stufenMarke = (k: number): string => `<!--escape-stufe:${k}-->`
 export const ENDE_MARKE = '<!--escape-ende-->'
 
-/** Das Schülerblatt bis einschließlich Stufe `stufe` (spätere Seiten fehlen ganz) */
-export function escapeHtmlBis(html: string, stufe: number): string {
+/** Ersatzseite, wenn das Blatt nicht sicher gekürzt werden kann (kein Rätsel darf vor seinem Code sichtbar werden) */
+export const ESCAPE_HTML_GESPERRT =
+  '<!DOCTYPE html><html lang="de"><head><meta charset="utf-8"></head><body><p style="font-family:sans-serif;padding:2em">Dieses Rätsel lässt sich gerade nicht anzeigen. Bitte gib deiner Lehrkraft Bescheid.</p></body></html>'
+
+/**
+ * Das Schülerblatt bis einschließlich Stufe `stufe` (spätere Seiten fehlen ganz). Mit `gesamt` (18.12.2026) schließt es
+ * sicher ab: Fehlen vor dem letzten Rätsel die Marken, geht NICHT das ganze Blatt hinaus, sondern eine Ersatzseite.
+ */
+export function escapeHtmlBis(html: string, stufe: number, gesamt?: number): string {
+  if (gesamt !== undefined && stufe >= gesamt) return html
   const ab = html.indexOf(stufenMarke(stufe + 1))
   const ende = html.indexOf(ENDE_MARKE)
-  if (ab < 0 || ende < ab) return html
+  if (ab < 0 || ende < ab) return gesamt !== undefined ? ESCAPE_HTML_GESPERRT : html
   return html.slice(0, ab) + html.slice(ende)
 }
 

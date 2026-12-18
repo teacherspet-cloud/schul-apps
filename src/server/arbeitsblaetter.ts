@@ -948,11 +948,14 @@ export function blaetterRoute(aufruf: Aufruf, adresse = ''): (k: Anfrage) => Pro
         return (
           json(res, 200, {
             ...kurz(z, ich),
-            html: ek ? escapeHtmlBis(z.html, ek.stand.stufe) : z.html,
+            html: ek ? escapeHtmlBis(z.html, ek.stand.stufe, ek.esc.raetsel.length) : z.html,
             ...(ek ? { escape: escapeSicht(ek.esc, ek.stand, Date.now(), Boolean(ek.gruppe)) } : {}),
             runden: e.runden + extraVon(z.id, ich.id),
             // Lösungsblatt erst nach dem ersten Einreichen (03.10.2026)
-            ...((a?.abgaben ?? 0) > 0 && (z as Zeile & { loesung?: string }).loesung ? { loesung: (z as Zeile & { loesung?: string }).loesung } : {}),
+            // Escape Room (18.12.2026): das Lösungsblatt enthält alle Codes und Rätsel – erst, wenn das letzte Schloss offen ist
+            ...((a?.abgaben ?? 0) > 0 && (!ek || ek.stand.stufe > ek.esc.raetsel.length) && (z as Zeile & { loesung?: string }).loesung
+              ? { loesung: (z as Zeile & { loesung?: string }).loesung }
+              : {}),
             einstellungen: {
               feedback: e.feedback,
               aufgabenFeedback: e.aufgabenFeedback,

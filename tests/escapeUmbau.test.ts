@@ -619,7 +619,8 @@ describe('Spielregeln und Pflichtplan (18.12.2026)', () => {
     expect(p3.has(1)).toBe(false)
     expect(p3.get(4)?.length ?? 0).toBeLessThanOrEqual(1)
     expect(umkehrPlan(['sortieren'], 1, true).size).toBe(0)
-    expect(umkehrPlan(['sortieren', 'domino'], 3, false).size).toBe(0)
+    // Andere Themen (18.12.2026): allgemeine Umkehraufgaben statt gar keiner
+    expect([...umkehrPlan(['sortieren', 'domino'], 3, false).values()].flat()).toEqual(['umkehr', 'umkehr', 'umkehr'])
     expect(umkehrPlan(['tabelle', 'fehler'], 4, true).size).toBe(0)
     const nur = umkehrPlan(['tabelle', 'sortieren'], 5, true)
     expect(nur.get(2)?.length).toBe(2)

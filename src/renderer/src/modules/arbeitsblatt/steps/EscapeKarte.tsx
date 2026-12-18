@@ -1,8 +1,8 @@
 import { Chip, Group, Paper, SegmentedControl, Select, Stack, Switch, Text, TextInput } from '@mantine/core'
 import { NurExperte } from '../../../shared/components/NurExperte'
-import { ESCAPE_FORMEN, escapeDauer, escapeReihenfolge } from '../didactics/escape'
+import { ESCAPE_FORMEN, escapeDauer, escapeFormPasst, escapeReihenfolge } from '../didactics/escape'
 import { ESCAPE_STUFEN, stufeVon } from '../didactics/escapeQualitaet'
-import type { EscapeForm, EscapeSetup, EscapeStufe } from '../model/types'
+import type { EscapeForm, EscapeSetup, EscapeStufe, WorksheetMeta } from '../model/types'
 
 /**
  * Einstellungen eines Escape Rooms (17.12.2026, abgestimmt): Rätselformen (Mehrfachauswahl; die App ordnet so, dass das
@@ -14,9 +14,19 @@ const GRUPPEN: { titel: string; formen: EscapeForm[] }[] = [
   { titel: 'Legen & Zeichnen', formen: ['domino', 'trio', 'ausmal', 'punkte', 'verteilt', 'lochschablone'] }
 ]
 
-export default function EscapeKarte({ setup, onChange }: { setup: EscapeSetup; onChange: (s: EscapeSetup) => void }): React.JSX.Element {
+export default function EscapeKarte({
+  setup,
+  onChange,
+  thema
+}: {
+  setup: EscapeSetup
+  onChange: (s: EscapeSetup) => void
+  /** Thema und Lernziele: Formen, die nicht passen, sind gesperrt (18.12.2026) */
+  thema?: Pick<WorksheetMeta, 'topic' | 'learningGoals'>
+}): React.JSX.Element {
   const set = (p: Partial<EscapeSetup>): void => onChange({ ...setup, ...p })
-  const reihe = escapeReihenfolge(setup.formen)
+  const reihe = escapeReihenfolge(setup.formen, thema)
+  const gesperrt = ESCAPE_FORMEN.map((f) => ({ form: f, grund: escapeFormPasst(f.value, thema) })).filter((x) => x.grund)
   const label = (f: EscapeForm): string => ESCAPE_FORMEN.find((x) => x.value === f)?.label ?? f
   const nurWort = setup.formen.length > 0 && setup.formen.every((f) => ESCAPE_FORMEN.find((x) => x.value === f)?.code === 'wort')
   return (
@@ -61,7 +71,14 @@ export default function EscapeKarte({ setup, onChange }: { setup: EscapeSetup; o
                 </Text>
                 <Group gap={6}>
                   {ESCAPE_FORMEN.filter((f) => g.formen.includes(f.value)).map((f) => (
-                    <Chip key={f.value} value={f.value} size="xs" title={f.beschreibung} data-escape-form={f.value}>
+                    <Chip
+                      key={f.value}
+                      value={f.value}
+                      size="xs"
+                      title={escapeFormPasst(f.value, thema) ?? f.beschreibung}
+                      disabled={Boolean(escapeFormPasst(f.value, thema))}
+                      data-escape-form={f.value}
+                    >
                       {f.label}
                       {f.code === 'wort' ? ' (Wort)' : ''}
                     </Chip>
@@ -70,6 +87,11 @@ export default function EscapeKarte({ setup, onChange }: { setup: EscapeSetup; o
               </div>
             ))}
           </Chip.Group>
+          {gesperrt.length > 0 && (
+            <Text size="xs" c="dimmed" mt={4} data-escape-gesperrt>
+              {gesperrt.map((x) => x.grund).join(' ')}
+            </Text>
+          )}
           <Text size="xs" c={nurWort ? 'orange' : 'dimmed'} mt={6} data-escape-reihe>
             {nurWort ? 'Ein Rätsel mit Zahlencode kommt dazu (Abschlusscode). ' : ''}
             Reihenfolge: {reihe.map((f, i) => `${i + 1}. ${label(f)}`).join(' → ')} · Dauer: {escapeDauer(reihe, setup.stufe)}

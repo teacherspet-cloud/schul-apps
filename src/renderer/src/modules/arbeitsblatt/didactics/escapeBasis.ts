@@ -4,7 +4,7 @@
  */
 import { newId } from '../../vokabeltest/model/random'
 import type { EscapeMaterial, TaskBlock, WsBlock } from '../model/types'
-import { rechne } from './escapeRechnen'
+import { mitRundung, rechne } from './escapeRechnen'
 
 export const s = (x: unknown): string => String(x ?? '').trim()
 
@@ -29,7 +29,12 @@ export function aufgabe(instruction: string, answer: TaskBlock['answer'], soluti
 export function termWert(term: string, x: number): number | null {
   const ohne = s(term).replace(/^[a-zA-Z]\s*\(\s*[a-z]\s*\)\s*=|^y\s*=/, '')
   const eingesetzt = ohne.replace(/(?<![a-zA-Z])[xtn](?![a-zA-Z])/g, `(${x})`)
-  return /[a-zA-Z]/.test(eingesetzt.replace(/\\cdot|\\times/g, '')) ? null : rechne(eingesetzt)
+  // Übrige Buchstaben dürfen nur Funktionswörter des Rechners sein (√, π, sin, runde … – Erweiterung 18.12.2026)
+  const rest = eingesetzt.replace(
+    /\\(cdot|times|sqrt|pi|frac|left|right)|\b(sqrt|wurzel|pi|a?sin|a?cos|a?tan|arc(sin|cos|tan)|runde|round|ggt|kgv|abs|max|min)\b/gi,
+    ''
+  )
+  return /[a-zA-Z]/.test(rest) ? null : rechne(eingesetzt)
 }
 
 /** Ein gebautes Rätsel: Bausteine (Aufgaben), Code, Herleitung für die Lehrkraft, Schritte für die Lernenden */
@@ -88,7 +93,13 @@ const WORTZAHLEN: [RegExp, number[]][] = [
   [/\bsieben\b/i, [7]],
   [/\bacht\b/i, [8]],
   [/\bneun\b/i, [9]],
-  [/\bzehn\b/i, [10]]
+  [/\bzehn\b/i, [10]],
+  // Runden (18.12.2026): Die Stelle in Worten vertritt ihre Hilfszahlen – Zehner 10 (Hälfte 5, Grenzen ±4/9) usw.
+  [/zehner/i, [10, 5, 4, 9]],
+  [/hunderter/i, [100, 50, 49, 99]],
+  [/tausender/i, [1000, 500, 499, 999]],
+  [/zehntausender/i, [10000, 5000, 4999, 9999]],
+  [/nachfolger|vorgänger/i, [1]]
 ]
 const zahlWert = (t: string): number => Number(t.replace(/\.(?=\d{3}\b)/g, '').replace(',', '.'))
 const nahe = (a: number, b: number): boolean => Math.abs(a - b) < 1e-9
@@ -106,13 +117,74 @@ export function sichtbareZahlen(texte: string[]): number[] {
   return vorhanden
 }
 
+/**
+ * Formelkonstanten (Erweiterung 18.12.2026, Praxislauf mit zufälligen Themen): Zahlen, die aus einer FORMEL stammen und
+ * darum nicht im Aufgabentext stehen müssen – Hochzahl 2/3 (Fläche, Pythagoras, Volumen), „: 2", „2π", „2 · (a + b)" und „1/3", „4/3"
+ * (Dreieck, Kegel/Pyramide, Kugel), „· 100" bei Prozentangaben, 360/180 bei Winkeln und Kreisteilen, Umrechnungszahlen
+ * (10, 100, 1000, 60, 3600) bei Einheiten. Bei runde(x; n) zählt n nicht (die Stelle nennt der Text in Worten).
+ */
+function ohneFormelkonstanten(rechnung: string, text: string): string {
+  let r = rechnung
+    .replace(/(runde|rund|round)\s*\(((?:[^();]|\([^()]*\))*)[;,]\s*-?\d+\s*\)/gi, '$1($2)')
+    .replace(/\^\s*\(?\s*[23]\s*\)?(?!\d)|\^\{\s*[23]\s*\}|[²³]/g, '')
+    .replace(/(?<![\d,.])([14])\s*\/\s*3(?![\d,])/g, '')
+    .replace(/[:/÷]\s*[23](?![\d,])/g, '')
+    // 2πr und 2 · (a + b): Umfangsformeln
+    .replace(/(?<![\d,.])2\s*[·*×⋅]?\s*(?=π|\\pi|pi\b|\()/gi, '')
+    .replace(/(\d)\s*\/\s*(360|180)(?![\d,])|[:/÷·*×]\s*(360|180)(?![\d,])/g, '$1')
+  if (/prozent|%/i.test(text)) r = r.replace(/[·*×:/÷]\s*100(?![\d,])/g, '')
+  if (
+    /\b(mm|cm|dm|m|km|ml|cl|dl|l|g|kg|t|s|min|h|ha|a|cm²|m²|km²|cm³|m³|dm³|millimeter|zentimeter|meter|kilometer|liter|gramm|kilogramm|tonnen?|sekunden?|minuten?|stunden?)\b/i.test(
+      text
+    )
+  )
+    r = r.replace(/[·*×:/÷]\s*(10|100|1000|1\.000|60|3600|3\.600)(?![\d,])/g, '')
+  return r
+}
+
 export function zahlenFehlen(texte: string[], rechnung: string, zusaetzlich: number[] = []): string[] {
   const vorhanden = [...sichtbareZahlen(texte), ...zusaetzlich]
-  const zahlen = [...new Set(rechnung.match(/\d+(?:,\d+)?/g) ?? [])].filter((z) => !['0', '1'].includes(z))
+  const zahlen = [...new Set(ohneFormelkonstanten(rechnung, texte.join(' ')).match(/\d+(?:,\d+)?/g) ?? [])].filter((z) => !['0', '1'].includes(z))
   return zahlen.filter((z) => {
     const v = zahlWert(z)
     return !vorhanden.some((q) => nahe(q, v) || nahe(1 + q / 100, v) || nahe(1 - q / 100, v))
   })
+}
+
+/** Ausdruck kompakt für den Textvergleich: ohne Leerzeichen, einheitliche Rechenzeichen, Hochzahlen als ^n */
+const kompakt = (t: string): string =>
+  t
+    .replace(/\*\*/g, '')
+    .replace(/[⁰¹²³⁴⁵⁶⁷⁸⁹]+/g, (h) => `^${[...h].map((c) => RUECK[c]).join('')}`)
+    .replace(/\^\{?\(?(\d+)\)?\}?/g, '^$1')
+    .replace(/[·⋅×*]/g, '*')
+    .replace(/[÷:]/g, '/')
+    .replace(/[−–]/g, '-')
+    .replace(/\s+/g, '')
+    .toLowerCase()
+
+/**
+ * Verrät der Aufgabentext, was die Lernenden herausfinden sollen? (Praxislauf 18.12.2026: „Bestimme 18.462 auf Tausender
+ * gerundet; prüfe den möglichen Wert 18.000." und „Berechne in Prozent: … 0,2 · 0,2 · 100.") Geprüft wird:
+ *  - das Ergebnis steht als Zahl im Text (ab 10, damit kleine Zahlen nicht zufällig zusammenfallen),
+ *  - der Text enthält die vollständige Rechnung UND erzählt noch etwas dazu (ein reiner Term wie „50 · 3²" ist erlaubt),
+ *  - eine Rundung in der Rechnung, ohne dass der Text sagt, worauf gerundet wird.
+ */
+export function verraet(text: string, rechnung: string, wert: number): string | null {
+  const t = s(text)
+  const r = s(rechnung)
+  if (!t || !r) return null
+  const operanden = (r.match(/\d+(?:[.,]\d+)?/g) ?? []).map(zahlWert)
+  if (Number.isFinite(wert) && Math.abs(wert) >= 10 && !operanden.some((o) => nahe(o, wert)) && sichtbareZahlen([t]).some((q) => nahe(q, wert)))
+    return 'Das Ergebnis steht schon im Aufgabentext.'
+  const kr = kompakt(r)
+  if (/[-+*/^√(]/.test(kr.replace(/^-/, '')) && /\d/.test(kr) && kompakt(t).includes(kr)) {
+    const rest = t.replace(/[\d.,·⋅×*:÷/+\-−–^²³()√%=]+/g, ' ').match(/[A-Za-zÄÖÜäöüß]{3,}/g) ?? []
+    if (rest.length >= 3) return 'Der Aufgabentext enthält schon die vollständige Rechnung – so bleibt nichts zu überlegen.'
+  }
+  if (mitRundung(r) && !/rund|gerundet|auf (ganze|zehntel|hundertstel|tausendstel|eine|zwei) |stelle|genau|ungefähr|etwa|≈/i.test(t))
+    return 'Die Rechnung rundet, der Text sagt aber nicht, worauf gerundet wird.'
+  return null
 }
 
 /**

@@ -368,7 +368,25 @@ function ohneZoom<T>(doc: Document, messung: () => T): T {
   }
 }
 
-function messen(doc: Document): { felder: Feld[]; seiten: Seite[]; aufgaben: AufgabeInfo[]; bilder: BildLage[]; materialien: MaterialLage[] } {
+/** Codefeld „Code dieses Rätsels" eines Escape Rooms im Blatt (18.12.2026: dort tippen die Lernenden den Code ein) */
+interface SchlossLage {
+  nr: number
+  x: number
+  y: number
+  w: number
+  h: number
+  /** Zahl der Kästchen (Länge des Codes, mindestens 3) */
+  stellen: number
+}
+
+function messen(doc: Document): {
+  felder: Feld[]
+  seiten: Seite[]
+  aufgaben: AufgabeInfo[]
+  bilder: BildLage[]
+  materialien: MaterialLage[]
+  schloesser: SchlossLage[]
+} {
   const seiten: Seite[] = []
   const roh: Omit<Feld, 'id'>[] = []
   const aufgaben: AufgabeInfo[] = []
@@ -600,7 +618,75 @@ function messen(doc: Document): { felder: Feld[]; seiten: Seite[]; aufgaben: Auf
       materialien.push({ nr, seite: i, y: r.top, h: r.height })
     })
   )
-  return { felder: ohneDoppelte, seiten, aufgaben, bilder, materialien }
+  const schloesser: SchlossLage[] = []
+  doc.querySelectorAll<HTMLElement>('[data-escape-schloss]').forEach((el) => {
+    const nr = Number(el.getAttribute('data-escape-schloss'))
+    const kaesten = el.querySelector('.ws-escape-kaestchen')
+    if (!nr || !kaesten) return
+    const r = kaesten.getBoundingClientRect()
+    schloesser.push({ nr, x: r.left, y: r.top, w: r.width, h: r.height, stellen: kaesten.querySelectorAll('.ws-escape-kasten').length })
+  })
+  return { felder: ohneDoppelte, seiten, aufgaben, bilder, materialien, schloesser }
+}
+
+/**
+ * Eingabe im Feld „Code dieses Rätsels" (18.12.2026, Befund der Lehrkraft: dort ließ sich nichts eintippen – der Code
+ * ging nur über die Schlossleiste über dem Blatt). Liegt über den Kästchen des aktuellen Rätsels; Enter oder „Öffnen"
+ * prüft wie die Schlossleiste (gleicher Code, gleiche Bremse, Gruppen-Bestätigung).
+ */
+function EscapeCodeFeld(p: {
+  lage: SchlossLage
+  code: string
+  setCode: (c: string) => void
+  pruefen: () => void
+  meldung: { farbe: string; text: string } | null
+  gesperrt: boolean
+}): React.JSX.Element {
+  const { lage } = p
+  const hoehe = Math.max(30, lage.h)
+  return (
+    <div style={{ position: 'absolute', left: lage.x, top: lage.y + lage.h / 2 - hoehe / 2, zIndex: 6, pointerEvents: 'auto' }} data-escape-codefeld={lage.nr}>
+      <Group gap={6} wrap="nowrap" align="center">
+        <input
+          value={p.code}
+          onChange={(e) => p.setCode(e.currentTarget.value.toUpperCase().replace(/\s+/g, '').slice(0, 12))}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' && p.code.trim()) p.pruefen()
+          }}
+          aria-label="Code dieses Rätsels"
+          placeholder={'·'.repeat(Math.max(3, lage.stellen))}
+          autoComplete="off"
+          autoCapitalize="characters"
+          spellCheck={false}
+          style={{
+            width: Math.max(lage.w, 90),
+            height: hoehe,
+            fontSize: 20,
+            fontWeight: 700,
+            letterSpacing: 6,
+            textAlign: 'center',
+            border: '2px solid #1f2937',
+            borderRadius: 6,
+            background: '#fff',
+            // Eigene Schriftfarbe: im dunklen Thema erbt das Feld sonst Weiß – Weiß auf Weiß
+            color: '#111827',
+            caretColor: '#111827',
+            padding: '0 6px',
+            boxSizing: 'border-box'
+          }}
+          data-escape-codeeingabe
+        />
+        <Button size="compact-sm" disabled={!p.code.trim() || p.gesperrt} onClick={p.pruefen} data-escape-codefeld-oeffnen>
+          Öffnen
+        </Button>
+      </Group>
+      {p.meldung && (
+        <Text size="xs" c={p.meldung.farbe} mt={2} style={{ background: '#fff', maxWidth: 360 }} data-escape-codefeld-meldung>
+          {p.meldung.text}
+        </Text>
+      )}
+    </div>
+  )
 }
 
 export default function BlattAusfuellen({ id }: { id: string }): React.JSX.Element {
@@ -673,8 +759,13 @@ function AusfuellenInnen({
     aufgaben: AufgabeInfo[]
     bilder: BildLage[]
     materialien?: MaterialLage[]
+    schloesser?: SchlossLage[]
     hoehe: number
   } | null>(null)
+  // Escape Room: Code im Feld „Code dieses Rätsels" – derselbe Code und dieselbe Prüfung wie in der Schlossleiste
+  const [escapeCode, setEscapeCode] = useState('')
+  const escapePruefen = useRef<(() => void) | null>(null)
+  const [escapeMeldung, setEscapeMeldung] = useState<{ farbe: string; text: string } | null>(null)
   // Bild bildschirmfüllend mit Werkzeugen (25.10.2026): Nummer des geöffneten Bilds
   const [bildOffen, setBildOffen] = useState<number | null>(null)
   const [breite, setBreite] = useState(BREITE)
@@ -1484,6 +1575,10 @@ function AusfuellenInnen({
             felder={() => felderAlsDaten()}
             live={setLive}
             nurAnsehen={Boolean(lehrkraft) || !schreibbar}
+            code={escapeCode}
+            setCode={setEscapeCode}
+            pruefenRef={escapePruefen}
+            meldungAn={setEscapeMeldung}
             vorbereiten={async () => {
               await sichern()
               return { antworten: stand.current.antworten, felder: felderAlsDaten() }
@@ -1624,6 +1719,24 @@ function AusfuellenInnen({
                       />
                     </SichtKontext.Provider>
                   )}
+                  {gemessen &&
+                    d.escape &&
+                    !d.escape.fertig &&
+                    !lehrkraft &&
+                    schreibbar &&
+                    (() => {
+                      const lage = gemessen.schloesser?.find((x) => x.nr === d.escape!.stufe)
+                      return lage ? (
+                        <EscapeCodeFeld
+                          lage={lage}
+                          code={escapeCode}
+                          setCode={setEscapeCode}
+                          pruefen={() => escapePruefen.current?.()}
+                          meldung={escapeMeldung}
+                          gesperrt={(d.escape.sperreSekunden ?? 0) > 0}
+                        />
+                      ) : null
+                    })()}
                   {gemessen &&
                     gemessen.seiten.map((s, i) =>
                       notizrandAn ? (

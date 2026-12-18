@@ -7,6 +7,7 @@ import {
   ESCAPE_PAUSE_MS,
   escapeFreigabeAus,
   escapeHtmlBis,
+  ESCAPE_HTML_GESPERRT,
   escapeLageAus,
   escapeLegenAus,
   lageAblesen,
@@ -90,6 +91,13 @@ describe('Escape Room digital: Schloss', () => {
     expect(escapeHtmlBis(html, 2)).not.toContain('FAKTOR')
     expect(escapeHtmlBis(html, 3)).toBe(html)
     expect(escapeHtmlBis(html, 4)).toBe(html)
+    // Mit Zahl der Rätsel (18.12.2026): sicher geschlossen – ohne Marken geht nie das ganze Blatt hinaus
+    expect(escapeHtmlBis(html, 1, 3)).toBe(eins)
+    expect(escapeHtmlBis(html, 3, 3)).toBe(html)
+    const ohneMarken = '<body><div class="ws-page">E+R1</div><div class="ws-page">R2 CODE 354</div></body>'
+    expect(escapeHtmlBis(ohneMarken, 1, 2)).toBe(ESCAPE_HTML_GESPERRT)
+    expect(escapeHtmlBis(ohneMarken, 1, 2)).not.toContain('354')
+    expect(escapeHtmlBis(ohneMarken, 2, 2)).toBe(ohneMarken)
   })
   it('Freigabe aus der Anfrage: nur mit Codes, gekürzt', () => {
     expect(escapeFreigabeAus({ raetsel: [{ code: '' }] })).toBeNull()

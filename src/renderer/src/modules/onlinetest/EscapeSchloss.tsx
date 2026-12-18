@@ -38,9 +38,18 @@ export function EscapeSchloss(p: {
   /** Nach dem richtigen Code: Blatt mit dem nächsten Rätsel laden */
   geoeffnet: () => void
   nurAnsehen?: boolean
+  /** Code gemeinsam mit dem Codefeld im Blatt (18.12.2026); ohne die Angabe hält die Leiste ihn selbst */
+  code?: string
+  setCode?: (c: string) => void
+  /** Das Codefeld im Blatt prüft über diese Leiste */
+  pruefenRef?: React.MutableRefObject<(() => void) | null>
+  /** Meldungen (richtig/falsch/Pause) auch am Codefeld im Blatt zeigen */
+  meldungAn?: (m: { farbe: string; text: string } | null) => void
 }): React.JSX.Element {
   const [sicht, setSicht] = useState(p.sicht)
-  const [code, setCode] = useState('')
+  const [codeIntern, setCodeIntern] = useState('')
+  const code = p.code ?? codeIntern
+  const setCode = p.setCode ?? setCodeIntern
   const [laeuft, setLaeuft] = useState<'code' | 'tipp' | null>(null)
   const [meldung, setMeldung] = useState<{ farbe: string; text: string } | null>(null)
   const [rest, setRest] = useState(p.sicht.sperreSekunden)
@@ -143,6 +152,10 @@ export function EscapeSchloss(p: {
       setLaeuft(null)
     }
   }
+
+  // Codefeld im Blatt: prüft mit dem aktuellen Stand dieser Leiste
+  if (p.pruefenRef) p.pruefenRef.current = () => void pruefen()
+  useEffect(() => props.current.meldungAn?.(meldung), [meldung])
 
   const tipp = async (): Promise<void> => {
     setLaeuft('tipp')

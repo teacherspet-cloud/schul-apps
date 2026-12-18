@@ -16,7 +16,7 @@ type Antwort = EscapeAntwort & { teacherNote?: string }
 
 export async function escapeBlattErzeugen(ws: Worksheet, profile: LearnerProfile, ai: AiCall, melde?: (t: string) => void, wunsch = ''): Promise<Worksheet> {
   const setup = { ...STANDARD_ESCAPE, ...ws.meta.escape }
-  const formen = escapeReihenfolge(setup.formen)
+  const formen = escapeReihenfolge(setup.formen, ws.meta)
   const auftrag = [
     `Thema: „${ws.meta.topic}".`,
     ws.meta.learningGoals.trim() ? `Lernziele: ${ws.meta.learningGoals.trim()}` : '',
@@ -123,7 +123,7 @@ export async function escapeRaetselNeu(
   const roh = einstieg.roh as Antwort | undefined
   if (!roh?.raetsel?.length) throw new Error('Dieser Escape Room stammt aus einer älteren Fassung – bitte einmal ganz neu erzeugen.')
   const setup = { ...STANDARD_ESCAPE, ...ws.meta.escape }
-  const formen = escapeReihenfolge(setup.formen)
+  const formen = escapeReihenfolge(setup.formen, ws.meta)
   const reihe = sheet.blocks.filter((b): b is EscapeBlock => b.type === 'escape' && b.rolle === 'raetsel')
   const nr = kopf.kettenNr ?? reihe.indexOf(kopf) + 1
   const form = formen[nr - 1]

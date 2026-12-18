@@ -14,40 +14,55 @@
 import type { EscapeBericht, EscapeForm, EscapeStufe } from '../model/types'
 import { sichtbareZahlen } from './escapeBasis'
 
-export const ESCAPE_STUFEN: { wert: EscapeStufe; name: string; beschreibung: string; prompt: string }[] = [
+/**
+ * Je Stufe zwei Auftragstexte: `prompt` für exponentielles Wachstum (Referenzthema, Arten aus den Zahlen nachprüfbar),
+ * `promptAllg` für jedes andere Thema (18.12.2026: Praxislauf mit zufälligen Themen – Stufe 4/5 unterschied sich dort
+ * kaum von Stufe 2, und die Texte verlangten Wachstumsbegriffe).
+ */
+export const ESCAPE_STUFEN: { wert: EscapeStufe; name: string; beschreibung: string; prompt: string; promptAllg: string }[] = [
   {
     wert: 1,
     name: 'Grundlagen',
     beschreibung: 'Bekannte Verfahren direkt anwenden, einfache Zahlen, Lösungsweg vorgegeben, Mechanik sofort erkennbar.',
-    prompt: 'STUFE 1 – GRUNDLAGEN: direkte Anwendung bekannter Verfahren, einfache Zahlen, der Lösungsweg ist vorgegeben. Funktionswerte dürfen überwiegen.'
+    prompt: 'STUFE 1 – GRUNDLAGEN: direkte Anwendung bekannter Verfahren, einfache Zahlen, der Lösungsweg ist vorgegeben. Funktionswerte dürfen überwiegen.',
+    promptAllg:
+      'STUFE 1 – GRUNDLAGEN: direkte Anwendung bekannter Verfahren, einfache Zahlen, der Lösungsweg ist vorgegeben. Direkte Aufgaben dürfen überwiegen.'
   },
   {
     wert: 2,
     name: 'Anwendung',
     beschreibung: 'Verfahren selbst wählen, einfache Sachkontexte, einzelne Umkehraufgaben.',
     prompt:
-      'STUFE 2 – ANWENDUNG: Die Lernenden wählen bekannte Verfahren selbst, einfache Sachkontexte, mindestens EINE Umkehraufgabe (Anfangswert, Faktor, Prozentsatz oder Zeitpunkt bestimmen). Höchstens 70 % reine Funktionswerte.'
+      'STUFE 2 – ANWENDUNG: Die Lernenden wählen bekannte Verfahren selbst, einfache Sachkontexte, mindestens EINE Umkehraufgabe (Anfangswert, Faktor, Prozentsatz oder Zeitpunkt bestimmen). Höchstens 70 % reine Funktionswerte.',
+    promptAllg:
+      'STUFE 2 – ANWENDUNG: Die Lernenden wählen bekannte Verfahren selbst, einfache Sachkontexte, mindestens EINE Umkehraufgabe (eine Ausgangsgröße ist gesucht statt des Ergebnisses). Höchstens 70 % direkte Aufgaben.'
   },
   {
     wert: 3,
     name: 'Vernetzung',
     beschreibung: 'Mehrschrittig, Wechsel Term/Tabelle/Graph, unbekannte Parameter bestimmen, ein Rätsel braucht einen Wert aus einem früheren.',
     prompt:
-      'STUFE 3 – VERNETZUNG: mehrschrittige Wege, Wechsel zwischen Term, Tabelle, Graph und Situation, unbekannte Parameter bestimmen, Informationen kombinieren. Höchstens 40 % reine Funktionswerte, mindestens ZWEI Umkehraufgaben verschiedener Art, mindestens EIN Bezug auf ein früheres Rätsel.'
+      'STUFE 3 – VERNETZUNG: mehrschrittige Wege, Wechsel zwischen Term, Tabelle, Graph und Situation, unbekannte Parameter bestimmen, Informationen kombinieren. Höchstens 40 % reine Funktionswerte, mindestens ZWEI Umkehraufgaben verschiedener Art, mindestens EIN Bezug auf ein früheres Rätsel.',
+    promptAllg:
+      'STUFE 3 – VERNETZUNG: mehrschrittige Wege, Wechsel zwischen Darstellungen (Text, Rechnung, Tabelle, Skizze), unbekannte Größen bestimmen, Informationen kombinieren. Höchstens 40 % direkte Aufgaben, mindestens ZWEI Umkehraufgaben, mindestens EIN Bezug auf ein früheres Rätsel.'
   },
   {
     wert: 4,
     name: 'Transfer',
     beschreibung: 'Unbekanntere Sachkontexte, Modelle vergleichen, Fehler analysieren und berichtigen.',
     prompt:
-      'STUFE 4 – TRANSFER: unbekanntere Sachkontexte, eigene Lösungsstrategien, Modelle vergleichen (linear/exponentiell, zwei Wachstumsprozesse), Fehler analysieren. Höchstens 30 % reine Funktionswerte, mindestens DREI Umkehraufgaben, mindestens EIN Bezug auf ein früheres Rätsel.'
+      'STUFE 4 – TRANSFER: unbekanntere Sachkontexte, eigene Lösungsstrategien, Modelle vergleichen (linear/exponentiell, zwei Wachstumsprozesse), Fehler analysieren. Höchstens 30 % reine Funktionswerte, mindestens DREI Umkehraufgaben, mindestens EIN Bezug auf ein früheres Rätsel.',
+    promptAllg:
+      'STUFE 4 – TRANSFER: unbekanntere Sachkontexte, eigene Lösungsstrategien, Lösungswege oder Angebote vergleichen, Fehler analysieren, mehrschrittige Aufgaben. Höchstens 30 % direkte Aufgaben, mindestens DREI Umkehraufgaben, mindestens EIN Bezug auf ein früheres Rätsel.'
   },
   {
     wert: 5,
     name: 'Problemlösen',
     beschreibung: 'Komplexe, eindeutig lösbare Probleme, Modellbildung, mehrere Bezüge, anspruchsvolles Abschlussrätsel.',
     prompt:
-      'STUFE 5 – PROBLEMLÖSEN: komplexe, aber eindeutig lösbare Probleme, eigene Modellbildung, Kombination mehrerer Kompetenzen, Lösungsansätze beurteilen. Höchstens 25 % reine Funktionswerte, mindestens DREI Umkehraufgaben, mindestens ZWEI Bezüge auf frühere Rätsel – das LETZTE Rätsel nutzt einen Wert aus einem früheren.'
+      'STUFE 5 – PROBLEMLÖSEN: komplexe, aber eindeutig lösbare Probleme, eigene Modellbildung, Kombination mehrerer Kompetenzen, Lösungsansätze beurteilen. Höchstens 25 % reine Funktionswerte, mindestens DREI Umkehraufgaben, mindestens ZWEI Bezüge auf frühere Rätsel – das LETZTE Rätsel nutzt einen Wert aus einem früheren.',
+    promptAllg:
+      'STUFE 5 – PROBLEMLÖSEN: komplexe, aber eindeutig lösbare Probleme, eigene Lösungsstrategie, mehrere Schritte und Größen verknüpfen, Lösungsansätze beurteilen – keine Routineaufgaben in Reihe. Höchstens 25 % direkte Aufgaben, mindestens DREI Umkehraufgaben, mindestens ZWEI Bezüge auf frühere Rätsel – das LETZTE Rätsel nutzt einen Wert aus einem früheren.'
   }
 ]
 
@@ -74,15 +89,19 @@ export const KOMPETENZEN: Record<string, string> = {
 }
 
 /** Arten einer Rechenaufgabe – was ist GESUCHT? */
-export const AUFGABEN_ARTEN = ['wert', 'anfang', 'faktor', 'prozent', 'zeit', 'vergleich', 'sonstiges'] as const
+export const AUFGABEN_ARTEN = ['wert', 'anfang', 'faktor', 'prozent', 'zeit', 'umkehr', 'vergleich', 'sonstiges'] as const
 export type AufgabenArt = (typeof AUFGABEN_ARTEN)[number]
-export const UMKEHR: AufgabenArt[] = ['anfang', 'faktor', 'prozent', 'zeit']
+/** Umkehrarten des Wachstumsthemas – aus den sichtbaren Zahlen nachprüfbar (artPasst) */
+export const EXP_UMKEHR: AufgabenArt[] = ['anfang', 'faktor', 'prozent', 'zeit']
+/** Alle Umkehrarten; „umkehr" = allgemeine Umkehraufgabe jedes Themas (18.12.2026), nur gezählt, nicht aus Zahlen geprüft */
+export const UMKEHR: AufgabenArt[] = [...EXP_UMKEHR, 'umkehr']
 const ART_KOMPETENZ: Record<AufgabenArt, string> = {
   wert: 'K03',
   anfang: 'K05',
   faktor: 'K02',
   prozent: 'K02',
   zeit: 'K05',
+  umkehr: 'K05',
   vergleich: 'K07',
   sonstiges: 'K08'
 }
@@ -118,12 +137,13 @@ export interface RechenItem {
 export function umkehrPlan(formen: EscapeForm[], stufe: EscapeStufe, expThema: boolean): Map<number, AufgabenArt[]> {
   const plan = new Map<number, AufgabenArt[]>()
   const soll = REGELN[stufe].minUmkehr
-  if (!expThema || !soll) return plan
+  if (!soll) return plan
   const rechnend = formen
     .map((f, i) => ({ f, nr: i + 1 }))
     .filter((x) => ['sortieren', 'domino', 'ausmal', 'punkte', 'verteilt', 'kreuzzahl', 'lochschablone'].includes(x.f))
   if (!rechnend.length) return plan
-  const arten: AufgabenArt[] = ['faktor', 'anfang', 'zeit', 'prozent']
+  // Anderes Thema: allgemeine Umkehraufgaben (die Arten des Wachstumsthemas gibt es dort nicht)
+  const arten: AufgabenArt[] = expThema ? ['faktor', 'anfang', 'zeit', 'prozent'] : ['umkehr']
   const platz = (x: { f: EscapeForm }): number => (x.f === 'verteilt' ? 1 : 2)
   let k = 0
   // erst die späteren Rätsel (reihum, dann ein zweites Mal), das Starträtsel nur, wenn es sonst nicht reicht
@@ -154,11 +174,11 @@ export function bezugPlan(formen: EscapeForm[], stufe: EscapeStufe): { nach: num
     .reverse()
   const was = (f: EscapeForm): string =>
     f === 'tabelle'
-      ? 'den Wachstumsfaktor oder Startwert einer der Tabellen'
+      ? 'den Startwert (bei x = 0) oder die Änderung pro Schritt (Faktor bzw. Zuwachs) einer der Tabellen'
       : f === 'fehler'
       ? 'das richtige (berichtigte) Ergebnis einer Rechnung'
       : f === 'trio'
-      ? 'den Anfangswert oder Faktor eines der Terme'
+      ? 'den Anfangswert oder die Änderung pro Schritt (Faktor bzw. Steigung) eines der Terme'
       : 'das Ergebnis einer seiner Aufgaben'
   const plan: { nach: number; von: number; was: string }[] = []
   for (const z of ziele) {
@@ -175,6 +195,14 @@ export const artAus = (x: unknown): AufgabenArt => (AUFGABEN_ARTEN.includes(x as
 /** Ist das Thema exponentielles Wachstum (dort gilt das volle Kompetenzmodell)? */
 export const istExpThema = (thema: string): boolean => /exponent|wachstum|zerfall|abnahme|halbwert|verdopp|zins/i.test(thema)
 
+/**
+ * Hat das Thema Funktionen bzw. Zuordnungen mit Graphen? Nur dann passt das Graph-Term-Situation-Rätsel (Praxislauf
+ * 18.12.2026: Bei „Schriftlich multiplizieren" Klasse 5 erfand die KI dafür Exponentialterme).
+ */
+export const istFunktionsThema = (thema: string): boolean =>
+  istExpThema(thema) ||
+  /funktion|zuordnung|proportional|linear|quadratisch|parabel|graph|steigung|achsenabschnitt|wertetabelle|potenzfunktion|sinuskurve|modellier/i.test(thema)
+
 const nahe = (a: number, b: number): boolean => Math.abs(a - b) <= Math.max(1e-6, Math.abs(b) * 1e-6)
 
 /**
@@ -184,7 +212,7 @@ const nahe = (a: number, b: number): boolean => Math.abs(a - b) <= Math.max(1e-6
  * Nachrechnen der Rechnung (hier: true).
  */
 export function artPasst(art: AufgabenArt, texte: string[], wert: number, zusaetzlich: number[] = []): boolean {
-  if (!UMKEHR.includes(art)) return true
+  if (!EXP_UMKEHR.includes(art)) return true
   const v = [...new Set([...sichtbareZahlen(texte), ...zusaetzlich])].filter((x) => Number.isFinite(x) && x > 0)
   const faktoren = [...new Set([...v, ...v.filter((p) => p < 100).flatMap((p) => [1 + p / 100, 1 - p / 100])])].filter((b) => b > 0 && b !== 1)
   const hochzahlen = v.filter((n) => Number.isInteger(n) && n >= 1 && n <= 40)
@@ -380,28 +408,32 @@ export function stufenPruefung(
     pruefungen.push({ name, ok, art: hart ? 'hart' : 'heuristisch', text })
     if (!ok && alsProblem) probleme.push(text)
   }
-  if (expThema && n) {
+  // Für jedes Thema (18.12.2026); beim Wachstumsthema sind die Arten aus den Zahlen nachgeprüft, sonst nur angegeben
+  const wertName = expThema ? 'reine Funktionswerte' : 'direkte Aufgaben'
+  if (n) {
     regel(
-      'Anteil reiner Funktionswerte',
+      expThema ? 'Anteil reiner Funktionswerte' : 'Anteil direkter Aufgaben',
       anteilWert <= r.maxWert + 1e-9,
       anteilWert <= r.maxWert + 1e-9
-        ? `${prozent(anteilWert)} der Rechenaufgaben sind reine Funktionswerte (erlaubt bis ${prozent(r.maxWert)}).`
-        : `Zu viele reine Funktionswerte: ${prozent(anteilWert)} (Stufe ${stufe} erlaubt höchstens ${prozent(
-            r.maxWert
-          )}). Ersetze Aufgaben durch Umkehraufgaben (Anfangswert, Faktor, Prozentsatz, Zeitpunkt bestimmen).`,
-      true,
+        ? `${prozent(anteilWert)} der Rechenaufgaben sind ${wertName} (erlaubt bis ${prozent(r.maxWert)}).`
+        : `Zu viele ${wertName}: ${prozent(anteilWert)} (Stufe ${stufe} erlaubt höchstens ${prozent(r.maxWert)}). ${
+            expThema
+              ? 'Ersetze Aufgaben durch Umkehraufgaben (Anfangswert, Faktor, Prozentsatz, Zeitpunkt bestimmen).'
+              : 'Ersetze Aufgaben durch Umkehraufgaben (art „umkehr": eine Ausgangsgröße ist gesucht) oder Vergleiche.'
+          }`,
+      expThema,
       rechenFormen.length > 0
     )
-    const zuWenig = umkehr.length < r.minUmkehr || (stufe >= 3 && umkehrArten.size < 2 && umkehr.length > 0)
+    const zuWenig = umkehr.length < r.minUmkehr || (expThema && stufe >= 3 && umkehrArten.size < 2 && umkehr.length > 0)
     regel(
       'Umkehraufgaben',
       !zuWenig,
       !zuWenig
         ? `${umkehr.length} Umkehraufgaben (${[...umkehrArten].join(', ') || '–'}).`
-        : `Stufe ${stufe} braucht mindestens ${r.minUmkehr} Umkehraufgaben${stufe >= 3 ? ' von mindestens zwei Arten' : ''} (gefunden: ${umkehr.length}${
-            umkehrArten.size ? `: ${[...umkehrArten].join(', ')}` : ''
-          }).`,
-      true,
+        : `Stufe ${stufe} braucht mindestens ${r.minUmkehr} Umkehraufgaben${expThema && stufe >= 3 ? ' von mindestens zwei Arten' : ''} (gefunden: ${
+            umkehr.length
+          }${umkehrArten.size ? `: ${[...umkehrArten].join(', ')}` : ''}).`,
+      expThema,
       rechenFormen.length > 0
     )
   }
@@ -431,17 +463,22 @@ export function stufenPruefung(
       text: bezuege.length ? `${bezuege.length} Bezug/Bezüge.` : 'Auf dieser Stufe nicht verlangt.'
     })
   // Kompetenzen: aus Formen und Aufgabenarten (nicht aus den Angaben der KI)
-  const kompetenzen = [
-    ...new Set([...formen.flatMap((f) => FORM_KOMPETENZ[f] ?? []), ...items.map((i) => ART_KOMPETENZ[i.art]), ...(bezuege.length ? ['K08'] : [])])
-  ].sort()
+  // Das Kompetenzmodell gehört zum Wachstumsthema – bei anderen Themen bleibt die Liste leer
+  const kompetenzen = expThema
+    ? [...new Set([...formen.flatMap((f) => FORM_KOMPETENZ[f] ?? []), ...items.map((i) => ART_KOMPETENZ[i.art]), ...(bezuege.length ? ['K08'] : [])])].sort()
+    : []
   const kompOk = !expThema || kompetenzen.length >= Math.min(r.minKomp, formen.length + 1)
   pruefungen.push({
     name: 'Kompetenzvielfalt',
     ok: kompOk,
     art: 'heuristisch',
-    text: `${kompetenzen.length} Kompetenzbereiche: ${kompetenzen.join(', ')}${
-      kompOk ? '' : ` – für Stufe ${stufe} wären ${r.minKomp} gut; andere Rätselformen wählen.`
-    }`
+    text: expThema
+      ? `${kompetenzen.length} Kompetenzbereiche: ${kompetenzen.join(', ')}${
+          kompOk ? '' : ` – für Stufe ${stufe} wären ${r.minKomp} gut; andere Rätselformen wählen.`
+        }`
+      : `Kein Kompetenzmodell für dieses Thema; Aufgabenarten: ${
+          [...new Set(items.map((i) => i.art))].map((a) => `${a} ${items.filter((i) => i.art === a).length}`).join(', ') || '–'
+        }.`
   })
   const formenVielfalt = new Set(formen).size
   pruefungen.push({

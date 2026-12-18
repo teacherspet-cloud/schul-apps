@@ -953,7 +953,7 @@ export default function TopicStep(): React.JSX.Element {
                           />
                         </div>
                       )}
-                      {escapeMoeglich(meta.subjectId) && meta.escape && <EscapeKarte setup={{ ...STANDARD_ESCAPE, ...meta.escape }} onChange={(escape) => patch({ escape })} />}
+                      {escapeMoeglich(meta.subjectId) && meta.escape && <EscapeKarte setup={{ ...STANDARD_ESCAPE, ...meta.escape }} onChange={(escape) => patch({ escape })} thema={meta} />}
                       <Select
                         label="Art des Arbeitsblatts"
                         data={SHEET_TYPES.map((t) => ({ value: t.value, label: t.label }))}

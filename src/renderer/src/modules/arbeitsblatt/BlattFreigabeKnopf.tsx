@@ -530,6 +530,7 @@ export function BlattFreigabeDialog({
         )}
         <Checkbox
           label="Lösungsblatt nach dem ersten Einreichen zeigen"
+          description={istEscapeBlatt(sheet) ? 'Beim Escape Room erst, wenn das letzte Schloss offen ist – vorher stünden dort alle Codes.' : undefined}
           checked={loesungZeigen}
           onChange={(e) => setLoesungZeigen(e.currentTarget.checked)}
           data-blatt-loesung

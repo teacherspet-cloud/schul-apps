@@ -3,7 +3,7 @@
 // (ESCAPE_BLATT, z. B. aus tests/e2e/escape-echt.mjs → blatt.json).
 // Aufruf: node tests/e2e/server-escape.mjs <Ausgabeordner> [adresse] [admin] [passwort]
 import { chromium } from 'playwright-core'
-import { mkdirSync, readFileSync } from 'fs'
+import { mkdirSync, readFileSync, writeFileSync } from 'fs'
 import { join, resolve } from 'path'
 import { expertenmodus } from './warten.mjs'
 
@@ -26,6 +26,34 @@ const codes = ws.sheets[0].blocks
   .sort((a, b) => a.nr - b.nr)
   .map((x) => x.code)
 const ablenker = ws.sheets[0].blocks.filter((b) => b.type === 'escape' && b.rolle === 'ablenker').map((b) => b.code)
+// Titel der Rätsel in Kettenreihenfolge (Quelltext-Prüfung: spätere Rätsel dürfen nirgends in der Antwort stehen)
+const titel = ws.sheets[0].blocks
+  .filter((b) => b.type === 'escape' && b.rolle === 'raetsel')
+  .map((b, i) => ({ t: b.title, nr: b.kettenNr ?? i + 1 }))
+  .sort((a, b) => a.nr - b.nr)
+  .map((x) => x.t)
+/**
+ * Quelltext-Prüfung (18.12.2026, Wunsch der Lehrkraft: „nicht im Quellcode nachschauen"): die GESAMTE Antwort des Servers
+ * auf Stufe k – nicht nur die sichtbare Seite – enthält keinen Code ab Rätsel k (Wortcodes als Wort, Zahlencodes als
+ * „CODE …"), keinen Titel eines späteren Rätsels, kein Lösungsblatt und keinen Lehrkraftteil.
+ */
+const quelltextLeck = (roh, stufe) => {
+  const funde = []
+  // Stilangaben (Kommentare wie „Vorschau im Fenster") sind kein Inhalt
+  roh = roh.replace(/<style[\s\S]*?<\/style>/g, '')
+  const gross = roh.toUpperCase()
+  codes.forEach((c, i) => {
+    if (i + 1 < stufe) return
+    if (/[A-ZÄÖÜ]/.test(c) && new RegExp(`(^|[^A-ZÄÖÜ])${c}([^A-ZÄÖÜ]|$)`).test(gross)) funde.push(`Wortcode ${c}`)
+    if (gross.includes(`CODE ${c}`)) funde.push(`Kopf mit Code ${c}`)
+  })
+  titel.forEach((t, i) => {
+    if (i + 1 > stufe && t && roh.includes(t)) funde.push(`Titel „${t}"`)
+  })
+  if (/"loesung"/.test(roh)) funde.push('Lösungsblatt')
+  if (/data-escape-lehrkraft|Hinweise für die Lehrkraft|Codeübersicht/.test(roh)) funde.push('Lehrkraftteil')
+  return funde
+}
 
 const browser = await chromium.launch({ channel: 'msedge' })
 const zuLoeschen = []
@@ -86,8 +114,13 @@ try {
     headers: { origin: A },
     maxRedirects: 0
   })
-  const holeBlatt = async () => (await sm.request.get(`${A}/s/api/blatt?id=${fr.id}`, { headers: KOPF })).json()
+  const holeRoh = async () => (await sm.request.get(`${A}/s/api/blatt?id=${fr.id}`, { headers: KOPF })).text()
+  const holeBlatt = async () => JSON.parse(await holeRoh())
   const b1 = await holeBlatt()
+  const roh1 = await holeRoh()
+  writeFileSync(join(out, 'stufe1.json'), roh1)
+  const leck1 = quelltextLeck(roh1, 1)
+  pruefe(!leck1.length, `Quelltext auf Stufe 1 ohne spätere Codes, Titel, Lösung, Lehrkraftteil${leck1.length ? `: ${leck1.join(', ')}` : ''}`)
   const seiten = (h) => (h.match(/class="ws-page[ "]/g) ?? []).length
   pruefe(b1.escape?.stufe === 1 && b1.escape?.gesamt === codes.length, `Stand: Rätsel ${b1.escape?.stufe} von ${b1.escape?.gesamt}`)
   pruefe(!codes.some((c) => b1.html.includes(`CODE ${c}`)), 'Schülerblatt verrät keinen Code (keine späteren Rätselköpfe)')
@@ -166,8 +199,28 @@ try {
     pruefe((await abgelesen()) === codes[0], 'Nach dem Neuladen liegt die Kette noch')
     await s.getByRole('button', { name: 'Fertig – zum Schloss' }).click()
   }
-  await s.locator('[data-escape-code]').fill(codes[0].toLowerCase())
-  await s.locator('[data-escape-oeffnen]').click()
+  // Code im Feld „Code dieses Rätsels" auf dem Blatt eintippen (18.12.2026) – Enter prüft wie die Schlossleiste
+  const feld = s.locator('[data-escape-codefeld="1"] [data-escape-codeeingabe]')
+  const feldDa = await feld.waitFor({ timeout: 10000 }).then(
+    () => true,
+    () => false
+  )
+  pruefe(feldDa, 'Eingabefeld liegt auf „Code dieses Rätsels" im Blatt')
+  if (feldDa) {
+    await feld.scrollIntoViewIfNeeded()
+    await feld.click()
+    // Der falsche Versuch von oben steht noch im gemeinsamen Feld
+    await feld.fill('')
+    await feld.pressSequentially(codes[0].toLowerCase())
+    const farbe = await feld.evaluate((el) => getComputedStyle(el).color)
+    pruefe(farbe !== 'rgb(255, 255, 255)', `Eingetippter Code ist lesbar (Schrift ${farbe})`)
+    pruefe((await s.locator('[data-escape-code]').inputValue()) === codes[0], 'Blattfeld und Schlossleiste zeigen denselben Code')
+    await s.screenshot({ path: join(out, '1b-codefeld.png') })
+    await feld.press('Enter')
+  } else {
+    await s.locator('[data-escape-code]').fill(codes[0].toLowerCase())
+    await s.locator('[data-escape-oeffnen]').click()
+  }
   const offen2 = await s
     .locator('[data-escape-schloss-app="2"]')
     .waitFor({ timeout: 20000 })
@@ -180,6 +233,23 @@ try {
   pruefe(
     b2.html.includes(`CODE ${codes[0]}`) && !b2.html.includes(`CODE ${codes[1]}`) && seiten(b2.html) > seiten(b1.html),
     'Blatt hat jetzt die Seiten von Rätsel 2, nicht mehr'
+  )
+  const leck2 = quelltextLeck(await holeRoh(), 2)
+  pruefe(!leck2.length, `Quelltext auf Stufe 2 ohne spätere Codes, Titel, Lösung, Lehrkraftteil${leck2.length ? `: ${leck2.join(', ')}` : ''}`)
+  const feld2 = await s
+    .locator('[data-escape-codefeld="2"]')
+    .waitFor({ timeout: 15000 })
+    .then(
+      () => true,
+      () => false
+    )
+  pruefe(feld2 && (await s.locator('[data-escape-codefeld="1"]').count()) === 0, 'Eingabefeld wandert zum Rätsel 2')
+  // Einreichen vor dem letzten Schloss: das Lösungsblatt (alle Codes!) darf nicht mitkommen
+  const abgabe = await sm.request.post(`${A}/s/api/blatt/abgeben`, { headers: KOPF, data: { id: fr.id, antworten: {}, felder: [] }, timeout: 120000 })
+  const nachAbgabe = await holeRoh()
+  pruefe(
+    !/"loesung"/.test(nachAbgabe) && !quelltextLeck(nachAbgabe, 2).length,
+    `Nach dem Einreichen (Status ${abgabe.status()}, genutzt ${JSON.parse(nachAbgabe).genutzt}) kein Lösungsblatt, keine späteren Codes`
   )
   await s.waitForTimeout(1500)
   await s.screenshot({ path: join(out, '2-raetsel2.png') })

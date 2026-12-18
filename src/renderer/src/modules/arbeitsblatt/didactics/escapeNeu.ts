@@ -21,14 +21,28 @@ import { aufgabe, s, zeige, type Gebaut } from './escapeBasis'
 import { AUFGABEN_ARTEN } from './escapeQualitaet'
 import { deZahl, ganz, rechne, zahlAus } from './escapeRechnen'
 
-export const NEU_REGELN = {
+const REGELN_EXP = {
   labyrinth:
-    'FORM labyrinth (Labyrinth): GENAU 5 Aussagen (aussagen) zum Thema, jede eine Station auf dem Weg. Jede Aussage: text (kurz, eine mathematische Behauptung, die man prüfen muss – z. B. „Bei einer Abnahme um 20 % je Jahr ist der Faktor 0,8." oder „500 · 1,1² = 600"), wahr ("wahr" oder "falsch"), dazu – wenn die Aussage etwas ausrechnet – rechnung (der Ausdruck, z. B. „500 · 1,1^2") und behauptet (der in der Aussage behauptete Wert, z. B. „600"), sonst beide leer. Mindestens DREI Aussagen haben eine Rechnung. Mindestens zwei Aussagen sind wahr und mindestens zwei falsch; falsche Aussagen enthalten einen TYPISCHEN Fehler (falscher Faktor, linear statt exponentiell, falscher Exponent) und sind nicht offensichtlich. Die App baut den Weg und die Türen.',
+    'FORM labyrinth (Labyrinth): GENAU 5 Aussagen (aussagen) zum Thema, jede eine Station auf dem Weg. Jede Aussage: text (kurz, eine mathematische Behauptung, die man prüfen muss – z. B. „Bei einer Abnahme um 20 % je Jahr ist der Faktor 0,8." oder „500 · 1,1² = 600"), wahr ("wahr" oder "falsch"), dazu – wenn die Aussage etwas ausrechnet – rechnung (der Ausdruck, z. B. „500 · 1,1^2") und behauptet (der in der Aussage behauptete Wert, z. B. „600"), sonst beide leer. Die rechnung berechnet GENAU die Größe, über die die Aussage etwas behauptet. Mindestens DREI Aussagen haben eine Rechnung. Mindestens zwei Aussagen sind wahr und mindestens zwei falsch; falsche Aussagen enthalten einen TYPISCHEN Fehler (falscher Faktor, linear statt exponentiell, falscher Exponent) und sind nicht offensichtlich. Die App baut den Weg und die Türen.',
   kreuzzahl:
     'FORM kreuzzahl (Kreuzzahlrätsel): GENAU 12 kurze Rechenaufgaben (kreuzaufgaben), jede mit text (mit allen nötigen Zahlen), rechnung (ein Ausdruck) und art. Alle Ergebnisse sind GANZE Zahlen mit 3 oder 4 Ziffern, alle verschieden, und ihre Endziffern sind möglichst bunt gemischt (nicht alle auf 0). Die App wählt daraus die Aufgaben, deren Ergebnisse sich zu einem Kreuzzahlgitter verketten lassen.',
   lochschablone:
     'FORM lochschablone (Lochschablone): Ein Lösungswort (loesungswort, ein THEMENFERNES Alltagswort mit 6–8 Buchstaben, nur A–Z, kein Fachbegriff, nichts aus der Geschichte) und GENAU so viele kurze Rechenaufgaben (kurzaufgaben) wie das Wort Buchstaben hat, jede mit text (mit allen nötigen Zahlen), rechnung, art und einer TYPISCHEN fehlrechnung. Alle richtigen Ergebnisse sind GANZE Zahlen, verschieden, höchstens fünfstellig; Fehlergebnisse unterscheiden sich von allen richtigen. Die App baut Zahlenfeld, Schablone und Buchstabenfeld.'
 } as const
+
+/** Dieselben Regeln für jedes andere Thema (18.12.2026): themenneutrale Beispiele, Fehler des jeweiligen Themas */
+const REGELN_ALLG = {
+  labyrinth:
+    'FORM labyrinth (Labyrinth): GENAU 5 Aussagen (aussagen) zum THEMA, jede eine Station auf dem Weg. Jede Aussage: text (kurz, eine mathematische Behauptung, die man prüfen muss), wahr ("wahr" oder "falsch"), dazu – wenn die Aussage etwas ausrechnet – rechnung (der Ausdruck für GENAU die Größe, über die die Aussage etwas behauptet – z. B. bei „Die Hypotenuse ist 13 cm lang" die Rechnung „√(5^2 + 12^2)", nicht „5^2 + 12^2") und behauptet (der in der Aussage behauptete Wert, z. B. „13"), sonst beide leer. Mindestens DREI Aussagen haben eine Rechnung. Mindestens zwei Aussagen sind wahr und mindestens zwei falsch; falsche Aussagen enthalten einen TYPISCHEN Fehler des Themas und sind nicht offensichtlich. Die App baut den Weg und die Türen.',
+  kreuzzahl:
+    'FORM kreuzzahl (Kreuzzahlrätsel): GENAU 12 kurze Aufgaben zum THEMA (kreuzaufgaben – nicht bloß Grundrechenarten, wenn das Thema etwas anderes ist), jede mit text (mit allen nötigen Zahlen, ohne die Rechnung selbst), rechnung (ein Ausdruck) und art. Alle Ergebnisse sind GANZE Zahlen mit 3 oder 4 Ziffern, alle verschieden, und ihre Endziffern sind möglichst bunt gemischt (nicht alle auf 0). Die App wählt daraus die Aufgaben, deren Ergebnisse sich zu einem Kreuzzahlgitter verketten lassen.',
+  lochschablone:
+    'FORM lochschablone (Lochschablone): Ein Lösungswort (loesungswort, ein THEMENFERNES Alltagswort mit 6–8 Buchstaben, nur A–Z, kein Fachbegriff, nichts aus der Geschichte) und GENAU so viele kurze Aufgaben zum THEMA (kurzaufgaben) wie das Wort Buchstaben hat, jede mit text (mit allen nötigen Zahlen, ohne die Rechnung selbst), rechnung, art und einer TYPISCHEN fehlrechnung. Alle richtigen Ergebnisse sind GANZE Zahlen, verschieden, höchstens fünfstellig; Fehlergebnisse unterscheiden sich von allen richtigen. Die App baut Zahlenfeld, Schablone und Buchstabenfeld.'
+} as const
+
+export const NEU_REGELN = REGELN_EXP
+/** Regeln je Form – Wachstumsthema mit seinen Beispielen, sonst themenneutral */
+export const neuRegeln = (exp: boolean): Record<keyof typeof REGELN_EXP, string> => (exp ? REGELN_EXP : REGELN_ALLG)
 
 export const NEU_SCHEMA_FELDER = {
   aussagen: arr(

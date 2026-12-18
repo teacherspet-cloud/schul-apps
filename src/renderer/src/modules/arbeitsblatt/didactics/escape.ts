@@ -21,9 +21,9 @@ import { arr, enumOf, obj, str } from '../../../shared/aiSchema'
 import { createRng, newId, shuffle, type Rng } from '../../vokabeltest/model/random'
 import { emptyAnswer } from '../model/factory'
 import type { EscapeBlock, EscapeForm, EscapeSetup, ScaffoldBlock, WorksheetMeta, WsBlock } from '../model/types'
-import { alsDu, aufgabe, s, sichtbareZahlen, termWert, zahlenFehlen, zeige, type Gebaut } from './escapeBasis'
+import { alsDu, aufgabe, s, sichtbareZahlen, termWert, verraet, zahlenFehlen, zeige, type Gebaut } from './escapeBasis'
 import { ablenkerCode, ablenkerHerleitung, ablenkerHinweis } from './escapeAblenker'
-import { baueKreuzzahl, baueLabyrinth, baueLochschablone, NEU_REGELN, NEU_SCHEMA_FELDER, type NeuAntwort } from './escapeNeu'
+import { baueKreuzzahl, baueLabyrinth, baueLochschablone, NEU_SCHEMA_FELDER, neuRegeln, type NeuAntwort } from './escapeNeu'
 import {
   artAus,
   artPasst,
@@ -32,8 +32,10 @@ import {
   bezugPruefen,
   ESCAPE_STUFEN,
   escapeMinuten,
+  EXP_UMKEHR,
   geschichteProbleme,
   istExpThema,
+  istFunktionsThema,
   KOMPETENZEN,
   stufenName,
   stufenPruefung,
@@ -50,8 +52,8 @@ import {
   bauePunkte,
   baueTrio,
   baueVerteilt,
-  GEZEICHNET_REGELN,
   GEZEICHNET_SCHEMA_FELDER,
+  gezeichnetRegeln,
   type GezeichnetAntwort
 } from './escapeGezeichnet'
 import { deZahl, ganz, rechne, stimmt } from './escapeRechnen'
@@ -141,9 +143,23 @@ export const istEscapeBlatt = (meta: Pick<WorksheetMeta, 'escape' | 'subjectId'>
 
 const formInfo = (f: EscapeForm) => ESCAPE_FORMEN.find((x) => x.value === f)!
 
-/** Reihenfolge der Rätsel: wie gewählt, aber das letzte ergibt eine Zahl (Abschlusscode fürs Zahlenschloss) */
-export function escapeReihenfolge(formen: EscapeForm[]): EscapeForm[] {
-  const gueltig = [...new Set(formen.filter((f) => ESCAPE_FORMEN.some((x) => x.value === f)))]
+/** Thema als Text für die Themenprüfungen (Thema + Lernziele) */
+const themaVon = (meta?: Pick<WorksheetMeta, 'topic' | 'learningGoals'>): string => `${meta?.topic ?? ''} ${meta?.learningGoals ?? ''}`
+
+/**
+ * Passt die Form zum Thema? (18.12.2026, Praxislauf mit zufälligen Themen) Das Graph-Term-Situation-Rätsel braucht
+ * Funktionen bzw. Zuordnungen mit Graphen; bei anderen Themen erfand die KI dafür Exponentialterme. Liefert den Grund
+ * oder null. Ohne Thema (alte Aufrufe) passt alles.
+ */
+export function escapeFormPasst(form: EscapeForm, meta?: Pick<WorksheetMeta, 'topic' | 'learningGoals'>): string | null {
+  if (!meta || !s(meta.topic)) return null
+  if (form === 'trio' && !istFunktionsThema(themaVon(meta))) return 'Graph – Term – Situation passt nur zu Themen mit Funktionen oder Zuordnungen (Graphen).'
+  return null
+}
+
+/** Reihenfolge der Rätsel: wie gewählt (ohne Formen, die nicht zum Thema passen), das letzte ergibt eine Zahl (Abschlusscode) */
+export function escapeReihenfolge(formen: EscapeForm[], meta?: Pick<WorksheetMeta, 'topic' | 'learningGoals'>): EscapeForm[] {
+  const gueltig = [...new Set(formen.filter((f) => ESCAPE_FORMEN.some((x) => x.value === f) && !escapeFormPasst(f, meta)))]
   const liste = gueltig.length ? gueltig : STANDARD_ESCAPE.formen
   if (!liste.some((f) => formInfo(f).code === 'zahl')) return [...liste, 'tabelle']
   const letzteZahl = [...liste].reverse().find((f) => formInfo(f).code === 'zahl')!
@@ -158,9 +174,8 @@ export const escapeDauer = (formen: EscapeForm[], stufe: unknown = 3): string =>
 
 // ---------- KI-Auftrag ----------
 
-const FORM_REGELN: Record<EscapeForm, string> = {
-  ...GEZEICHNET_REGELN,
-  ...NEU_REGELN,
+/** Regeln der Formen dieses Moduls für das Wachstumsthema (Referenzthema mit seinen Beispielen) */
+const FORM_REGELN_EXP = {
   tabelle:
     'FORM tabelle: Liefere GENAU DREI Teile (teile). Jeder Teil: eine kurze Sachsituation zur Geschichte und zum Thema (situation), ein Funktionsterm in der Variablen x in Schulschreibweise (term, z. B. „200 · 1,5^x" oder „6400 · 0,5^x" oder „3x + 2"), die Beschriftung der x-Spalte (xName, z. B. „Zeit x in Stunden") und der y-Spalte (yName, z. B. „Anzahl der Bakterien"), dazu 7–8 x-Werte (xWerte, ganze Zahlen von 0 bis 9, aufsteigend). WICHTIG: Für ALLE x-Werte muss der Term eine GANZE Zahl ergeben (glatte Werte – z. B. Startwert durch passende Zweierpotenzen teilbar). Die Situation nennt den Startwert und die Art der Veränderung so, dass man den Term erkennen kann, verrät aber den Term nicht wörtlich (ab Stufe 3 nennt sie den FAKTOR NICHT – er wird aus den Tabellenwerten bestimmt). Die drei Terme sind verschieden und stammen aus verschiedenen Sachkontexten.',
   fehler:
@@ -171,10 +186,88 @@ const FORM_REGELN: Record<EscapeForm, string> = {
     'FORM luecken: 5–7 Merksätze zum Thema (saetze), in jedem GENAU EINE Lücke [[Fachbegriff]] (z. B. „Bei exponentiellem Wachstum wird der Bestand in gleichen Zeitschritten mit demselben [[Wachstumsfaktor]] multipliziert."). Jeder Fachbegriff kommt nur einmal vor. EINDEUTIG: In jede Lücke passt fachlich NUR ihr Begriff – kein anderer Lösungsbegriff und kein Ablenker (z. B. nicht „liegt der [[Zerfallsfaktor]] zwischen 0 und 1", wenn auch „Wachstumsfaktor" im Kasten steht und dort passen würde). Dazu 2–3 Ablenker (ablenker): Fachbegriffe, die naheliegend, aber in KEINER Lücke richtig sind – grammatisch passend (gleiches Geschlecht und gleiche Wortform wie die Lückenwörter, damit die Form nichts verrät) und nur ECHTE Fachbegriffe. Höchstens 9 Begriffe insgesamt. Die App vergibt die Ziffern zu den Begriffen selbst; jede Lücke liefert eine Stelle des Codes.'
 }
 
+/** Dieselben Formen für jedes andere Thema (18.12.2026): Beispiele ohne Wachstum, Inhalte allein aus Thema und Klasse */
+const FORM_REGELN_ALLG = {
+  tabelle:
+    'FORM tabelle: Liefere GENAU DREI Teile (teile). Jeder Teil: eine kurze Sachsituation zur Geschichte und zum THEMA (situation), ein Term in der Variablen x, der zum Thema und zur Klasse passt (term, Schulschreibweise – z. B. eine Zuordnung „36 · x", ein Zusammenhang „3x + 5", eine Formel „x^2" oder „runde(π · x^2; 0)"; NUR Rechenarten, die die Klasse kennt), die Beschriftung der x-Spalte (xName) und der y-Spalte (yName), dazu 7–8 x-Werte (xWerte, ganze Zahlen von 0 bis 9, aufsteigend). WICHTIG: Für ALLE x-Werte ergibt der Term eine GANZE Zahl, und verschiedene x-Werte ergeben verschiedene Werte. Die Situation beschreibt den Zusammenhang so, dass man den Term finden kann, nennt ihn aber nicht wörtlich. Die drei Terme sind verschieden und stammen aus verschiedenen Sachkontexten.',
+  fehler:
+    'FORM fehler: Liefere GENAU DREI Teile (teile). Jeder Teil: eine kurze Aufgabe zum THEMA (aufgabe) und ihre vorgerechnete Lösung in 3–7 Zeilen (zeilen). Jede Zeile hat den Text, wie er auf dem Blatt steht (text, Rechnungen in Schulschreibweise OHNE LaTeX), und – wenn die Zeile rechnet – die Rechnung allein (rechnung) und das in der Zeile angegebene Ergebnis (ergebnis); sonst beide leer. GENAU EINE Zeile enthält einen typischen Fehler (fehlerZeile = ihre Nummer ab 1, höchstens 9): ein Rechenfehler ODER ein typischer Denkfehler des Themas (z. B. falsche Formel, Vorzeichen- oder Stellenwertfehler, Einheit nicht umgerechnet, falsche Regel angewandt). Alle ANDEREN Zeilen sind fachlich und rechnerisch richtig, auch die Folgezeilen rechnen mit dem fehlerhaften Wert konsequent weiter. Die Fehlerzeilen der drei Teile sollen verschieden sein. erklaerung = kurze Erklärung des Fehlers mit Berichtigung (für die Lehrkraft). korrektur = die RICHTIGE Rechnung für das Endergebnis der Aufgabe als ein Ausdruck; ihr Ergebnis ist eine GANZE Zahl (wenn nötig mit runde(…), und die Aufgabe sagt, worauf gerundet wird) und weicht vom falschen Endergebnis ab.',
+  sortieren: FORM_REGELN_EXP.sortieren,
+  luecken:
+    'FORM luecken: 5–7 Merksätze zum THEMA (saetze), in jedem GENAU EINE Lücke [[Fachbegriff]] (z. B. „Im rechtwinkligen Dreieck heißt die längste Seite [[Hypotenuse]]."). Jeder Fachbegriff kommt nur einmal vor. EINDEUTIG: In jede Lücke passt fachlich NUR ihr Begriff – kein anderer Lösungsbegriff und kein Ablenker. Dazu 2–3 Ablenker (ablenker): Fachbegriffe, die naheliegend, aber in KEINER Lücke richtig sind – grammatisch passend (gleiches Geschlecht und gleiche Wortform wie die Lückenwörter, damit die Form nichts verrät) und nur ECHTE Fachbegriffe. Höchstens 9 Begriffe insgesamt. Die App vergibt die Ziffern zu den Begriffen selbst; jede Lücke liefert eine Stelle des Codes.'
+}
+
+/**
+ * Anregungen für Lösungswörter (18.12.2026: Im Praxislauf wählte die KI in 5 von 8 Räumen „KISSEN" – ein Wort, das
+ * sich herumspricht, lässt sich erraten). Je Auftrag eine zufällige Auswahl.
+ */
+const WORT_ANREGUNGEN = [
+  'ANKER',
+  'BIRNE',
+  'BLUME',
+  'BRILLE',
+  'DACKEL',
+  'FEDER',
+  'GABEL',
+  'GURKE',
+  'HAMMER',
+  'HONIG',
+  'IGLU',
+  'JACKE',
+  'KAKAO',
+  'KERZE',
+  'KOMPASS',
+  'LAMPE',
+  'LEITER',
+  'LÖFFEL',
+  'MANTEL',
+  'MELONE',
+  'MÖWE',
+  'NUDEL',
+  'PAPRIKA',
+  'PINSEL',
+  'POSTKARTE',
+  'RAKETE',
+  'REGEN',
+  'ROLLER',
+  'SCHAL',
+  'SOCKE',
+  'SPATEN',
+  'STIEFEL',
+  'TASSE',
+  'TEPPICH',
+  'TOMATE',
+  'TROMPETE',
+  'WOLKE',
+  'ZANGE',
+  'ZEBRA',
+  'ZWIEBEL'
+]
+const wortAnregungen = (n = 8): string[] =>
+  WORT_ANREGUNGEN.map((w) => [Math.random(), w] as const)
+    .sort((a, b) => a[0] - b[0])
+    .slice(0, n)
+    .map((x) => x[1])
+
+/** Regeln je Form: Wachstumsthema mit seinen Beispielen, sonst themenneutral */
+const formRegeln = (exp: boolean): Record<EscapeForm, string> => ({
+  ...gezeichnetRegeln(exp),
+  ...neuRegeln(exp),
+  ...(exp ? FORM_REGELN_EXP : FORM_REGELN_ALLG)
+})
+
+/**
+ * Was der Rechner der App kann (Erweiterung 18.12.2026) – die KI schreibt jede rechnung so, dass sie nachrechenbar ist.
+ * Codes brauchen ganze Zahlen: Wo das Thema krumme Werte liefert (π, Wurzeln, Winkel), rundet die rechnung ausdrücklich.
+ */
+const RECHNER =
+  'RECHNUNGEN (rechnung, korrektur, fehlrechnung, term): Die App rechnet sie nach. Erlaubt: Zahlen mit Dezimalkomma, + − · : ^ und Klammern, Brüche als a/b, √(…) für Wurzeln, π, sin(…), cos(…), tan(…) im Gradmaß und arcsin(…), arccos(…), arctan(…) (Ergebnis in Grad), runde(Wert; Stellen) – Stellen = Nachkommastellen, −1 auf Zehner, −2 auf Hunderter, −3 auf Tausender –, ggT(a; b), kgV(a; b), abs(…), max(a; b), min(a; b). Argumente mit „;" trennen. Keine Variablen außer x im Term, keine Wörter, kein Logarithmus. Die rechnung ist IMMER der Rechenweg, nie bloß das Ergebnis (Runden: „runde(18462; -3)", nicht „18000"; Pythagoras: „√(5^2 + 12^2)"). Ergibt das Thema keine ganze Zahl (π, Wurzeln, Winkel), rundet die rechnung mit runde(…) auf eine ganze Zahl, und der Aufgabentext sagt, worauf gerundet wird. Der Text nennt die Stelle in Worten („auf Tausender"), nie als Zahl, und schreibt keine Hilfszahlen eines Verfahrens hin (z. B. 5 oder 49 beim Runden, 1 beim Nachfolger) – die App kennt sie.'
+
 export function escapeRegeln(meta: WorksheetMeta, setup: EscapeSetup, formen: EscapeForm[]): string {
   const stufe = stufeVon(setup.stufe)
   const st = ESCAPE_STUFEN.find((x) => x.wert === stufe)!
   const exp = istExpThema(`${meta.topic} ${meta.learningGoals ?? ''}`)
+  const regelnJe = formRegeln(exp)
   const du = Boolean(setup.einzel)
   const suche = setup.ausgabe === 'suche'
   const rechenFormen = formen.filter((f) => ['sortieren', 'domino', 'ausmal', 'punkte', 'verteilt', 'kreuzzahl', 'lochschablone'].includes(f))
@@ -187,7 +280,12 @@ export function escapeRegeln(meta: WorksheetMeta, setup: EscapeSetup, formen: Es
     }. Die Klassenstufe legt fest, was die Lernenden schon KÖNNEN (nichts aus höheren Klassen); die Stufe legt fest, wie anspruchsvoll sie es anwenden müssen. Der Escape Room dient der ${
       meta.sheetType === 'erarbeitung' ? 'Anwendung' : meta.sheetType === 'wiederholung' ? 'Wiederholung' : 'Festigung'
     }.`,
-    `SCHWIERIGKEIT – ${st.prompt} Schwierigkeit entsteht durch die DENKLEISTUNG (Umkehraufgaben, Darstellungswechsel, Modelle vergleichen, Fehler erklären, Werte aus früheren Rätseln verknüpfen), NIE durch große Zahlen, lange Rechnungen, viele gleiche Aufgaben oder unklare Anweisungen. Sprache klar und altersgerecht.`,
+    exp
+      ? ''
+      : `THEMA: Alle Rätsel üben das Thema „${meta.topic}" – Inhalte, Rechenarten und Fachbegriffe kommen allein aus diesem Thema und dem Stoff bis Klasse ${meta.grade}. Kein Stoff eines anderen Themas (z. B. keine Potenzen, Wachstumsfaktoren oder Funktionen, wenn das Thema sie nicht hat). Rätsel, die nur Grundrechenarten üben, obwohl das Thema etwas anderes verlangt, verfehlen das Ziel. Die Beispiele in den Formregeln zeigen nur das FORMAT.`,
+    `SCHWIERIGKEIT – ${
+      exp ? st.prompt : st.promptAllg
+    } Schwierigkeit entsteht durch die DENKLEISTUNG (Umkehraufgaben, Darstellungswechsel, Modelle vergleichen, Fehler erklären, Werte aus früheren Rätseln verknüpfen), NIE durch große Zahlen, lange Rechnungen, viele gleiche Aufgaben oder unklare Anweisungen. Sprache klar und altersgerecht.`,
     exp
       ? `KOMPETENZEN (exponentielles Wachstum): ${Object.entries(KOMPETENZEN)
           .map(([k, v]) => `${k} ${v}`)
@@ -199,12 +297,16 @@ export function escapeRegeln(meta: WorksheetMeta, setup: EscapeSetup, formen: Es
       ? `AUFGABENARTEN: Jede Rechenaufgabe (Karten, Kurzaufgaben, Kreuzzahl-Aufgaben, die Frage beim verteilten Wissen) hat eine art – was ist GESUCHT? ${
           exp
             ? 'wert (Funktionswert/Bestand), anfang (Anfangswert aus Endwert, Faktor und Zeit), faktor (Wachstumsfaktor aus zwei Werten), prozent (Prozentsatz aus zwei Werten), zeit (Zeitpunkt, wann ein Wert erreicht ist), vergleich (zwei Modelle/Angebote vergleichen), sonstiges.'
-            : 'wert, vergleich oder sonstiges.'
-        } Die App PRÜFT die Art aus den sichtbaren Zahlen: Bei anfang/faktor/prozent/zeit müssen der Text (oder der Bezug) die übrigen Größen nennen, und rechnung ist ein Ausdruck, der das GESUCHTE ergibt – ohne Logarithmus${
-          setup.logarithmus
-            ? ' (Logarithmen sind bekannt, aber die rechnung soll trotzdem ohne log auskommen, z. B. bei Zeitpunkten einfach die Zahl)'
-            : '; Zeitpunkte müssen sich durch Probieren oder eine kleine Tabelle finden lassen (glatte Zahlen), die rechnung ist dann einfach die Zahl'
-        }. Beispiel zeit: text „80 Kolonien, Verdopplung je Stunde: Nach wie vielen Stunden sind es 2560?", rechnung „5". Beispiel anfang: text „Nach 3 Tagen sind es 1350 Sporen, Faktor 1,5 je Tag. Wie viele waren es zu Beginn?", rechnung „1350 / 1,5^3". Ganze Anzahlen bleiben ganz (keine 12,5 Zellen).`
+            : 'wert (das Ergebnis direkt ausrechnen), umkehr (eine Ausgangsgröße ist gesucht statt des Ergebnisses – z. B. den Grundwert aus Prozentwert und Prozentsatz, eine Kathete aus Hypotenuse und anderer Kathete, den Radius aus dem Flächeninhalt, die Lösung einer Gleichung, die Zahl, die gerundet einen Wert ergibt), vergleich (zwei Wege, Angebote oder Ergebnisse vergleichen) oder sonstiges.'
+        } ${
+          exp
+            ? `Die App PRÜFT die Art aus den sichtbaren Zahlen: Bei anfang/faktor/prozent/zeit müssen der Text (oder der Bezug) die übrigen Größen nennen, und rechnung ist ein Ausdruck, der das GESUCHTE ergibt – ohne Logarithmus${
+                setup.logarithmus
+                  ? ' (Logarithmen sind bekannt, aber die rechnung soll trotzdem ohne log auskommen, z. B. bei Zeitpunkten einfach die Zahl)'
+                  : '; Zeitpunkte müssen sich durch Probieren oder eine kleine Tabelle finden lassen (glatte Zahlen), die rechnung ist dann einfach die Zahl'
+              }. Beispiel zeit: text „80 Kolonien, Verdopplung je Stunde: Nach wie vielen Stunden sind es 2560?", rechnung „5". Beispiel anfang: text „Nach 3 Tagen sind es 1350 Sporen, Faktor 1,5 je Tag. Wie viele waren es zu Beginn?", rechnung „1350 / 1,5^3". Ganze Anzahlen bleiben ganz (keine 12,5 Zellen).`
+            : 'Bei umkehr nennt der Text alle bekannten Größen, aber NIE das Gesuchte; rechnung ist der Ausdruck, der das Gesuchte ergibt (z. B. „√(13^2 - 5^2)"). Ganze Anzahlen bleiben ganz.'
+        } Der Aufgabentext verrät weder das Ergebnis noch die vollständige Rechnung (ein reiner Rechenausdruck wie „3/4 · 48" als ganze Aufgabe ist erlaubt) – die App prüft das.`
       : '',
     (() => {
       const plan = umkehrPlan(formen, stufe, exp)
@@ -217,9 +319,9 @@ export function escapeRegeln(meta: WorksheetMeta, setup: EscapeSetup, formen: Es
     })(),
     `BEZÜGE ZWISCHEN RÄTSELN: ${
       stufe >= 3
-        ? `Mindestens ${
-            stufe >= 5 ? 'ZWEI Rechenaufgaben brauchen' : 'EINE Rechenaufgabe braucht'
-          } einen Wert aus einem FRÜHEREN Rätsel (z. B. den Wachstumsfaktor oder Startwert einer Tabelle aus Rätsel 1, das richtige Ergebnis einer berichtigten Rechnung, ein Kartenergebnis)${
+        ? `Mindestens ${stufe >= 5 ? 'ZWEI Rechenaufgaben brauchen' : 'EINE Rechenaufgabe braucht'} einen Wert aus einem FRÜHEREN Rätsel (z. B. ${
+            exp ? 'den Wachstumsfaktor oder Startwert einer Tabelle aus Rätsel 1' : 'einen Wert einer Tabelle aus Rätsel 1'
+          }, das richtige Ergebnis einer berichtigten Rechnung, ein Kartenergebnis)${
             stufe >= 5 ? ' – einer davon im LETZTEN oder VORLETZTEN Rätsel (eines mit Rechenaufgaben, nicht Wertetabelle/Graph-Trio)' : ''
           }. ${(() => {
             const plan = bezugPlan(formen, stufe)
@@ -228,13 +330,19 @@ export function escapeRegeln(meta: WorksheetMeta, setup: EscapeSetup, formen: Es
                   .map((p) => `In Rätsel ${p.nach} (${formen[p.nach - 1]}) braucht eine Aufgabe ${p.was} aus Rätsel ${p.von} (${formen[p.von - 1]})`)
                   .join('; ')}.`
               : ''
-          })()} Trage dann bei der Aufgabe bezug = Nummer des früheren Rätsels ein; der Text nennt die Zahl NICHT, sondern sagt, welcher Wert gemeint ist (z. B. „Nehmt den Wachstumsfaktor der zweiten Tabelle aus dem Labor-Rätsel."). Die App prüft, dass die Zahl wirklich aus jenem Rätsel stammt. Die Werte sollen in der Geschichte eine Rolle haben (z. B. Kalibrierfaktor, verlorener Startwert).`
+          })()} Trage dann bei der Aufgabe bezug = Nummer des früheren Rätsels ein; der Text nennt die Zahl NICHT, sondern sagt, welcher Wert gemeint ist (z. B. „${
+            exp ? 'Nehmt den Wachstumsfaktor der zweiten Tabelle aus dem Labor-Rätsel.' : 'Nehmt die Anzahl aus dem Lager-Rätsel.'
+          }"). Die App prüft, dass die Zahl wirklich aus jenem Rätsel stammt. Die Werte sollen in der Geschichte eine Rolle haben (z. B. ${
+            exp ? 'Kalibrierfaktor, verlorener Startwert' : 'eine verlorene Maßangabe, eine Anzahl aus der Lieferliste'
+          }).`
         : 'Auf dieser Stufe nicht nötig (bezug leer).'
     }`,
     `RAHMENHANDLUNG (geschichte): ${
       setup.geschichte.trim()
         ? `Wunsch der Lehrkraft: ${setup.geschichte.trim()}.`
-        : 'Wähle eine Situation, die zum Thema passt; die Mathematik muss in ihr einen Sinn haben (z. B. ein Labor, in dem sich etwas ausbreitet).'
+        : `Wähle eine Situation, die zum Thema passt; die Mathematik muss in ihr einen Sinn haben (z. B. ${
+            exp ? 'ein Labor, in dem sich etwas ausbreitet' : 'eine Werkstatt, ein Museum oder eine Baustelle, wo genau diese Rechnungen gebraucht werden'
+          }).`
     } 120–200 Wörter, spannend, aber nicht gruselig; ${
       du ? 'die Person' : 'die Gruppe'
     } ist eingeschlossen, ein Zahlenschloss sichert den Ausweg. Erzähle NUR die Handlung: Ort, Lage, warum die Mathematik gebraucht wird. Die SPIELREGELN (Zahl der Rätsel, wie Codes das nächste Rätsel öffnen, das Schloss, „beginnt beim ersten Rätsel") fügt die App als eigenen Absatz an – erwähne sie NICHT und nenne keine Zahl von Rätseln. NICHT erlaubt: „ein Teil des Codes erscheint", Bildschirme, die Codeteile anzeigen, eine laufende Zeit, ein Countdown. Sprich ${
@@ -246,11 +354,23 @@ export function escapeRegeln(meta: WorksheetMeta, setup: EscapeSetup, formen: Es
         ', '
       )}. Das erste Rätsel ist ein zugänglicher Einstieg, danach steigen die Anforderungen (nicht bloß mehr Rechnungen); das letzte führt Bisheriges zusammen. Jedes Rätsel: form, titel (kurz, zur Geschichte passend${
       suche ? ', OHNE Nummer' : ''
-    }), einleitung (1–2 Sätze als Übergang in der Geschichte: warum wird dieses Ergebnis gebraucht?), kompetenzen, afb und DREI gestufte Hilfen: tipp1 (strategisch: worauf achten, welche Angaben sind wichtig), tipp2 (konkreter mathematischer Hinweis zu DIESEM Rätsel, z. B. „Teilt einen Wert durch den Wert einen Zeitschritt davor"), tipp3 (ein Teil des Lösungswegs vorgerechnet, aber nicht der Code). Keine Allgemeinplätze wie „Rechnet sorgfältig". Felder, die eine Form nicht braucht, bleiben leer ("" bzw. []).`,
+    }), einleitung (1–2 Sätze als Übergang in der Geschichte: warum wird dieses Ergebnis gebraucht?), kompetenzen, afb und DREI gestufte Hilfen: tipp1 (strategisch: worauf achten, welche Angaben sind wichtig), tipp2 (konkreter mathematischer Hinweis zu DIESEM Rätsel, z. B. ${
+      exp ? '„Teilt einen Wert durch den Wert einen Zeitschritt davor"' : '„Rechnet zuerst die Fläche des Rechtecks aus"'
+    }), tipp3 (ein Teil des Lösungswegs vorgerechnet, aber nicht der Code). Keine Allgemeinplätze wie „Rechnet sorgfältig". Felder, die eine Form nicht braucht, bleiben leer ("" bzw. []).`,
     'KEINE WIEDERHOLUNGEN: Keine Aufgabe, kein Sachkontext und keine Zahlenkombination doppelt – auch nicht in verschiedenen Rätseln. Nicht überwiegend dieselbe Rechenform mit anderen Zahlen. Die App erkennt Wiederholungen und verwirft sie.',
-    ...formen.filter((f, i) => formen.indexOf(f) === i).map((f) => FORM_REGELN[f]),
-    'Zahlen mit Dezimalkomma; Potenzen als „^" oder hochgestellt. Sachlogik: passende Einheiten, plausible Größen, eindeutige Zeitschritte („je Stunde"), Prozent richtig als Faktor. Alles fachlich richtig – die App rechnet jede Rechnung nach und verwirft Rätsel, die nicht stimmen.',
-    'vorkenntnisse: Was die Lernenden können müssen (eine Zeile, OHNE LaTeX, Terme in Schulschreibweise wie „f(x) = a · b^x"). teacherNote: kurzer didaktischer Hinweis für die Lehrkraft – typische Fehler, worauf beim Besprechen achten; OHNE Zeitangabe (die Dauer setzt die App) und ohne Lösungen (die Codeübersicht erstellt die App).'
+    ...formen.filter((f, i) => formen.indexOf(f) === i).map((f) => regelnJe[f]),
+    RECHNER,
+    formen.some((f) => formInfo(f).code === 'wort')
+      ? `LÖSUNGSWÖRTER: Wähle für jedes Rätsel mit Lösungswort ein ANDERES Wort, nicht „KISSEN". Anregungen (frei wählbar, auch andere): ${wortAnregungen().join(
+          ', '
+        )}.`
+      : '',
+    exp
+      ? 'Zahlen mit Dezimalkomma; Potenzen als „^" oder hochgestellt. Sachlogik: passende Einheiten, plausible Größen, eindeutige Zeitschritte („je Stunde"), Prozent richtig als Faktor. Alles fachlich richtig – die App rechnet jede Rechnung nach und verwirft Rätsel, die nicht stimmen.'
+      : 'Zahlen mit Dezimalkomma. Sachlogik: passende Einheiten, plausible Größen. Alles fachlich richtig – die App rechnet jede Rechnung nach und verwirft Rätsel, die nicht stimmen.',
+    `vorkenntnisse: Was die Lernenden können müssen (eine Zeile, OHNE LaTeX${
+      exp ? ', Terme in Schulschreibweise wie „f(x) = a · b^x"' : ''
+    }). teacherNote: kurzer didaktischer Hinweis für die Lehrkraft – typische Fehler, worauf beim Besprechen achten; OHNE Zeitangabe (die Dauer setzt die App) und ohne Lösungen (die Codeübersicht erstellt die App).`
   ]
     .filter(Boolean)
     .join('\n\n')
@@ -385,19 +505,44 @@ function baueTabelle(r: EscapeRaetselAntwort, nr: number, rng: Rng, stufe = 3): 
     herleitung.push(`Tabelle ${k + 1}: ${s(t.term)} = ${deZahl(ys[xLuecke]!)} bei x = ${xs[xLuecke]}`)
   })
   if (ziffern.length < 3) probleme.push(`Rätsel ${nr}: Es braucht drei gültige Tabellen (gültig: ${ziffern.length}).`)
+  // Schritt 1 nach der Art der Terme (18.12.2026): „Faktor pro Zeitschritt" nur, wenn alle Tabellen exponentiell sind
+  const art = tabellenArt((r.teile ?? []).slice(0, 3).map((t) => s(t.term)))
+  const regel =
+    art === 'faktor'
+      ? { wort: 'den Faktor', wie: 'mit welchem Faktor' }
+      : art === 'zuwachs'
+      ? { wort: 'den Zuwachs', wie: 'um wie viel' }
+      : { wort: 'die Regel', wie: 'nach welcher Regel' }
   return {
     bloecke,
     code: ziffern.join(''),
     herleitung: herleitung.join(' · '),
     schritte: [
-      stufe >= 3
-        ? 'Bestimmt zu jeder Tabelle zuerst aus zwei passenden Zeilen den Faktor PRO ZEITSCHRITT (x um 1 größer) und stellt den Term auf. Achtung: Nicht jeder x-Wert kommt vor.'
-        : 'Ergänzt die drei Tabellen. Überlegt zuerst, mit welchem Faktor sich der Wert PRO ZEITSCHRITT (x um 1 größer) ändert – nicht jeder x-Wert kommt in der Tabelle vor.',
+      art === 'regel'
+        ? stufe >= 3
+          ? 'Findet zu jeder Tabelle aus passenden Zeilen heraus, nach welcher Regel (welchem Term) die Werte entstehen. Achtung: Nicht jeder x-Wert kommt vor.'
+          : 'Ergänzt die drei Tabellen. Überlegt zuerst, nach welcher Regel aus x der Wert entsteht – nicht jeder x-Wert kommt in der Tabelle vor.'
+        : stufe >= 3
+        ? `Bestimmt zu jeder Tabelle zuerst aus zwei passenden Zeilen ${regel.wort} PRO SCHRITT (x um 1 größer) und stellt den Term auf. Achtung: Nicht jeder x-Wert kommt vor.`
+        : `Ergänzt die drei Tabellen. Überlegt zuerst, ${regel.wie} sich der Wert PRO SCHRITT (x um 1 größer) ändert – nicht jeder x-Wert kommt in der Tabelle vor.`,
       'In der letzten Zeile jeder Tabelle fehlt der x-Wert. Findet durch Rechnen heraus, zu welchem x der Wert gehört – diese Zahl ist eine Ziffer des Codes.',
       'Tabelle 1 ergibt die erste Ziffer, Tabelle 2 die zweite, Tabelle 3 die dritte.'
     ],
     probleme
   }
+}
+
+/** Art der Tabellenterme: alle exponentiell (gleicher Faktor je Schritt), alle linear (gleicher Zuwachs) oder gemischt/anders */
+export function tabellenArt(terme: string[]): 'faktor' | 'zuwachs' | 'regel' {
+  const werte = terme.map((t) => [0, 1, 2, 3, 4].map((x) => termWert(t, x)))
+  const gueltig = werte.filter((w) => w.every((y) => y !== null)) as number[][]
+  if (!gueltig.length || gueltig.length < terme.length) return 'regel'
+  const nah = (a: number, b: number): boolean => Math.abs(a - b) <= 1e-9 * Math.max(1, Math.abs(a), Math.abs(b))
+  const linear = (w: number[]): boolean => w.every((y, i) => i < 2 || nah(y - w[i - 1], w[1] - w[0]))
+  const exponentiell = (w: number[]): boolean => w.every((y) => y !== 0) && !linear(w) && w.every((y, i) => i < 2 || nah(y / w[i - 1], w[1] / w[0]))
+  if (gueltig.every(exponentiell)) return 'faktor'
+  if (gueltig.every(linear)) return 'zuwachs'
+  return 'regel'
 }
 
 function baueFehler(r: EscapeRaetselAntwort, nr: number, stufe = 3): Gebaut {
@@ -597,7 +742,7 @@ export function escapeBloecke(
   seed?: number
 ): { bloecke: WsBlock[]; probleme: string[]; titel: string } {
   const rng = createRng(seed ?? Math.floor(Math.random() * 2 ** 31))
-  const formen = escapeReihenfolge(setup.formen)
+  const formen = escapeReihenfolge(setup.formen, meta)
   const stufe = stufeVon(setup.stufe)
   const exp = istExpThema(`${meta.topic} ${meta.learningGoals ?? ''}`)
   const suche = setup.ausgabe === 'suche'
@@ -669,7 +814,17 @@ export function escapeBloecke(
         fehlerHier.push(`${it.marke}: Der Bezug zeigt auf Rätsel ${it.bezug}, das noch nicht gelöst ist (nur frühere Rätsel).`)
         it.bezug = 0
       }
-      const umkehr = exp && UMKEHR.includes(it.art)
+      // Verrät der Text Ergebnis oder Rechenweg? (18.12.2026; Labyrinth-Aussagen enthalten ihre Rechnung absichtlich)
+      if (x.form !== 'labyrinth') {
+        const v = verraet(it.text, it.rechnung, it.wert)
+        if (v) fehlerHier.push(`${it.marke}: ${v} („${it.text}")`)
+        // Die rechnung ist der Rechenweg, nicht bloß das Ergebnis (außer bei Umkehraufgaben wie Zeitpunkten)
+        if (/^\s*-?\d+(?:[.,]\d+)*\s*$/.test(it.rechnung) && !UMKEHR.includes(it.art) && x.form !== 'verteilt')
+          fehlerHier.push(
+            `${it.marke}: Die Rechnung „${it.rechnung}" ist nur das Ergebnis – als nachrechenbaren Ausdruck angeben (z. B. „runde(18462; -3)", „√(5^2 + 12^2)", „ggT(12; 18)").`
+          )
+      }
+      const umkehr = exp && EXP_UMKEHR.includes(it.art)
       if (umkehr) {
         // Umkehraufgabe: aus den sichtbaren Zahlen (und ggf. genau EINEM Wert des Bezugsrätsels) muss sich das Gesuchte ergeben
         const ohne = artPasst(it.art, [it.text], it.wert)
@@ -891,7 +1046,9 @@ function liefertVon(form: EscapeForm, r: EscapeRaetselAntwort, items: RechenItem
   const termTeile = (term: string): number[] => {
     const a = termWert(term, 0)
     const b = a ? (termWert(term, 1) ?? 0) / a : null
-    return [a, b].filter((x): x is number => x !== null && Number.isFinite(x))
+    // Zuwachs pro Schritt (lineare Terme, 18.12.2026)
+    const d = a !== null && termWert(term, 1) !== null ? termWert(term, 1)! - a : null
+    return [a, b, d].filter((x): x is number => x !== null && Number.isFinite(x))
   }
   if (form === 'tabelle')
     for (const t of r.teile ?? []) {

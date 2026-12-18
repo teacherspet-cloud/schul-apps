@@ -42,14 +42,13 @@ try {
         title: '',
         subjectId: 'mathematik',
         subjectLabel: 'Mathematik',
-        grade: 10,
-        topic: 'Exponentielles Wachstum',
-        learningGoals:
-          'Die Lernenden können exponentielles Wachstum und exponentielle Abnahme mit f(x) = a · b^x beschreiben, Wertetabellen erstellen und Wachstumsfaktoren bestimmen.',
+        grade: formen.klasse,
+        topic: formen.thema,
+        learningGoals: formen.ziele,
         priorKnowledge: '',
         sheetType: 'uebung',
         boardPlan: false,
-        escape: { geschichte: '', gruppe: '2–4', ...formen }
+        escape: { geschichte: '', gruppe: '2–4', ...formen.escape }
       }
       delete ws.meta.board
       ws.outline = null
@@ -57,12 +56,20 @@ try {
       st.setWorksheet(ws, 0)
     },
     {
+      // Thema per Umgebung (18.12.2026): ESCAPE_THEMA, ESCAPE_KLASSE, ESCAPE_ZIELE – Standard exponentielles Wachstum Jg. 10
+      thema: process.env.ESCAPE_THEMA ?? 'Exponentielles Wachstum',
+      klasse: Number(process.env.ESCAPE_KLASSE ?? 10),
+      ziele:
+        process.env.ESCAPE_ZIELE ??
+        'Die Lernenden können exponentielles Wachstum und exponentielle Abnahme mit f(x) = a · b^x beschreiben, Wertetabellen erstellen und Wachstumsfaktoren bestimmen.',
+      escape: {
       // Umbau 17.12.2026: Stufe, Einzelarbeit, Ausgabe und Bild per Umgebung (ESCAPE_STUFE=1–5, ESCAPE_EINZEL=1, ESCAPE_AUSGABE=suche, ESCAPE_BILD=0)
       formen: (process.env.ESCAPE_FORMEN ?? 'tabelle,fehler,sortieren,luecken').split(','),
       stufe: Number(process.env.ESCAPE_STUFE ?? 3),
       ...(process.env.ESCAPE_EINZEL ? { einzel: true } : {}),
       ...(process.env.ESCAPE_AUSGABE === 'suche' ? { ausgabe: 'suche' } : {}),
       ...(process.env.ESCAPE_BILD === '0' ? { bild: false } : {})
+      }
     }
   )
   await page.waitForTimeout(1200)

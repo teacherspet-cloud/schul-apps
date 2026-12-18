@@ -29,7 +29,7 @@ import { deZahl, ganz, rechne } from './escapeRechnen'
 
 // ---------- KI-Auftrag ----------
 
-export const GEZEICHNET_REGELN = {
+const REGELN_EXP = {
   domino:
     'FORM domino: Ein Lösungswort (loesungswort, ein THEMENFERNES Alltagswort mit 5–7 Buchstaben, nur A–Z, Ä, Ö, Ü – kein Fachbegriff, nichts aus der Geschichte, damit man es nicht erraten kann) und GENAU so viele kurze Aufgaben (karten) wie das Wort Buchstaben hat. Jede Aufgabe: was auf der Karte steht (text, kurz – sie passt auf eine halbe Dominokarte, z. B. „50 · 3^2" oder „Start 50, ×3 je Stunde: nach 2 h") und die Rechnung, die ihr Ergebnis ergibt (rechnung, z. B. „50 · 3^2"). WICHTIG: Der Text enthält ALLE Zahlen, die man zum Rechnen braucht (Startwert, Faktor oder Prozentsatz, Zeit) – die Rechnung selbst sehen die Lernenden NICHT. Falsch: „Berechne den Bestand nach 2 Schritten." Richtig: „200 Zellen, +50 % je Stunde: Bestand nach 2 h" oder „50 · 3²". Alle Ergebnisse sind GANZE Zahlen und verschieden. Die App baut daraus die Dominokette (START → Aufgabe → Ergebnis der Aufgabe auf der nächsten Karte → … → ZIEL) und setzt die Buchstaben.',
   trio: 'FORM trio (Graph – Term – Situation): GENAU DREI Trios (trios). Jedes Trio: ein Funktionsterm in x (term, Schulschreibweise, z. B. „100 · 1,5^x") und eine kurze Sachsituation (situation, 1–2 Sätze), die genau zu diesem Term passt, ihn aber nicht wörtlich nennt. Dazu GENAU EIN Ablenker-Term (ablenker, ein Term, zu dem es keine Situation gibt – z. B. ein naheliegender Verwechsler). Beschriftung der Achsen (achsen.x z. B. „Zeit in Stunden", achsen.y z. B. „Bestand"). WICHTIG: Alle vier Terme sind für x von 0 bis 6 positiv und liegen in DERSELBEN Größenordnung (z. B. alle zwischen 0 und 1000), damit man ihre Graphen im selben Koordinatensystem unterscheiden kann; sie unterscheiden sich deutlich im Startwert ODER im Faktor (Wachstum/Abnahme). Höchstens ZWEI der vier Terme nehmen ab, und abnehmende Terme unterscheiden sich im Startwert um mindestens ein Drittel (abnehmende Graphen laufen sonst dicht nebeneinander am Boden). Die App zeichnet die Graphen selbst aus den Termen.',
@@ -40,6 +40,26 @@ export const GEZEICHNET_REGELN = {
   verteilt:
     'FORM verteilt (verteiltes Wissen): EINE Sachaufgabe, deren Angaben auf 3 oder 4 Infokarten verteilt sind (infokarten, je 1–2 Sätze; jede Karte enthält eine Angabe, die zur Lösung nötig ist – eine Karte darf zusätzlich eine überflüssige Angabe enthalten). Dazu die Frage (frage), die man nur mit ALLEN Karten beantworten kann, und die vollständige Rechnung als EIN Ausdruck (rechnung, z. B. „250 · 1,2^3"). Das Ergebnis ist eine GANZE Zahl zwischen 10 und 9999. Jede Zahl der Rechnung steht auf einer der Karten.'
 } as const
+
+/**
+ * Dieselben Regeln für jedes andere Thema (18.12.2026, Praxislauf mit zufälligen Themen): Beispiele ohne Wachstum, die
+ * Inhalte kommen allein aus Thema und Klasse. Das Graph-Trio gibt es nur bei Funktionsthemen (escapeFormPasst).
+ */
+const REGELN_ALLG = {
+  domino:
+    'FORM domino: Ein Lösungswort (loesungswort, ein THEMENFERNES Alltagswort mit 5–7 Buchstaben, nur A–Z, Ä, Ö, Ü – kein Fachbegriff, nichts aus der Geschichte, damit man es nicht erraten kann) und GENAU so viele kurze Aufgaben (karten) wie das Wort Buchstaben hat. Jede Aufgabe übt das THEMA: was auf der Karte steht (text, kurz – sie passt auf eine halbe Dominokarte) und die Rechnung, die ihr Ergebnis ergibt (rechnung). WICHTIG: Der Text enthält ALLE Zahlen, die man braucht – die Rechnung selbst sehen die Lernenden NICHT, und der Text schreibt sie auch nicht hin. Alle Ergebnisse sind GANZE Zahlen und verschieden. Die App baut daraus die Dominokette (START → Aufgabe → Ergebnis der Aufgabe auf der nächsten Karte → … → ZIEL) und setzt die Buchstaben.',
+  trio: 'FORM trio (Graph – Term – Situation): GENAU DREI Trios (trios). Jedes Trio: ein Funktionsterm in x, wie ihn die Klasse zum Thema kennt (term, Schulschreibweise), und eine kurze Sachsituation (situation, 1–2 Sätze), die genau zu diesem Term passt, ihn aber nicht wörtlich nennt. Dazu GENAU EIN Ablenker-Term (ablenker, ein naheliegender Verwechsler ohne Situation). Beschriftung der Achsen (achsen.x, achsen.y). WICHTIG: Alle vier Terme sind für x von 0 bis 6 positiv und liegen in DERSELBEN Größenordnung, damit man ihre Graphen im selben Koordinatensystem unterscheiden kann; sie unterscheiden sich deutlich im Wert bei x = 0 ODER in der Änderung. Die App zeichnet die Graphen selbst aus den Termen.',
+  ausmal:
+    'FORM ausmal (Ausmalbild): 6–8 kurze Aufgaben zum THEMA (kurzaufgaben). Jede: Aufgabentext (text, kurz, mit allen Zahlen; die Rechnung selbst steht NICHT im Text), dazu die Rechnung (rechnung) und eine TYPISCHE FEHLRECHNUNG zu dieser Aufgabe (fehlrechnung – ein Denkfehler des Themas, der ein anderes Ergebnis ergibt). Alle richtigen Ergebnisse sind GANZE Zahlen, verschieden und höchstens fünfstellig; die Fehlergebnisse unterscheiden sich von allen richtigen Ergebnissen. Die App versteckt damit den Code in einem Zahlenbild.',
+  punkte:
+    'FORM punkte (Punktebild): 14–16 kurze Aufgaben zum THEMA (kurzaufgaben). Jede: text (kurz, mit allen Zahlen; die Rechnung selbst steht NICHT im Text – ein reiner Rechenausdruck als Aufgabe ist erlaubt), rechnung und eine typische fehlrechnung (wie beim Ausmalbild). Alle richtigen Ergebnisse sind GANZE Zahlen, VERSCHIEDEN und höchstens vierstellig; die Fehlergebnisse unterscheiden sich von allen richtigen Ergebnissen. Die App verteilt die Ergebnisse als Punkte, die verbunden Ziffern ergeben.',
+  verteilt:
+    'FORM verteilt (verteiltes Wissen): EINE Sachaufgabe zum THEMA, deren Angaben auf 3 oder 4 Infokarten verteilt sind (infokarten, je 1–2 Sätze; jede Karte enthält eine Angabe, die zur Lösung nötig ist – eine Karte darf zusätzlich eine überflüssige Angabe enthalten). Dazu die Frage (frage), die man nur mit ALLEN Karten beantworten kann, und die vollständige Rechnung als EIN Ausdruck (rechnung). Das Ergebnis ist eine GANZE Zahl zwischen 10 und 9999. Jede Zahl der Rechnung steht auf einer der Karten.'
+} as const
+
+export const GEZEICHNET_REGELN = REGELN_EXP
+/** Regeln je Form – Wachstumsthema mit seinen Beispielen, sonst themenneutral */
+export const gezeichnetRegeln = (exp: boolean): Record<keyof typeof REGELN_EXP, string> => (exp ? REGELN_EXP : REGELN_ALLG)
 
 export type GezeichneteForm = keyof typeof GEZEICHNET_REGELN
 
@@ -272,7 +292,7 @@ export function baueTrio(r: EscapeRaetselAntwort & GezeichnetAntwort, nr: number
       material.loesung.map((l, i) => `${material.terme[i].marke}: ${material.terme[i].term} → Graph ${l.graph}, Situation ${l.situation}`).join(' · ') +
       (terme.length > 3 ? ` · Ablenker-Graph: ${terme[3]}` : ablenker.length ? ` · Ablenker „${ablenker[0]}" weggelassen (zu ähnlich)` : ''),
     schritte: [
-      'Ordnet jedem Term (A, B, C) seinen Graphen und seine Situation zu. Achtet auf den Startwert und darauf, ob der Bestand wächst oder abnimmt.',
+      'Ordnet jedem Term (A, B, C) seinen Graphen und seine Situation zu. Achtet auf den Wert bei x = 0 und darauf, wie sich der Wert verändert (wächst er, nimmt er ab, gleichmäßig oder immer schneller?).',
       terme.length > 3 ? 'Jeder Graph trägt eine Ziffer. Ein Graph gehört zu keinem Term.' : 'Jeder Graph trägt eine Ziffer.',
       'Die Ziffern der Graphen in der Reihenfolge der Terme A, B, C ergeben euren Code.'
     ],
