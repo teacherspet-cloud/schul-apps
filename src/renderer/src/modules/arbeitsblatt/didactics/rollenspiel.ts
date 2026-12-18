@@ -124,8 +124,8 @@ export const formatInfo = (f: RollenFormat | undefined): FormatInfo => ROLLEN_FO
 
 export const STANDARD_ROLLENSPIEL: RollenspielSetup = { format: 'konferenz', ablauf: 'puzzle', bilder: true }
 
-/** Rollenspiel gibt es in Etappe 2 nur für Geschichte (Englisch folgt in Etappe 3) */
-export const rollenspielMoeglich = (subjectId: string): boolean => subjectId === 'geschichte'
+/** Rollenspiel: Geschichte (vorgegebene Rollen) und Englisch (Rollen selbst weiterentwickeln, didactics/rollenspielEnglisch.ts) */
+export const rollenspielMoeglich = (subjectId: string): boolean => subjectId === 'geschichte' || subjectId === 'englisch' || subjectId === 'deutsch'
 
 export const istRollenspielBlatt = (meta: Pick<WorksheetMeta, 'subjectId' | 'rollenspiel'>): boolean =>
   Boolean(meta.rollenspiel) && rollenspielMoeglich(meta.subjectId)

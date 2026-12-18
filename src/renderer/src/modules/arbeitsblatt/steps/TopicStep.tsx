@@ -12,6 +12,8 @@ import { istDiktatBlatt, STANDARD_DIKTAT } from '../didactics/diktat'
 import EscapeKarte from './EscapeKarte'
 import RollenspielKarte from './RollenspielKarte'
 import { istRollenspielBlatt, rollenspielMoeglich, STANDARD_ROLLENSPIEL } from '../didactics/rollenspiel'
+import { mitLektuere, STANDARD_ROLLENSPIEL_DE, STANDARD_ROLLENSPIEL_EN } from '../didactics/rollenspielEnglisch'
+import { steckbriefAktuell } from '../generation/lektuereRecherche'
 import { escapeMoeglich, istEscapeBlatt, standardEscape } from '../didactics/escape'
 import { versuchAuftrag } from '../auftraege'
 import { hatProtokolle } from '../didactics/protokoll'
@@ -415,7 +417,12 @@ export default function TopicStep(): React.JSX.Element {
   const sperrgrund = ersterGrund(
     [!meta.subjectLabel.trim(), 'Fachbezeichnung fehlt'],
     [!meta.topic.trim(), 'Thema fehlt'],
-    [!hasKey, <KeinKiZugang key="ki" />]
+    [!hasKey, <KeinKiZugang key="ki" />],
+    // Lektüre-Rollenspiel (18.12.2026, abgestimmt): erst recherchieren und den Figurensteckbrief bestätigen
+    [
+      istRollenspielBlatt(meta) && mitLektuere(meta) && !(meta.rollenspiel?.lektuere?.bestaetigt && steckbriefAktuell(meta.rollenspiel.lektuere, meta.rollenspiel.rollen ?? '')),
+      'Figurensteckbrief recherchieren und bestätigen'
+    ]
   )
   const fuss = (
     <Formularfuss grund={sperrgrund}>
@@ -959,7 +966,7 @@ export default function TopicStep(): React.JSX.Element {
                             onChange={(v) =>
                               patch({
                                 escape: v === 'escape' ? { ...standardEscape(meta.subjectId), ...meta.escape } : undefined,
-                                rollenspiel: v === 'rollenspiel' ? { ...STANDARD_ROLLENSPIEL, ...meta.rollenspiel } : undefined
+                                rollenspiel: v === 'rollenspiel' ? { ...(meta.subjectId === 'englisch' ? STANDARD_ROLLENSPIEL_EN : meta.subjectId === 'deutsch' ? STANDARD_ROLLENSPIEL_DE : STANDARD_ROLLENSPIEL), ...meta.rollenspiel } : undefined
                               })
                             }
                             data-escape-schalter
@@ -967,7 +974,7 @@ export default function TopicStep(): React.JSX.Element {
                         </div>
                       )}
                       {istRollenspielBlatt(meta) && (
-                        <RollenspielKarte setup={{ ...STANDARD_ROLLENSPIEL, ...meta.rollenspiel }} onChange={(rollenspiel) => patch({ rollenspiel })} thema={meta} />
+                        <RollenspielKarte setup={{ ...(meta.subjectId === 'englisch' ? STANDARD_ROLLENSPIEL_EN : meta.subjectId === 'deutsch' ? STANDARD_ROLLENSPIEL_DE : STANDARD_ROLLENSPIEL), ...meta.rollenspiel }} onChange={(rollenspiel) => patch({ rollenspiel })} thema={meta} />
                       )}
                       {escapeMoeglich(meta.subjectId) && meta.escape && <EscapeKarte setup={{ ...standardEscape(meta.subjectId), ...meta.escape }} onChange={(escape) => patch({ escape })} thema={meta} />}
                       <Select

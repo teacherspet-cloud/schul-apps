@@ -41,7 +41,7 @@ try {
         title: '',
         // Fach per Umgebung (18.12.2026): ESCAPE_FACH=englisch|geschichte, sonst Mathematik
         subjectId: formen.fach,
-        subjectLabel: { mathematik: 'Mathematik', englisch: 'Englisch', geschichte: 'Geschichte' }[formen.fach] ?? formen.fach,
+        subjectLabel: { mathematik: 'Mathematik', englisch: 'Englisch', geschichte: 'Geschichte', deutsch: 'Deutsch' }[formen.fach] ?? formen.fach,
         grade: formen.klasse,
         topic: formen.thema,
         learningGoals: formen.ziele,
@@ -58,7 +58,7 @@ try {
     },
     {
       // Thema per Umgebung (18.12.2026): ESCAPE_THEMA, ESCAPE_KLASSE, ESCAPE_ZIELE – Standard exponentielles Wachstum Jg. 10
-      fach: 'geschichte',
+      fach: process.env.ESCAPE_FACH ?? 'geschichte',
       thema: process.env.ESCAPE_THEMA ?? 'Exponentielles Wachstum',
       klasse: Number(process.env.ESCAPE_KLASSE ?? 10),
       ziele:
@@ -71,11 +71,42 @@ try {
         ...(process.env.ROLLEN_ANZAHL ? { anzahl: Number(process.env.ROLLEN_ANZAHL) } : {}),
         ...(process.env.ROLLEN_ANLASS ? { anlass: process.env.ROLLEN_ANLASS } : {}),
         ...(process.env.ROLLEN_WUNSCH ? { rollen: process.env.ROLLEN_WUNSCH } : {}),
-        ...(process.env.ROLLEN_BILDER === '0' ? { bilder: false } : {})
+        ...(process.env.ROLLEN_BILDER === '0' ? { bilder: false } : {}),
+        ...(process.env.ROLLEN_ANLASSART ? { anlassArt: process.env.ROLLEN_ANLASSART } : {}),
+        ...(process.env.ROLLEN_DEFORMAT ? { deFormat: process.env.ROLLEN_DEFORMAT } : {}),
+        // Lektüre (18.12.2026): ROLLEN_WERK, ROLLEN_AUTOR, ROLLEN_STELLE, ROLLEN_AUSZUEGE – Recherche und Bestätigung über die Karte
+        ...(process.env.ROLLEN_WERK
+          ? {
+              lektuere: {
+                werk: process.env.ROLLEN_WERK,
+                ...(process.env.ROLLEN_AUTOR ? { autor: process.env.ROLLEN_AUTOR } : {}),
+                ...(process.env.ROLLEN_STELLE ? { stelle: process.env.ROLLEN_STELLE } : {}),
+                ...(process.env.ROLLEN_AUSZUEGE ? { auszuege: process.env.ROLLEN_AUSZUEGE } : {})
+              }
+            }
+          : {})
       }
     }
   )
   await page.waitForTimeout(1200)
+  if (process.env.ROLLEN_WERK) {
+    const r0 = Date.now()
+    await page.locator('[data-lektuere-recherche]').click()
+    await page.locator('[data-lektuere-bestaetigen]').waitFor({ timeout: 600000 })
+    console.log(`Steckbrief nach ${Math.round((Date.now() - r0) / 1000)} s`)
+    const sb = await page.evaluate(() => window.__selftest.worksheetJetzt().meta.rollenspiel.lektuere.steckbrief)
+    writeFileSync(join(out, 'steckbrief.json'), JSON.stringify(sb, null, 2))
+    await page.locator('[data-lektuere-steckbrief]').screenshot({ path: join(out, 'steckbrief.png') }).catch(() => undefined)
+    // Figuren mit zu wenig Angaben entfernt der Läufer (wie eine Lehrkraft es täte) und notiert es
+    for (let k = 0; k < 6 && (await page.locator('[data-duenn="1"]').count()); k++) {
+      const name = await page.locator('[data-duenn="1"]').first().getAttribute('data-lektuere-figur')
+      console.log(`Figur ohne genug Angaben entfernt: ${name}`)
+      await page.locator(`[data-lektuere-figur="${name}"]`).locator('xpath=ancestor::div[contains(@class,"mantine-Textarea-root")]').locator('[data-lektuere-entfernen]').click()
+      await page.waitForTimeout(400)
+    }
+    await page.locator('[data-lektuere-bestaetigen]').click()
+    await page.waitForTimeout(600)
+  }
   const start = Date.now()
   await page.locator('[data-rollenspiel-erstellen]').click()
   console.log('Erstellen gestartet …')

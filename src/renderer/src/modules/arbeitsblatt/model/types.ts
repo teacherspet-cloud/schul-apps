@@ -1291,6 +1291,36 @@ export interface RollenspielSetup {
   quellen?: string
   /** Porträts und Karten von Wikimedia Commons (gemeinfrei/CC, mit Bildnachweis) – Standard an */
   bilder?: boolean
+  /** Englisch (Etappe 3): Anlass Alltag | Konflikt | Lektüre/Unit | Simulation (didactics/rollenspielEnglisch.ts) */
+  anlassArt?: 'alltag' | 'konflikt' | 'lektuere' | 'simulation'
+  /** Deutsch (szenisch zur Lektüre, 18.12.2026): Rollengespräch zu einer Leerstelle | Figurengericht | Talkshow */
+  deFormat?: 'leerstelle' | 'gericht' | 'talkshow'
+  /** Lektüre-Figuren mit Recherche (18.12.2026, abgestimmt): Werk, Handlungsstand, Auszüge, bestätigter Steckbrief */
+  lektuere?: LektuereSetup
+}
+
+/** Lektüre als Grundlage eines Rollenspiels (generation/lektuereRecherche.ts) */
+export interface LektuereSetup {
+  werk: string
+  autor?: string
+  /** Bis zu welcher Stelle die Figuren die Handlung kennen (Kapitel/Szene/Seite); leer = ganze Lektüre */
+  stelle?: string
+  /** Eingefügte Textstellen der Lehrkraft aus ihrer Ausgabe (haben Vorrang vor Netzquellen) */
+  auszuege?: string
+  steckbrief?: LektuereSteckbrief
+  /** Die Lehrkraft hat den Steckbrief gesichtet und bestätigt – erst dann entsteht das Rollenspiel */
+  bestaetigt?: boolean
+}
+
+export interface LektuereSteckbrief {
+  figuren: { name: string; text: string; hinweis?: string }[]
+  /** Handlung bis zur Stelle (Zusammenfassung) */
+  handlung: string
+  quellen: { nr: string; titel: string; url?: string }[]
+  /** Hinweise der Recherche (Widersprüche zwischen Quellen, fehlende Belege) */
+  hinweise: string[]
+  /** Werk|Autor|Stelle|Figuren, für die recherchiert wurde – ändert sich etwas, ist der Steckbrief veraltet */
+  fuer: string
 }
 
 export interface EscapeSetup {

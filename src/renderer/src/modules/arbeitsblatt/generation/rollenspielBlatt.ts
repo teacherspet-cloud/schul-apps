@@ -8,6 +8,8 @@
 import { newId } from '../../vokabeltest/model/random'
 import { arr, enumOf, obj, str } from '../../../shared/aiSchema'
 import { faktenAngaben, ROLLENSPIEL_SCHEMA, rollenspielBloecke, rollenspielRegeln, setupVon, type Pruefung, type RollenAntwort } from '../didactics/rollenspiel'
+import { englischBloecke, englischRegeln, mitLektuere, rollenAussagen, ROLLENSPIEL_EN_SCHEMA, type EnAntwort } from '../didactics/rollenspielEnglisch'
+import { treuePruefen, type TreueErgebnis } from './lektuereRecherche'
 import type { LearnerProfile } from '../didactics/profile'
 import type { TableBlock, Worksheet } from '../model/types'
 import type { AiCall } from './generate'
@@ -114,5 +116,111 @@ export async function faktenPruefen(d: RollenAntwort, ws: Worksheet, profile: Le
           .map((p) => `${p.angabe ?? ''} – ${p.urteil === 'falsch' ? `laut zweiter Prüfung: ${p.richtig || 'anders'}` : 'unsicher'}`)
           .join('; ')}.`
       : `${angaben.length} Angaben (Ämter, Lebensdaten, Zahlen, Ausgang) in einer zweiten, unabhängigen KI-Anfrage bestätigt.`
+  }
+}
+
+/**
+ * Rollenspiel Englisch (Etappe 3, 18.12.2026): eine Anfrage, Mappe vom Programm, was die Prüfung beanstandet
+ * (Rollenzahl, Ziele, Stufen der Redemittel, Deutsch im Spieltext) geht EINMAL zurück an die KI.
+ */
+export async function rollenspielEnglischErzeugen(
+  ws: Worksheet,
+  profile: LearnerProfile,
+  ai: AiCall,
+  melde?: (t: string) => void,
+  wunsch = ''
+): Promise<Worksheet> {
+  const setup = ws.meta.rollenspiel ?? { format: 'dialog' as const }
+  const auftrag = [
+    ws.meta.learningGoals.trim() ? `Lernziele: ${ws.meta.learningGoals.trim()}` : '',
+    ws.meta.priorKnowledge.trim() ? `Vorwissen der Lerngruppe: ${ws.meta.priorKnowledge.trim()}` : '',
+    englischRegeln(ws.meta, setup),
+    wunsch.trim() ? `Änderungswunsch der Lehrkraft (hat Vorrang): ${wunsch.trim()}` : ''
+  ]
+    .filter(Boolean)
+    .join('\n\n')
+  melde?.('Die KI entwirft Situation, Rollenkerne und Redemittel …')
+  let d = await ai<EnAntwort>({ system: systemPrompt(ws.meta, profile), user: auftrag, schemaName: 'rollenspiel_en', schema: ROLLENSPIEL_EN_SCHEMA })
+  let gebaut = englischBloecke(ws.meta, setup, d)
+  if (gebaut.probleme.length) {
+    melde?.('Die App hat Rollen, Redemittel und Sprache geprüft – die KI bessert nach …')
+    const zweite = await ai<EnAntwort>({
+      system: systemPrompt(ws.meta, profile),
+      user: [
+        auftrag,
+        `Deine bisherige Antwort:\n${JSON.stringify(d)}`,
+        `Die App hat diese Probleme gefunden:\n- ${gebaut.probleme.join('\n- ')}`,
+        'Liefere die VOLLSTÄNDIGE Antwort noch einmal, mit diesen Stellen berichtigt. Was schon stimmt, bleibt unverändert.'
+      ].join('\n\n'),
+      schemaName: 'rollenspiel_en',
+      schema: ROLLENSPIEL_EN_SCHEMA
+    }).catch(() => null)
+    if (zweite) {
+      const neu = englischBloecke(ws.meta, setup, zweite)
+      if (neu.probleme.length < gebaut.probleme.length) {
+        d = zweite
+        gebaut = neu
+      }
+    }
+  }
+  // Lektüre: zweite KI-Anfrage prüft jede Aussage gegen den bestätigten Steckbrief; Verstöße gehen EINMAL zurück
+  const lekt = mitLektuere(ws.meta) ? setup.lektuere : undefined
+  let treue: TreueErgebnis | null = null
+  if (lekt?.steckbrief) {
+    melde?.('Eine zweite KI-Anfrage prüft die Figuren gegen den Steckbrief …')
+    treue = await treuePruefen(lekt, rollenAussagen(d), ai).catch(() => null)
+    if (treue?.verstoesse.length) {
+      melde?.('Nicht lektüregetreu – die KI bessert nach …')
+      const dritte = await ai<EnAntwort>({
+        system: systemPrompt(ws.meta, profile),
+        user: [
+          auftrag,
+          `Deine bisherige Antwort:\n${JSON.stringify(d)}`,
+          `Diese Stellen sind NICHT lektüregetreu:\n- ${treue.verstoesse.join('\n- ')}`,
+          'Liefere die VOLLSTÄNDIGE Antwort noch einmal; ändere diese Stellen so, dass sie dem Steckbrief entsprechen und nichts nach der Stelle voraussetzen. Was schon stimmt, bleibt.'
+        ].join('\n\n'),
+        schemaName: 'rollenspiel_en',
+        schema: ROLLENSPIEL_EN_SCHEMA
+      }).catch(() => null)
+      if (dritte) {
+        const neu = englischBloecke(ws.meta, setup, dritte)
+        const neuTreue = await treuePruefen(lekt, rollenAussagen(dritte), ai).catch(() => null)
+        if (neuTreue && neuTreue.verstoesse.length < treue.verstoesse.length && neu.probleme.length <= gebaut.probleme.length) {
+          d = dritte
+          gebaut = neu
+          treue = neuTreue
+        }
+      }
+    }
+    const bericht = gebaut.bloecke.find((b): b is TableBlock => b.type === 'table' && b.title === 'Prüfbericht für die Lehrkraft')
+    if (bericht)
+      bericht.rows.push(
+        treue
+          ? [
+              'Lektüretreue (zweite Prüfung)',
+              treue.verstoesse.length ? 'bitte prüfen' : 'in Ordnung',
+              `${Object.entries(treue.zaehlung)
+                .map(
+                  ([k, v]) =>
+                    `${v} ${
+                      {
+                        belegt: 'belegt',
+                        erschlossen: 'erschlossen',
+                        erfunden_passend: 'passend erfunden',
+                        widerspricht: 'widersprechen',
+                        spaeter: 'greifen vor'
+                      }[k] ?? k
+                    }`
+                )
+                .join(', ')}.${treue.verstoesse.length ? ` ${treue.verstoesse.join(' ')}` : ''}`
+            ]
+          : ['Lektüretreue (zweite Prüfung)', 'bitte prüfen', 'Die zweite Prüfung kam nicht zustande – Rollenkarten bitte mit dem Steckbrief abgleichen.']
+      )
+  }
+  const rest = gebaut.probleme.length ? ` Offen nach der Prüfung: ${gebaut.probleme.join(' ')}` : ''
+  return {
+    ...ws,
+    meta: { ...ws.meta, title: ws.meta.title || gebaut.titel, teacherNote: `${(d.teacherNote ?? '').trim()}${rest}`.trim() || ws.meta.teacherNote },
+    sheets: [{ id: newId(), label: 'Rollenspiel', blocks: gebaut.bloecke }]
   }
 }

@@ -1,6 +1,7 @@
 import { Paper, SegmentedControl, Select, Stack, Switch, Text, Textarea, TextInput } from '@mantine/core'
 import { formatInfo, ROLLEN_FORMATE, setupVon } from '../didactics/rollenspiel'
 import { isSensitiveForRolePlay } from '../didactics/rolePlay'
+import RollenspielKarteEnglisch from './RollenspielKarteEnglisch'
 import type { RollenFormat, RollenspielSetup, WorksheetMeta } from '../model/types'
 
 /**
@@ -15,8 +16,10 @@ export default function RollenspielKarte({
 }: {
   setup: RollenspielSetup
   onChange: (s: RollenspielSetup) => void
-  thema: Pick<WorksheetMeta, 'topic' | 'learningGoals'>
+  thema: Pick<WorksheetMeta, 'topic' | 'learningGoals'> & Partial<Pick<WorksheetMeta, 'subjectId'>>
 }): React.JSX.Element {
+  if (thema.subjectId === 'englisch' || thema.subjectId === 'deutsch')
+    return <RollenspielKarteEnglisch setup={setup} onChange={onChange} fach={thema.subjectId} />
   const r = setupVon({ rollenspiel: setup })
   const f = formatInfo(r.format)
   const set = (p: Partial<RollenspielSetup>): void => onChange({ ...setup, ...p })

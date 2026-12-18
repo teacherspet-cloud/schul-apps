@@ -3,7 +3,7 @@ import { istDiktatBlatt } from '../didactics/diktat'
 import { diktatBlattErzeugen } from './diktatBlatt'
 import { istEscapeBlatt } from '../didactics/escape'
 import { istRollenspielBlatt } from '../didactics/rollenspiel'
-import { rollenspielBlattErzeugen } from './rollenspielBlatt'
+import { rollenspielBlattErzeugen, rollenspielEnglischErzeugen } from './rollenspielBlatt'
 import { escapeBlattErzeugen } from './escapeBlatt'
 import { LUECKEN_PRUEFUNG_DE } from '@shared/luecken'
 import { sehverstehenMitVideo } from '../didactics/sehtext'
@@ -1035,7 +1035,10 @@ export async function generateWorksheet(ws: Worksheet, profile: LearnerProfile, 
   // Escape Room (17.12.2026): eigener Weg – Kette, Codes und Lücken setzt die App und rechnet sie nach (generation/escapeBlatt.ts)
   if (istEscapeBlatt(meta)) return escapeBlattErzeugen(ws, profile, opts.ai, (m) => opts.onProgress?.(m, 0, 1))
   // Rollenspiel (18.12.2026): eigener Weg – Ablauf, Bögen und Prüfbericht setzt die App (generation/rollenspielBlatt.ts)
-  if (istRollenspielBlatt(meta)) return rollenspielBlattErzeugen(ws, profile, opts.ai, (m) => opts.onProgress?.(m, 0, 1))
+  if (istRollenspielBlatt(meta))
+    return meta.subjectId === 'englisch' || meta.subjectId === 'deutsch'
+      ? rollenspielEnglischErzeugen(ws, profile, opts.ai, (m) => opts.onProgress?.(m, 0, 1))
+      : rollenspielBlattErzeugen(ws, profile, opts.ai, (m) => opts.onProgress?.(m, 0, 1))
   const levels: (Stars | null)[] =
     meta.differentiation.levels > 1 && meta.differentiation.mode === 'separate' ? ([1, 2, 3] as Stars[]).slice(0, meta.differentiation.levels) : [null]
   /*
