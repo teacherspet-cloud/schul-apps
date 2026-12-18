@@ -190,6 +190,8 @@ export default function EscapeKarte({
                 ? 'z. B. nach Schließung im Stadtmuseum eingeschlossen'
                 : fach === 'englisch'
                 ? 'z. B. locked in a London museum after closing time'
+                : fach === 'chemie'
+                ? 'z. B. im Schullabor eingeschlossen, die Tür öffnet nur der Laborcode'
                 : 'z. B. eingeschlossen im Labor, ein Virus breitet sich aus'
             }
             value={setup.geschichte}

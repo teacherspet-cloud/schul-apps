@@ -160,3 +160,28 @@ export function schablonenZeichnung(
   })
   return { svg: svgWrap(widthMm + 0.2, widthMm + 0.2, teile.join('')), widthMm: widthMm + 0.2, heightMm: widthMm + 0.2 }
 }
+
+/**
+ * Die neun GHS-Piktogramme mit den Nummern des Rätsels (Chemie, 18.12.2026): fünf in der ersten, vier in der zweiten
+ * Reihe; die Zeichnungen sind als data:-URL eingebettet (gemeinfreie Originale von Wikimedia Commons).
+ */
+export function piktogrammZeichnung(tafeln: { ghs: string; nr: string }[], bildVon: (ghs: string) => string | undefined): EscapeZeichnung {
+  const zelle = 28
+  const bild = 23
+  const hoehe = bild + 8
+  const proReihe = 5
+  const widthMm = zelle * Math.min(proReihe, tafeln.length)
+  const heightMm = hoehe * Math.ceil(tafeln.length / proReihe)
+  const teile = tafeln.map((t, i) => {
+    const r = Math.floor(i / proReihe)
+    const inReihe = Math.min(proReihe, tafeln.length - r * proReihe)
+    const x0 = (widthMm - inReihe * zelle) / 2 + (i % proReihe) * zelle
+    const y0 = r * hoehe
+    const href = bildVon(t.ghs) ?? ''
+    return [
+      `<image x="${round(x0 + (zelle - bild) / 2)}" y="${round(y0)}" width="${bild}" height="${bild}" href="${href}"/>`,
+      text(x0 + zelle / 2, y0 + bild + 5.5, `Nr. ${t.nr}`, { size: 4.2, bold: true })
+    ].join('')
+  })
+  return { svg: svgWrap(widthMm, heightMm, teile.join('')), widthMm, heightMm }
+}

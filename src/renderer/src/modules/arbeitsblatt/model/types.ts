@@ -1136,6 +1136,11 @@ export type EscapeForm =
   | 'textfehler'
   | 'textlabyrinth'
   | 'zeitstrahl'
+  // Chemie (18.12.2026, didactics/escapeChemie.ts): vom Programm nachgeprüft (Atombilanz, Elementtabelle, Atommassen)
+  | 'gleichung'
+  | 'element'
+  | 'molmasse'
+  | 'ghs'
 
 /** Schwierigkeit (Umbau 17.12.2026, fünf Stufen abgestimmt): 1 Grundlagen · 2 Anwendung · 3 Vernetzung · 4 Transfer · 5 Problemlösen */
 export type EscapeStufe = 1 | 2 | 3 | 4 | 5
@@ -1167,6 +1172,8 @@ export interface EscapeFenster {
  */
 export type EscapeMaterial =
   | { art: 'domino'; karten: { links: string; rechts: string; buchstabe: string }[]; kette: number[] }
+  /** Chemie: die neun GHS-Piktogramme mit den Nummern dieses Rätsels (shared/chemie/ghs.ts) */
+  | { art: 'piktogramme'; tafeln: { ghs: string; nr: string }[] }
   | {
       art: 'trio'
       fenster: EscapeFenster

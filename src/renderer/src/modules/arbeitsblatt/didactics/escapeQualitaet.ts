@@ -514,7 +514,12 @@ const FORM_MINUTEN: Record<EscapeForm, number> = {
   zuordnung: 10,
   textfehler: 9,
   textlabyrinth: 12,
-  zeitstrahl: 8
+  zeitstrahl: 8,
+  // Chemie (18.12.2026): mit Periodensystem nachschlagen bzw. rechnen
+  gleichung: 10,
+  element: 8,
+  molmasse: 10,
+  ghs: 6
 }
 const STUFEN_FAKTOR: Record<EscapeStufe, number> = { 1: 0.8, 2: 0.9, 3: 1, 4: 1.15, 5: 1.3 }
 /** Geschätzte Bearbeitungszeit (ohne Einstieg und Besprechung) */

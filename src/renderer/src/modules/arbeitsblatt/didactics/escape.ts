@@ -66,7 +66,9 @@ import {
   baueZuordnung,
   escapeFachVon,
   verteiltGeschichte,
+  CHEMIE_ESCAPE_SCHEMA,
   FACH_ESCAPE_SCHEMA,
+  FACH_NAME,
   FACH_FORMEN,
   fachBericht,
   fachRegeln,
@@ -75,6 +77,7 @@ import {
   STANDARD_FACH,
   type FachRaetselAntwort
 } from './escapeFach'
+import { baueElement, baueGhs, baueGleichung, baueMolmasse, chemieAufgaben, verteiltChemieVorbereiten } from './escapeChemie'
 
 export { termWert }
 
@@ -156,11 +159,25 @@ export const ESCAPE_FORMEN: { value: EscapeForm; label: string; beschreibung: st
   { value: 'zuordnung', label: 'Domino (Zuordnung)', beschreibung: 'Paare als Dominokette; die Buchstaben ergeben ein Lösungswort.', code: 'wort' },
   { value: 'textfehler', label: 'Fehlersuche im Text', beschreibung: 'Text mit drei Fehlern; die Zeilennummern ergeben den Code.', code: 'zahl' },
   { value: 'textlabyrinth', label: 'Labyrinth am Text', beschreibung: 'Aussagen am Text prüfen; die Türen ergeben den Code.', code: 'zahl' },
-  { value: 'zeitstrahl', label: 'Zeitstrahl', beschreibung: 'Ereignisse chronologisch ordnen; die Buchstaben ergeben ein Lösungswort.', code: 'wort' }
+  { value: 'zeitstrahl', label: 'Zeitstrahl', beschreibung: 'Ereignisse chronologisch ordnen; die Buchstaben ergeben ein Lösungswort.', code: 'wort' },
+  // Chemie (18.12.2026) – escapeChemie.ts
+  {
+    value: 'gleichung',
+    label: 'Gleichungen ausgleichen',
+    beschreibung: 'Reaktionsgleichungen ausgleichen; markierte Koeffizienten ergeben den Code.',
+    code: 'zahl'
+  },
+  { value: 'element', label: 'Element-Steckbriefe', beschreibung: 'Elemente im Periodensystem finden; die Ordnungszahlen ergeben den Code.', code: 'zahl' },
+  { value: 'molmasse', label: 'Molare Masse', beschreibung: 'Molare Masse, Stoffmenge, Masse berechnen; die Ergebnisse ergeben den Code.', code: 'zahl' },
+  { value: 'ghs', label: 'Gefahrenpiktogramme', beschreibung: 'Gefahren den GHS-Piktogrammen zuordnen; die Nummern ergeben den Code.', code: 'zahl' }
 ]
 
 /** Formen, die es nur in Englisch/Geschichte gibt (in Mathematik nicht wählbar) */
-const NUR_FACH: EscapeForm[] = ['grammatik', 'zuordnung', 'textfehler', 'textlabyrinth', 'zeitstrahl']
+const NUR_FACH: EscapeForm[] = ['grammatik', 'zuordnung', 'textfehler', 'textlabyrinth', 'zeitstrahl', 'gleichung', 'element', 'molmasse', 'ghs']
+
+/** Molare Masse nur bei Themen mit Stoffmenge/Stöchiometrie (abgestimmt: „nur bei passenden Themen") */
+const istMolThema = (t: string): boolean =>
+  /stoffmenge|\bmol\b|molar|stöchiometr|quantitativ|teilchenzahl|avogadro|massenverh|mengenverh|reaktionsgleichung.*(rechn|masse)/i.test(t)
 
 export const STANDARD_ESCAPE: EscapeSetup = { formen: ['tabelle', 'fehler', 'sortieren', 'luecken'], geschichte: '', gruppe: '2–4', stufe: 3, bild: true }
 
@@ -186,8 +203,13 @@ const themaVon = (meta?: Pick<WorksheetMeta, 'topic' | 'learningGoals'>): string
  */
 export function escapeFormPasst(form: EscapeForm, meta?: Pick<WorksheetMeta, 'topic' | 'learningGoals'> & { subjectId?: string }): string | null {
   const fach = escapeFachVon(meta?.subjectId)
-  if (fach) return FACH_FORMEN[fach].includes(form) ? null : `Diese Form gibt es in ${fach === 'englisch' ? 'Englisch' : 'Geschichte'} nicht.`
-  if (NUR_FACH.includes(form)) return 'Diese Form gibt es nur in Englisch und Geschichte.'
+  if (fach) {
+    if (!FACH_FORMEN[fach].includes(form)) return `Diese Form gibt es in ${FACH_NAME[fach]} nicht.`
+    if (form === 'molmasse' && meta && s(meta.topic) && !istMolThema(themaVon(meta)))
+      return 'Molare Masse passt nur zu Themen mit Stoffmenge bzw. Stöchiometrie (Rechnen mit mol).'
+    return null
+  }
+  if (NUR_FACH.includes(form)) return 'Diese Form gibt es nur in Englisch, Geschichte und Chemie.'
   if (!meta || !s(meta.topic)) return null
   if (form === 'trio' && !istFunktionsThema(themaVon(meta))) return 'Graph – Term – Situation passt nur zu Themen mit Funktionen oder Zuordnungen (Graphen).'
   return null
@@ -302,7 +324,11 @@ const RECHNER =
 
 /** Antwortschema der KI je Fach */
 export const escapeSchema = (meta: Pick<WorksheetMeta, 'subjectId'>): typeof ESCAPE_SCHEMA =>
-  (escapeFachVon(meta.subjectId) ? FACH_ESCAPE_SCHEMA : ESCAPE_SCHEMA) as typeof ESCAPE_SCHEMA
+  (escapeFachVon(meta.subjectId) === 'chemie'
+    ? CHEMIE_ESCAPE_SCHEMA
+    : escapeFachVon(meta.subjectId)
+    ? FACH_ESCAPE_SCHEMA
+    : ESCAPE_SCHEMA) as unknown as typeof ESCAPE_SCHEMA
 
 export function escapeRegeln(meta: WorksheetMeta, setup: EscapeSetup, formen: EscapeForm[]): string {
   const fach = escapeFachVon(meta.subjectId)
@@ -840,15 +866,21 @@ export function escapeBloecke(
       verteilt: () =>
         fach === 'geschichte'
           ? verteiltGeschichte(baueVerteilt(r, nr, Boolean(setup.einzel)), r as FachRaetselAntwort, nr)
+          : fach === 'chemie'
+          ? chemieVerteilt(r, nr, Boolean(setup.einzel))
           : baueVerteilt(r, nr, Boolean(setup.einzel)),
       labyrinth: () => baueLabyrinth(r, nr, rng),
-      kreuzzahl: () => baueKreuzzahl(r, nr, rng),
-      lochschablone: () => baueLochschablone(r, nr, rng),
+      kreuzzahl: () => (fach === 'chemie' ? chemieKreuzzahl(r, nr, rng) : baueKreuzzahl(r, nr, rng)),
+      lochschablone: () => (fach === 'chemie' ? chemieLochschablone(r, nr, rng) : baueLochschablone(r, nr, rng)),
       grammatik: () => baueGrammatik(r as FachRaetselAntwort, nr, rng, en),
       zuordnung: () => baueZuordnung(r as FachRaetselAntwort, nr, rng, en),
       textfehler: () => baueTextfehler(r as FachRaetselAntwort, nr, en, fach ?? 'englisch'),
       textlabyrinth: () => baueTextlabyrinth(r as FachRaetselAntwort, nr, rng, en, fach ?? 'englisch'),
-      zeitstrahl: () => baueZeitstrahl(r as FachRaetselAntwort, nr, rng)
+      zeitstrahl: () => baueZeitstrahl(r as FachRaetselAntwort, nr, rng),
+      gleichung: () => baueGleichung(r as FachRaetselAntwort, nr, rng),
+      element: () => baueElement(r as FachRaetselAntwort, nr),
+      molmasse: () => baueMolmasse(r as FachRaetselAntwort, nr),
+      ghs: () => baueGhs(r as FachRaetselAntwort, nr, rng)
     }
     const g0 = bauer[form]()
     // Einzelarbeit: feste Anweisungen der App mit „du" (die Texte der KI kommen schon so)
@@ -857,7 +889,8 @@ export function escapeBloecke(
         ? { ...g0, schritte: g0.schritte.map(alsDu), bloecke: g0.bloecke.map((b) => (b.type === 'task' ? { ...b, instruction: alsDu(b.instruction) } : b)) }
         : g0
     probleme.push(...g.probleme)
-    const items = rechenItems(form, r, nr, (g0 as Gebaut & { genutzt?: number[] }).genutzt)
+    // Chemie: Rechnungen prüft die App mit dem Periodensystem (escapeChemie.ts), nicht mit den Mathe-Regeln
+    const items = fach === 'chemie' ? [] : rechenItems(form, r, nr, (g0 as Gebaut & { genutzt?: number[] }).genutzt)
     gebaut.push({ nr, form, r, g, items, liefert: liefertVon(form, r, items) })
   })
   // ---- Rechenaufgaben zentral prüfen: Zahlen im Text, Art (aus den sichtbaren Zahlen), Bezüge
@@ -1262,3 +1295,45 @@ export const ESCAPE_ABLAUF = [
   'Hilfekarten: Auf Nachfrage der Reihe nach – Tipp 1 (worauf achten), Tipp 2 (konkreter Hinweis), Tipp 3 (Teil des Lösungswegs).',
   'Abschluss: Der Code des letzten Rätsels öffnet das Zahlenschloss (oder wird der Lehrkraft genannt). Danach kurz besprechen, welche Fehler die Ablenker zeigen.'
 ]
+
+// ---------- Chemie: Kreuzzahl, Lochschablone, Verteiltes Wissen mit Chemie-Rechnungen (Ergänzung 18.12.2026) ----------
+
+/** Lösungszeilen „180 = 180" (die Bauer sehen nur die Zahl) wieder mit der Chemie-Rechnung zeigen */
+function chemieWege(g: Gebaut, wege: Map<string, string>): Gebaut {
+  const ersetze = (t: string): string =>
+    t.replace(/(^|\n|: |\. )([\d.]+) = \2\b/g, (m, vor: string, z: string) =>
+      wege.has(z.replace(/\./g, '')) ? `${vor}${wege.get(z.replace(/\./g, ''))} = ${z}` : m
+    )
+  return {
+    ...g,
+    bloecke: g.bloecke.map((b) => (b.type === 'task' ? { ...b, solution: ersetze(b.solution) } : b)),
+    herleitung: ersetze(g.herleitung)
+  }
+}
+
+function chemieKreuzzahl(r: EscapeRaetselAntwort, nr: number, rng: Rng): Gebaut {
+  const marke = `Rätsel ${nr} (Kreuzzahl)`
+  const v = chemieAufgaben((r as NeuAntwort).kreuzaufgaben, marke)
+  const g = baueKreuzzahl({ ...r, kreuzaufgaben: v.aufgaben } as EscapeRaetselAntwort & NeuAntwort, nr, rng)
+  // Ungültige Aufgaben fallen heraus; nur wenn das Gitter dann nicht zustande kommt, sind sie der Grund
+  return chemieWege(g.code ? g : { ...g, probleme: [...v.probleme, ...g.probleme] }, v.wege)
+}
+
+function chemieLochschablone(r: EscapeRaetselAntwort, nr: number, rng: Rng): Gebaut {
+  const marke = `Rätsel ${nr} (Lochschablone)`
+  const v = chemieAufgaben(r.kurzaufgaben, marke)
+  if (v.probleme.length) return { bloecke: [], code: '', herleitung: '', schritte: [], probleme: v.probleme }
+  return chemieWege(baueLochschablone({ ...r, kurzaufgaben: v.aufgaben }, nr, rng), v.wege)
+}
+
+function chemieVerteilt(r: EscapeRaetselAntwort, nr: number, einzel: boolean): Gebaut {
+  const marke = `Rätsel ${nr} (Verteiltes Wissen)`
+  const v = verteiltChemieVorbereiten(r as { infokarten?: string[]; rechnung?: string }, marke)
+  if (!v.rechnung) return { bloecke: [], code: '', herleitung: '', schritte: [], probleme: v.probleme }
+  // art „anfang" schaltet die Prüfung „Zahl steht auf keiner Karte" der Mathematik ab – sie sähe nur das Ergebnis;
+  // Chemie prüft Zahlen und Stoffe der Rechnung oben selbst (verteiltChemieVorbereiten)
+  const g = baueVerteilt({ ...r, rechnung: v.rechnung, art: 'anfang' }, nr, einzel)
+  const probleme = [...g.probleme, ...v.probleme]
+  if (probleme.length) return { bloecke: [], code: '', herleitung: '', schritte: [], probleme }
+  return chemieWege({ ...g, probleme }, new Map([[v.rechnung, v.weg]]))
+}

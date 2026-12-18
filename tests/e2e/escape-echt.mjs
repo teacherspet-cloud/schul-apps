@@ -40,9 +40,9 @@ try {
       ws.meta = {
         ...ws.meta,
         title: '',
-        // Fach per Umgebung (18.12.2026): ESCAPE_FACH=englisch|geschichte, sonst Mathematik
+        // Fach per Umgebung (18.12.2026): ESCAPE_FACH=englisch|geschichte|chemie, sonst Mathematik
         subjectId: formen.fach,
-        subjectLabel: { mathematik: 'Mathematik', englisch: 'Englisch', geschichte: 'Geschichte' }[formen.fach] ?? formen.fach,
+        subjectLabel: { mathematik: 'Mathematik', englisch: 'Englisch', geschichte: 'Geschichte', chemie: 'Chemie' }[formen.fach] ?? formen.fach,
         grade: formen.klasse,
         topic: formen.thema,
         learningGoals: formen.ziele,

@@ -58,7 +58,7 @@ export function escapeFreigabeDaten(sheet: Sheet, subjectId?: string): EscapeFre
     if (b.type === 'scaffold' && b.variant === 'hilfekarten') raetsel[aktuell].tipps.push(...b.items.map((x) => plainText(x).trim()).filter(Boolean))
   }
   // Fach und Sprache für die Hinweise am Schloss (Englisch/Geschichte, 18.12.2026)
-  const fach = subjectId === 'englisch' || subjectId === 'geschichte' ? subjectId : undefined
+  const fach = subjectId === 'englisch' || subjectId === 'geschichte' || subjectId === 'chemie' ? subjectId : undefined
   return { raetsel, ...(glieder[0]?.einzel ? { einzel: true } : {}), ...(fach ? { fach } : {}), ...(fach === 'englisch' && glieder[0]?.en ? { en: true } : {}) }
 }
 

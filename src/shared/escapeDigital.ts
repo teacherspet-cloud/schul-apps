@@ -20,7 +20,7 @@ export interface EscapeFreigabe {
   /** Gruppen arbeiten live zusammen (Etappe 6): gemeinsamer Stand, Teile je Person, alle öffnen gemeinsam */
   gruppen?: boolean
   /** Fach (18.12.2026): Englisch/Geschichte – Rolle der KI beim Hinweis am Schloss */
-  fach?: 'englisch' | 'geschichte'
+  fach?: 'englisch' | 'geschichte' | 'chemie'
   /** Englisch ab Jg. 7: Hinweise am Schloss auf Englisch */
   en?: boolean
 }
@@ -179,7 +179,7 @@ export function escapeFreigabeAus(roh: unknown): EscapeFreigabe | null {
   })
   if (!raetsel.every((x) => x.code)) return null
   const einzel = r0(roh).einzel === true
-  const fach = r0(roh).fach === 'englisch' || r0(roh).fach === 'geschichte' ? (r0(roh).fach as 'englisch' | 'geschichte') : undefined
+  const fach = ['englisch', 'geschichte', 'chemie'].includes(String(r0(roh).fach)) ? (r0(roh).fach as 'englisch' | 'geschichte' | 'chemie') : undefined
   return {
     raetsel,
     ...(einzel ? { einzel: true } : {}),
@@ -297,7 +297,8 @@ export const HINWEIS_CODEBILDUNG_DU =
 export const HINWEIS_CODEBILDUNG_EN =
   'Your answers in the tasks are right. Read the steps of the puzzle again carefully: how do your answers make the code – which numbers or letters, in which order?'
 /** Rolle der KI je Fach */
-const ROLLE = (fach?: string): string => (fach === 'englisch' ? 'Englischlehrkraft' : fach === 'geschichte' ? 'Geschichtslehrkraft' : 'Mathematiklehrkraft')
+const ROLLE = (fach?: string): string =>
+  fach === 'englisch' ? 'Englischlehrkraft' : fach === 'geschichte' ? 'Geschichtslehrkraft' : fach === 'chemie' ? 'Chemielehrkraft' : 'Mathematiklehrkraft'
 
 /**
  * KI-Anfrage für einen Hinweis (Etappe 4): Das PROGRAMM hat geprüft, welche Einträge falsch sind; die KI sagt nur, WO die
@@ -347,6 +348,8 @@ export function escapeHinweisAnfrage(x: {
           ? 'welches Signalwort, welche Regel, welche Textstelle'
           : x.fach === 'geschichte'
           ? 'welche Stelle der Quelle, welcher Zusammenhang, welche Zeitangabe'
+          : x.fach === 'chemie'
+          ? 'welche Atomsorte zählen, wo im Periodensystem nachsehen, welches Gefahrenmerkmal, welche Größe'
           : 'welche Rechenregel, welcher Wert, welcher Schritt'
       }), der zeigt, WIE man ihn findet.`,
       x.en ? '- Schreibe den Hinweis auf ENGLISCH, einfach und kurz (die Klasse arbeitet einsprachig).' : '',

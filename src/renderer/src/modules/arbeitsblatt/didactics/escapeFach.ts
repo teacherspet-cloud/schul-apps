@@ -22,21 +22,28 @@ import type { EscapeBericht, EscapeForm, EscapeMaterial, EscapeSetup, EscapeStuf
 import { aufgabe, s, type Gebaut } from './escapeBasis'
 import { labyrinthGraph, labyrinthWege } from './escapeNeu'
 import { rechne } from './escapeRechnen'
+import { CHEMIE_FORM_REGELN, CHEMIE_RECHNER, CHEMIE_REGEL, CHEMIE_SCHEMA_FELDER, type ChemieRaetselAntwort } from './escapeChemie'
 import { newId } from '../../vokabeltest/model/random'
 
-export type EscapeFach = 'englisch' | 'geschichte'
+export type EscapeFach = 'englisch' | 'geschichte' | 'chemie'
 
-export const escapeFachVon = (subjectId: string | undefined): EscapeFach | null => (subjectId === 'englisch' || subjectId === 'geschichte' ? subjectId : null)
+export const escapeFachVon = (subjectId: string | undefined): EscapeFach | null =>
+  subjectId === 'englisch' || subjectId === 'geschichte' || subjectId === 'chemie' ? subjectId : null
+
+export const FACH_NAME: Record<EscapeFach, string> = { englisch: 'Englisch', geschichte: 'Geschichte', chemie: 'Chemie' }
 
 /** Formen je Fach (abgestimmt: je vier) */
 export const FACH_FORMEN: Record<EscapeFach, EscapeForm[]> = {
   englisch: ['grammatik', 'zuordnung', 'textfehler', 'textlabyrinth'],
-  geschichte: ['zeitstrahl', 'textlabyrinth', 'textfehler', 'verteilt']
+  geschichte: ['zeitstrahl', 'textlabyrinth', 'textfehler', 'verteilt'],
+  // Chemie (18.12.2026): vier eigene Formen + die passenden aus Englisch/Geschichte
+  chemie: ['element', 'gleichung', 'molmasse', 'ghs', 'zuordnung', 'textfehler', 'textlabyrinth', 'kreuzzahl', 'lochschablone', 'verteilt']
 }
 
 export const STANDARD_FACH: Record<EscapeFach, EscapeForm[]> = {
   englisch: ['zuordnung', 'grammatik', 'textlabyrinth', 'textfehler'],
-  geschichte: ['zeitstrahl', 'textlabyrinth', 'verteilt', 'textfehler']
+  geschichte: ['zeitstrahl', 'textlabyrinth', 'verteilt', 'textfehler'],
+  chemie: ['ghs', 'element', 'zuordnung', 'gleichung']
 }
 
 /** Beschreibung je Fach (die Mathe-Formen stehen in escape.ts) */
@@ -67,6 +74,36 @@ export const FACH_FORM_INFO: Record<EscapeFach, Partial<Record<EscapeForm, { lab
       label: 'Verteilte Quellen',
       beschreibung: 'Jede Person hat eine andere Quelle oder Perspektive; die Jahreszahl als Antwort ergibt sich nur durch Austausch.'
     }
+  },
+  chemie: {
+    element: { label: 'Element-Steckbriefe', beschreibung: '„Wer bin ich?" – Elemente im Periodensystem finden; die Ordnungszahlen ergeben den Code.' },
+    gleichung: {
+      label: 'Gleichungen ausgleichen',
+      beschreibung: 'Reaktionsgleichungen ausgleichen; die Zahlen vor den fett gedruckten Stoffen ergeben den Code.'
+    },
+    molmasse: { label: 'Molare Masse', beschreibung: 'Molare Masse, Stoffmenge oder Masse berechnen (ab Stöchiometrie); die Ergebnisse ergeben den Code.' },
+    ghs: { label: 'Gefahrenpiktogramme', beschreibung: 'Gefahren den neun GHS-Piktogrammen zuordnen; die Nummern der Piktogramme ergeben den Code.' },
+    zuordnung: {
+      label: 'Domino',
+      beschreibung: 'Nachweis ↔ Beobachtung, Stoff ↔ Formel, Begriff ↔ Erklärung als Dominokette; die Buchstaben ergeben ein Lösungswort.'
+    },
+    textfehler: {
+      label: 'Fehler im Versuchsprotokoll',
+      beschreibung: 'Protokoll oder Sachtext mit drei fachlichen Fehlern; die Zeilennummern ergeben den Code.'
+    },
+    textlabyrinth: { label: 'Labyrinth am Sachtext', beschreibung: 'Aussagen am Sachtext prüfen (wahr/falsch); die Türen ergeben den Code.' },
+    kreuzzahl: {
+      label: 'Kreuzzahlrätsel',
+      beschreibung: 'Teilchenmassen, Ordnungszahlen, Atomanzahlen ins Gitter; die Kreuzungen kontrollieren, markierte Felder ergeben den Code.'
+    },
+    lochschablone: {
+      label: 'Lochschablone',
+      beschreibung: 'Chemie-Ergebnisse ausschneiden und aufs Buchstabenfeld legen – typische Denkfehler führen auf falsche Felder.'
+    },
+    verteilt: {
+      label: 'Verteiltes Wissen',
+      beschreibung: 'Jede Person hat eine Infokarte (Messwert, Formel, Steckbrief); nur zusammen ergibt sich die Antwort.'
+    }
   }
 }
 
@@ -90,6 +127,31 @@ export const FACH_STUFEN: Record<EscapeFach, { wert: EscapeStufe; name: string; 
       wert: 5,
       name: 'Urteil',
       prompt: 'STUFE 5 – URTEIL: Sach- und Werturteile unterscheiden, Deutungen an Belegen prüfen, Anachronismen und Einseitigkeit erkennen (AFB III).'
+    }
+  ],
+  chemie: [
+    { wert: 1, name: 'Fachwissen', prompt: 'STUFE 1 – FACHWISSEN: Fachbegriffe, Stoffe, Symbole und Sicherheitsregeln wiedergeben und zuordnen (AFB I).' },
+    {
+      wert: 2,
+      name: 'Stoff- und Teilchenebene',
+      prompt:
+        'STUFE 2 – STOFF- UND TEILCHENEBENE: Beobachtungen (Stoffebene) mit dem Teilchenmodell bzw. Atombau deuten und beide Ebenen auseinanderhalten (AFB I–II).'
+    },
+    {
+      wert: 3,
+      name: 'Formelsprache',
+      prompt: 'STUFE 3 – FORMELSPRACHE: Formeln und Reaktionsgleichungen lesen, aufstellen und ausgleichen, das Periodensystem als Werkzeug nutzen (AFB II).'
+    },
+    {
+      wert: 4,
+      name: 'Rechnen und Erkenntnisgewinnung',
+      prompt:
+        'STUFE 4 – RECHNEN UND ERKENNTNISGEWINNUNG: mit Größen rechnen (molare Masse, Stoffmenge), Versuche planen und auswerten, Beobachtung und Deutung trennen (AFB II–III).'
+    },
+    {
+      wert: 5,
+      name: 'Bewerten',
+      prompt: 'STUFE 5 – BEWERTEN: Alltag, Sicherheit und Umwelt chemisch begründet beurteilen, Fehlvorstellungen erkennen und widerlegen (AFB III).'
     }
   ],
   englisch: [
@@ -130,6 +192,7 @@ const zufall = (liste: string[], n = 6): string[] =>
     .map((x) => x[1])
 
 function formRegelnFach(fach: EscapeFach, en: boolean): Partial<Record<EscapeForm, string>> {
+  if (fach === 'chemie') return CHEMIE_FORM_REGELN
   const sprache = fach === 'englisch' ? 'auf Englisch' : 'auf Deutsch'
   return {
     grammatik:
@@ -159,7 +222,7 @@ export function fachRegeln(meta: WorksheetMeta, setup: EscapeSetup, formen: Esca
   const regeln = formRegelnFach(fach, en)
   const anrede = du ? '„du"' : '„ihr"'
   return [
-    `Erstelle einen ESCAPE ROOM (Breakout) für das Fach ${fach === 'englisch' ? 'Englisch' : 'Geschichte'}${du ? ' für EINZELARBEIT' : ' für Gruppenarbeit'}: ${
+    `Erstelle einen ESCAPE ROOM (Breakout) für das Fach ${FACH_NAME[fach]}${du ? ' für EINZELARBEIT' : ' für Gruppenarbeit'}: ${
       du ? 'Eine Person ist' : 'Die Gruppe ist'
     } in einer Geschichte eingeschlossen und kommt nur frei, wenn ${
       du ? 'sie' : 'sie'
@@ -174,6 +237,8 @@ export function fachRegeln(meta: WorksheetMeta, setup: EscapeSetup, formen: Esca
             ? 'Auch titel, einleitung, die Geschichte und tipp1–tipp3 auf ENGLISCH (einfach formuliert, Niveau der Klasse).'
             : 'titel, einleitung, die Geschichte und tipp1–tipp3 auf DEUTSCH (Klasse 5/6).'
         } Sprich ${du ? 'die Person' : 'die Gruppe'} mit ${en ? (du ? '„you"' : '„you"') : anrede} an.`
+      : fach === 'chemie'
+      ? `SPRACHE: Deutsch, ${anrede}-Ansprache. ${CHEMIE_REGEL}`
       : `SPRACHE: Deutsch, ${anrede}-Ansprache. GESCHICHTSDIDAKTIK: Nur gesichertes Wissen; erfinde keine Fakten, Zahlen oder Zitate. Quellen, die du selbst verfasst, sind „nachempfunden" und so gekennzeichnet. Keine verharmlosende oder spielerische Darstellung von Verbrechen, Krieg oder Verfolgung; die Rahmenhandlung spielt in der Gegenwart (z. B. Museum, Archiv, Ausstellung), nicht als Zeitreise in Gewaltsituationen.`,
     fach === 'geschichte' && s(setup.quellen)
       ? `QUELLEN DER LEHRKRAFT (haben Vorrang – baue Labyrinth, Fehlersuche und Infokarten möglichst daraus; Wortlaut nicht verändern, art „echt" mit der angegebenen Herkunft):\n${s(
@@ -189,8 +254,11 @@ export function fachRegeln(meta: WorksheetMeta, setup: EscapeSetup, formen: Esca
       suche ? ', OHNE Nummer' : ''
     }), einleitung (1–2 Sätze Übergang in der Geschichte), afb und DREI gestufte Hilfen: tipp1 (worauf achten), tipp2 (konkreter Hinweis zu DIESEM Rätsel), tipp3 (ein Teil der Lösung, aber nicht der Code). Felder, die eine Form nicht braucht, bleiben leer.`,
     'KEINE WIEDERHOLUNGEN: Kein Satz, keine Aussage und kein Ereignis doppelt, auch nicht über Rätsel hinweg.',
+    // Praxislauf Chemie 18.12.2026: „Auf der Rückseite jeder Karte befindet sich ein Teil des nächsten Hinweises"
+    'KEINE ERFUNDENE MECHANIK: titel und einleitung erzählen nur die Handlung. Keine Rückseiten, Teilcodes, Fächer, Schubladen oder Hinweise, die es im Material nicht gibt – wie man den Code findet, schreibt die App.',
     ...formen.filter((f, i) => formen.indexOf(f) === i).map((f) => regeln[f] ?? ''),
-    formen.some((f) => f === 'zuordnung' || f === 'zeitstrahl')
+    fach === 'chemie' && formen.some((f) => f === 'kreuzzahl' || f === 'lochschablone' || f === 'verteilt') ? CHEMIE_RECHNER : '',
+    formen.some((f) => f === 'zuordnung' || f === 'zeitstrahl' || f === 'lochschablone')
       ? `LÖSUNGSWÖRTER: Für jedes Rätsel mit Lösungswort ein ANDERES Wort. Anregungen: ${zufall(en ? WORT_EN : WORT_DE).join(', ')}.`
       : '',
     'vorkenntnisse: Was die Lernenden können müssen (eine Zeile, Deutsch). teacherNote: kurzer didaktischer Hinweis für die Lehrkraft (Deutsch), ohne Zeitangabe und ohne Lösungen.'
@@ -199,43 +267,50 @@ export function fachRegeln(meta: WorksheetMeta, setup: EscapeSetup, formen: Esca
     .join('\n\n')
 }
 
-export const FACH_ESCAPE_SCHEMA = obj({
-  titel: str('Titel des Escape Rooms'),
-  geschichte: obj({ titel: str(), text: str('Einstiegsgeschichte') }),
-  vorkenntnisse: str(),
-  raetsel: arr(
-    obj({
-      form: enumOf(['grammatik', 'zuordnung', 'textfehler', 'textlabyrinth', 'zeitstrahl', 'verteilt']),
-      titel: str(),
-      einleitung: str(),
-      tipp1: str(),
-      tipp2: str(),
-      tipp3: str(),
-      afb: enumOf(['I', 'II', 'III']),
-      loesungswort: str('zuordnung/zeitstrahl: Lösungswort, sonst leer'),
-      saetze: arr(str('Satz mit genau einer [[Lücke]]'), 'grammatik: Sätze, sonst leer'),
-      ablenker: arr(str(), 'grammatik: falsche Formen, sonst leer'),
-      paare: arr(obj({ frage: str(), antwort: str() }), 'zuordnung: Paare, sonst leer'),
-      textzeilen: arr(str(), 'textfehler: Zeilen des Textes, sonst leer'),
-      fehlerliste: arr(
-        obj({ zeile: str('Nummer ab 1'), falsch: str('fehlerhafter Ausdruck wörtlich'), richtig: str(), erklaerung: str() }),
-        'textfehler: genau drei Fehler, sonst leer'
-      ),
-      quelle: obj({ text: str('textlabyrinth: Lese- bzw. Quellentext, sonst leer'), art: enumOf(['lesetext', 'echt', 'nachempfunden', '']), herkunft: str() }),
-      aussagen: arr(
-        obj({ text: str(), wahr: enumOf(['wahr', 'falsch']), beleg: str('wörtlicher Ausschnitt des Textes') }),
-        'textlabyrinth: genau 5, sonst leer'
-      ),
-      ereignisse: arr(obj({ text: str('ohne Jahreszahl'), jahr: str('Jahreszahl, v. Chr. negativ') }), 'zeitstrahl: Ereignisse, sonst leer'),
-      infokarten: arr(str(), 'verteilt: 3–4 Karten, sonst leer'),
-      frage: str('verteilt: Frage, sonst leer'),
-      rechnung: str('verteilt: Rechnung mit den Zahlen der Karten, sonst leer')
-    })
+/** Felder eines Rätsels (Englisch/Geschichte); Chemie bekommt zusätzlich CHEMIE_SCHEMA_FELDER */
+const RAETSEL_FELDER = {
+  form: enumOf(['grammatik', 'zuordnung', 'textfehler', 'textlabyrinth', 'zeitstrahl', 'verteilt']),
+  titel: str(),
+  einleitung: str(),
+  tipp1: str(),
+  tipp2: str(),
+  tipp3: str(),
+  afb: enumOf(['I', 'II', 'III']),
+  loesungswort: str('zuordnung/zeitstrahl: Lösungswort, sonst leer'),
+  saetze: arr(str('Satz mit genau einer [[Lücke]]'), 'grammatik: Sätze, sonst leer'),
+  ablenker: arr(str(), 'grammatik: falsche Formen, sonst leer'),
+  paare: arr(obj({ frage: str(), antwort: str() }), 'zuordnung: Paare, sonst leer'),
+  textzeilen: arr(str(), 'textfehler: Zeilen des Textes, sonst leer'),
+  fehlerliste: arr(
+    obj({ zeile: str('Nummer ab 1'), falsch: str('fehlerhafter Ausdruck wörtlich'), richtig: str(), erklaerung: str() }),
+    'textfehler: genau drei Fehler, sonst leer'
   ),
-  teacherNote: str()
+  quelle: obj({ text: str('textlabyrinth: Lese- bzw. Quellentext, sonst leer'), art: enumOf(['lesetext', 'echt', 'nachempfunden', '']), herkunft: str() }),
+  aussagen: arr(obj({ text: str(), wahr: enumOf(['wahr', 'falsch']), beleg: str('wörtlicher Ausschnitt des Textes') }), 'textlabyrinth: genau 5, sonst leer'),
+  ereignisse: arr(obj({ text: str('ohne Jahreszahl'), jahr: str('Jahreszahl, v. Chr. negativ') }), 'zeitstrahl: Ereignisse, sonst leer'),
+  infokarten: arr(str(), 'verteilt: 3–4 Karten, sonst leer'),
+  frage: str('verteilt: Frage, sonst leer'),
+  rechnung: str('verteilt: Rechnung mit den Zahlen der Karten, sonst leer')
+}
+
+const fachSchema = (felder: Record<string, unknown>) =>
+  obj({
+    titel: str('Titel des Escape Rooms'),
+    geschichte: obj({ titel: str(), text: str('Einstiegsgeschichte') }),
+    vorkenntnisse: str(),
+    raetsel: arr(obj(felder as typeof RAETSEL_FELDER)),
+    teacherNote: str()
+  })
+
+export const FACH_ESCAPE_SCHEMA = fachSchema(RAETSEL_FELDER)
+/** Chemie (18.12.2026): eigene Formen und Felder – Englisch/Geschichte bleiben schlank */
+export const CHEMIE_ESCAPE_SCHEMA = fachSchema({
+  ...RAETSEL_FELDER,
+  form: enumOf(['zuordnung', 'textfehler', 'textlabyrinth', 'gleichung', 'element', 'molmasse', 'ghs', 'kreuzzahl', 'lochschablone', 'verteilt']),
+  ...CHEMIE_SCHEMA_FELDER
 })
 
-export interface FachRaetselAntwort {
+export interface FachRaetselAntwort extends ChemieRaetselAntwort {
   form?: string
   titel?: string
   einleitung?: string
@@ -437,7 +512,9 @@ export function baueZuordnung(r: FachRaetselAntwort, nr: number, rng: Rng, en: b
 /** Fehlersuche im Text: drei Fehlerzeilen, Code = Zeilennummern aufsteigend */
 export function baueTextfehler(r: FachRaetselAntwort, nr: number, en: boolean, fach: EscapeFach): Gebaut {
   const t = T(en).textfehler
-  const marke = `Rätsel ${nr} (${fach === 'englisch' ? 'Fehlersuche im Text' : 'Fehler im Darstellungstext'})`
+  const marke = `Rätsel ${nr} (${
+    fach === 'englisch' ? 'Fehlersuche im Text' : fach === 'chemie' ? 'Fehler im Versuchsprotokoll' : 'Fehler im Darstellungstext'
+  })`
   const zeilen = (r.textzeilen ?? []).map(s).filter(Boolean)
   const fehler = (r.fehlerliste ?? []).map((f) => ({ zeile: Number(s(f.zeile)), falsch: s(f.falsch), richtig: s(f.richtig), erklaerung: s(f.erklaerung) }))
   const probleme: string[] = []
@@ -478,7 +555,7 @@ export function baueTextfehler(r: FachRaetselAntwort, nr: number, en: boolean, f
 export function quellenZeile(q: FachRaetselAntwort['quelle'], fach: EscapeFach): { zeile: string; problem?: string } {
   const art = s(q?.art)
   const herkunft = s(q?.herkunft)
-  if (fach === 'englisch') return { zeile: '' }
+  if (fach !== 'geschichte') return { zeile: '' }
   if (art === 'echt') return herkunft ? { zeile: `Quelle: ${herkunft}` } : { zeile: '', problem: 'Die Quelle ist als echt angegeben, aber ohne Herkunft.' }
   // „Nachempfunden …" der KI nicht doppeln (Praxislauf 18.12.2026)
   const h = herkunft
@@ -491,7 +568,7 @@ export function quellenZeile(q: FachRaetselAntwort['quelle'], fach: EscapeFach):
 /** Labyrinth am Text: Aussagen wahr/falsch bzw. belegt/widerlegt, Beleg wörtlich im Text; Türen tragen die Ziffern */
 export function baueTextlabyrinth(r: FachRaetselAntwort, nr: number, rng: Rng, en: boolean, fach: EscapeFach): Gebaut {
   const t = T(en).labyrinth
-  const marke = `Rätsel ${nr} (${fach === 'englisch' ? 'Leseverstehen-Labyrinth' : 'Quellen-Labyrinth'})`
+  const marke = `Rätsel ${nr} (${fach === 'englisch' ? 'Leseverstehen-Labyrinth' : fach === 'chemie' ? 'Labyrinth am Sachtext' : 'Quellen-Labyrinth'})`
   const text = s(r.quelle?.text)
   const aussagen = (r.aussagen ?? []).map((a) => ({ text: s(a.text), wahr: s(a.wahr) === 'wahr', beleg: s(a.beleg) }))
   const probleme: string[] = []

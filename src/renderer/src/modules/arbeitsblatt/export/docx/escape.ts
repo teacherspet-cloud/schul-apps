@@ -13,7 +13,16 @@ import {
   WidthType
 } from 'docx'
 import { imageRun, MM, NO_BORDERS, RED, run, unterLinie } from '../../../../shared/export/docxKit'
-import { ausmalZeichnung, graphZeichnung, kreuzzahlZeichnung, punkteZeichnung, schablonenZeichnung, type EscapeZeichnung } from '../../render/escapeSvg'
+import {
+  ausmalZeichnung,
+  graphZeichnung,
+  kreuzzahlZeichnung,
+  piktogrammZeichnung,
+  punkteZeichnung,
+  schablonenZeichnung,
+  type EscapeZeichnung
+} from '../../render/escapeSvg'
+import { ghsVon } from '../../../../../../shared/chemie/ghs'
 import { ESCAPE_ABLAUF, ESCAPE_ABLAUF_EINZEL, ESCAPE_ABLAUF_SUCHE, ESCAPE_FORMEN, escapeKette } from '../../didactics/escape'
 import { KOMPETENZEN } from '../../didactics/escapeQualitaet'
 import { zeige } from '../../didactics/escapeBasis'
@@ -484,6 +493,19 @@ async function materialDocx(ctx: Ctx, m: EscapeMaterial, key: boolean): Promise<
       spacer()
     ]
   }
+  if (m.art === 'piktogramme')
+    return [
+      new Paragraph({
+        alignment: AlignmentType.CENTER,
+        children: [
+          await bild(
+            ctx,
+            piktogrammZeichnung(m.tafeln, (g) => ghsVon(g)?.bild)
+          )
+        ]
+      }),
+      spacer()
+    ]
   if (m.art === 'kreuzzahl') return [new Paragraph({ alignment: AlignmentType.CENTER, children: [await bild(ctx, kreuzzahlZeichnung(m, key))] }), spacer()]
   if (m.art === 'lochschablone')
     return [

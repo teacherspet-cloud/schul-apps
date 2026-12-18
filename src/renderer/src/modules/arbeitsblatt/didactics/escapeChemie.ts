@@ -1,0 +1,548 @@
+/**
+ * Escape Room Chemie (18.12.2026, per Multiple Choice abgestimmt, Gedächtnis „Escape Chemie 18.12.2026").
+ *
+ * Vier eigene Formen, die das PROGRAMM nachprüft (shared/chemie/elemente.ts):
+ *  - gleichung: Reaktionsschemata ausgleichen; die App gleicht selbst aus (Atombilanz, eindeutig) und markiert je
+ *    Gleichung einen Stoff – sein Koeffizient ist eine Ziffer des Codes.
+ *  - element: Steckbriefe von Elementen; die App prüft jedes Merkmal im Steckbrief (Periode, Gruppe, Ordnungszahl,
+ *    Protonen/Elektronen, Außenelektronen, Schalen, Elementfamilie) an der Elementtabelle; Code = Ordnungszahlen.
+ *  - molmasse: Molare Masse, Stoffmenge, Masse; die App rechnet mit den Atommassen nach (auch mit Schultabelle auf eine
+ *    Nachkommastelle – liegen beide Rundungen verschieden, ist die Aufgabe ungeeignet); Code = gerundete Ergebnisse.
+ *  - ghs: Gefahrenbeschreibungen den neun GHS-Piktogrammen zuordnen; die App nummeriert die Piktogramme.
+ * Dazu die passenden Formen aus Englisch/Geschichte mit Chemie-Inhalten: Domino (z. B. Nachweisreaktionen),
+ * Fehlersuche im Versuchsprotokoll, Labyrinth am Sachtext. Nur Papier (abgestimmt): Beobachtungen werden beschrieben.
+ */
+import { arr, enumOf, obj, str } from '../../../shared/aiSchema'
+import {
+  ausgleichen,
+  ce,
+  elementVon,
+  ELEMENTE,
+  formelAtome,
+  hauptgruppe,
+  molareMasse,
+  reaktionLesen,
+  schulMasse,
+  valenzelektronen,
+  type Element
+} from '../../../../../shared/chemie/elemente'
+import { GHS, ghsVon } from '../../../../../shared/chemie/ghs'
+import { shuffle, type Rng } from '../../vokabeltest/model/random'
+import { emptyAnswer } from '../model/factory'
+import type { EscapeMaterial } from '../model/types'
+import { aufgabe, s, type Gebaut } from './escapeBasis'
+import { rechne } from './escapeRechnen'
+
+const leer = (probleme: string[]): Gebaut => ({ bloecke: [], code: '', herleitung: '', schritte: [], probleme })
+const deZahl = (x: number, stellen = 2): string => (Math.round(x * 10 ** stellen) / 10 ** stellen).toString().replace('.', ',')
+
+// ---------- KI-Auftrag ----------
+
+export const CHEMIE_FORM_REGELN: Record<
+  'gleichung' | 'element' | 'molmasse' | 'ghs' | 'zuordnung' | 'textfehler' | 'textlabyrinth' | 'kreuzzahl' | 'lochschablone' | 'verteilt',
+  string
+> = {
+  kreuzzahl:
+    'FORM kreuzzahl: GENAU 12 kurze Aufgaben (kreuzaufgaben) zum Thema, je text (kurz, nennt Stoff, Element oder gegebene Zahlen, nie das Ergebnis) und rechnung (Chemie-Rechnung, siehe CHEMIE-RECHNUNGEN). Alle Ergebnisse sind ganze Zahlen von 100 bis 9999, verschieden, mit bunt gemischten Anfangs- und Endziffern – die App verkettet sie zu einem Gitter (Endziffer eines Ergebnisses = Anfangsziffer eines anderen). Geeignet: Teilchen- bzw. molare Massen größerer Moleküle („M(C6H12O6)"), Vielfache („3 · M(H2SO4)"), Massen aus Stoffmengen („4 · M(CaCO3)"), Protonenzahlen mehrerer Atome („10 · Z(Hg) + Z(Mg)"). Nie zwei Größen miteinander multiplizieren (kein „Z(Mo) · Z(S)"). bezug bleibt leer.',
+  lochschablone:
+    'FORM lochschablone: Ein Lösungswort (loesungswort, ein THEMENFERNES Alltagswort mit 6–8 Buchstaben, nur A–Z) und GENAU so viele kurze Aufgaben (kurzaufgaben) wie das Wort Buchstaben hat, je text (kurz, ohne Ergebnis), rechnung (Chemie-Rechnung) und fehlrechnung = ein TYPISCHER Denkfehler als Chemie-Rechnung, der ein anderes Ergebnis ergibt (z. B. Index übersehen: „M(HO)" statt „M(H2O)", Ordnungszahl mit Massenzahl verwechselt). Alle richtigen Ergebnisse sind ganze, verschiedene, positive Zahlen bis 99999. Die App baut Zahlenfeld, Schablone und Buchstabenfeld.',
+  verteilt:
+    'FORM verteilt: 3–4 Infokarten (infokarten): Jede Karte trägt eine andere Angabe – Messwert, Formel, Steckbrief eines Elements, Beobachtung –, und nur alle zusammen lösen die Frage (frage). rechnung = die Chemie-Rechnung, die das Ergebnis liefert (ganze Zahl 10–9999), z. B. „88 : M(CO2)" oder „Z(Na) + Z(Cl)". Jede Zahl der Rechnung und jeder Stoff bzw. jedes Element der Rechnung steht auf einer Karte (als Formel, Symbol oder Name); Atommassen stehen NICHT auf den Karten (das Periodensystem liegt bereit).',
+  gleichung:
+    'FORM gleichung: 3–4 Reaktionen (gleichungen), die zum Thema passen und chemisch korrekt sind (gesichertes Schulbuchwissen, reale Reaktionen). Je Reaktion: reaktion = das Reaktionsschema OHNE Koeffizienten mit Summenformeln, Pfeil „->" und „ + " mit Leerzeichen (nur das FORMAT: „A + B2 -> AB" mit echten Formeln), keine Ladungen, keine Zustandsangaben; beschreibung = die Wortgleichung oder der Zusammenhang, ohne Punkt am Ende. Wähle Reaktionen, die GENAU zu diesem Thema und diesen Lernzielen gehören, und nicht die immer gleichen Standardbeispiele (Knallgas, Magnesiumoxid, Methan), wenn das Thema andere hergibt. Jede Reaktion muss sich eindeutig ausgleichen lassen (eine einzige Reaktion, keine zwei vermischt) und mindestens ein Koeffizient muss größer als 1 sein; kein Koeffizient über 9. Die App gleicht selbst aus, markiert den Stoff für den Code und setzt die Lücken.',
+  element:
+    'FORM element: 3–4 Element-Steckbriefe (elemente). Je Steckbrief: hinweis = 2–3 Merkmale, die GENAU EIN Element festlegen, in Schulsprache und mit Fachbegriffen der Klasse (z. B. „Ich stehe in der 3. Periode und in der VII. Hauptgruppe. Als Gas bin ich gelbgrün und giftig."), ohne Namen und ohne Symbol des Elements; symbol = das Elementsymbol der Lösung. Verwende für die Merkmale diese Schreibweisen, damit die App sie prüfen kann: „n. Periode", „n. Hauptgruppe" (I–VIII oder 1–8) bzw. „Gruppe n", „Ordnungszahl n", „n Protonen", „n Elektronen", „n Außenelektronen", „n Elektronenschalen", „Edelgas", „Alkalimetall", „Erdalkalimetall", „Halogen". Verschiedene Elemente; nur Elemente, die die Klasse kennt (meist Hauptgruppen, Ordnungszahl bis 56). Die Ordnungszahlen bilden den Code – die App setzt ihn zusammen.',
+  molmasse:
+    'FORM molmasse: 2–3 Rechenaufgaben (rechnungen) zu Stoffen des Themas. Je Aufgabe: text = Aufgabentext mit allen gegebenen Größen und der Angabe „Rundet auf ganze Zahlen" bzw. „auf ganze Gramm"; formel = die Summenformel des Stoffs (z. B. „H2SO4"); gesucht = „M" (molare Masse in g/mol), „n" (Stoffmenge in mol aus einer Masse) oder „m" (Masse in g aus einer Stoffmenge); masse = gegebene Masse in g (nur bei „n"), stoffmenge = gegebene Stoffmenge in mol (nur bei „m"). Wähle die Werte so, dass ganze, höchstens dreistellige Ergebnisse herauskommen (bei „n" glatte Stoffmengen wie 2 oder 5 mol). Die App rechnet mit den Atommassen des Periodensystems nach; Atommassen schreibst du NICHT in den Text, die Lernenden nehmen ihr Periodensystem.',
+  ghs: 'FORM ghs: 3–5 Gefahren (gefahren) zum Thema, je text = eine Situation oder Eigenschaft eines Stoffes aus dem Unterricht (z. B. „Spiritus für den Brenner: Seine Dämpfe entzünden sich schon an einem Funken.") und ghs = das EINE passende Piktogramm (GHS01 explodierende Bombe, GHS02 Flamme, GHS03 Flamme über einem Kreis, GHS04 Gasflasche, GHS05 Ätzwirkung, GHS06 Totenkopf, GHS07 Ausrufezeichen, GHS08 Gesundheitsgefahr, GHS09 Umwelt). Jedes Piktogramm höchstens einmal; der text nennt weder das Piktogramm noch seinen Namen, sondern die Gefahr, an der man es erkennt. Nur fachlich korrekte Einstufungen. Die App zeigt alle neun Piktogramme mit Nummern.',
+  zuordnung:
+    'FORM zuordnung: Ein Lösungswort (loesungswort, ein Alltagswort mit 5–7 Buchstaben, nur A–Z, themenfern) und GENAU so viele Paare (paare) wie das Wort Buchstaben hat – Chemie-Zuordnungen zum Thema, z. B. Nachweis ↔ Beobachtung („Glimmspanprobe" ↔ „Der Span glüht hell auf"), Stoff ↔ Formel, Fachbegriff ↔ Erklärung, Teilchen ↔ Eigenschaft. Jede antwort passt zu GENAU EINER frage, alle antworten sind verschieden, keine frage enthält ihre eigene antwort. Formeln in den Paaren als Summenformel ohne $ (z. B. „CO2").',
+  textfehler:
+    'FORM textfehler: Ein kurzes Versuchsprotokoll oder ein Sachtext zum Thema in 6–9 Zeilen (textzeilen, je Zeile ein Satz). GENAU DREI Zeilen enthalten je GENAU EINEN fachlichen Fehler: falsche Formel, falsche Beobachtung, Beobachtung und Deutung vermischt, falsche Sicherheitsregel, falscher Fachbegriff. fehlerliste: zeile = Nummer ab 1, falsch = der fehlerhafte Ausdruck WÖRTLICH wie in der Zeile, richtig = die Berichtigung, erklaerung = kurze Begründung für die Lehrkraft. Alle anderen Zeilen sind fachlich richtig.',
+  textlabyrinth:
+    'FORM textlabyrinth: Ein Sachtext oder eine Versuchsbeschreibung (quelle.text, 120–220 Wörter, quelle.art = „lesetext") zum Thema und GENAU 5 Aussagen (aussagen): text, wahr („wahr" oder „falsch" laut Text) und beleg = die Stelle des Textes, WÖRTLICH kopiert (5–15 Wörter). Mindestens zwei wahre und zwei falsche Aussagen; falsche Aussagen widersprechen dem Text klar (typische Fehlvorstellungen sind gute falsche Aussagen, z. B. „Beim Lösen verschwindet das Salz").'
+}
+
+export const CHEMIE_REGEL =
+  'CHEMIEDIDAKTIK: Nur gesichertes Fachwissen, Fachsprache der Klasse, Stoff- und Teilchenebene sauber trennen. Formeln in Texten als Summenformel in $\\ce{…}$ (z. B. $\\ce{H2O}$); in den Feldern reaktion, formel, symbol und paare OHNE $. Rahmenhandlung im Labor, Museum oder Alltag – keine Anleitungen zu gefährlichen Versuchen, keine Herstellung giftiger oder explosiver Stoffe; Versuche werden nur beschrieben (Papier, keine Durchführung).'
+
+/** Zusätzliche Felder im Antwortschema (nur Chemie) */
+export const CHEMIE_SCHEMA_FELDER = {
+  gleichungen: arr(obj({ reaktion: str('Reaktionsschema ohne Koeffizienten, Format „A + B2 -> AB"'), beschreibung: str() }), 'gleichung: 3–4, sonst leer'),
+  elemente: arr(obj({ hinweis: str('Steckbrief ohne Name und Symbol'), symbol: str('Elementsymbol der Lösung') }), 'element: 3–4, sonst leer'),
+  rechnungen: arr(
+    obj({
+      text: str('Aufgabentext mit allen gegebenen Größen'),
+      formel: str('Summenformel'),
+      gesucht: enumOf(['M', 'n', 'm']),
+      masse: str('gegebene Masse in g (bei n), sonst leer'),
+      stoffmenge: str('gegebene Stoffmenge in mol (bei m), sonst leer')
+    }),
+    'molmasse: 2–3, sonst leer'
+  ),
+  gefahren: arr(obj({ text: str('Gefahr/Situation ohne Piktogrammnamen'), ghs: enumOf(GHS.map((g) => g.code)) }), 'ghs: 3–5, sonst leer'),
+  kreuzaufgaben: arr(obj({ text: str(), rechnung: str('Chemie-Rechnung') }), 'kreuzzahl: genau 12, sonst leer'),
+  kurzaufgaben: arr(obj({ text: str(), rechnung: str('Chemie-Rechnung'), fehlrechnung: str('typischer Denkfehler') }), 'lochschablone: Aufgaben, sonst leer')
+}
+
+export interface ChemieRaetselAntwort {
+  gleichungen?: { reaktion?: string; beschreibung?: string }[]
+  elemente?: { hinweis?: string; symbol?: string }[]
+  rechnungen?: { text?: string; formel?: string; gesucht?: string; masse?: string; stoffmenge?: string }[]
+  gefahren?: { text?: string; ghs?: string }[]
+  kreuzaufgaben?: { text?: string; rechnung?: string }[]
+  kurzaufgaben?: { text?: string; rechnung?: string; fehlrechnung?: string }[]
+}
+
+// ---------- Gleichungen ausgleichen ----------
+
+/** Reaktionsgleichungen: die App gleicht aus; der Koeffizient vor dem markierten Stoff ist je Gleichung eine Ziffer */
+export function baueGleichung(r: ChemieRaetselAntwort, nr: number, rng: Rng): Gebaut {
+  const marke = `Rätsel ${nr} (Gleichungen ausgleichen)`
+  const roh = (r.gleichungen ?? []).filter((g) => s(g.reaktion))
+  const probleme: string[] = []
+  if (roh.length < 3 || roh.length > 4) probleme.push(`${marke}: 3–4 Reaktionen nötig (geliefert: ${roh.length}).`)
+  const fertig: { stoffe: string[]; links: number; k: number[]; markiert: number; beschreibung: string }[] = []
+  roh.forEach((g, i) => {
+    const l = reaktionLesen(s(g.reaktion))
+    if ('fehler' in l) return void probleme.push(`${marke}, Gleichung ${i + 1}: ${l.fehler}`)
+    const a = ausgleichen(l)
+    if ('fehler' in a) return void probleme.push(`${marke}, Gleichung ${i + 1} („${s(g.reaktion)}"): ${a.fehler}`)
+    if (a.koeffizienten.some((k) => k > 9))
+      return void probleme.push(`${marke}, Gleichung ${i + 1}: Ein Koeffizient ist größer als 9 – für den Code ungeeignet.`)
+    if (a.koeffizienten.every((k) => k === 1))
+      return void probleme.push(`${marke}, Gleichung ${i + 1} („${s(g.reaktion)}") ist schon ausgeglichen – nichts zu tun.`)
+    const stoffe = [...l.edukte, ...l.produkte]
+    // Markiert wird ein Stoff mit Koeffizient > 1 (sonst wäre die Ziffer „1" ohne Ausgleichen erratbar)
+    const kandidaten = a.koeffizienten.map((k, j) => (k > 1 ? j : -1)).filter((j) => j >= 0)
+    const markiert = kandidaten[Math.floor(rng() * kandidaten.length)]
+    fertig.push({ stoffe, links: l.edukte.length, k: a.koeffizienten, markiert, beschreibung: s(g.beschreibung) })
+  })
+  if (probleme.length) return leer(probleme)
+  const seite = (g: (typeof fertig)[number], mitLoesung: boolean, von: number, bis: number): string =>
+    g.stoffe
+      .slice(von, bis)
+      .map((st, j) => {
+        const idx = von + j
+        const formel = idx === g.markiert ? `**${ce(st)}**` : ce(st)
+        return `${mitLoesung ? `[[${g.k[idx]}]]` : ''} ${formel}`.trim()
+      })
+      .join(' + ')
+  const zeile = (g: (typeof fertig)[number], mitLoesung: boolean): string =>
+    `${seite(g, mitLoesung, 0, g.links)} $\\ce{->}$ ${seite(g, mitLoesung, g.links, g.stoffe.length)}`
+  const code = fertig.map((g) => String(g.k[g.markiert])).join('')
+  return {
+    bloecke: [
+      aufgabe(
+        'Gleicht die Reaktionsgleichungen aus: Setzt vor jeden Stoff die passende Zahl – auch die 1. Zählt danach die Atome auf beiden Seiten.',
+        {
+          ...emptyAnswer('gapText'),
+          // „… zu Wasser.:" vermeiden (Praxislauf 18.12.2026)
+          gapText: fertig.map((g, i) => `${i + 1}. ${g.beschreibung ? `${g.beschreibung.replace(/[.:;!]+$/, '')}:\n` : ''}${zeile(g, true)}`).join('\n\n')
+        },
+        fertig.map((g, i) => `${i + 1}. ${g.stoffe.map((st, j) => `${g.k[j]} ${st}`).join(' · ')}`).join('\n'),
+        'gleiche aus'
+      ),
+      aufgabe(
+        'Die Zahl vor dem fett gedruckten Stoff jeder Gleichung ist eine Ziffer eures Codes (Gleichung 1 zuerst).',
+        { ...emptyAnswer('gapText'), gapText: `Code: ${fertig.map((g) => `[[${g.k[g.markiert]}]]`).join(' ')}` },
+        `Code: ${code}`,
+        'ergänze'
+      )
+    ],
+    code,
+    herleitung: fertig.map((g) => `${g.stoffe[g.markiert]}: ${g.k[g.markiert]} (${g.stoffe.map((st, j) => `${g.k[j]} ${st}`).join(', ')})`).join(' · '),
+    schritte: [
+      'Zählt für jede Gleichung die Atome jeder Sorte links und rechts.',
+      'Setzt Zahlen vor die Stoffe, bis links und rechts gleich viele Atome jeder Sorte stehen. Die Formeln selbst dürft ihr nicht verändern.',
+      'Die Zahlen vor den fett gedruckten Stoffen ergeben der Reihe nach euren Code.'
+    ],
+    probleme
+  }
+}
+
+// ---------- Element-Steckbriefe ----------
+
+const ROEMISCH: Record<string, number> = { I: 1, II: 2, III: 3, IV: 4, V: 5, VI: 6, VII: 7, VIII: 8 }
+const zahl = (x: string): number => ROEMISCH[x.toUpperCase()] ?? Number(x)
+
+/** Merkmale im Steckbrief, die sich an der Tabelle prüfen lassen – jedes als Bedingung an ein Element */
+export function merkmale(hinweis: string): { text: string; passt: (e: Element) => boolean }[] {
+  const t = hinweis.replace(/\s+/g, ' ')
+  const m: { text: string; passt: (e: Element) => boolean }[] = []
+  const alle = (re: RegExp, f: (n: number, roh: string) => { text: string; passt: (e: Element) => boolean }): void => {
+    for (const x of t.matchAll(re)) m.push(f(zahl(x[1] ?? x[2] ?? ''), x[0]))
+  }
+  alle(/(\d+)\.\s*Periode|Periode\s+(\d+)/gi, (_, roh) => {
+    const n = Number(/\d+/.exec(roh)![0])
+    return { text: roh, passt: (e) => e.periode === n }
+  })
+  alle(/\b(VIII|VII|VI|IV|V|III|II|I|[1-8])\.\s*Hauptgruppe|Hauptgruppe\s+(VIII|VII|VI|IV|V|III|II|I|[1-8])\b/g, (_, roh) => {
+    const n = zahl(/(VIII|VII|VI|IV|V|III|II|I|[1-8])/.exec(roh)![1])
+    return { text: roh, passt: (e) => hauptgruppe(e) === n }
+  })
+  alle(/(?<!Haupt|Neben)\bGruppe\s+(\d{1,2})\b/g, (n, roh) => ({ text: roh, passt: (e) => e.gruppe === n }))
+  alle(/Ordnungszahl(?:\s+ist|\s+von|:)?\s+(\d{1,3})/gi, (n, roh) => ({ text: roh, passt: (e) => e.z === n }))
+  alle(/(\d{1,3})\s+Protonen/gi, (n, roh) => ({ text: roh, passt: (e) => e.z === n }))
+  alle(/(\d{1,3})\s+Elektronen(?!schale)/gi, (n, roh) =>
+    // „n Elektronen" im neutralen Atom = Ordnungszahl; „n Außen-/Valenzelektronen" prüft die eigene Regel
+    ({ text: roh, passt: (e) => e.z === n })
+  )
+  alle(/(\d)\s+(?:Außen|Valenz)elektronen/gi, (n, roh) => ({ text: roh, passt: (e) => valenzelektronen(e) === n }))
+  alle(/(\d)\s+(?:Elektronen)?[Ss]chalen/g, (n, roh) => ({ text: roh, passt: (e) => e.periode === n }))
+  if (/\bEdelgas/i.test(t)) m.push({ text: 'Edelgas', passt: (e) => e.gruppe === 18 })
+  if (/\bAlkalimetall/i.test(t)) m.push({ text: 'Alkalimetall', passt: (e) => e.gruppe === 1 && e.symbol !== 'H' })
+  if (/\bErdalkalimetall/i.test(t)) m.push({ text: 'Erdalkalimetall', passt: (e) => e.gruppe === 2 })
+  if (/\bHalogen/i.test(t)) m.push({ text: 'Halogen', passt: (e) => e.gruppe === 17 })
+  return m
+}
+
+/** Element-Steckbriefe: Merkmale an der Tabelle geprüft; Code = Ordnungszahlen in der Reihenfolge der Steckbriefe */
+export function baueElement(r: ChemieRaetselAntwort, nr: number): Gebaut {
+  const marke = `Rätsel ${nr} (Element-Steckbriefe)`
+  const roh = (r.elemente ?? []).filter((x) => s(x.hinweis))
+  const probleme: string[] = []
+  if (roh.length < 3 || roh.length > 4) probleme.push(`${marke}: 3–4 Steckbriefe nötig (geliefert: ${roh.length}).`)
+  const liste: { hinweis: string; e: Element; geprueft: number; eindeutig: boolean }[] = []
+  roh.forEach((x, i) => {
+    const e = elementVon(s(x.symbol))
+    if (!e) return void probleme.push(`${marke}, Steckbrief ${i + 1}: „${s(x.symbol)}" ist kein Elementsymbol.`)
+    const h = s(x.hinweis)
+    if (new RegExp(`\\b${e.name}\\b`, 'i').test(h) || new RegExp(`(^|[^A-Za-z])${e.symbol}([^a-z]|$)`).test(h.replace(/\$[^$]*\$/g, '')))
+      probleme.push(`${marke}, Steckbrief ${i + 1}: Der Steckbrief nennt das Element selbst („${e.name}").`)
+    const mm = merkmale(h)
+    const falsch = mm.filter((m) => !m.passt(e))
+    if (falsch.length) probleme.push(`${marke}, Steckbrief ${i + 1}: „${falsch.map((f) => f.text).join('", „')}" passt nicht zu ${e.name} (${e.symbol}).`)
+    const moegliche = ELEMENTE.filter((k) => mm.every((m) => m.passt(k)))
+    liste.push({ hinweis: h, e, geprueft: mm.length, eindeutig: mm.length > 0 && moegliche.length === 1 })
+  })
+  if (new Set(liste.map((x) => x.e.z)).size < liste.length) probleme.push(`${marke}: Zwei Steckbriefe beschreiben dasselbe Element.`)
+  if (liste.some((x) => x.geprueft === 0))
+    probleme.push(`${marke}: Ein Steckbrief enthält kein prüfbares Merkmal (Periode, Hauptgruppe, Ordnungszahl, Elementfamilie …).`)
+  if (probleme.length) return leer(probleme)
+  const code = liste.map((x) => String(x.e.z)).join('')
+  if (code.length > 8) return leer([`${marke}: Die Ordnungszahlen ergeben einen zu langen Code (${code.length} Ziffern) – kleinere Ordnungszahlen wählen.`])
+  return {
+    bloecke: [
+      aufgabe(
+        `Wer bin ich? Findet zu jedem Steckbrief das Element im Periodensystem. Notiert Name, Symbol und Ordnungszahl.\n\n${liste
+          .map((x, i) => `**${i + 1}.** ${x.hinweis}`)
+          .join('\n\n')}`,
+        {
+          ...emptyAnswer('gapText'),
+          gapText: liste.map((x, i) => `${i + 1}. Element: [[${x.e.name}]]  Symbol: [[${x.e.symbol}]]  Ordnungszahl: [[${x.e.z}]]`).join('\n')
+        },
+        liste.map((x, i) => `${i + 1}. ${x.e.name} (${x.e.symbol}), Ordnungszahl ${x.e.z}`).join('\n'),
+        'bestimme'
+      )
+    ],
+    code,
+    herleitung: liste
+      .map((x) => `${x.e.symbol} = ${x.e.z}${x.eindeutig ? '' : ' (Merkmale allein nicht eindeutig – Rest des Steckbriefs prüfen)'}`)
+      .join(' · '),
+    schritte: [
+      'Lest jeden Steckbrief. Sucht im Periodensystem die Periode, die Gruppe oder die Ordnungszahl, die genannt wird.',
+      'Prüft mit den übrigen Angaben, ob nur noch ein Element passt.',
+      'Schreibt die Ordnungszahlen der Elemente der Reihe nach hintereinander: Das ist euer Code.'
+    ],
+    probleme
+  }
+}
+
+// ---------- Molare Masse / Stoffmenge / Masse ----------
+
+const dezimal = (x: string): number =>
+  Number(
+    s(x)
+      .replace(/[^\d,.-]/g, '')
+      .replace(',', '.')
+  )
+
+/** Rechnet eine Aufgabe nach – exakt und mit Schultabelle (eine Nachkommastelle); null, wenn nicht rechenbar */
+export function chemieRechnen(
+  x: NonNullable<ChemieRaetselAntwort['rechnungen']>[number]
+): { genau: number; schule: number; formel: string } | { fehler: string } {
+  const formel = s(x.formel)
+  const M = molareMasse(formel)
+  const Ms = molareMasse(formel, schulMasse)
+  if (M === null || Ms === null) return { fehler: `„${formel}" ist keine gültige Summenformel.` }
+  const gesucht = s(x.gesucht)
+  if (gesucht === 'M') return { genau: M, schule: Ms, formel: `M(${formel})` }
+  if (gesucht === 'n') {
+    const m = dezimal(s(x.masse))
+    if (!(m > 0)) return { fehler: 'Für die Stoffmenge fehlt die gegebene Masse.' }
+    return { genau: m / M, schule: m / Ms, formel: `n = ${deZahl(m)} g : M(${formel})` }
+  }
+  if (gesucht === 'm') {
+    const n = dezimal(s(x.stoffmenge))
+    if (!(n > 0)) return { fehler: 'Für die Masse fehlt die gegebene Stoffmenge.' }
+    return { genau: n * M, schule: n * Ms, formel: `m = ${deZahl(n)} mol · M(${formel})` }
+  }
+  return { fehler: `Unbekannte Größe „${gesucht}" (M, n oder m).` }
+}
+
+export function baueMolmasse(r: ChemieRaetselAntwort, nr: number): Gebaut {
+  const marke = `Rätsel ${nr} (Molare Masse)`
+  const roh = (r.rechnungen ?? []).filter((x) => s(x.text) && s(x.formel))
+  const probleme: string[] = []
+  if (roh.length < 2 || roh.length > 3) probleme.push(`${marke}: 2–3 Rechenaufgaben nötig (geliefert: ${roh.length}).`)
+  const ergebnisse: { text: string; wert: number; weg: string; einheit: string }[] = []
+  roh.forEach((x, i) => {
+    const e = chemieRechnen(x)
+    if ('fehler' in e) return void probleme.push(`${marke}, Aufgabe ${i + 1}: ${e.fehler}`)
+    const a = Math.round(e.genau)
+    const b = Math.round(e.schule)
+    if (a !== b || Math.abs(e.genau - a) > 0.4)
+      return void probleme.push(
+        `${marke}, Aufgabe ${i + 1}: Das Ergebnis ${deZahl(e.genau)} liegt zu nah an einer Rundungsgrenze (Schultabelle ${deZahl(
+          e.schule
+        )}) – andere Werte wählen.`
+      )
+    if (s(x.gesucht) === 'n' && Math.abs(e.genau - a) > 0.05)
+      return void probleme.push(`${marke}, Aufgabe ${i + 1}: Die Stoffmenge ${deZahl(e.genau)} mol ist nicht glatt – Masse passend wählen.`)
+    if (a < 1 || a > 999) return void probleme.push(`${marke}, Aufgabe ${i + 1}: Ergebnis ${a} ist nicht 1–999.`)
+    const gegeben = s(x.gesucht) === 'n' ? s(x.masse) : s(x.gesucht) === 'm' ? s(x.stoffmenge) : ''
+    if (
+      gegeben &&
+      !s(x.text)
+        .replace(/\./g, ',')
+        .includes(gegeben.replace(/\s*(g|mol)\s*$/, '').replace('.', ','))
+    )
+      probleme.push(`${marke}, Aufgabe ${i + 1}: Der gegebene Wert ${gegeben} steht nicht im Aufgabentext.`)
+    if (new RegExp(`(^|\\D)${a}(\\D|$)`).test(s(x.text).replace(/\$[^$]*\$/g, '')))
+      probleme.push(`${marke}, Aufgabe ${i + 1}: Der Text nennt schon das Ergebnis ${a}.`)
+    const einheit = s(x.gesucht) === 'M' ? 'g/mol' : s(x.gesucht) === 'n' ? 'mol' : 'g'
+    ergebnisse.push({ text: s(x.text), wert: a, weg: `${e.formel} = ${deZahl(e.genau)} ${einheit} ≈ ${a} ${einheit}`, einheit })
+  })
+  if (probleme.length) return leer(probleme)
+  const code = ergebnisse.map((x) => String(x.wert)).join('')
+  return {
+    bloecke: [
+      aufgabe(
+        `Berechnet mit den Atommassen aus eurem Periodensystem. Rundet die Ergebnisse auf ganze Zahlen.\n\n${ergebnisse
+          .map((x, i) => `**${i + 1}.** ${x.text}`)
+          .join('\n\n')}`,
+        { ...emptyAnswer('gapText'), gapText: ergebnisse.map((x, i) => `${i + 1}. Ergebnis: [[${x.wert}]] ${x.einheit}`).join('\n') },
+        ergebnisse.map((x, i) => `${i + 1}. ${x.weg}`).join('\n'),
+        'berechne'
+      )
+    ],
+    code,
+    herleitung: ergebnisse.map((x) => x.weg).join(' · '),
+    schritte: [
+      'Sucht die Atommassen der Elemente im Periodensystem und berechnet die molare Masse.',
+      'Rechnet mit n = m : M bzw. m = n · M weiter, wo es verlangt ist. Rundet auf ganze Zahlen.',
+      'Die Ergebnisse der Reihe nach hintereinander geschrieben ergeben euren Code.'
+    ],
+    probleme
+  }
+}
+
+// ---------- GHS-Piktogramme ----------
+
+export function baueGhs(r: ChemieRaetselAntwort, nr: number, rng: Rng): Gebaut {
+  const marke = `Rätsel ${nr} (Gefahrenpiktogramme)`
+  const roh = (r.gefahren ?? []).map((g) => ({ text: s(g.text), ghs: ghsVon(s(g.ghs)) })).filter((g) => g.text)
+  const probleme: string[] = []
+  if (roh.length < 3 || roh.length > 5) probleme.push(`${marke}: 3–5 Gefahren nötig (geliefert: ${roh.length}).`)
+  if (roh.some((g) => !g.ghs)) probleme.push(`${marke}: Eine Gefahr hat kein gültiges Piktogramm (GHS01–GHS09).`)
+  const codes = roh.map((g) => g.ghs?.code)
+  if (new Set(codes).size < codes.length) probleme.push(`${marke}: Ein Piktogramm kommt zweimal vor – der Code wäre nicht eindeutig.`)
+  for (const g of roh)
+    if (g.ghs && new RegExp(g.ghs.name.split(' ')[0], 'i').test(g.text) && g.ghs.name.length > 6)
+      probleme.push(`${marke}: Der Text „${g.text}" nennt das Piktogramm „${g.ghs.name}" selbst.`)
+  if (probleme.length) return leer(probleme)
+  // Nummern 1–9 auf die neun Piktogramme verteilt (gemischt, damit die Reihenfolge GHS01… nicht hilft)
+  const nummern = shuffle(
+    Array.from({ length: 9 }, (_, i) => i + 1),
+    rng
+  )
+  const nrVon = new Map(GHS.map((g, i) => [g.code, nummern[i]]))
+  const tafeln = GHS.map((g) => ({ ghs: g.code, nr: String(nrVon.get(g.code)) })).sort((a, b) => Number(a.nr) - Number(b.nr))
+  const material: EscapeMaterial = { art: 'piktogramme', tafeln }
+  const code = roh.map((g) => String(nrVon.get(g.ghs!.code))).join('')
+  return {
+    bloecke: [
+      aufgabe(
+        `Welches Gefahrenpiktogramm gehört zu welcher Gefahr? Tragt die Nummer des Piktogramms ein.\n\n${roh
+          .map((g, i) => `**${i + 1}.** ${g.text}`)
+          .join('\n\n')}`,
+        { ...emptyAnswer('gapText'), gapText: roh.map((g, i) => `${i + 1}. Piktogramm Nr. [[${nrVon.get(g.ghs!.code)}]]`).join('\n') },
+        roh.map((g, i) => `${i + 1}. ${g.ghs!.code} ${g.ghs!.name} (${g.ghs!.gefahr}) = Nr. ${nrVon.get(g.ghs!.code)}`).join('\n'),
+        'ordne zu'
+      )
+    ],
+    material,
+    code,
+    herleitung: roh.map((g) => `${g.ghs!.name} = ${nrVon.get(g.ghs!.code)}`).join(' · '),
+    schritte: [
+      'Schaut euch die neun Gefahrenpiktogramme genau an: Wovor warnt jedes?',
+      'Lest jede Gefahr und sucht das Piktogramm, das genau davor warnt.',
+      'Die Nummern der Piktogramme in der Reihenfolge der Gefahren ergeben euren Code.'
+    ],
+    probleme
+  }
+}
+
+// ---------- Chemie-Ausdrücke für Kreuzzahl, Lochschablone und Verteiltes Wissen (Ergänzung 18.12.2026) ----------
+
+/**
+ * Was die App in Chemie-Rechnungen auswertet. Die KI schreibt die Größe als Funktion; die App setzt die Werte aus der
+ * Elementtabelle ein und rechnet den Rest mit dem Rechner der Mathematik (escapeRechnen.ts).
+ */
+export const CHEMIE_RECHNER =
+  'CHEMIE-RECHNUNGEN (rechnung, fehlrechnung): Die App rechnet sie mit dem Periodensystem nach. Schreibe Größen als Funktion: M(Formel) = molare Masse in g/mol (bzw. Teilchenmasse in u), Z(Symbol) = Ordnungszahl (= Protonen = Elektronen im Atom), VE(Symbol) = Außenelektronen, HG(Symbol) = Hauptgruppe, P(Symbol) = Periode, Atome(Formel) = Zahl aller Atome einer Formeleinheit, Atome(Formel; Symbol) = Zahl der Atome dieses Elements, K(Reaktionsschema; Stoff) = Koeffizient dieses Stoffs in der ausgeglichenen Gleichung. Addiere nur Größen derselben Art (Massen mit Massen, Protonenzahlen mit Protonenzahlen) – nie Stoffmengen mit Ordnungszahlen oder Ordnungszahlen mit Außenelektronen; die gesuchte Zahl ist immer EINE sinnvolle chemische Größe (eine Masse, eine Stoffmenge, eine Teilchen- oder Atomzahl). Verknüpfen mit + − · : und Klammern, Zahlen mit Dezimalkomma, z. B. „2 · M(H2SO4)", „Z(Na) + Z(Cl)", „Atome(C6H12O6; H)", „88 : M(CO2)". Der Text nennt Stoffe, Elemente und gegebene Zahlen, aber nie das Ergebnis und keine Atommassen. Ergebnisse müssen ganze Zahlen sein (molare Massen und Massen runden sich auf ganze Zahlen; die App prüft auch mit Schultabelle).'
+
+const FUNKTION = /\b(M|Z|VE|HG|P|Atome|K)\(((?:[^()]|\([^()]*\))*)\)/g
+const komma = (x: number): string => String(Math.round(x * 1e6) / 1e6).replace('.', ',')
+
+/** Chemie-Funktionen durch Zahlen ersetzen (genau bzw. mit Schultabelle); Fehlertext bei unbekannten Angaben */
+function einsetzen(ausdruck: string, schule: boolean): { text: string } | { fehler: string } {
+  let fehler = ''
+  const text = ausdruck.replace(FUNKTION, (_, fn: string, arg0: string) => {
+    const arg = arg0.trim()
+    const [a, b] = arg.split(';').map((x) => x.trim())
+    const el = (): Element | undefined => {
+      const e = elementVon(a)
+      if (!e) fehler ||= `„${a}" ist kein Element.`
+      return e
+    }
+    let w: number | null = null
+    if (fn === 'M') {
+      w = molareMasse(a, schule ? schulMasse : undefined)
+      if (w === null) fehler ||= `„${a}" ist keine gültige Formel.`
+    } else if (fn === 'Z') w = el()?.z ?? null
+    else if (fn === 'P') w = el()?.periode ?? null
+    else if (fn === 'HG' || fn === 'VE') {
+      const e = el()
+      w = e ? (fn === 'HG' ? hauptgruppe(e) : valenzelektronen(e)) : null
+      if (e && w === null) fehler ||= `${e.name} ist kein Hauptgruppenelement.`
+    } else if (fn === 'Atome') {
+      const f = formelAtome(a)
+      if ('fehler' in f) fehler ||= f.fehler
+      else w = b ? f.atome.get(elementVon(b)?.symbol ?? b) ?? 0 : [...f.atome.values()].reduce((x, y) => x + y, 0)
+      if (b && w === 0) fehler ||= `In ${a} gibt es kein ${b}.`
+    } else if (fn === 'K') {
+      const l = reaktionLesen(a)
+      if ('fehler' in l) fehler ||= l.fehler
+      else {
+        const k = ausgleichen(l)
+        const i = [...l.edukte, ...l.produkte].findIndex((x) => x.replace(/\s+/g, '') === (b ?? '').replace(/\s+/g, ''))
+        if ('fehler' in k) fehler ||= k.fehler
+        else if (i < 0) fehler ||= `„${b}" kommt in „${a}" nicht vor.`
+        else w = k.koeffizienten[i]
+      }
+    }
+    return w === null ? '0' : `(${komma(w)})`
+  })
+  return fehler ? { fehler } : { text }
+}
+
+/**
+ * Summen nur aus Größen derselben Art (Praxislauf 18.12.2026: „Stoffmenge + Ordnungszahlen", „Ordnungszahl +
+ * Außenelektronen" – rechnerisch eindeutig, fachlich sinnlos). Arten: Masse (M), Teilchenzahl im Atom (Z = Protonen),
+ * Außenelektronen (VE), Stellung im PSE (HG, P), Atomanzahl (Atome), Koeffizient (K). Liefert den Grund oder null.
+ */
+export function artMischung(ausdruck: string): string | null {
+  const ART: Record<string, string> = {
+    M: 'Masse/Stoffmenge',
+    Z: 'Protonen-/Elektronenzahl',
+    VE: 'Außenelektronen',
+    HG: 'Hauptgruppe',
+    P: 'Periode',
+    Atome: 'Atomanzahl',
+    K: 'Koeffizient'
+  }
+  // oberste Ebene an + und − teilen (nicht in Klammern)
+  const terme: string[] = []
+  let tiefe = 0
+  let akt = ''
+  for (const c of ausdruck) {
+    if (c === '(') tiefe++
+    if (c === ')') tiefe--
+    if (tiefe === 0 && /[+\-−–]/.test(c) && akt.trim() && !/->$/.test(akt + c)) {
+      terme.push(akt)
+      akt = ''
+    } else akt += c
+  }
+  terme.push(akt)
+  // Produkt oder Quotient zweier Größen („Z(Mo) · Z(S)") ist fachlich sinnlos (Praxislauf 18.12.2026)
+  for (const t of terme) {
+    const faktoren: string[] = []
+    let d = 0
+    let f = ''
+    for (const c of t) {
+      if (c === '(') d++
+      if (c === ')') d--
+      if (d === 0 && /[·*:/×]/.test(c)) {
+        faktoren.push(f)
+        f = ''
+      } else f += c
+    }
+    faktoren.push(f)
+    if (faktoren.filter((x) => new RegExp(FUNKTION.source).test(x)).length > 1)
+      return `„${ausdruck}" multipliziert oder teilt zwei chemische Größen – fachlich sinnlos; gesucht ist eine Größe (z. B. Anzahl · Masse).`
+  }
+  const arten = terme.map((t) => [...new Set([...t.matchAll(FUNKTION)].map((m) => ART[m[1]]))].sort().join('+')).filter(Boolean)
+  if (new Set(arten).size > 1) return `„${ausdruck}" addiert Größen verschiedener Art (${[...new Set(arten)].join(' und ')}) – fachlich sinnlos.`
+  return null
+}
+
+/** Wert einer Chemie-Rechnung: ganze Zahl, wenn genau und mit Schultabelle dasselbe gerundete Ergebnis herauskommt */
+export function chemieWert(ausdruck: string): { wert: number } | { fehler: string } {
+  const a = s(ausdruck)
+  if (!a) return { fehler: 'Die Rechnung fehlt.' }
+  const art = artMischung(a)
+  if (art) return { fehler: art }
+  const genau = einsetzen(a, false)
+  const schule = einsetzen(a, true)
+  if ('fehler' in genau) return genau
+  if ('fehler' in schule) return schule
+  const g = rechne(genau.text)
+  const sch = rechne(schule.text)
+  if (g === null || sch === null || /[A-Za-zÄÖÜäöü]/.test(genau.text.replace(/\b(runde|ggT|kgV|abs|max|min)\b/g, '')))
+    return { fehler: `„${a}" lässt sich nicht auswerten.` }
+  const r = Math.round(g)
+  if (Math.round(sch) !== r || Math.abs(g - r) > 0.4) return { fehler: `„${a}" ergibt ${deZahl(g)} – keine eindeutige ganze Zahl (Rundungsgrenze).` }
+  return { wert: r }
+}
+
+type Kurz = { text?: string; rechnung?: string; fehlrechnung?: string; art?: string; bezug?: string }
+
+/**
+ * Chemie-Aufgaben für die Bauer der Mathematik vorbereiten: Rechnungen werden zu Zahlen (die die Bauer selbst nicht
+ * mehr auswerten müssen), Fehler gesammelt. Ungültige Aufgaben fallen heraus und stehen in `probleme`.
+ */
+export function chemieAufgaben(liste: Kurz[] | undefined, marke: string): { aufgaben: Kurz[]; probleme: string[]; wege: Map<string, string> } {
+  const probleme: string[] = []
+  const wege = new Map<string, string>()
+  const aufgaben: Kurz[] = []
+  ;(liste ?? []).forEach((k, i) => {
+    const w = chemieWert(s(k.rechnung))
+    if ('fehler' in w) return void probleme.push(`${marke}, Aufgabe ${i + 1}: ${w.fehler}`)
+    const f = s(k.fehlrechnung) ? chemieWert(s(k.fehlrechnung)) : null
+    wege.set(String(w.wert), s(k.rechnung))
+    aufgaben.push({ ...k, rechnung: String(w.wert), fehlrechnung: f && 'wert' in f ? String(f.wert) : '', art: '', bezug: '' })
+  })
+  return { aufgaben, probleme, wege }
+}
+
+/** Verteiltes Wissen in Chemie: Rechnung mit Chemie-Funktionen; jede gegebene Zahl steht auf einer Karte */
+export function verteiltChemieVorbereiten(
+  r: { infokarten?: string[]; rechnung?: string },
+  marke: string
+): { rechnung: string; probleme: string[]; weg: string } {
+  const roh = s(r.rechnung)
+  const w = chemieWert(roh)
+  if ('fehler' in w) return { rechnung: '', probleme: [`${marke}: ${w.fehler}`], weg: roh }
+  const karten = (r.infokarten ?? []).map(s).join(' ')
+  const probleme: string[] = []
+  // Gegebene Zahlen (außerhalb der Funktionen) müssen auf einer Karte stehen
+  const ohneFn = roh.replace(FUNKTION, ' ')
+  for (const z of ohneFn.match(/\d+(?:,\d+)?/g) ?? [])
+    if (!['0', '1', '2'].includes(z) && !new RegExp(`(^|[^\\d,])${z.replace(',', ',')}([^\\d]|$)`).test(karten))
+      probleme.push(`${marke}: Die Zahl ${z} der Rechnung steht auf keiner Karte.`)
+  // Stoffe der Funktionen prüft die App NICHT auf den Karten: Sie dürfen umschrieben sein („ein Atom mit 11 Protonen",
+  // „das Gas, das Kalkwasser trübt") – genau das herauszufinden ist oft das Rätsel.
+  return { rechnung: String(w.wert), probleme, weg: roh }
+}

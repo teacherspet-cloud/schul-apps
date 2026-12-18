@@ -3,7 +3,17 @@ import { ESCAPE_ABLAUF, ESCAPE_ABLAUF_EINZEL, ESCAPE_ABLAUF_SUCHE, ESCAPE_FORMEN
 import { KOMPETENZEN } from '../../didactics/escapeQualitaet'
 import { zeige } from '../../didactics/escapeBasis'
 import type { EscapeBlock, EscapeMaterial } from '../../model/types'
-import { ausmalZeichnung, escapeDataUrl, graphZeichnung, kreuzzahlZeichnung, punkteZeichnung, schablonenZeichnung, type EscapeZeichnung } from '../escapeSvg'
+import {
+  ausmalZeichnung,
+  escapeDataUrl,
+  graphZeichnung,
+  kreuzzahlZeichnung,
+  piktogrammZeichnung,
+  punkteZeichnung,
+  schablonenZeichnung,
+  type EscapeZeichnung
+} from '../escapeSvg'
+import { ghsVon } from '../../../../../../shared/chemie/ghs'
 import type { PlacedItem } from '../paginate'
 import { isEditMode, isKeyMode, useWs } from '../WsContext'
 import { Feld, FortsetzungsHinweis, useSetter } from './hilfen'
@@ -177,6 +187,12 @@ function materialEinheiten(m: EscapeMaterial, key: boolean): React.JSX.Element[]
     return [
       <div key="gitter" className="ws-escape-ausmal" data-unit>
         <Bild z={kreuzzahlZeichnung(m, key)} alt="Kreuzzahlgitter" />
+      </div>
+    ]
+  if (m.art === 'piktogramme')
+    return [
+      <div key="ghs" className="ws-escape-ausmal" data-unit>
+        <Bild z={piktogrammZeichnung(m.tafeln, (g) => ghsVon(g)?.bild)} alt="Neun GHS-Gefahrenpiktogramme mit Nummern" />
       </div>
     ]
   if (m.art === 'lochschablone')
