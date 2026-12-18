@@ -63,7 +63,11 @@ const IDS = [
   'sprechpruefungen',
   // 10.12.2026: Hörtexte und Lernvideos (über die Bild-KI des VPS-Kontos)
   'hoertexte',
-  'lernvideos'
+  'lernvideos',
+  // 18.12.2026: „Form des Materials" im Arbeitsblatt (Bild-KI des VPS-Kontos)
+  'form-blatt',
+  'form-escape',
+  'form-rollenspiel'
 ]
 const ZIEL = resolve('src/renderer/src/assets/programme')
 const KANTE = 320

@@ -98,6 +98,8 @@ export type SchrittInhalt =
       loesung?: string
       /** Escape Room (17.12.2026): Codes, Tipps und Aufgaben je Rätsel – nur für den Server (shared/escapeDigital.ts) */
       escape?: unknown
+      /** Rollenspiel digital (18.12.2026): Rollenkarten, Steckbriefe, gemeinsame Bögen – nur für den Server (shared/rollenspielDigital.ts) */
+      rollenspiel?: unknown
       /**
        * Auswahl für diesen Schritt (05.10.2026): Bausteine/Teilaufgaben (Schlüssel `blockId` bzw.
        * `blockId/teilId`) freiwillig oder ausgeblendet – das Original bleibt unverändert.
@@ -755,8 +757,23 @@ export function inhaltFuerLernende(i: SchrittInhalt): Record<string, unknown> {
       }
     case 'diagnose':
       return { art: i.art, fragen: i.fragen.map((f) => ({ frage: f.frage, optionen: f.optionen })), wiederholbarNachMin: i.wiederholbarNachMin ?? 0 }
-    default:
-      return { ...i }
+    default: {
+      // Unbekannte Art (z. B. beschädigt oder per Schnittstelle angelegt): nie Blatt, Lösungen, Codes oder Rollenkarten
+      // mitschicken (18.12.2026) – die gehören nur dem Server
+      const {
+        html: _h,
+        loesung: _l,
+        varianten: _v,
+        aufgaben: _a,
+        vorlage: _vo,
+        merk: _m,
+        escape: _e,
+        rollenspiel: _r,
+        musterloesung: _ml,
+        ...rest
+      } = i as Record<string, unknown>
+      return rest
+    }
   }
 }
 

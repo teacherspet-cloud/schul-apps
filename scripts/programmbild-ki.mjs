@@ -62,6 +62,13 @@ const MOTIVE = {
   lernvideos:
     'Tile colour: red (#ff6b6b to #e03131). Motif: a white video screen (rounded rectangle on a small stand) showing a simple presentation slide with two short grey lines and a small bar chart, ' +
     'a large round white play button overlapping its lower right corner, and in front a small white film clapperboard.',
+  // 18.12.2026: „Form des Materials" im Arbeitsblatt – über die Bild-KI des VPS-Kontos, Entwurf 1
+  'form-blatt':
+    'Tile colour: blue (#4dabf7 to #1c7ed6). Motif: a single white sheet of paper with a folded top right corner and three short light-grey lines, a yellow pencil lying diagonally across its lower right corner.',
+  'form-escape':
+    'Tile colour: warm orange (#ffa94d to #e8590c). Motif: a large closed white padlock with a round keyhole in the centre, a small golden key leaning against its lower right side.',
+  'form-rollenspiel':
+    'Tile colour: violet (#9775fa to #6741d9). Motif: two white theatre masks side by side, slightly overlapping – one smiling, one thoughtful – each with a small light-lilac ribbon, simple and friendly (not scary).',
   // 19.10.2026: App „Sprechprüfungen" (Organisation; Kachelfarbe grape)
   sprechpruefungen:
     'Tile colour: grape purple (#cc5de8 to #9c36b5). Motif: a classic white studio microphone on a small stand in the centre, ' +

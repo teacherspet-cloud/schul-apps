@@ -16,6 +16,11 @@ export interface WorksheetPrintSelection {
   sheetIds: string[]
   includeKey: boolean
   keyOnly?: boolean
+  /**
+   * Fassung für Lernende am Bildschirm (Freigabe, Reihe, Schüleransicht; 18.12.2026): OHNE Deckblatt. Dessen
+   * Seitenvorschauen zeigen auch Lösungsseiten – als Text im HTML, mit Zoom oder im Quelltext lesbar.
+   */
+  fuerLernende?: boolean
   /** Tafelbild-Seite für die Lehrkraft anhängen */
   includeBoard?: boolean
   /**
@@ -69,7 +74,7 @@ export function buildWorksheetHtml(
     }
   }
   // Das Deckblatt ist Seite 0 und steht vor allem anderen – aber nicht vor einem reinen Lösungsdruck
-  if (ws.meta.coverPage && !sel.keyOnly) {
+  if (ws.meta.coverPage && !sel.keyOnly && !sel.fuerLernende) {
     /*
       EINZELNE Seiten, nicht ganze Blätter (gemeldet am 24.09.2026). Seit Paket 11 dieselben
       Seiten in derselben Lage wie im Editor – auch Lösungen, Hilfekarten und Tafelbild.

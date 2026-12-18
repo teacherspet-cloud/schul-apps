@@ -377,10 +377,16 @@ export function SheetPages({
    * (didactics/integrity.ts). Nicht im Editor – dort würde der Hinweis beim Bearbeiten mitgespeichert.
    */
   const sheet = plans?.length && !isEditMode(context.mode) ? mitSeitenHinweisen(angezeigt, seitenJeBaustein(plans)) : angezeigt
-  const byId = new Map(sheet.blocks.map((b) => [b.id, b]))
+  /*
+   * Lehrkraft-Bausteine (`nurLoesung`) in der Editor-Ansicht „Arbeitsblatt" weglassen (18.12.2026, Potsdam-Blatt):
+   * Mit Vermerk mitten auf Seite 1 hielt die Lehrkraft die Vorprüfung für Schülerinhalt. Bearbeitet werden sie im Lösungsteil.
+   */
+  const ohneLehrkraft = context.mode === 'edit'
+  const zeigbar = (b: WsBlock): boolean => !(ohneLehrkraft && b.nurLoesung)
+  const byId = new Map(sheet.blocks.filter(zeigbar).map((b) => [b.id, b]))
   const sides = new Map(
     blockLayout(sheet.blocks, ownPhrasePage)
-      .filter((e) => e.side)
+      .filter((e) => e.side && zeigbar(e.side) && zeigbar(e.block))
       .map((e) => [e.block.id, { block: e.side!, at: e.sideAt ?? 'right', quer: Boolean(e.quer) }])
   )
   void ws
@@ -388,7 +394,7 @@ export function SheetPages({
   // Im Lösungsteil entfallen beide – dort helfen sie niemandem.
   const isKey = isKeyMode(context.mode)
   // Von Hand auf die Seite gezogene Bausteine – sie stehen außerhalb des Flusses
-  const freie = sheet.blocks.filter(istFrei)
+  const freie = sheet.blocks.filter((b) => istFrei(b) && zeigbar(b))
   const helpCards = isKey ? [] : sheet.blocks.filter(isHelpCard)
   // Hilfsblatt „nützliche Ausdrücke": auf Wunsch eine eigene Seite statt zwischen den Aufgaben.
   // Es gehört den Lernenden und steht deshalb auch im Lösungsteil nicht – dort hilft es niemandem.

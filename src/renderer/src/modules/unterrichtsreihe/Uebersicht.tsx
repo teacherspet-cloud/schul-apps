@@ -37,9 +37,12 @@ import { notifyError } from '../../shared/util'
 import { holen, senden } from '../onlinetest/serverApi'
 import { NamenFolgeKnopf, useNamenFolge } from '../../shared/components/SortierTabelle'
 import { namenVergleich } from '@shared/namenListe'
+import { RollenGruppen, type RollenGruppenLk } from '../freigaben/RollenGruppen'
 
 interface Daten {
   reihe: Reihe
+  /** Rollenspiel digital (18.12.2026): verknüpfte Rollenspiel-Blätter */
+  rollenspiele?: { schritt: string; titel: string; blatt: string }[]
   zuweisung: { id: string; lerngruppe: string; status: string; halteFrei: string[]; code?: string; link?: string; perCode?: string[] }
   lernende: { id: string; name: string; benutzer: string; weg: Weg; stand: Stand }[]
   bedarf: {
@@ -61,6 +64,26 @@ export const STATUS: Record<Status, { zeichen: string; farbe: string; text: stri
   nicht_geschafft: { zeichen: '✗', farbe: 'red', text: 'nicht geschafft' },
   gesperrt: { zeichen: '🔒', farbe: 'gray', text: 'gesperrt' },
   uebersprungen: { zeichen: '»', farbe: 'teal', text: 'übersprungen' }
+}
+
+/** Gruppen im Rollenspiel eines Reihen-Schritts – dieselbe Übersicht wie unter „Freigegebene Blätter" */
+function RollenspielDerReihe({ blatt, titel }: { blatt: string; titel: string }): React.JSX.Element | null {
+  const [daten, setDaten] = useState<RollenGruppenLk | null>(null)
+  useEffect(() => {
+    void holen<{ rollenspiel?: RollenGruppenLk }>(`/server/blaetter/${blatt}`).then(
+      (x) => setDaten(x.rollenspiel ?? null),
+      () => setDaten(null)
+    )
+  }, [blatt])
+  if (!daten) return null
+  return (
+    <Card withBorder data-reihe-rollenspiel={blatt}>
+      <Text fw={700} mb="xs">
+        Rollenspiel: {titel}
+      </Text>
+      <RollenGruppen id={blatt} daten={daten} />
+    </Card>
+  )
 }
 
 export function Uebersicht({ zid, zurueck }: { zid: string; zurueck: () => void }): React.JSX.Element {
@@ -136,6 +159,10 @@ export function Uebersicht({ zid, zurueck }: { zid: string; zurueck: () => void 
           {d.zuweisung.lerngruppe} · {lernende.length} Lernende · {d.reihe.oberthema}
         </Text>
       </div>
+
+      {(d.rollenspiele ?? []).map((r) => (
+        <RollenspielDerReihe key={r.blatt} blatt={r.blatt} titel={r.titel} />
+      ))}
 
       <Card withBorder data-handlungsbedarf>
         <Text fw={700} mb="xs">

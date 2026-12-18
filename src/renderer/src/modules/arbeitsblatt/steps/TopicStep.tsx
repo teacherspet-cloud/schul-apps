@@ -148,6 +148,19 @@ import {
   type ViewingDuring
 } from '../didactics/videoTasks'
 import { SchrittHinweis } from '../../../shared/components/SchrittHinweis'
+import formBlatt from '../../../assets/programme/form-blatt-96.webp'
+import formEscape from '../../../assets/programme/form-escape-96.webp'
+import formRollenspiel from '../../../assets/programme/form-rollenspiel-96.webp'
+
+/** Auswahl „Form des Materials": Icon und Name */
+function FormLabel({ bild, text }: { bild: string; text: string }): React.JSX.Element {
+  return (
+    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, justifyContent: 'center' }}>
+      <img src={bild} width={22} height={22} alt="" aria-hidden style={{ flexShrink: 0 }} />
+      {text}
+    </span>
+  )
+}
 
 /** Ein noch leerer Videoauftrag – Lernvideo, weil das im Alltag am häufigsten vorkommt. */
 const EMPTY_VIDEO: VideoSetup = { title: '', url: '', kind: 'lernvideo', platform: '', minutes: 0, section: '', summary: '', during: 'auto', groups: 0 }
@@ -958,9 +971,10 @@ export default function TopicStep(): React.JSX.Element {
                           <SegmentedControl
                             fullWidth
                             data={[
-                              { value: 'blatt', label: 'Arbeitsblatt' },
-                              ...(escapeMoeglich(meta.subjectId) ? [{ value: 'escape', label: '🔒 Escape Room' }] : []),
-                              ...(rollenspielMoeglich(meta.subjectId) ? [{ value: 'rollenspiel', label: '🎭 Rollenspiel' }] : [])
+                              // Icons (18.12.2026, Bild-KI des VPS-Kontos) statt Emojis; Arbeitsblatt erstmals mit Icon
+                              { value: 'blatt', label: <FormLabel bild={formBlatt} text="Arbeitsblatt" /> },
+                              ...(escapeMoeglich(meta.subjectId) ? [{ value: 'escape', label: <FormLabel bild={formEscape} text="Escape Room" /> }] : []),
+                              ...(rollenspielMoeglich(meta.subjectId) ? [{ value: 'rollenspiel', label: <FormLabel bild={formRollenspiel} text="Rollenspiel" /> }] : [])
                             ]}
                             value={istRollenspielBlatt(meta) ? 'rollenspiel' : meta.escape ? 'escape' : 'blatt'}
                             onChange={(v) =>

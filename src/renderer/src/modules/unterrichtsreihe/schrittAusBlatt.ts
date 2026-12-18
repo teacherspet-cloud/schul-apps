@@ -16,12 +16,22 @@ import { messeSeiten } from '../arbeitsblatt/render/seitenMessen'
 import { mitAuswahl, type Auswahl } from './auswahl'
 import { blattAufgaben, blattMerkkaesten, blattRueckmeldung, loesungFuerLernende } from '../arbeitsblatt/BlattFreigabeKnopf'
 import { escapeFreigabeDaten, escapeKettenfolge, escapeStufenHtml, istEscapeBlatt } from '../arbeitsblatt/generation/escapeFreigabe'
+import { istRollenspielFreigabe, rollenspielFreigabeDaten, rollenspielMarkenHtml } from '../arbeitsblatt/generation/rollenspielFreigabe'
 
 type BlattInhalt = Extract<SchrittInhalt, { art: 'arbeitsblatt' }>
 export type BlattUebernahme = {
-  inhalt: Pick<BlattInhalt, 'quelle' | 'titel' | 'html' | 'aufgaben' | 'vorlage' | 'merk' | 'loesung' | 'varianten' | 'escape'>
+  inhalt: Pick<BlattInhalt, 'quelle' | 'titel' | 'html' | 'aufgaben' | 'vorlage' | 'merk' | 'loesung' | 'varianten' | 'escape' | 'rollenspiel'>
   titel: string
   lernziele: Lernziel[]
+}
+
+/** KI-Übungspartner im Rollenspiel: dieselbe gemerkte Wahl wie beim direkten Freigeben (BlattFreigabeKnopf) */
+function kiPartnerVorgabe(): boolean {
+  try {
+    return localStorage.getItem('schulapps.rollenspielKi') !== '0'
+  } catch {
+    return true
+  }
 }
 
 /** Lernziele eines Arbeitsblatts (Baustein „Lernziele") */
@@ -61,8 +71,11 @@ export function blattAlsSchritt(
   // Escape Room (17.12.2026): Stufen-Marken im Blatt, Codes und Tipps nur auf dem Server – wie bei der direkten Freigabe
   const escape = istEscapeBlatt(sheet) ? escapeFreigabeDaten(sheet, ws.meta.subjectId) : null
   if (istEscapeBlatt(sheet) && !escape) throw new Error('Mindestens ein Rätsel des Escape Rooms hat noch keinen Code – bitte im Editor ergänzen.')
-  const html0 = buildWorksheetHtml(ws, layouts, { sheetIds: [sheet.id], includeKey: false }, logo, schule)
-  const html = escape ? escapeStufenHtml(html0) : html0
+  const html0 = buildWorksheetHtml(ws, layouts, { sheetIds: [sheet.id], includeKey: false, fuerLernende: true }, logo, schule)
+  // Rollenspiel digital (18.12.2026): jede Person sieht nur ihre Rollenkarte – wie bei der direkten Freigabe; KI-Übungspartner
+  // nach der zuletzt gewählten Einstellung (an, solange nie ausgeschaltet; umschaltbar in der Übersicht der laufenden Reihe)
+  const rollenspiel = !escape && istRollenspielFreigabe(ws, sheet) ? rollenspielFreigabeDaten(ws, sheet, kiPartnerVorgabe()) : null
+  const html = escape ? escapeStufenHtml(html0) : rollenspiel ? rollenspielMarkenHtml(html0, sheet) : html0
   // Lösungsblatt (sehen die Lernenden nach dem ersten Einreichen) und Niveaustufen aus den Blättern
   const loesung = (sid: string): string =>
     loesungFuerLernende(buildWorksheetHtml(ws, layouts, { sheetIds: [sid], includeKey: false, keyOnly: true }, logo, schule))
@@ -70,7 +83,7 @@ export function blattAlsSchritt(
     ws.sheets.length > 1
       ? ws.sheets.map((sh, k) => ({
           label: sh.label || ['Basis', 'Standard', 'Plus'][k] || `Stufe ${k + 1}`,
-          html: buildWorksheetHtml(ws, layouts, { sheetIds: [sh.id], includeKey: false }, logo, schule),
+          html: buildWorksheetHtml(ws, layouts, { sheetIds: [sh.id], includeKey: false, fuerLernende: true }, logo, schule),
           aufgaben: blattAufgaben(sh),
           vorlage: blattRueckmeldung(ws, sh, titel),
           loesung: loesung(sh.id),
@@ -87,7 +100,8 @@ export function blattAlsSchritt(
       merk: blattMerkkaesten(sheet),
       loesung: loesung(sheet.id),
       varianten,
-      ...(escape ? { escape } : {})
+      ...(escape ? { escape } : {}),
+      ...(rollenspiel ? { rollenspiel } : {})
     },
     titel,
     lernziele: blattLernziele(original, sheet.id)

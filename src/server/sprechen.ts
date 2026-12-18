@@ -284,7 +284,8 @@ export interface Sitzung {
   lehrkraftId: string
   teil: Teil
   modus: 'ueben' | 'pruefung'
-  sprache: SprechSprache
+  /** Deutsch nur im Rollenspiel (Geschichte, Deutsch) */
+  sprache: SprechSprache | 'de'
   niveau: Niveau
   start: number
   maxMs: number
@@ -310,6 +311,11 @@ export interface Sitzung {
   schule?: boolean
   /** Antworten nur mit Anlass (kontrolle.ts › antwortKonto) */
   konto?: AntwortKonto
+  /**
+   * Rollenspiel (18.12.2026): Sitzung eines anderen Bereichs – Minuten und Vorfälle bucht dieser selbst, keine Einschätzung
+   * über /ende (dafür fremdeSitzungEnde)
+   */
+  fremd?: { vorfall: (art: string, satz: string) => { gesperrt: boolean }; buchen: (sekunden: number) => void }
   /** Senden über den Kontrollkanal (gesetzt, sobald er offen ist) */
   senden?: (x: unknown) => void
   /** Gesprächsbeginn: der Browser ist bereit („los“), der Server stößt die erste Antwort an */
@@ -326,14 +332,14 @@ export const MAX_ANTWORT_TOKENS = 1500
 export const NACHLAUF_MS = 10 * 60_000
 
 /** Festgelegte Sitzung (Anmeldung und Zurücksetzen): nur Audio-Ausgabe, Transkription an, ein Werkzeug */
-export function festeSitzung(anweisungenText: string, sprache: SprechSprache): FesteSitzung & { tools: (typeof WERKZEUG_BEENDEN)[] } {
+export function festeSitzung(anweisungenText: string, sprache: SprechSprache | 'de'): FesteSitzung & { tools: (typeof WERKZEUG_BEENDEN)[] } {
   return {
     instructions: anweisungenText,
     output_modalities: ['audio'],
     max_output_tokens: MAX_ANTWORT_TOKENS,
     audio: {
       input: { transcription: { model: 'gpt-4o-mini-transcribe', language: sprache }, turn_detection: { type: 'semantic_vad', eagerness: 'low' } },
-      output: { voice: STIMME[sprache] }
+      output: { voice: STIMME[sprache as SprechSprache] ?? 'marin' }
     },
     tools: [WERKZEUG_BEENDEN],
     tool_choice: 'auto'
@@ -377,6 +383,10 @@ function verwerfen(s: Sitzung): void {
 
 export const sitzungVon = (id: string): Sitzung | undefined => sitzungen.get(id)
 
+/** Vorfall buchen: im Sprechtraining an der Freigabe, sonst beim fremden Bereich (Rollenspiel) */
+const vorfallVon = (s: Sitzung, art: string, satz: string): { gesperrt: boolean } =>
+  s.fremd ? s.fremd.vorfall(art, satz) : vorfallMerken(s.freigabeId, s.schuelerId, art, satz)
+
 /**
  * Verwaiste Sitzungen aufräumen (jede Minute): über die Zeit hinaus offen → beenden (bucht die Minuten);
  * beendet und ohne /ende → nach dem Nachlauf aus dem Speicher.
@@ -402,6 +412,11 @@ export function abrechnen(s: Sitzung, jetzt = Date.now()): number {
   const dauerMs = Math.max(0, Math.min(jetzt, s.start + s.maxMs + 15000) - s.start)
   s.dauerMs = dauerMs
   const minuten = Math.max(1, Math.round(dauerMs / 60000))
+  if (s.fremd) {
+    s.fremd.buchen(Math.round(dauerMs / 1000))
+    if (!s.attrappe && s.schule) fremdNutzungBuchen({ nutzerId: s.lehrkraftId, anbieter: 'openai', art: 'realtime', sekunden: Math.round(dauerMs / 1000) })
+    return minuten
+  }
   const st = standVon(s.freigabeId, s.schuelerId)
   standSpeichern(s.freigabeId, s.schuelerId, {
     ...st,
@@ -473,7 +488,7 @@ export async function schuelerSagt(s: Sitzung, text: string): Promise<void> {
   if (istUmgehung(t)) {
     s.themenfremd++
     if (s.themenfremd >= 2) {
-      vorfallMerken(s.freigabeId, s.schuelerId, 'umgehung', t)
+      vorfallVon(s, 'umgehung', t)
       await beenden(s, 'themenfremd')
     }
   }
@@ -490,7 +505,7 @@ export async function schuelerSagt(s: Sitzung, text: string): Promise<void> {
     const urteil = moderationsUrteil(r)
     if (urteil === 'krise') kriseErkannt(s)
     else if (urteil === 'unangemessen' && !s.krise && !s.beendet) {
-      vorfallMerken(s.freigabeId, s.schuelerId, 'unangemessen', t)
+      vorfallVon(s, 'unangemessen', t)
       await beenden(s, 'unangemessen')
     }
   }
@@ -501,7 +516,7 @@ export function werkzeugBeenden(s: Sitzung, argumente: unknown): void {
   const a = json_<{ grund?: string; satz?: string }>(argumente, {})
   if (s.krise) return
   if (a.grund === 'hilfe' || kriseVerdacht(a.satz)) return kriseErkannt(s)
-  if (a.grund === 'themenfremd' || a.grund === 'unangemessen') vorfallMerken(s.freigabeId, s.schuelerId, a.grund, a.satz ?? '')
+  if (a.grund === 'themenfremd' || a.grund === 'unangemessen') vorfallVon(s, a.grund, a.satz ?? '')
   setTimeout(() => void beenden(s, a.grund === 'themenfremd' || a.grund === 'unangemessen' ? a.grund : 'fertig'), 4000).unref?.()
 }
 
@@ -547,7 +562,7 @@ export function kontrollAnwenden(s: Sitzung, e: unknown, senden: (x: unknown) =>
     else senden({ type: 'response.cancel' })
     protokolliereServer('sprechen', `Kontrollkanal: Antwort ohne Anlass ${ak.entscheidung === 'auflegen' ? '– aufgelegt' : 'abgebrochen'}`, s.schuelerId)
     if (ak.entscheidung === 'auflegen') {
-      vorfallMerken(s.freigabeId, s.schuelerId, 'manipulation', '')
+      vorfallVon(s, 'manipulation', '')
       void beenden(s, 'manipulation')
     }
     return
@@ -558,15 +573,98 @@ export function kontrollAnwenden(s: Sitzung, e: unknown, senden: (x: unknown) =>
   protokolliereServer('sprechen', `Kontrollkanal: ${d.art} (${d.felder.join(', ')})`, s.schuelerId)
   if (d.art === 'auflegen') {
     if (d.antwortId) senden({ type: 'response.cancel', response_id: d.antwortId })
-    vorfallMerken(s.freigabeId, s.schuelerId, 'manipulation', '')
+    vorfallVon(s, 'manipulation', '')
     void beenden(s, 'manipulation')
     return
   }
   // Zurücksetzen auf die festgelegte Fassung; beim ersten Stand (session.created) ohne Vorfall
   senden({ type: 'session.update', session: { type: 'realtime', ...s.fest } })
   if (typ === 'session.created') return
-  const { gesperrt } = vorfallMerken(s.freigabeId, s.schuelerId, 'manipulation', '')
+  const { gesperrt } = vorfallVon(s, 'manipulation', '')
   if (gesperrt) void beenden(s, 'manipulation')
+}
+
+/**
+ * Beim Anbieter anmelden (SDP über unseren Server, Schlüssel bleibt hier) und den Kontrollkanal öffnen. Scheitert es,
+ * wird die Sitzung verworfen (nichts gebucht).
+ */
+async function anbieterVerbinden(s: Sitzung, sdp: string): Promise<{ ok: true; sdp: string } | { ok: false; status: number; fehler: string }> {
+  const ks = schluesselUndModell(s.lehrkraftId, s.teil)
+  if (!ks) return verwerfen(s), { ok: false, status: 409, fehler: 'Die Gesprächs-KI ist nicht eingerichtet.' }
+  if (!sdp.startsWith('v=') || !s.fest) return verwerfen(s), { ok: false, status: 400, fehler: 'Verbindung fehlgeschlagen.' }
+  s.key = ks.key
+  s.schule = ks.schule
+  // Festgelegt: Anweisungen, ein Werkzeug, nur Audio-Ausgabe, Tokengrenze je Antwort, Transkription an
+  // tracing: null (23.10.2026) – keine Ablauf-Aufzeichnung bei OpenAI; nur bei der Anmeldung, nicht beim Zurücksetzen
+  const sitzungKonfig = { type: 'realtime', model: ks.modell, ...s.fest, tracing: null }
+  const form = new FormData()
+  form.set('sdp', sdp)
+  form.set('session', JSON.stringify(sitzungKonfig))
+  const r = await fetch('https://api.openai.com/v1/realtime/calls', { method: 'POST', headers: { Authorization: `Bearer ${ks.key}` }, body: form }).catch(() => null)
+  if (!r || !r.ok) {
+    verwerfen(s)
+    protokolliereServer('sprechen', `Gesprächs-KI lehnt ab (${r?.status ?? 'nicht erreichbar'})`, s.lehrkraftId)
+    return { ok: false, status: 502, fehler: 'Die Gesprächs-KI ist gerade nicht erreichbar.' }
+  }
+  const antwortSdp = await r.text()
+  s.callId = (r.headers.get('location') ?? '').split('/').pop() || undefined
+  kontrollkanal(s)
+  return { ok: true, sdp: antwortSdp }
+}
+
+/**
+ * Gesprochenes Rollenspiel (18.12.2026): Sitzung für einen anderen Bereich mit eigenen Anweisungen, Minuten und
+ * Vorfällen. Dieselben Schutzwege wie im Sprechtraining (Kontrollkanal, Moderation, Krise, Werkzeug uebung_beenden).
+ */
+export async function fremdeSitzungStarten(p: {
+  freigabeId: string
+  schuelerId: string
+  lehrkraftId: string
+  sprache: SprechSprache | 'de'
+  anweisungen: string
+  quelle: string
+  minuten: number
+  sdp: string
+  fremd: NonNullable<Sitzung['fremd']>
+}): Promise<{ status: number; body: Record<string, unknown> }> {
+  const jetzt = Date.now()
+  const attrappe = Boolean(process.env.SCHULAPPS_KI_ATTRAPPE)
+  if (!attrappe && budgetErschoepft(p.lehrkraftId))
+    return { status: 403, body: { fehler: 'Sprechen mit der KI ist gerade nicht möglich – das KI-Kontingent deiner Lehrkraft ist aufgebraucht.' } }
+  const stunde = new Date(jetzt).getHours()
+  if (!attrappe && (stunde < 7 || stunde >= 21)) return { status: 403, body: { fehler: 'Sprechen mit der KI geht zwischen 7 und 21 Uhr.' } }
+  const fest = festeSitzung(p.anweisungen, p.sprache)
+  const s = sitzungAnlegen({
+    freigabeId: p.freigabeId,
+    schuelerId: p.schuelerId,
+    lehrkraftId: p.lehrkraftId,
+    teil: 'dialog',
+    modus: 'ueben',
+    sprache: p.sprache,
+    niveau: 'B1',
+    start: jetzt,
+    maxMs: p.minuten * 60000,
+    anweisungen: p.anweisungen,
+    quelle: p.quelle,
+    attrappe,
+    fest,
+    fremd: p.fremd
+  })
+  if (attrappe) return { status: 200, body: { sitzung: s.id, attrappe: true, minuten: p.minuten } }
+  const v = await anbieterVerbinden(s, p.sdp)
+  if (!v.ok) return { status: v.status, body: { fehler: v.fehler } }
+  return { status: 200, body: { sitzung: s.id, sdp: v.sdp, minuten: p.minuten } }
+}
+
+/** Gesprochenes Rollenspiel beenden: Minuten buchen, Mitschrift einmal herausgeben und aus dem Speicher nehmen */
+export async function fremdeSitzungEnde(id: string, schuelerId: string): Promise<{ grund: string; krise: boolean; transkript: TranskriptZeile[] } | null> {
+  const s = sitzungen.get(id)
+  if (!s || s.schuelerId !== schuelerId || !s.fremd) return null
+  await beenden(s, s.grund ?? 'fertig')
+  sitzungen.delete(s.id)
+  const transkript = s.transkript
+  s.transkript = []
+  return { grund: s.grund ?? 'fertig', krise: Boolean(s.krise) || s.grund === 'krise', transkript }
 }
 
 /** Kontrollkanal: jedes Ereignis prüfen, Transkript mitlesen, Werkzeugaufruf und Ende */
@@ -820,29 +918,10 @@ export function sprechenRoute(aufruf: Aufruf): (k: Anfrage) => Promise<boolean> 
       })
       const anzeige = { karten: karten.map(karteFuerAnzeige), minuten, niveau, sprache }
       if (s.attrappe) return json(res, 200, { sitzung: s.id, attrappe: true, ...anzeige }), true
-      const ks = schluesselUndModell(f.lehrkraft_id, teil)
-      if (!ks) return verwerfen(s), json(res, 409, { fehler: 'Die Gesprächs-KI ist nicht eingerichtet.' }), true
-      const sdp = String(k0.sdp ?? '')
-      if (!sdp.startsWith('v=')) return verwerfen(s), json(res, 400, { fehler: 'Verbindung fehlgeschlagen.' }), true
-      s.key = ks.key
-      s.schule = ks.schule
-      // Festgelegt: Anweisungen, ein Werkzeug, nur Audio-Ausgabe, Tokengrenze je Antwort, Transkription an
-      // tracing: null (23.10.2026) – keine Ablauf-Aufzeichnung bei OpenAI; nur bei der Anmeldung, nicht beim Zurücksetzen
-      const sitzungKonfig = { type: 'realtime', model: ks.modell, ...fest, tracing: null }
-      const form = new FormData()
-      form.set('sdp', sdp)
-      form.set('session', JSON.stringify(sitzungKonfig))
-      const r = await fetch('https://api.openai.com/v1/realtime/calls', { method: 'POST', headers: { Authorization: `Bearer ${ks.key}` }, body: form }).catch(() => null)
-      if (!r || !r.ok) {
-        verwerfen(s)
-        protokolliereServer('sprechen', `Gesprächs-KI lehnt ab (${r?.status ?? 'nicht erreichbar'})`, f.lehrkraft_id)
-        return json(res, 502, { fehler: 'Die Gesprächs-KI ist gerade nicht erreichbar.' }), true
-      }
-      const antwortSdp = await r.text()
-      s.callId = (r.headers.get('location') ?? '').split('/').pop() || undefined
-      kontrollkanal(s)
+      const v = await anbieterVerbinden(s, String(k0.sdp ?? ''))
+      if (!v.ok) return json(res, v.status, { fehler: v.fehler }), true
       protokolliereServer('sprechen', `Sprechübung gestartet (${teil})`, ich.id)
-      return json(res, 200, { sitzung: s.id, sdp: antwortSdp, ...anzeige }), true
+      return json(res, 200, { sitzung: s.id, sdp: v.sdp, ...anzeige }), true
     }
 
     const s = sitzungen.get(String(k0.sitzung ?? ''))
@@ -858,11 +937,23 @@ export function sprechenRoute(aufruf: Aufruf): (k: Anfrage) => Promise<boolean> 
     if (url.pathname === '/s/api/sprechen/attrappe') {
       if (!s.attrappe) return json(res, 403, { fehler: 'Nicht erlaubt.' }), true
       await schuelerSagt(s, String(k0.text ?? ''))
-      if (!s.beendet) s.transkript.push({ rolle: 'ki', text: s.themenfremd ? "Let's get back to our exam. Tell me about your family." : 'That sounds great. Why do you like it?' })
+      if (!s.beendet)
+        s.transkript.push({
+          rolle: 'ki',
+          text: s.fremd
+            ? s.sprache === 'de'
+              ? 'Verstehe. Aber was ist mit meiner Seite der Geschichte?'
+              : 'I see. But what about my side of the story?'
+            : s.themenfremd
+              ? "Let's get back to our exam. Tell me about your family."
+              : 'That sounds great. Why do you like it?'
+        })
       return json(res, 200, { antwort: s.beendet ? '' : (s.transkript[s.transkript.length - 1]?.text ?? ''), beendet: s.beendet, grund: s.grund ?? null }), true
     }
 
     if (url.pathname === '/s/api/sprechen/ende') {
+      // Rollenspiel: eigenes Ende (fremdeSitzungEnde) – nie eine Einschätzung ins Sprechtraining
+      if (s.fremd) return json(res, 404, { fehler: 'Unbekannte Sitzung.' }), true
       // Beenden bucht die Minuten (falls noch nicht geschehen); danach aus dem Speicher
       await beenden(s, s.grund ?? 'fertig')
       sitzungen.delete(s.id)
@@ -891,7 +982,7 @@ export function sprechenRoute(aufruf: Aufruf): (k: Anfrage) => Promise<boolean> 
         if (!lk) return json(res, 500, { fehler: LERNENDEN_FEHLER }), true
         try {
           const roh = await imNutzer(alsNutzer(lk), () =>
-            aufruf('ai:structured', [bewertungsAnfrage({ sprache: s.sprache, teil: s.teil, niveau: s.niveau, transkript: s.transkript, kennzahlen })])
+            aufruf('ai:structured', [bewertungsAnfrage({ sprache: s.sprache as SprechSprache, teil: s.teil, niveau: s.niveau, transkript: s.transkript, kennzahlen })])
           )
           ein = einschaetzungAus(roh, true)
         } catch (e) {

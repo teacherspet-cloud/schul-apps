@@ -108,14 +108,19 @@ import {
   rollenspielHtml,
   rollenspielKiAnfrage,
   rollenspielKiAntwort,
+  rollenspielSprechAnweisungen,
+  rollenspielSprechTippsAnfrage,
+  rollenspielSprechTippsAus,
   rollenVerteilen,
   RS_HOECHSTENS,
+  sprechGrenzen,
   type RollenGruppe,
   type RollenspielFreigabe,
   type RollenspielSicht,
   type RsBeitrag
 } from '../shared/rollenspielDigital'
 import { HILFETEXT } from '../shared/krise'
+import { fremdeSitzungEnde, fremdeSitzungStarten, gespraechVerfuegbar } from './sprechen'
 import type { Rueckmeldung } from '../renderer/src/modules/rueckmeldung/model/types'
 import { ohneNamen } from '../renderer/src/modules/rueckmeldung/generation'
 import { abschrift, abschriftZaehlt, blattText, deckeln } from '../shared/abschrift'
@@ -200,6 +205,12 @@ CREATE TABLE IF NOT EXISTS rollen_gruppen (
   id TEXT NOT NULL,
   daten TEXT NOT NULL,
   PRIMARY KEY (freigabe_id, id)
+);
+CREATE TABLE IF NOT EXISTS rollen_sprechzeit (
+  freigabe_id TEXT NOT NULL REFERENCES blatt_freigaben(id) ON DELETE CASCADE,
+  schueler_id TEXT NOT NULL,
+  sekunden INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (freigabe_id, schueler_id)
 );`
 
 let bereit = false
@@ -520,6 +531,7 @@ function rsSicht(z: Zeile, f: RollenspielFreigabe, g: RollenGruppe | null, uid: 
     rollen: f.rollen.map((r) => ({ nr: r.nr, name: r.name })),
     gemeinsam: f.gemeinsam,
     meine: rsMeine(g, uid),
+    ...(rsSprechenMoeglich(z, f) ? { sprechen: { gespraech: sprechGrenzen(f).gespraech, rest: rsSprechRest(z.id, uid, f) } } : {}),
     gruppe: g
       ? {
           name: g.name,
@@ -541,6 +553,32 @@ function rsSicht(z: Zeile, f: RollenspielFreigabe, g: RollenGruppe | null, uid: 
       : null
   }
 }
+/** Sprechen mit der KI (18.12.2026): verbrauchte Sekunden je Person und Blatt (nur die Zahl) */
+function rsSprechSekunden(fid: string, uid: string): number {
+  const r = db().prepare('SELECT sekunden FROM rollen_sprechzeit WHERE freigabe_id = ? AND schueler_id = ?').get(fid, uid) as { sekunden: number } | undefined
+  return r?.sekunden ?? 0
+}
+function rsSprechBuchen(fid: string, uid: string, sekunden: number): void {
+  db()
+    .prepare(
+      'INSERT INTO rollen_sprechzeit (freigabe_id, schueler_id, sekunden) VALUES (?, ?, ?) ON CONFLICT(freigabe_id, schueler_id) DO UPDATE SET sekunden = sekunden + excluded.sekunden'
+    )
+    .run(fid, uid, Math.max(0, Math.round(sekunden)))
+}
+/** Übrige ganze Minuten je Person und Blatt */
+const rsSprechRest = (fid: string, uid: string, f: RollenspielFreigabe): number => Math.max(0, Math.floor((sprechGrenzen(f).blatt * 60 - rsSprechSekunden(fid, uid)) / 60))
+/** Gesprächs-KI eingerichtet? Je Lehrkraft eine Minute gemerkt (die Leiste fragt alle 3 s) */
+const rsGespraechKi = new Map<string, { ja: boolean; bis: number }>()
+function rsGespraechVerfuegbar(lkId: string): boolean {
+  const jetzt = Date.now()
+  const m = rsGespraechKi.get(lkId)
+  if (m && m.bis > jetzt) return m.ja
+  const ja = gespraechVerfuegbar(lkId)
+  rsGespraechKi.set(lkId, { ja, bis: jetzt + 60_000 })
+  return ja
+}
+const rsSprechenMoeglich = (z: Zeile, f: RollenspielFreigabe): boolean => f.ki && !f.sprechAus && rsGespraechVerfuegbar(z.lehrkraft_id)
+
 /** KI-Übungspartner: Gespräche nur im Speicher (nicht gespeichert), Zähler je Tag, unpassende Beiträge */
 const rsGespraeche = new Map<string, { verlauf: RsBeitrag[]; zeit: number }>()
 const rsZaehler = new Map<string, number>()
@@ -1212,6 +1250,32 @@ export function blaetterRoute(aufruf: Aufruf, adresse = ''): (k: Anfrage) => Pro
           rsGruppeSpeichern(z.id, neu)
           return antwort(neu)
         }
+        // Sprechen mit der KI beenden (18.12.2026): Mitschrift einmal an den Browser, kurze Tipps ohne Wertung – nichts gespeichert
+        if (teil === 'sprechen/ende') {
+          const e = await fremdeSitzungEnde(String(k0.sitzung ?? ''), ich.id)
+          if (!e) return (json(res, 404, { fehler: 'Unbekanntes Gespräch.' }), true)
+          if (e.krise) return (json(res, 200, { grund: 'krise', hilfe: HILFETEXT }), true)
+          const mitschrift: RsBeitrag[] = e.transkript.slice(-60).map((x) => ({ wer: x.rolle === 'ki' ? 'ki' : 'kind', text: x.text }))
+          if (e.grund === 'themenfremd' || e.grund === 'unangemessen' || e.grund === 'manipulation')
+            return (json(res, 200, { grund: e.grund === 'manipulation' ? 'unangemessen' : e.grund, mitschrift }), true)
+          if (e.transkript.filter((x) => x.rolle === 'schueler').length < 2) return (json(res, 200, { grund: 'zu_kurz', mitschrift }), true)
+          const p0 = Number(k0.partner)
+          const lk = nutzerNachId(z.lehrkraft_id)
+          let tipps: { staerke: string; tipps: string[] } | null = null
+          if (lk && f.rollen.some((r) => r.nr === p0))
+            try {
+              tipps = rollenspielSprechTippsAus(
+                await imNutzer(alsNutzer(lk), () =>
+                  aufruf('ai:structured', [
+                    rollenspielSprechTippsAnfrage({ f, partner: p0, eigene: rsMeine(g, ich.id) || null, transkript: e.transkript.slice(-40), marke: neueMarke('GESPRAECH') })
+                  ])
+                )
+              )
+            } catch (err) {
+              protokolliereServer('arbeitsblatt', `Rollenspiel: Tipps nach dem Sprechen fehlgeschlagen (${fehlerKurz(err)})`, ich.id)
+            }
+          return (json(res, 200, { grund: 'fertig', mitschrift, ...(tipps ? { tipps } : {}) }), true)
+        }
         // KI-Übungspartner
         const partner = Number(k0.partner)
         if (!f.rollen.some((r) => r.nr === partner)) return (json(res, 400, { fehler: 'Unbekannte Rolle.' }), true)
@@ -1223,18 +1287,48 @@ export function blaetterRoute(aufruf: Aufruf, adresse = ''): (k: Anfrage) => Pro
           rsGespraeche.delete(schluessel)
           return (json(res, 200, { verlauf: [] }), true)
         }
-        if (teil !== 'ki') return (json(res, 404, { fehler: 'Unbekannt.' }), true)
+        if (teil !== 'ki' && teil !== 'sprechen/start') return (json(res, 404, { fehler: 'Unbekannt.' }), true)
         if (!f.ki) return (json(res, 403, { fehler: 'Der KI-Übungspartner ist für dieses Rollenspiel ausgeschaltet.' }), true)
         const eigene = rsMeine(g, ich.id)
         if (eigene === partner) return (json(res, 400, { fehler: 'Als Partner geht nur eine andere Rolle als die eigene.' }), true)
+        const vorfallSchluessel = `vorfall|${z.id}|${ich.id}`
+        if ((rsZaehler.get(vorfallSchluessel) ?? 0) >= 3)
+          return (json(res, 403, { fehler: 'Der KI-Übungspartner ist für dich bei diesem Blatt gesperrt. Sprich mit deiner Lehrkraft.' }), true)
+        // Sprechen mit der KI (18.12.2026): Echtzeit-Sprache über die Gesprächs-KI, eigene Minutengrenzen je Blatt
+        if (teil === 'sprechen/start') {
+          if (f.sprechAus) return (json(res, 403, { fehler: 'Sprechen mit der KI ist für dieses Rollenspiel ausgeschaltet.' }), true)
+          if (!rsGespraechVerfuegbar(z.lehrkraft_id)) return (json(res, 409, { fehler: 'Die Gesprächs-KI ist nicht eingerichtet.' }), true)
+          const rest = rsSprechRest(z.id, ich.id, f)
+          if (rest < 1) return (json(res, 403, { fehler: 'Deine Sprechzeit mit der KI für dieses Blatt ist aufgebraucht.' }), true)
+          const r = await fremdeSitzungStarten({
+            freigabeId: z.id,
+            schuelerId: ich.id,
+            lehrkraftId: z.lehrkraft_id,
+            sprache: f.en ? 'en' : 'de',
+            anweisungen: rollenspielSprechAnweisungen({ f, partner, eigene: eigene || null }),
+            quelle: `Rollenspiel: ${z.titel}`,
+            minuten: Math.min(sprechGrenzen(f).gespraech, rest),
+            sdp: String(k0.sdp ?? ''),
+            fremd: {
+              // Wie schriftlich: nur Unangemessenes und Manipulation zählen, harmlos Themenfremdes nicht
+              vorfall: (art) => {
+                if (art === 'unangemessen' || art === 'manipulation') {
+                  rsZaehler.set(vorfallSchluessel, (rsZaehler.get(vorfallSchluessel) ?? 0) + 1)
+                  protokolliereServer('arbeitsblatt', `Rollenspiel: Vorfall beim Sprechen (${art})`, ich.id)
+                }
+                return { gesperrt: (rsZaehler.get(vorfallSchluessel) ?? 0) >= 3 }
+              },
+              buchen: (sekunden) => rsSprechBuchen(z.id, ich.id, sekunden)
+            }
+          })
+          if (r.status === 200) protokolliereServer('arbeitsblatt', 'Rollenspiel: Sprechen mit der KI gestartet', ich.id)
+          return (json(res, r.status, r.body), true)
+        }
         const text = String(k0.text ?? '')
           .replace(/\s+/g, ' ')
           .trim()
           .slice(0, RS_HOECHSTENS.nachricht)
         if (!text) return (json(res, 400, { fehler: 'Der Beitrag ist leer.' }), true)
-        const vorfallSchluessel = `vorfall|${z.id}|${ich.id}`
-        if ((rsZaehler.get(vorfallSchluessel) ?? 0) >= 3)
-          return (json(res, 403, { fehler: 'Der KI-Übungspartner ist für dich bei diesem Blatt gesperrt. Sprich mit deiner Lehrkraft.' }), true)
         const tagSchluessel = `tag|${z.id}|${ich.id}|${new Date(jetzt).toISOString().slice(0, 10)}`
         if ((rsZaehler.get(tagSchluessel) ?? 0) >= RS_HOECHSTENS.tag) return (json(res, 429, { fehler: 'Für heute ist genug mit der KI geübt. Morgen geht es weiter.' }), true)
         if (gespraech.verlauf.filter((b) => b.wer === 'kind').length >= RS_HOECHSTENS.beitraege)
@@ -2077,6 +2171,8 @@ export function blaetterRoute(aufruf: Aufruf, adresse = ''): (k: Anfrage) => Pro
                     rollen: rsLk.rollen.map((r) => ({ nr: r.nr, name: r.name })),
                     ki: rsLk.ki,
                     ...(rsLk.ausgang ? { ausgang: true, ausgangFrei: Boolean(rsLk.ausgangFrei) } : {}),
+                    // Sprechen mit der KI: nur mit eingerichteter Gesprächs-KI
+                    sprechen: { verfuegbar: rsGespraechVerfuegbar(z.lehrkraft_id), an: !rsLk.sprechAus, ...sprechGrenzen(rsLk) },
                     gruppen: gruppen.map((g) => ({
                       id: g.id,
                       name: g.name,
@@ -2216,7 +2312,12 @@ export function blaetterRoute(aufruf: Aufruf, adresse = ''): (k: Anfrage) => Pro
         if (!neu) return (json(res, 400, { fehler: 'Unbekannte Rolle.' }), true)
         rsGruppeSpeichern(z.id, neu)
       } else if (k0.aktion === 'aufloesen') rsGruppeLoeschen(z.id, String(k0.gruppe ?? ''))
-      else if (k0.aktion === 'ausgang' || k0.aktion === 'ki') {
+      else if (k0.aktion === 'sprechen') {
+        // Sprechen mit der KI (18.12.2026): an/aus und Minuten je Gespräch bzw. je Person und Blatt
+        const roh = { ...f, sprechAus: k0.an === false, sprechMinuten: Number(k0.minuten ?? f.sprechMinuten), sprechMinutenBlatt: Number(k0.minutenBlatt ?? f.sprechMinutenBlatt) }
+        const neu = rollenspielFreigabeAus(roh)
+        if (neu) db().prepare('UPDATE blatt_freigaben SET rollen_raum = ? WHERE id = ?').run(JSON.stringify(neu), z.id)
+      } else if (k0.aktion === 'ausgang' || k0.aktion === 'ki') {
         const neu: RollenspielFreigabe = k0.aktion === 'ausgang' ? { ...f, ausgangFrei: k0.an === true } : { ...f, ki: k0.an === true }
         db().prepare('UPDATE blatt_freigaben SET rollen_raum = ? WHERE id = ?').run(JSON.stringify(neu), z.id)
       } else return (json(res, 400, { fehler: 'Unbekannte Aktion.' }), true)
@@ -2502,6 +2603,12 @@ export function blattStand(freigabeId: string, schuelerId: string): { eingereich
 }
 
 export { freigabe as blattFreigabe }
+
+/** Rollenspiel digital (18.12.2026): ist diese Freigabe ein Rollenspiel? (Gruppenübersicht in der laufenden Reihe) */
+export function blattIstRollenspiel(fid: string): boolean {
+  const z = freigabe(fid)
+  return Boolean(z && rsVon(z))
+}
 /** Kurzfassung eines Blatts für Lernende (Schüler-Startseite: Lernstand, 06.10.2026) */
 export { kurz as blattKurz }
 
@@ -2552,6 +2659,8 @@ export function reihenBlattAnlegen(e: {
   merkAmEnde?: boolean
   /** Escape Room (17.12.2026): wie bei der direkten Freigabe – nur auf dem Server */
   escape?: unknown
+  /** Rollenspiel digital (18.12.2026): wie bei der direkten Freigabe – nur auf dem Server */
+  rollenspiel?: unknown
 }): string {
   const einstellungen: BlattEinstellungen = {
     feedback: true,
@@ -2594,6 +2703,8 @@ export function reihenBlattAnlegen(e: {
     .run((e.fach ?? '').slice(0, 60), (e.thema ?? '').slice(0, 160), JSON.stringify(merkBereinigt(e.merk)), loesungBereinigt(e.loesung), id)
   const esc = e.escape ? escapeFreigabeAus(e.escape) : null
   if (esc) db().prepare('UPDATE blatt_freigaben SET escape_raum = ? WHERE id = ?').run(JSON.stringify(esc), id)
+  const rs = !esc && e.rollenspiel ? rollenspielFreigabeAus(e.rollenspiel) : null
+  if (rs) db().prepare('UPDATE blatt_freigaben SET rollen_raum = ? WHERE id = ?').run(JSON.stringify(rs), id)
   return id
 }
 

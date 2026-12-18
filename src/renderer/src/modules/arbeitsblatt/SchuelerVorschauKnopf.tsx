@@ -70,7 +70,7 @@ export default function SchuelerVorschauKnopf({
     try {
       // Wie beim Freigeben: gemessene Seiten des Editors, sonst neu messen
       const plaene = layouts.size ? layouts : await messeSeiten(ws, logo, schoolName)
-      const html = buildWorksheetHtml(ws, plaene, { sheetIds: [sheet.id], includeKey: false }, logo, schoolName)
+      const html = buildWorksheetHtml(ws, plaene, { sheetIds: [sheet.id], includeKey: false, fuerLernende: true }, logo, schoolName)
       setAufgaben(blattAufgaben(sheet))
       setDaten({
         id: 'vorschau',

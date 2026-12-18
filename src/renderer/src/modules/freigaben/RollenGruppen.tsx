@@ -1,7 +1,8 @@
 /**
  * Rollenspiel digital – Übersicht der Lehrkraft (Etappe 4, 18.12.2026): Gruppen mit Rollen, zufällig einteilen (Rollen
  * der Reihe nach), Personen umsetzen, Rollen vergeben, Gruppen auflösen, „So ist es tatsächlich ausgegangen"
- * freischalten und den KI-Übungspartner an- oder ausschalten. Lädt alle 15 s nach.
+ * freischalten und den KI-Übungspartner an- oder ausschalten – auch das Sprechen mit der KI samt Minuten (18.12.2026).
+ * Lädt alle 15 s nach.
  */
 import { useEffect, useState } from 'react'
 import { Badge, Button, Group, Menu, Paper, Select, Stack, Switch, Text } from '@mantine/core'
@@ -14,6 +15,8 @@ export interface RollenGruppenLk {
   ki: boolean
   ausgang?: boolean
   ausgangFrei?: boolean
+  /** Sprechen mit der KI (18.12.2026): nur mit eingerichteter Gesprächs-KI; Minuten je Gespräch und je Person und Blatt */
+  sprechen?: { verfuegbar: boolean; an: boolean; gespraech: number; blatt: number }
   gruppen: {
     id: string
     name: string
@@ -125,6 +128,40 @@ export function RollenGruppen({ id, daten: anfang }: { id: string; daten: Rollen
             onChange={(e) => void aktion({ aktion: 'ki', an: e.currentTarget.checked })}
             data-rollen-ki-lk
           />
+          {daten.ki && daten.sprechen?.verfuegbar && (
+            <Group gap="xs" data-rollen-sprechen-lk>
+              <Switch
+                size="sm"
+                label="Sprechen mit der KI"
+                checked={daten.sprechen.an}
+                onChange={(e) => void aktion({ aktion: 'sprechen', an: e.currentTarget.checked })}
+                data-rollen-sprechen-an
+              />
+              {daten.sprechen.an && (
+                <>
+                  <Select
+                    size="xs"
+                    w={130}
+                    aria-label="Minuten je Gespräch"
+                    data={['2', '3', '5', '8', '10'].map((v) => ({ value: v, label: `${v} Min./Gespräch` }))}
+                    value={String(daten.sprechen.gespraech)}
+                    onChange={(v) => v && void aktion({ aktion: 'sprechen', an: true, minuten: Number(v) })}
+                    allowDeselect={false}
+                  />
+                  <Select
+                    size="xs"
+                    w={150}
+                    aria-label="Minuten je Person"
+                    data={['5', '10', '15', '20', '30', '45', '60'].map((v) => ({ value: v, label: `${v} Min./Person` }))}
+                    value={String(daten.sprechen.blatt)}
+                    onChange={(v) => v && void aktion({ aktion: 'sprechen', an: true, minutenBlatt: Number(v) })}
+                    allowDeselect={false}
+                    data-rollen-sprechen-blatt
+                  />
+                </>
+              )}
+            </Group>
+          )}
           {daten.ausgang && (
             <Switch
               size="sm"

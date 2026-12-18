@@ -206,6 +206,35 @@ try {
   const verlauf = await (await M.c.request.post(`${A}/s/api/blatt/rollenspiel/ki/verlauf`, { headers: KOPF, data: { id: fr.id, partner: 2 } })).json()
   pruefe(verlauf.verlauf?.length === 2, 'Gespräch lässt sich wieder aufnehmen (nur im Speicher)')
 
+  // ---------- Sprechen mit der KI (18.12.2026; Attrappe: tippen statt sprechen)
+  const vorher = (await blatt(M)).rollenspiel?.sprechen
+  pruefe(vorher?.rest === 10 && vorher?.gespraech === 3, `Sprechen möglich: 10 Min. je Person, 3 je Gespräch (${JSON.stringify(vorher)})`)
+  await M.s.locator('[data-rollenspiel-ki-art] label', { hasText: 'Sprechen' }).click()
+  await M.s.locator('[data-rollenspiel-sprechen-datenschutz]').waitFor({ timeout: 10000 })
+  await M.s.locator('[data-rollenspiel-sprechen-start]').click()
+  await M.s.locator('[data-rollenspiel-sprechen-eingabe]').waitFor({ timeout: 20000 })
+  for (const satz of ['Hello, I want pizza for everyone.', 'Why do you want a DJ?']) {
+    await M.s.locator('[data-rollenspiel-sprechen-eingabe]').fill(satz)
+    await M.s.locator('[data-rollenspiel-sprechen-senden]').click()
+    await M.s.waitForTimeout(800)
+  }
+  const fremdEnde = await M.c.request.post(`${A}/s/api/sprechen/ende`, { headers: KOPF, data: { sitzung: 'gibtsnicht' } })
+  pruefe(fremdEnde.status() === 404, 'Unbekannte Sitzung am Sprechtraining-Ende abgewiesen')
+  await M.s.waitForTimeout(2500)
+  await M.s.locator('[data-rollenspiel-sprechen-beenden]').click()
+  await M.s.locator('[data-rollenspiel-sprechen-tipps], [data-rollenspiel-sprechen-grund]').first().waitFor({ timeout: 30000 })
+  pruefe((await M.s.locator('[data-rollenspiel-sprechen-tipps]').count()) === 1, 'Nach dem Gespräch: Tipps ohne Wertung')
+  pruefe((await M.s.locator('[data-rollenspiel-mitschrift]').innerText()).includes('Why do you want a DJ?'), 'Mitschrift zum Nachlesen')
+  await M.s.locator('[data-rollenspiel-ki]').screenshot({ path: join(out, '3b-sprechen.png') })
+  const nachher = (await blatt(M)).rollenspiel?.sprechen
+  pruefe(nachher?.rest === 9, `Sprechzeit gebucht (übrig ${nachher?.rest} Min.)`)
+  // Lehrkraft schaltet das Sprechen aus
+  await lk.request.post(`${A}/server/blaetter/${fr.id}/rollen-gruppen`, { headers: KOPF, data: { aktion: 'sprechen', an: false } })
+  const ausS = await M.c.request.post(`${A}/s/api/blatt/rollenspiel/sprechen/start`, { headers: KOPF, data: { id: fr.id, partner: 2, sdp: 'v=0' } })
+  pruefe(ausS.status() === 403 && !(await blatt(M)).rollenspiel?.sprechen, 'Sprechen ausgeschaltet: kein Start, kein Knopf')
+  await lk.request.post(`${A}/server/blaetter/${fr.id}/rollen-gruppen`, { headers: KOPF, data: { aktion: 'sprechen', an: true, minutenBlatt: 20 } })
+  pruefe((await blatt(M)).rollenspiel?.sprechen?.rest === 19, 'Lehrkraft erhöht auf 20 Min. je Person')
+
   // ---------- Lehrkraft: Übersicht, zufällig einteilen, KI aus
   const det = await (await lk.request.get(`${A}/server/blaetter/${fr.id}`, { headers: KOPF })).json()
   pruefe(det.rollenspiel?.gruppen?.length === 1 && det.rollenspiel.gruppen[0].mitglieder.some((m) => m.rolle === 1), 'Lehrkraft sieht Gruppe mit Rollen')
@@ -258,6 +287,49 @@ try {
   pruefe(sichtbar, 'Übersicht „Gruppen im Rollenspiel" in Freigegebene Blätter')
   if (sichtbar) await lp.locator('[data-rollen-gruppen-lk]').screenshot({ path: join(out, '4-lehrkraft.png') })
   await lk.request.post(`${A}/server/blaetter/${fr.id}/loeschen`, { headers: KOPF, data: {} })
+
+  // ---------- Als Schritt einer Unterrichtsreihe: dieselbe Verdeckung (getrennter Freigabeweg)
+  const rp = await lk.newPage()
+  await rp.goto(`${A}/?selftest`)
+  await rp.waitForFunction(() => Boolean(window.__selftest?.reiheSchrittAusBlatt), null, { timeout: 30000 })
+  const inhalt = await rp.evaluate((w) => window.__selftest.reiheSchrittAusBlatt(w), ws)
+  pruefe(Boolean(inhalt.rollenspiel) && (inhalt.html.match(/RS-KARTE \d/g) ?? []).length >= rollen.length, 'Reihen-Schritt: Rollen und Marken für den Server')
+  const reihe = {
+    id: '',
+    titel: `Rollenspiel-Reihe ${KLASSE}`,
+    fachId: 'englisch',
+    fachLabel: 'Englisch',
+    stateId: 'NI',
+    schoolTypeId: 'gymnasium',
+    grade: 8,
+    oberthema: 'Rollenspiel',
+    lernziele: [],
+    teile: ['Teil 1'],
+    schritte: [
+      {
+        id: 'rs',
+        titel: 'Rollenspiel',
+        lernziele: [],
+        rolle: 'pflicht',
+        erfolg: { art: 'abgabe' },
+        inhalt: { art: 'arbeitsblatt', ...inhalt, runden: 2, stift: true }
+      }
+    ]
+  }
+  const rg = await (await lk.request.post(`${A}/server/reihen/speichern`, { headers: KOPF, data: { reihe } })).json()
+  await lk.request.post(`${A}/server/reihen/${rg.id}/zuweisen`, { headers: KOPF, data: { lerngruppeId: '', schueler: [mia.benutzer] } })
+  const rz = (await (await lk.request.get(`${A}/server/reihen`, { headers: KOPF })).json()).reihen.find((x) => x.id === rg.id)
+  const rsicht = JSON.stringify(await (await M.c.request.get(`${A}/s/api/reihe?id=${rz?.zuweisungen?.[0]?.id}`, { headers: KOPF })).json())
+  pruefe(!/RS-KARTE|"rollenspiel"/.test(rsicht), 'Reihen-Abruf der Lernenden ohne Blatt und Rollendaten')
+  const rbid = rsicht.match(/\/s\/b\/([0-9a-f]+)/)?.[1]
+  const rb = rbid ? await (await M.c.request.get(`${A}/s/api/blatt?id=${rbid}`, { headers: KOPF })).json() : null
+  pruefe(
+    Boolean(rb?.rollenspiel) && verdeckt(rb.html) === rollen.length,
+    `Reihen-Blatt: Rollenspiel-Leiste, alle ${rollen.length} Karten verdeckt (${rb ? verdeckt(rb.html) : 'kein Blatt'})`
+  )
+  const lkz = await (await lk.request.get(`${A}/server/reihen/z/${rz?.zuweisungen?.[0]?.id}`, { headers: KOPF })).json()
+  pruefe(lkz.rollenspiele?.length === 1 && lkz.rollenspiele[0].blatt === rbid, 'Laufende Reihe nennt der Lehrkraft das Rollenspiel-Blatt (Gruppenübersicht)')
+  await lk.request.post(`${A}/server/reihen/${rg.id}/loeschen`, { headers: KOPF, data: {} })
 } catch (e) {
   problems.push(`Abbruch: ${e instanceof Error ? e.message : String(e)}`)
   console.log(e)

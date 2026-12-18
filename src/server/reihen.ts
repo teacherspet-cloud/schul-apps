@@ -24,7 +24,7 @@ import { spitznameBeitritt, spitznamenAn, spitznamenPruefer, spitznamenSpalte, s
 import { mitNamensliste, registerVergessen } from './namensschutz'
 import { gastEntfernen } from './gaeste'
 import { blattFassung, blattFassungen, feedbackStand, feedbackZusatzrunde, verknuepfteFreigabeAnlegen, verknuepfteFreigabeStatus } from './schuelerfeedback'
-import { blattFreigabe, blattStand, blattVorschauAbgabe, blattZusatzrunde, reihenBlattAnlegen } from './arbeitsblaetter'
+import { blattFreigabe, blattIstRollenspiel, blattStand, blattVorschauAbgabe, blattZusatzrunde, reihenBlattAnlegen } from './arbeitsblaetter'
 import { vokabelnZuweisen, vokabelStand } from './vokabeln'
 import { PULS_MS } from '../main/services/lanServer'
 import type { Rueckmeldung } from '../renderer/src/modules/rueckmeldung/model/types'
@@ -425,7 +425,8 @@ function verknuepfe(z: ZuweisungZeile, r: Reihe): void {
           loesung: i.loesung,
           schrittweise: i.schrittweise,
           merkAmEnde: i.merkAmEnde,
-          escape: i.escape
+          escape: i.escape,
+          rollenspiel: i.rollenspiel
         })
       else if (i.art === 'rueckmeldung' && i.vorlage)
         v[s.id] = verknuepfteFreigabeAnlegen({
@@ -548,6 +549,21 @@ function vorschauVollstaendig(z: ZuweisungZeile, r: Reihe, konto: NutzerInfo): v
 }
 
 /** Link zu einer verknüpften Aufgabe (für die Lernenden) */
+/** Verknüpfte Rollenspiel-Blätter einer Zuweisung (je Niveaustufe eines) – für die Gruppenübersicht der Lehrkraft */
+function rollenspieleVon(r: Reihe, z: ZuweisungZeile): { schritt: string; titel: string; blatt: string }[] {
+  const v = json_(z.verknuepft, {} as Record<string, string>)
+  return r.schritte.flatMap((s) => {
+    const i = s.inhalt
+    if (i.art !== 'arbeitsblatt') return []
+    return Object.entries(v)
+      .filter(([k, id]) => (k === s.id || k.startsWith(`${s.id}:`)) && blattIstRollenspiel(id))
+      .map(([k, id]) => {
+        const stufe = k.includes(':') ? i.varianten?.[Number(k.split(':')[1])]?.label : undefined
+        return { schritt: s.id, titel: `${s.titel || i.titel}${stufe ? ` (${stufe})` : ''}`, blatt: id }
+      })
+  })
+}
+
 function linkFuer(s: Schritt, z: ZuweisungZeile, stand: Stand): string | undefined {
   const id = verknuepfteId(s, z, stand)
   if (!id) return undefined
@@ -1522,7 +1538,9 @@ export function reihenRoute(aufruf: Aufruf, adresse = ''): (k: Anfrage) => Promi
             },
             // Ohne Zeitstempel (23.10.2026, Nachprüfung des Schulträgers)
             lernende: lernende.map((l) => ({ ...l, stand: standOhneZeit(l.stand) })),
-            bedarf
+            bedarf,
+            // Rollenspiel digital (18.12.2026): Gruppen und Rollen der verknüpften Rollenspiel-Blätter
+            rollenspiele: rollenspieleVon(r, z)
           }),
           true
         )

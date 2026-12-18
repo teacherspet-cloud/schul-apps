@@ -1,5 +1,6 @@
 // Prüfmodus: stellt die echten Abläufe (KI, Bildsuche, KI-Prüfung, Tafelbild) für automatisierte Qualitätsprüfungen bereit.
 // Wird nur geladen, wenn die App mit SCHULAPPS_SELFTEST=1 gestartet wird.
+import { blattAlsSchritt } from './modules/unterrichtsreihe/schrittAusBlatt'
 import { useRueckmeldung } from './modules/rueckmeldung/store'
 import { escapeHinweisAnfrage, hinweisVerraet, type EscapeBefund } from '@shared/escapeDigital'
 import { hinweisOhneLeck } from '@shared/blattKiSchutz'
@@ -2199,6 +2200,8 @@ export function installSelftest(): void {
   }
 
   ;(window as unknown as { __selftest: unknown }).__selftest = {
+    // Rollenspiel als Reihen-Schritt (18.12.2026, Wache server-rollenspiel.mjs): derselbe Weg wie im Reihen-Editor
+    reiheSchrittAusBlatt: (w: Worksheet) => blattAlsSchritt('rollenspiel', w).inhalt,
     kaMetaSetzen,
     lzkMetaSetzen,
     logo,

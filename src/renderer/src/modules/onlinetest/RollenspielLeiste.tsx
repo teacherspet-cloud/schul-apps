@@ -4,10 +4,11 @@
  * (je Feld schreibt eine Person). Auf Wunsch spielt die KI eine andere Rolle als schriftlicher Übungspartner.
  */
 import { useEffect, useRef, useState } from 'react'
-import { Alert, Badge, Button, Group, Paper, Select, Stack, Text, Textarea, TextInput } from '@mantine/core'
+import { Alert, Badge, Button, Group, Paper, SegmentedControl, Select, Stack, Text, Textarea, TextInput } from '@mantine/core'
 import { IconMasksTheater, IconMessageChatbot, IconRefresh, IconSend, IconUsers } from '@tabler/icons-react'
 import type { RollenspielSicht, RsBeitrag } from '@shared/rollenspielDigital'
 import { senden } from './serverApi'
+import { RollenspielSprechen } from './RollenspielSprechen'
 
 type Antwort = { rollenspiel: RollenspielSicht }
 
@@ -183,6 +184,9 @@ function KiPartner({ id, sicht }: { id: string; sicht: RollenspielSicht }): Reac
   const [hilfe, setHilfe] = useState('')
   const [fehler, setFehler] = useState('')
   const [laeuft, setLaeuft] = useState(false)
+  // Schreiben oder Sprechen (18.12.2026) – Sprechen nur mit eingerichteter Gesprächs-KI
+  const [art, setArt] = useState<'schreiben' | 'sprechen'>('schreiben')
+  const sprechen = Boolean(sicht.sprechen) && art === 'sprechen'
   const ende = useRef<HTMLDivElement>(null)
   // Gespräch mit dieser Rolle wieder aufnehmen (liegt nur im Speicher des Servers)
   useEffect(() => {
@@ -230,7 +234,7 @@ function KiPartner({ id, sicht }: { id: string; sicht: RollenspielSicht }): Reac
           Mit der KI üben
         </Button>
         <Text size="xs" c="dimmed">
-          Die KI spielt eine andere Rolle – zum Ausprobieren vor dem Spiel.
+          Die KI spielt eine andere Rolle – zum Ausprobieren vor dem Spiel{sicht.sprechen ? ', schriftlich oder gesprochen' : ''}.
         </Text>
       </Group>
     )
@@ -248,91 +252,110 @@ function KiPartner({ id, sicht }: { id: string; sicht: RollenspielSicht }): Reac
             allowDeselect={false}
             data-rollenspiel-ki-partner
           />
-          <Button
-            size="xs"
-            variant="subtle"
-            leftSection={<IconRefresh size={14} />}
-            onClick={() => void senden('/s/api/blatt/rollenspiel/ki/neu', { id, partner }).then(() => setVerlauf([]))}
-          >
-            Neues Gespräch
-          </Button>
+          {sicht.sprechen && (
+            <SegmentedControl
+              size="xs"
+              data={[
+                { value: 'schreiben', label: 'Schreiben' },
+                { value: 'sprechen', label: 'Sprechen' }
+              ]}
+              value={art}
+              onChange={(v) => setArt(v as 'schreiben' | 'sprechen')}
+              data-rollenspiel-ki-art
+            />
+          )}
+          {!sprechen && (
+            <Button
+              size="xs"
+              variant="subtle"
+              leftSection={<IconRefresh size={14} />}
+              onClick={() => void senden('/s/api/blatt/rollenspiel/ki/neu', { id, partner }).then(() => setVerlauf([]))}
+            >
+              Neues Gespräch
+            </Button>
+          )}
           <Button size="xs" variant="subtle" color="gray" onClick={() => setOffen(false)}>
             Schließen
           </Button>
         </Group>
-        <Text size="xs" c="dimmed">
-          Die KI spielt nur eine Rolle und kann sich irren. Schreib nichts Persönliches. Das Gespräch wird nicht gespeichert.
-        </Text>
-        <Stack gap={4} mah={320} style={{ overflowY: 'auto' }}>
-          {verlauf.map((b, i) => (
-            <Group key={i} justify={b.wer === 'kind' ? 'flex-end' : 'flex-start'}>
-              <Paper
-                p={6}
-                px={10}
-                radius="md"
-                maw="85%"
-                bg={b.wer === 'kind' ? 'var(--mantine-color-blue-light)' : undefined}
-                withBorder={b.wer === 'ki'}
-                data-rollenspiel-beitrag={b.wer}
+        {sprechen && partner !== null && <RollenspielSprechen key={partner} id={id} sicht={sicht} partner={partner} name={name} />}
+        {!sprechen && (
+          <>
+            <Text size="xs" c="dimmed">
+              Die KI spielt nur eine Rolle und kann sich irren. Schreib nichts Persönliches. Das Gespräch wird nicht gespeichert.
+            </Text>
+            <Stack gap={4} mah={320} style={{ overflowY: 'auto' }}>
+              {verlauf.map((b, i) => (
+                <Group key={i} justify={b.wer === 'kind' ? 'flex-end' : 'flex-start'}>
+                  <Paper
+                    p={6}
+                    px={10}
+                    radius="md"
+                    maw="85%"
+                    bg={b.wer === 'kind' ? 'var(--mantine-color-blue-light)' : undefined}
+                    withBorder={b.wer === 'ki'}
+                    data-rollenspiel-beitrag={b.wer}
+                  >
+                    {b.wer === 'ki' && (
+                      <Text size="xs" fw={700} c="dimmed">
+                        {name}
+                      </Text>
+                    )}
+                    <Text size="sm" style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>
+                      {b.text}
+                    </Text>
+                  </Paper>
+                </Group>
+              ))}
+              <div ref={ende} />
+            </Stack>
+            {tipp && (
+              <Text size="xs" c="teal" data-rollenspiel-tipp>
+                💡 {tipp}
+              </Text>
+            )}
+            {hilfe && (
+              <Alert color="red" p="xs" data-rollenspiel-hilfe>
+                {hilfe}
+              </Alert>
+            )}
+            {fehler && (
+              <Alert color="orange" p="xs">
+                {fehler}
+              </Alert>
+            )}
+            <Group gap="xs" align="end" wrap="nowrap">
+              <Textarea
+                style={{ flex: 1 }}
+                size="sm"
+                autosize
+                minRows={1}
+                maxRows={4}
+                maxLength={400}
+                placeholder={sicht.en ? `Say something to ${name} …` : `Schreib ${name} etwas …`}
+                value={text}
+                onChange={(e) => setText(e.currentTarget.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && !e.shiftKey) {
+                    e.preventDefault()
+                    void schicken()
+                  }
+                }}
+                data-rollenspiel-ki-text
+              />
+              <Button
+                size="sm"
+                loading={laeuft}
+                disabled={!text.trim()}
+                onClick={() => void schicken()}
+                leftSection={<IconSend size={14} />}
+                data-rollenspiel-ki-senden
               >
-                {b.wer === 'ki' && (
-                  <Text size="xs" fw={700} c="dimmed">
-                    {name}
-                  </Text>
-                )}
-                <Text size="sm" style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>
-                  {b.text}
-                </Text>
-              </Paper>
+                Senden
+              </Button>
             </Group>
-          ))}
-          <div ref={ende} />
-        </Stack>
-        {tipp && (
-          <Text size="xs" c="teal" data-rollenspiel-tipp>
-            💡 {tipp}
-          </Text>
+          </>
         )}
-        {hilfe && (
-          <Alert color="red" p="xs" data-rollenspiel-hilfe>
-            {hilfe}
-          </Alert>
-        )}
-        {fehler && (
-          <Alert color="orange" p="xs">
-            {fehler}
-          </Alert>
-        )}
-        <Group gap="xs" align="end" wrap="nowrap">
-          <Textarea
-            style={{ flex: 1 }}
-            size="sm"
-            autosize
-            minRows={1}
-            maxRows={4}
-            maxLength={400}
-            placeholder={sicht.en ? `Say something to ${name} …` : `Schreib ${name} etwas …`}
-            value={text}
-            onChange={(e) => setText(e.currentTarget.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' && !e.shiftKey) {
-                e.preventDefault()
-                void schicken()
-              }
-            }}
-            data-rollenspiel-ki-text
-          />
-          <Button
-            size="sm"
-            loading={laeuft}
-            disabled={!text.trim()}
-            onClick={() => void schicken()}
-            leftSection={<IconSend size={14} />}
-            data-rollenspiel-ki-senden
-          >
-            Senden
-          </Button>
-        </Group>
       </Stack>
     </Paper>
   )

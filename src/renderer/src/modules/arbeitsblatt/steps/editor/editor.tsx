@@ -1057,6 +1057,17 @@ function EditorInhalt(): React.JSX.Element {
               }
             />
           )}
+          {/* Lehrkraft-Bausteine fehlen in dieser Ansicht (18.12.2026) – Hinweis mit Sprung in den Lösungsteil */}
+          {view === 'student' && sheet.blocks.some((b) => b.nurLoesung) && (
+            <Text size="sm" c="dimmed" ta="center" data-lehrkraft-hinweis>
+              {sheet.blocks.filter((b) => b.nurLoesung).length === 1
+                ? '1 Baustein nur für die Lehrkraft steht im Lösungsteil.'
+                : `${sheet.blocks.filter((b) => b.nurLoesung).length} Bausteine nur für die Lehrkraft stehen im Lösungsteil.`}{' '}
+              <Button variant="subtle" size="compact-sm" onClick={() => setView('key')}>
+                Zu den Lösungen
+              </Button>
+            </Text>
+          )}
           {view === 'student' && abweichung && !seitenAus.includes(abweichungsSchluessel) && (
             <SeitenHinweis
               abweichung={abweichung}

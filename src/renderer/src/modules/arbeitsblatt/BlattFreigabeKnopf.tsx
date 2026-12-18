@@ -309,7 +309,7 @@ export function BlattFreigabeDialog({
       const fassung = korrekturrand === Boolean(quelle.meta.correctionMargin) ? quelle : { ...quelle, meta: { ...quelle.meta, correctionMargin: korrekturrand } }
       const plaene = fassung === ws && layouts.size ? layouts : await messeSeiten(fassung, logo, schoolName)
       // Schülerfassung: nur dieses Blatt, OHNE Lösungsteil
-      const html0 = buildWorksheetHtml(fassung, plaene, { sheetIds: [sheet.id], includeKey: false }, logo, schoolName)
+      const html0 = buildWorksheetHtml(fassung, plaene, { sheetIds: [sheet.id], includeKey: false, fuerLernende: true }, logo, schoolName)
       // Escape Room (17.12.2026): Rätsel nacheinander – Stufen im Blatt, Codes und Tipps nur auf dem Server
       const escape0 = istEscapeBlatt(blatt) ? escapeFreigabeDaten(blatt, ws.meta.subjectId) : null
       const escape = escape0 && !escape0.einzel && escGruppen ? { ...escape0, gruppen: true } : escape0
