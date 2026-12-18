@@ -22,11 +22,13 @@ import { createRng, newId, shuffle, type Rng } from '../../vokabeltest/model/ran
 import { emptyAnswer } from '../model/factory'
 import type { EscapeBlock, EscapeForm, EscapeSetup, ScaffoldBlock, WorksheetMeta, WsBlock } from '../model/types'
 import { alsDu, aufgabe, s, sichtbareZahlen, termWert, zahlenFehlen, zeige, type Gebaut } from './escapeBasis'
+import { ablenkerCode, ablenkerHerleitung, ablenkerHinweis } from './escapeAblenker'
 import { baueKreuzzahl, baueLabyrinth, baueLochschablone, NEU_REGELN, NEU_SCHEMA_FELDER, type NeuAntwort } from './escapeNeu'
 import {
   artAus,
   artPasst,
   AUFGABEN_ARTEN,
+  bezugPlan,
   bezugPruefen,
   ESCAPE_STUFEN,
   escapeMinuten,
@@ -37,6 +39,7 @@ import {
   stufenPruefung,
   stufeVon,
   UMKEHR,
+  umkehrPlan,
   wiederholungen,
   wortZuNah,
   type RechenItem
@@ -203,13 +206,29 @@ export function escapeRegeln(meta: WorksheetMeta, setup: EscapeSetup, formen: Es
             : '; Zeitpunkte müssen sich durch Probieren oder eine kleine Tabelle finden lassen (glatte Zahlen), die rechnung ist dann einfach die Zahl'
         }. Beispiel zeit: text „80 Kolonien, Verdopplung je Stunde: Nach wie vielen Stunden sind es 2560?", rechnung „5". Beispiel anfang: text „Nach 3 Tagen sind es 1350 Sporen, Faktor 1,5 je Tag. Wie viele waren es zu Beginn?", rechnung „1350 / 1,5^3". Ganze Anzahlen bleiben ganz (keine 12,5 Zellen).`
       : '',
+    (() => {
+      const plan = umkehrPlan(formen, stufe, exp)
+      return plan.size
+        ? `PFLICHTPLAN UMKEHRAUFGABEN (die App zählt nach und verwirft das Ergebnis, wenn er nicht erfüllt ist): ${[...plan.entries()]
+            .sort((a, b) => a[0] - b[0])
+            .map(([nr, arten]) => `Rätsel ${nr} (${formen[nr - 1]}): ${arten.map((a) => `eine Aufgabe mit art „${a}"`).join(' und ')}`)
+            .join('; ')}. Jede davon so, dass das Gesuchte NICHT im Text steht und sich aus den genannten Zahlen ergibt. Die übrigen Aufgaben sind frei.`
+        : ''
+    })(),
     `BEZÜGE ZWISCHEN RÄTSELN: ${
       stufe >= 3
         ? `Mindestens ${
             stufe >= 5 ? 'ZWEI Rechenaufgaben brauchen' : 'EINE Rechenaufgabe braucht'
           } einen Wert aus einem FRÜHEREN Rätsel (z. B. den Wachstumsfaktor oder Startwert einer Tabelle aus Rätsel 1, das richtige Ergebnis einer berichtigten Rechnung, ein Kartenergebnis)${
             stufe >= 5 ? ' – einer davon im LETZTEN oder VORLETZTEN Rätsel (eines mit Rechenaufgaben, nicht Wertetabelle/Graph-Trio)' : ''
-          }. Trage dann bei der Aufgabe bezug = Nummer des früheren Rätsels ein; der Text nennt die Zahl NICHT, sondern sagt, welcher Wert gemeint ist (z. B. „Nehmt den Wachstumsfaktor der zweiten Tabelle aus dem Labor-Rätsel."). Die App prüft, dass die Zahl wirklich aus jenem Rätsel stammt. Die Werte sollen in der Geschichte eine Rolle haben (z. B. Kalibrierfaktor, verlorener Startwert).`
+          }. ${(() => {
+            const plan = bezugPlan(formen, stufe)
+            return plan.length
+              ? `PFLICHTPLAN BEZÜGE (die App prüft nach): ${plan
+                  .map((p) => `In Rätsel ${p.nach} (${formen[p.nach - 1]}) braucht eine Aufgabe ${p.was} aus Rätsel ${p.von} (${formen[p.von - 1]})`)
+                  .join('; ')}.`
+              : ''
+          })()} Trage dann bei der Aufgabe bezug = Nummer des früheren Rätsels ein; der Text nennt die Zahl NICHT, sondern sagt, welcher Wert gemeint ist (z. B. „Nehmt den Wachstumsfaktor der zweiten Tabelle aus dem Labor-Rätsel."). Die App prüft, dass die Zahl wirklich aus jenem Rätsel stammt. Die Werte sollen in der Geschichte eine Rolle haben (z. B. Kalibrierfaktor, verlorener Startwert).`
         : 'Auf dieser Stufe nicht nötig (bezug leer).'
     }`,
     `RAHMENHANDLUNG (geschichte): ${
@@ -218,11 +237,7 @@ export function escapeRegeln(meta: WorksheetMeta, setup: EscapeSetup, formen: Es
         : 'Wähle eine Situation, die zum Thema passt; die Mathematik muss in ihr einen Sinn haben (z. B. ein Labor, in dem sich etwas ausbreitet).'
     } 120–200 Wörter, spannend, aber nicht gruselig; ${
       du ? 'die Person' : 'die Gruppe'
-    } ist eingeschlossen, ein Zahlenschloss sichert den Ausweg. Beschreibe die MECHANIK GENAU SO, WIE SIE IST: Es gibt ${
-      formen.length
-    } Rätsel; jedes gelöste Rätsel ergibt einen Code, der das NÄCHSTE Rätsel öffnet${
-      suche ? ' (alle Rätselseiten liegen gemischt aus; jede trägt den Code, der sie öffnet)' : ''
-    }; der Code des letzten Rätsels öffnet das Schloss. NICHT erlaubt: „ein Teil des Codes erscheint", Bildschirme, die Codeteile anzeigen, eine laufende Zeit, ein Countdown, eine andere Zahl von Rätseln. Endet mit der Aufforderung, beim ersten Rätsel zu beginnen. Sprich ${
+    } ist eingeschlossen, ein Zahlenschloss sichert den Ausweg. Erzähle NUR die Handlung: Ort, Lage, warum die Mathematik gebraucht wird. Die SPIELREGELN (Zahl der Rätsel, wie Codes das nächste Rätsel öffnen, das Schloss, „beginnt beim ersten Rätsel") fügt die App als eigenen Absatz an – erwähne sie NICHT und nenne keine Zahl von Rätseln. NICHT erlaubt: „ein Teil des Codes erscheint", Bildschirme, die Codeteile anzeigen, eine laufende Zeit, ein Countdown. Sprich ${
       du ? 'die Person mit „du"' : 'die Gruppe mit „ihr"'
     } an.`,
     `Liefere GENAU ${formen.length} Rätsel in dieser Reihenfolge: ${formen
@@ -606,7 +621,11 @@ export function escapeBloecke(
     }
   }
   if (!einstieg.text) probleme.push('Die Einstiegsgeschichte fehlt.')
-  else probleme.push(...geschichteProbleme(einstieg.text, formen.length))
+  else {
+    probleme.push(...geschichteProbleme(einstieg.text, formen.length))
+    // Die Spielregeln schreibt die App – sie stimmen damit immer mit der Mechanik überein (18.12.2026)
+    einstieg.text = `${einstieg.text}\n\n${escapeSpielregeln(formen.length, suche, suche && setup.ablenker !== false, Boolean(setup.einzel))}`
+  }
   // Erst alle Rätsel bauen, dann übergreifend prüfen (Bezüge brauchen die Werte früherer Rätsel)
   const gebaut: { nr: number; form: EscapeForm; r: EscapeRaetselAntwort; g: Gebaut; items: RechenItem[]; liefert: number[] }[] = []
   formen.forEach((form, i) => {
@@ -733,7 +752,7 @@ export function escapeBloecke(
   probleme.push(...pruefung.probleme)
   einstieg.bericht = pruefung.bericht
   // ---- Bausteine: Suchmodus mischt die Rätsel (das Starträtsel bleibt vorn), die Kette steht in kettenNr
-  const bloecke: WsBlock[] = [einstieg]
+  const gruppen: WsBlock[][] = []
   const reihe = suche && gebaut.length > 2 ? [gebaut[0], ...shuffle(gebaut.slice(1), rng)] : gebaut
   for (const x of reihe) {
     const { nr, form, r, g } = x
@@ -773,9 +792,54 @@ export function escapeBloecke(
     }
     const schloss: EscapeBlock = { id: newId(), type: 'escape', rolle: 'schloss', title: '', text: '' }
     const material: EscapeBlock[] = g.material ? [{ id: newId(), type: 'escape', rolle: 'material', title: titel, text: '', form, material: g.material }] : []
-    bloecke.push(kopf, ...material, ...g.bloecke, ...(hilfen.items.length ? [hilfen] : []), schloss)
+    gruppen.push([kopf, ...material, ...g.bloecke, ...(hilfen.items.length ? [hilfen] : []), schloss])
   }
+  // Suchmodus: Ablenkerseiten mit typischen Fehlcodes, gemischt zwischen die Rätsel (nicht vor das Starträtsel)
+  if (suche && setup.ablenker !== false) {
+    const kette = [...gebaut].sort((a, b) => a.nr - b.nr)
+    const belegt = new Set(kette.map((x) => x.g.code.toUpperCase()).filter(Boolean))
+    for (let k = 0; k + 1 < kette.length; k++) {
+      const quelle = kette[k]
+      const ziel = kette[k + 1]
+      if (!quelle.g.code) continue
+      const a = ablenkerCode(quelle.g.code, quelle.form, rng, belegt)
+      if (!a) continue
+      belegt.add(a.code)
+      const seite: EscapeBlock = {
+        id: newId(),
+        type: 'escape',
+        rolle: 'ablenker',
+        // Gleicher Titel wie die echte Seite: am Titel lässt sich die richtige Seite nicht erkennen
+        title: s(ziel.r.titel) || formInfo(ziel.form).label,
+        text: ablenkerHinweis(a, /[A-Z]/i.test(quelle.g.code), Boolean(setup.einzel)),
+        code: a.code,
+        statt: quelle.g.code.toUpperCase(),
+        herleitung: ablenkerHerleitung(a, quelle.g.code.toUpperCase()),
+        pageBreakBefore: true
+      }
+      gruppen.splice(1 + Math.floor(rng() * gruppen.length), 0, [seite])
+    }
+  }
+  const bloecke: WsBlock[] = [einstieg, ...gruppen.flat()]
   return { bloecke, probleme, titel: s(d.titel) }
+}
+
+const ZAHLWOERTER = ['null', 'ein', 'zwei', 'drei', 'vier', 'fünf', 'sechs', 'sieben', 'acht', 'neun', 'zehn', 'elf', 'zwölf']
+
+/** Absatz mit den Spielregeln am Ende der Einstiegsgeschichte – passt immer zur tatsächlichen Mechanik */
+export function escapeSpielregeln(anzahl: number, suche: boolean, ablenker: boolean, einzel: boolean): string {
+  const zahl = ZAHLWOERTER[anzahl] ?? String(anzahl)
+  const text = [
+    `**So kommt ihr hinaus:** Vor euch liegen ${zahl} Rätsel.`,
+    suche
+      ? 'Jedes gelöste Rätsel ergibt einen Code. Sucht unter den ausliegenden Seiten die, die genau diesen Code trägt – dort geht es weiter.'
+      : 'Jedes gelöste Rätsel ergibt einen Code, der das nächste Rätsel öffnet.',
+    suche && ablenker ? 'Vorsicht: Manche Seiten tragen einen Code, der nur fast stimmt – sie führen in eine Sackgasse.' : '',
+    'Der Code des letzten Rätsels öffnet das Schloss. Beginnt mit dem ersten Rätsel.'
+  ]
+    .filter(Boolean)
+    .join(' ')
+  return einzel ? alsDu(text.replace('So kommt ihr hinaus', 'So kommst du hinaus')) : text
 }
 
 /** Die Rechenaufgaben eines Rätsels (für die zentrale Prüfung) – aus der KI-Antwort, wie die Lernenden sie sehen */
@@ -868,7 +932,17 @@ export interface EscapeGlied {
 }
 
 /** Die Kette eines Blattes: je Baustein (Rätsel-Kopf UND Schloss) sein Glied; dazu alle Glieder der Reihe nach */
-export function escapeKette(bloecke: WsBlock[]): { je: Map<string, EscapeGlied>; glieder: EscapeGlied[] } {
+export interface EscapeAblenkerSeite {
+  id: string
+  titel: string
+  /** Code, den die Seite trägt */
+  code: string
+  /** Richtiger Code an dieser Stelle */
+  statt: string
+  herleitung: string
+}
+
+export function escapeKette(bloecke: WsBlock[]): { je: Map<string, EscapeGlied>; glieder: EscapeGlied[]; ablenker: EscapeAblenkerSeite[] } {
   const je = new Map<string, EscapeGlied>()
   const einzel = bloecke.some((b) => b.type === 'escape' && b.rolle === 'einstieg' && b.einzel)
   const suche = bloecke.some((b) => b.type === 'escape' && b.rolle === 'einstieg' && b.suche)
@@ -898,9 +972,13 @@ export function escapeKette(bloecke: WsBlock[]): { je: Map<string, EscapeGlied>;
   for (const b of bloecke) {
     if (b.type !== 'escape') continue
     if (b.rolle === 'raetsel') aktuell = je.get(b.id)
+    else if (b.rolle === 'ablenker') aktuell = undefined
     else if (b.rolle === 'schloss' && aktuell) je.set(b.id, aktuell)
   }
-  return { je, glieder }
+  const ablenker = bloecke
+    .filter((b): b is EscapeBlock => b.type === 'escape' && b.rolle === 'ablenker')
+    .map((b) => ({ id: b.id, titel: b.title, code: s(b.code).toUpperCase(), statt: s(b.statt).toUpperCase(), herleitung: s(b.herleitung) }))
+  return { je, glieder, ablenker }
 }
 
 /** Feste Hinweise zum Ablauf für die Lehrkraft (Lösungsteil) */
@@ -917,7 +995,7 @@ export const ESCAPE_ABLAUF_EINZEL = [
 export const ESCAPE_ABLAUF_SUCHE = [
   'Vorbereitung: Alle Rätselseiten gemischt auslegen (oder je Gruppe einen Stapel); das Starträtsel ist mit START gekennzeichnet, jede andere Seite mit dem Code, der sie öffnet. Hilfekarten ausschneiden und bereitlegen.',
   'Start: Die Gruppen lesen den Einstieg und lösen das Starträtsel.',
-  'Weiter: Mit jedem Code sucht die Gruppe die Seite, die diesen Code trägt. Gibt es keine, war der Code falsch. Bezüge auf frühere Rätsel verhindern, dass man Seiten überspringt.',
+  'Weiter: Mit jedem Code sucht die Gruppe die Seite, die diesen Code trägt. Gibt es keine, war der Code falsch. Ablenkerseiten tragen typische Fehlcodes (vertauschte Reihenfolge, umgedrehte Sortierung, eine verrechnete Stelle) und schicken mit einem Hinweis zurück; so lassen sich die Codes nicht von den Seitenköpfen ablesen. Bezüge auf frühere Rätsel verhindern, dass man Seiten überspringt.',
   'Hilfekarten: Auf Nachfrage der Reihe nach – Tipp 1 (worauf achten), Tipp 2 (konkreter Hinweis), Tipp 3 (Teil des Lösungswegs).',
   'Abschluss: Der Code des letzten Rätsels öffnet das Zahlenschloss (oder wird der Lehrkraft genannt).'
 ]

@@ -22,9 +22,11 @@ export function escapeKettenfolge(ws: Worksheet, sheetId: string): Worksheet {
   const sheet = ws.sheets.find((x) => x.id === sheetId)
   if (!sheet || !sheet.blocks.some((b) => b.type === 'escape' && b.rolle === 'einstieg' && b.suche)) return ws
   const vorne: WsBlock[] = []
+  // Ablenkerseiten gibt es digital nicht (das Schloss prüft den Code)
+  const quelle = sheet.blocks.filter((b) => !(b.type === 'escape' && b.rolle === 'ablenker'))
   const teile: { nr: number; bloecke: WsBlock[] }[] = []
   const hinten: WsBlock[] = []
-  for (const b of sheet.blocks) {
+  for (const b of quelle) {
     if (b.type === 'escape' && b.rolle === 'raetsel') teile.push({ nr: b.kettenNr ?? teile.length + 1, bloecke: [b] })
     else if (!teile.length) vorne.push(b.type === 'escape' && b.rolle === 'einstieg' ? ({ ...b, suche: undefined } as EscapeBlock) : b)
     else if (teile[teile.length - 1].bloecke.some((x) => x.type === 'escape' && x.rolle === 'schloss')) hinten.push(b)

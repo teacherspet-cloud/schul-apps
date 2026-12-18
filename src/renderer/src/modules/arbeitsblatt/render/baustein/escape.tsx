@@ -304,6 +304,18 @@ export function EscapeView({ block, placed }: { block: EscapeBlock; placed?: Pla
                 <td>{g.herleitung}</td>
               </tr>
             ))}
+            {(ctx.escapeAblenker ?? []).map((a) => (
+              <tr key={a.id} className="ws-escape-ablenker-zeile" data-escape-ablenker-zeile>
+                <td>–</td>
+                <td>
+                  {a.titel}
+                  <div className="ws-escape-form">Ablenkerseite</div>
+                </td>
+                <td>CODE {a.code}</td>
+                <td>–</td>
+                <td>{a.herleitung}</td>
+              </tr>
+            ))}
           </tbody>
         </table>
       )
@@ -334,6 +346,32 @@ export function EscapeView({ block, placed }: { block: EscapeBlock; placed?: Pla
         />
       </div>
     )
+  } else if (block.rolle === 'ablenker') {
+    // Suchmodus: Seite mit typischem Fehlcode – sieht im Kopf aus wie eine echte Rätselseite
+    einheiten.push(
+      <div key="leiste" className="ws-escape-leiste" data-unit data-escape-ablenker={block.code}>
+        <span className="ws-escape-marke">
+          <SchlossSymbol /> CODE {block.code}
+        </span>
+        <Feld
+          className="ws-escape-titel"
+          value={block.title}
+          editable={schreiben}
+          placeholder="Titel (wie die echte Seite)"
+          onChange={set((d, v) => (d.title = v))}
+        />
+        {key && <span className="ws-escape-nr">Ablenker</span>}
+      </div>,
+      <div key="sackgasse" className="ws-escape-sackgasse" data-unit>
+        <RichText value={block.text} editable={schreiben} placeholder="Hinweis auf den Fehler …" onChange={set((d, v) => (d.text = v))} />
+      </div>
+    )
+    if (key)
+      einheiten.push(
+        <div key="loesung" className="ws-escape-loesung" data-unit>
+          {block.herleitung}
+        </div>
+      )
   } else {
     // Rätsel-Kopf
     einheiten.push(

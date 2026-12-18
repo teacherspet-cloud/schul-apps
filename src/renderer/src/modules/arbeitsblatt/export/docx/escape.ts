@@ -29,7 +29,7 @@ import { rich, richRun } from './kopf'
  */
 export async function escapeDocx(ctx: Ctx, block: EscapeBlock): Promise<Child[]> {
   const key = ctx.key
-  const { je, glieder } = escapeKette(ctx.blattBausteine ?? [block])
+  const { je, glieder, ablenker } = escapeKette(ctx.blattBausteine ?? [block])
   const glied = je.get(block.id)
   const rand = { style: BorderStyle.SINGLE, size: 4, color: '999999' }
   const raender = { top: rand, bottom: rand, left: rand, right: rand }
@@ -144,6 +144,13 @@ export async function escapeDocx(ctx: Ctx, block: EscapeBlock): Promise<Child[]>
                     zelle(g.herleitung)
                   ]
                 })
+            ),
+            ...ablenker.map(
+              (x) =>
+                new TableRow({
+                  cantSplit: true,
+                  children: [zelle('–'), zelle(`${x.titel}\nAblenkerseite`), zelle(`CODE ${x.code}`), zelle('–'), zelle(x.herleitung)]
+                })
             )
           ]
         }),
@@ -226,6 +233,27 @@ export async function escapeDocx(ctx: Ctx, block: EscapeBlock): Promise<Child[]>
     } else aus.push(boxTable(ctx, text, { leftColor: ctx.accent, fill: tint(ctx.accent, 0.05) }), spacer())
     return aus
   }
+
+  // Ablenkerseite (Suchmodus): Kopf wie eine Rätselseite, darunter die Sackgasse
+  if (block.rolle === 'ablenker')
+    return [
+      new Paragraph({
+        pageBreakBefore: true,
+        keepNext: true,
+        spacing: { after: 120 },
+        border: unterLinie({ style: BorderStyle.SINGLE, size: 12, color: ctx.accent, space: 4 }),
+        children: [
+          marke(`🔒 CODE ${block.code ?? ''}`),
+          run('  '),
+          run(block.title || 'Rätsel', { bold: true, size: ctx.size + 4 }),
+          ...(key ? [run('   Ablenker', { color: '666666', size: ctx.size - 2 })] : [])
+        ]
+      }),
+      spacer(),
+      boxTable(ctx, await rich(ctx, block.text), { color: RED, fill: 'FDF1EF' }),
+      spacer(),
+      ...(key && block.herleitung ? [new Paragraph({ children: [run(block.herleitung, { color: RED })] })] : [])
+    ]
 
   // Rätsel-Kopf: neue Seite, Schloss-Leiste
   aus.push(

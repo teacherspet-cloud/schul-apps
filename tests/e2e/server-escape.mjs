@@ -19,7 +19,13 @@ const pruefe = (ok, text) => {
 const KOPF = { 'x-schulapps-token': 'server' }
 const KLASSE = `10e${Date.now() % 1000}`
 const ws = JSON.parse(readFileSync(process.env.ESCAPE_BLATT ?? '', 'utf8'))
-const codes = ws.sheets[0].blocks.filter((b) => b.type === 'escape' && b.rolle === 'raetsel').map((b) => b.code)
+// Suchmodus: Blattreihenfolge ist gemischt – die Kette folgt kettenNr
+const codes = ws.sheets[0].blocks
+  .filter((b) => b.type === 'escape' && b.rolle === 'raetsel')
+  .map((b, i) => ({ code: b.code, nr: b.kettenNr ?? i + 1 }))
+  .sort((a, b) => a.nr - b.nr)
+  .map((x) => x.code)
+const ablenker = ws.sheets[0].blocks.filter((b) => b.type === 'escape' && b.rolle === 'ablenker').map((b) => b.code)
 
 const browser = await chromium.launch({ channel: 'msedge' })
 const zuLoeschen = []
@@ -86,6 +92,11 @@ try {
   pruefe(b1.escape?.stufe === 1 && b1.escape?.gesamt === codes.length, `Stand: Rätsel ${b1.escape?.stufe} von ${b1.escape?.gesamt}`)
   pruefe(!codes.some((c) => b1.html.includes(`CODE ${c}`)), 'Schülerblatt verrät keinen Code (keine späteren Rätselköpfe)')
   pruefe(!/Tipp- und Hilfekarten/.test(b1.html), 'Hilfekarten-Seite fehlt im Schülerblatt')
+  if (ablenker.length)
+    pruefe(
+      !/data-escape-ablenker/.test(b1.html) && !ablenker.some((c) => b1.html.includes(`CODE ${c}`)),
+      `Digital ohne Ablenkerseiten (${ablenker.length} im Blatt, das Schloss prüft)`
+    )
   pruefe(!JSON.stringify(b1.escape).includes(codes[0]), 'Schloss-Angaben enthalten den Code nicht')
   console.log(`       Seiten in Stufe 1: ${seiten(b1.html)}`)
 

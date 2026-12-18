@@ -4730,3 +4730,20 @@ html[data-griff-zug] * {
   text-align: center;
   font-weight: 700;
 }
+
+/* Escape Room: Ablenkerseite im Suchmodus (18.12.2026) */
+.ws-escape-sackgasse {
+  margin-top: 6mm;
+  padding: 6mm 7mm;
+  border: 1.2mm solid #c0392b;
+  border-radius: 3mm;
+  background: #fdf1ef;
+  font-size: 1.1em;
+}
+.ws-escape-sackgasse,
+.ws-escape-sackgasse * {
+  font-style: normal;
+}
+.ws-escape-ablenker-zeile td {
+  color: #666;
+}

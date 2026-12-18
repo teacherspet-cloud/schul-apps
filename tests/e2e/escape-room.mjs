@@ -2,7 +2,7 @@
 // Knopf „Escape Room erstellen"; im Editor beginnt jedes Rätsel auf einer neuen Seite, Überschriften „STARTRÄTSEL" /
 // „CODE …" folgen der Kette, nichts ragt über den Rand; der Lösungsteil hat Hinweise und Codeübersicht.
 // Ohne KI, im WEGWERF-Profil (vorher: npm run build). Die Bausteine kommen aus tests/escape.test.ts (ESCAPE_VORSCHAU=<ordner>).
-// Aufruf: node tests/e2e/escape-room.mjs <Ausgabeordner> <bloecke.json> [bloecke2.json – Etappe 2, gezeichnet]
+// Aufruf: node tests/e2e/escape-room.mjs <Ausgabeordner> <bloecke.json> [bloecke2.json – Etappe 2, gezeichnet] [bloecke3.json – Suchmodus mit Ablenkerseiten]
 import { _electron as electron } from 'playwright-core'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync } from 'fs'
 import { tmpdir } from 'os'
@@ -12,6 +12,7 @@ import { warteAufOberflaeche } from './warten.mjs'
 const out = resolve(process.argv[2] ?? 'test-results/escape-room')
 const bloecke = JSON.parse(readFileSync(resolve(process.argv[3]), 'utf8'))
 const bloecke2 = process.argv[4] ? JSON.parse(readFileSync(resolve(process.argv[4]), 'utf8')) : null
+const bloecke3 = process.argv[5] ? JSON.parse(readFileSync(resolve(process.argv[5]), 'utf8')) : null
 mkdirSync(out, { recursive: true })
 const userData = mkdtempSync(join(tmpdir(), 'schulapps-escape-'))
 const problems = []
@@ -171,6 +172,45 @@ try {
       await page.locator('.ws-editor-pages [data-escape="material"]').nth(i).scrollIntoViewIfNeeded()
       await page.screenshot({ path: join(out, `etappe2-${name}.png`) })
     }
+  }
+  if (bloecke3) {
+    // Suchmodus (18.12.2026): Ablenkerseiten je auf eigener Seite, Kopf wie ein Rätsel, nichts ragt über den Rand
+    await page.evaluate((bl) => {
+      const st = window.__selftest
+      const ws = structuredClone(st.wsJetzt())
+      ws.meta = { ...ws.meta, escape: { formen: ['tabelle', 'labyrinth', 'lochschablone', 'kreuzzahl'], geschichte: '', gruppe: '2–4', ausgabe: 'suche' } }
+      ws.sheets = [{ ...ws.sheets[0], blocks: bl }]
+      st.setWorksheet(ws, 2)
+    }, bloecke3)
+    await page.waitForTimeout(3500)
+    const b3 = await page.evaluate(() => {
+      const seiten = Array.from(document.querySelectorAll('.ws-editor-pages .ws-page'))
+      const seiteVon = (el) => seiten.indexOf(el.closest('.ws-page'))
+      const koepfe = Array.from(document.querySelectorAll('.ws-editor-pages [data-escape="raetsel"], .ws-editor-pages [data-escape="ablenker"]')).filter(
+        (e) => !e.classList.contains('ws-continued')
+      )
+      const ueber = Array.from(document.querySelectorAll('.ws-editor-pages .ws-escape')).map((d) => {
+        const s = d.closest('.ws-page')
+        const r = s.getBoundingClientRect()
+        return Math.round(d.getBoundingClientRect().bottom - (r.bottom - parseFloat(getComputedStyle(s).paddingBottom)))
+      })
+      return {
+        ablenker: document.querySelectorAll('.ws-editor-pages [data-escape="ablenker"]').length,
+        kopfSeiten: koepfe.map(seiteVon),
+        marken: koepfe.map((k) => k.querySelector('.ws-escape-marke')?.textContent?.trim()),
+        ueber
+      }
+    })
+    console.log(JSON.stringify(b3))
+    pruefe(b3.ablenker === 3, `drei Ablenkerseiten im Editor (${b3.ablenker})`)
+    pruefe(new Set(b3.kopfSeiten).size === b3.kopfSeiten.length, `jede Rätsel- und Ablenkerseite beginnt auf einer eigenen Seite (${b3.kopfSeiten})`)
+    pruefe(b3.marken[0] === 'START' && b3.marken.slice(1).every((m) => /^CODE \S+$/.test(m ?? '')), `Köpfe: START, dann nur CODE … (${b3.marken.join(' | ')})`)
+    pruefe(
+      b3.ueber.every((u) => u <= 1),
+      `nichts ragt über den Rand (${b3.ueber.join(', ')})`
+    )
+    await page.locator('.ws-editor-pages [data-escape="ablenker"]').first().scrollIntoViewIfNeeded()
+    await page.screenshot({ path: join(out, 'suche-ablenker.png') })
   }
 } catch (e) {
   problems.push(String(e?.stack ?? e))

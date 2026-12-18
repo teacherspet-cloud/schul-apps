@@ -179,7 +179,7 @@ export function contextFor(ws: Worksheet, sheet: Sheet, mode: WsMode, extra: Par
     schreibRegel: schreibRegelFuerMeta(ws.meta),
     taskNumbers: taskNumbersFor(sheet),
     // Escape Room (17.12.2026): Kette aus dem Blatt – „CODE 230" folgt dem Code des vorigen Rätsels
-    ...(sheet.blocks.some((b) => b.type === 'escape') ? (({ je, glieder }) => ({ escapeKette: je, escapeGlieder: glieder }))(escapeKette(sheet.blocks)) : {}),
+    ...(sheet.blocks.some((b) => b.type === 'escape') ? (({ je, glieder, ablenker }) => ({ escapeKette: je, escapeGlieder: glieder, escapeAblenker: ablenker }))(escapeKette(sheet.blocks)) : {}),
     hilfeFuer: hilfenZuordnung(sheet),
     materialNumbers: materialNumbersFor(sheet),
     phaseStarts: viewingPhaseStarts(sheet),

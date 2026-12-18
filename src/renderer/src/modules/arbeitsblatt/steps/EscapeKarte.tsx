@@ -116,6 +116,15 @@ export default function EscapeKarte({ setup, onChange }: { setup: EscapeSetup; o
             </Text>
           </div>
           <Stack gap={6} pt={4}>
+            {setup.ausgabe === 'suche' && (
+              <Switch
+                label="Ablenkerseiten"
+                description="Zu jedem Code eine Seite mit einem typischen Fehlcode (Sackgasse mit Hinweis) – so lassen sich die Codes nicht von den Seitenköpfen ablesen."
+                checked={setup.ablenker !== false}
+                onChange={(e) => set({ ablenker: e.currentTarget.checked ? undefined : false })}
+                data-escape-ablenker
+              />
+            )}
             <Switch
               label="Bild zur Geschichte"
               description="Die Bild-KI zeichnet eine Szene, die der Einstiegstext umfließt."

@@ -156,8 +156,23 @@ export async function escapeRaetselNeu(
   const [na, ne] = raetselBereich(g.bloecke, neuKopf.id)
   const [a, e] = raetselBereich(sheet.blocks, kopf.id)
   const neuEinstieg = g.bloecke[0] as EscapeBlock
-  const bloecke = [...sheet.blocks.slice(0, a), ...g.bloecke.slice(na, ne), ...sheet.blocks.slice(e)].map((b) =>
-    b.id === einstieg.id ? { ...einstieg, roh: d, bericht: neuEinstieg.bericht } : b
-  )
+  // Ablenkerseiten (Suchmodus) ziehen nach: Fehlcode zum neuen Code, Titel der neuen Seite
+  const alt = (kopf.code ?? '').toUpperCase()
+  const neuCode = (neuKopf.code ?? '').toUpperCase()
+  const neuAblenker = g.bloecke.find((b): b is EscapeBlock => b.type === 'escape' && b.rolle === 'ablenker' && b.statt === neuCode)
+  const echteCodes = new Set(g.bloecke.filter((b): b is EscapeBlock => b.type === 'escape' && b.rolle === 'raetsel').map((b) => (b.code ?? '').toUpperCase()))
+  const bloecke = [...sheet.blocks.slice(0, a), ...g.bloecke.slice(na, ne), ...sheet.blocks.slice(e)]
+    .map((b): WsBlock => {
+      if (b.id === einstieg.id) return { ...einstieg, roh: d, bericht: neuEinstieg.bericht }
+      if (b.type !== 'escape' || b.rolle !== 'ablenker') return b
+      let x: EscapeBlock = b.title === kopf.title ? { ...b, title: neuKopf.title } : b
+      if (alt && x.statt === alt && alt !== neuCode)
+        x = neuAblenker
+          ? { ...x, code: neuAblenker.code, statt: neuAblenker.statt, text: neuAblenker.text, herleitung: neuAblenker.herleitung }
+          : { ...x, code: '' }
+      return x
+    })
+    // ohne Ersatz oder mit einem Code, der jetzt ein echter ist: Ablenkerseite fällt weg
+    .filter((b) => !(b.type === 'escape' && b.rolle === 'ablenker' && (!b.code || echteCodes.has(b.code.toUpperCase()))))
   return { bloecke, probleme: g.probleme }
 }

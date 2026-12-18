@@ -235,7 +235,14 @@ export function BlattFreigabeDialog({
   // Schrittweise Freischaltung und Merkkästen am Ende (05.10.2026)
   const [schrittweise, setSchrittweise] = useState(false)
   // Escape Room (Etappe 6): Gruppen arbeiten live zusammen – jede Person am eigenen Gerät, gemeinsamer Stand
-  const [escGruppen, setEscGruppen] = useState(false)
+  // Gruppen live: die letzte Wahl der Lehrkraft gilt beim nächsten Escape Room wieder (18.12.2026)
+  const [escGruppen, setEscGruppen] = useState(() => {
+    try {
+      return localStorage.getItem('schulapps.escapeGruppenLive') === '1'
+    } catch {
+      return false
+    }
+  })
   const [merkAmEnde, setMerkAmEnde] = useState(false)
   const mitAufgabenFeedback = schrittweise || merkAmEnde || (feedback && aufgabenFeedback)
   const runden = rundenWahl ?? (mitAufgabenFeedback ? 1 : 2)
@@ -492,7 +499,15 @@ export function BlattFreigabeDialog({
             label="Gruppen arbeiten live zusammen"
             description="Jede Person am eigenen Gerät: Die Gruppe teilt den Stand, jede bearbeitet eigene Aufgaben, geöffnet wird erst, wenn alle denselben Code bestätigen. Gruppen bilden die Lernenden selbst per Code – oder du teilst sie unter „Freigegebene Blätter“ ein."
             checked={escGruppen}
-            onChange={(e) => setEscGruppen(e.currentTarget.checked)}
+            onChange={(e) => {
+              const an = e.currentTarget.checked
+              setEscGruppen(an)
+              try {
+                localStorage.setItem('schulapps.escapeGruppenLive', an ? '1' : '0')
+              } catch {
+                /* ohne Speicher: nur für diese Freigabe */
+              }
+            }}
             data-freigabe-escape-gruppen
           />
         )}

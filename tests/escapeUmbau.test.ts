@@ -482,3 +482,169 @@ describe('Umkehraufgaben ohne zwei Bestände (Praxislauf C)', () => {
     expect(artPasst('prozent', ['Bestimme den prozentualen Zuwachs bei einem Wachstumsfaktor von 1,25.'], 20)).toBe(false)
   })
 })
+
+describe('Ablenkerseiten im Suchmodus (18.12.2026)', () => {
+  it('typische Fehlcodes: Sortieren rückwärts, Lückentext vertauscht, nie ein echter Code, nie führende 0', async () => {
+    const { ablenkerCode, ablenkerHinweis } = await import('../src/renderer/src/modules/arbeitsblatt/didactics/escapeAblenker')
+    const rng = createRng(3)
+    expect(ablenkerCode('PINSEL', 'sortieren', rng, new Set())).toEqual({ code: 'LESNIP', art: 'richtung' })
+    for (let i = 0; i < 300; i++) {
+      const r = createRng(i)
+      const l = ablenkerCode('52817', 'luecken', r, new Set(['25817']))!
+      expect(l.art).toBe('reihenfolge')
+      expect(l.code).not.toBe('25817')
+      expect([...l.code].sort().join('')).toBe('12578')
+      const z = ablenkerCode('105', 'tabelle', r, new Set())!
+      expect(z.code).not.toMatch(/^0/)
+      expect(z.code).not.toBe('105')
+    }
+    // Ohne mögliche Abweichung: kein Ablenker
+    expect(ablenkerCode('77', 'luecken', rng, new Set())).toBeNull()
+    const du = ablenkerHinweis({ code: '12', art: 'ziffer' }, false, true)
+    expect(du).toMatch(/Sackgasse/)
+    expect(du).not.toMatch(/\b(ihr|euer|eures|euren|Geht|Prüft)\b/)
+  })
+
+  it('je Code eine Ablenkerseite mit dem Titel der echten Seite; Kette, Codes und Schlösser unberührt', () => {
+    for (let seed = 0; seed < 300; seed++) {
+      const g = escapeBloecke(meta, { ...setup, ausgabe: 'suche' }, antwort, seed)
+      expect(g.probleme).toEqual([])
+      const { glieder, ablenker, je } = escapeKette(g.bloecke)
+      expect(glieder).toHaveLength(5)
+      expect(ablenker).toHaveLength(4)
+      const echte = new Set(glieder.map((x) => x.code))
+      const alle = [...echte, ...ablenker.map((a) => a.code)]
+      expect(new Set(alle).size).toBe(alle.length)
+      for (const a of ablenker) {
+        const ziel = glieder.find((x) => x.oeffnetMit === a.statt)!
+        expect(ziel.titel).toBe(a.titel)
+      }
+      // Das Starträtsel steht direkt nach dem Einstieg
+      const b1 = g.bloecke[1] as EscapeBlock
+      expect(b1.rolle === 'raetsel' && b1.kettenNr === 1).toBe(true)
+      // Jedes Schloss gehört zu einem Rätsel
+      for (const b of g.bloecke) if (b.type === 'escape' && b.rolle === 'schloss') expect(je.get(b.id)).toBeTruthy()
+    }
+    // Ausgeschaltet oder mit Umschlägen: keine Ablenker
+    expect(escapeKette(escapeBloecke(meta, { ...setup, ausgabe: 'suche', ablenker: false }, antwort, 2).bloecke).ablenker).toHaveLength(0)
+    expect(escapeKette(escapeBloecke(meta, setup, antwort, 2).bloecke).ablenker).toHaveLength(0)
+  })
+
+  it('digital (Kettenfolge) fallen die Ablenkerseiten weg', async () => {
+    const { escapeKettenfolge } = await import('../src/renderer/src/modules/arbeitsblatt/generation/escapeFreigabe')
+    const g = escapeBloecke(meta, { ...setup, ausgabe: 'suche' }, antwort, 5)
+    const ws = { meta: { ...meta }, sheets: [{ id: 's1', label: 'Escape Room', blocks: g.bloecke }] } as never
+    const neu = escapeKettenfolge(ws, 's1') as unknown as { sheets: { blocks: EscapeBlock[] }[] }
+    const bl = neu.sheets[0].blocks
+    expect(bl.some((b) => b.type === 'escape' && b.rolle === 'ablenker')).toBe(false)
+    expect(bl.filter((b) => b.type === 'escape' && b.rolle === 'raetsel').map((b) => b.kettenNr)).toEqual([1, 2, 3, 4, 5])
+  })
+
+  it('Druck und Word zeigen die Ablenkerseite, der Lösungsteil führt sie in der Übersicht', async () => {
+    const { readFileSync } = await import('fs')
+    const JSZip = (await import('jszip')).default
+    const { buildWorksheetHtml } = await import('../src/renderer/src/modules/arbeitsblatt/render/printHtml')
+    const { buildWorksheetDocx } = await import('../src/renderer/src/modules/arbeitsblatt/export/docx')
+    const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII='
+    const deps = { logo: null, schoolName: '', sizer: async () => ({ width: 10, height: 10 }), raster: async () => PNG, sidebar: async () => PNG }
+    const s2: EscapeSetup = { ...setup, ausgabe: 'suche' }
+    const g = escapeBloecke(meta, s2, antwort, 9)
+    const basis = JSON.parse(readFileSync('tests/fixtures/beispiel.arbeitsblatt', 'utf8')).worksheet
+    const ws = {
+      ...basis,
+      meta: { ...basis.meta, coverPage: false, subjectId: 'mathematik', subjectLabel: 'Mathematik', grade: 10, escape: s2 },
+      sheets: [{ ...basis.sheets[0], blocks: g.bloecke }]
+    }
+    const { ablenker } = escapeKette(g.bloecke)
+    const blatt = buildWorksheetHtml(ws, new Map(), { sheetIds: [ws.sheets[0].id], includeKey: false }, null, '')
+    const loesung = buildWorksheetHtml(ws, new Map(), { sheetIds: [ws.sheets[0].id], includeKey: false, keyOnly: true }, null, '')
+    expect(blatt).toContain(`data-escape-ablenker="${ablenker[0].code}"`)
+    expect(blatt).toContain('ws-escape-sackgasse')
+    // Schülerblatt verrät nicht, welche Seite ein Ablenker ist (kein Wort „Ablenker" im Kopf)
+    expect(blatt).not.toContain('Ablenkerseite')
+    expect(loesung).toContain('data-escape-ablenker-zeile')
+    expect(loesung).toContain(`Sackgasse statt CODE ${ablenker[0].statt}`)
+    const doc = await (await JSZip.loadAsync(await buildWorksheetDocx(ws, { sheetIds: [ws.sheets[0].id], includeKey: true }, deps)))
+      .file('word/document.xml')!
+      .async('string')
+    expect(doc).toContain(`CODE ${ablenker[0].code}`)
+    expect(doc).toContain('Ablenkerseite')
+  })
+
+  it('Rätsel neu erzeugen: Ablenker zum geänderten Code ziehen nach', async () => {
+    const { escapeRaetselNeu } = await import('../src/renderer/src/modules/arbeitsblatt/generation/escapeBlatt')
+    const s2: EscapeSetup = { ...setup, ausgabe: 'suche' }
+    const g = escapeBloecke(meta, s2, antwort, 11)
+    const einstieg = g.bloecke[0] as EscapeBlock
+    einstieg.roh = antwort
+    einstieg.seed = 11
+    const ws = { meta: { ...meta, escape: s2, title: 'X' }, sheets: [{ id: 's1', label: 'Escape Room', blocks: g.bloecke }] } as never
+    const kopf = g.bloecke.find((b): b is EscapeBlock => b.type === 'escape' && b.form === 'sortieren')!
+    const neuSort = { ...sortieren, titel: 'Neu sortiert', loesungswort: 'GURKEN' }
+    const ai = (async () => ({ ...antwort, raetsel: antwort.raetsel!.map((r) => (r.form === 'sortieren' ? neuSort : r)) })) as never
+    const r = await escapeRaetselNeu(ws, 's1', kopf.id, {} as never, ai)
+    const { glieder, ablenker } = escapeKette(r.bloecke)
+    const neuCode = glieder.find((x) => x.form === 'sortieren')!.code
+    expect(neuCode).toBe('GURKEN')
+    expect(ablenker.some((a) => a.statt === kopf.code)).toBe(false)
+    expect(ablenker.find((a) => a.statt === 'GURKEN')?.code).toBe('NEKRUG')
+    // Ablenker vor der neuen Seite tragen deren neuen Titel
+    const zuSort = ablenker.find((a) => a.statt === glieder[glieder.findIndex((x) => x.form === 'sortieren') - 1].code)
+    expect(zuSort?.titel).toBe('Neu sortiert')
+  })
+})
+
+describe('Spielregeln und Pflichtplan (18.12.2026)', () => {
+  it('Spielregeln hängt die App an – Zahl, Suchmodus, Ablenker, du', async () => {
+    const { escapeSpielregeln } = await import('../src/renderer/src/modules/arbeitsblatt/didactics/escape')
+    expect(escapeSpielregeln(5, false, false, false)).toMatch(/fünf Rätsel.*das nächste Rätsel öffnet.*Schloss/)
+    expect(escapeSpielregeln(4, true, true, false)).toMatch(/Sackgasse/)
+    expect(escapeSpielregeln(4, true, false, false)).not.toMatch(/Sackgasse/)
+    const du = escapeSpielregeln(4, true, true, true)
+    expect(du).toMatch(/So kommst du hinaus/)
+    expect(du).not.toMatch(/\b(ihr|euch|euren|Beginnt|Sucht)\b/)
+    const g = escapeBloecke(meta, setup, antwort, 3)
+    const e = g.bloecke[0] as EscapeBlock
+    expect(e.text.endsWith(escapeSpielregeln(5, false, false, false))).toBe(true)
+    expect(geschichteProbleme('Ihr habt ein Zeitlimit von 30 Minuten.', 5).length).toBe(1)
+  })
+
+  it('Umkehraufgaben: konkrete Arten je Rätsel, ab Stufe 3 mindestens zwei Arten, Start möglichst frei', async () => {
+    const { umkehrPlan } = await import('../src/renderer/src/modules/arbeitsblatt/didactics/escapeQualitaet')
+    const { escapeRegeln } = await import('../src/renderer/src/modules/arbeitsblatt/didactics/escape')
+    const p3 = umkehrPlan(['sortieren', 'fehler', 'domino', 'verteilt'], 3, true)
+    const arten = [...p3.values()].flat()
+    expect(arten.length).toBe(3)
+    expect(new Set(arten).size).toBeGreaterThanOrEqual(2)
+    expect(p3.has(1)).toBe(false)
+    expect(p3.get(4)?.length ?? 0).toBeLessThanOrEqual(1)
+    expect(umkehrPlan(['sortieren'], 1, true).size).toBe(0)
+    expect(umkehrPlan(['sortieren', 'domino'], 3, false).size).toBe(0)
+    expect(umkehrPlan(['tabelle', 'fehler'], 4, true).size).toBe(0)
+    const nur = umkehrPlan(['tabelle', 'sortieren'], 5, true)
+    expect(nur.get(2)?.length).toBe(2)
+    const regeln = escapeRegeln(meta, setup, setup.formen)
+    expect(regeln).toMatch(/PFLICHTPLAN UMKEHRAUFGABEN.*Rätsel 3 \(sortieren\)/)
+    expect(regeln).not.toMatch(/Es gibt 5 Rätsel/)
+  })
+})
+
+describe('Pflichtplan Bezüge (Praxislauf D)', () => {
+  it('nennt Ziel und Quelle konkret, Stufe 5 auch am Ende der Kette', async () => {
+    const { bezugPlan } = await import('../src/renderer/src/modules/arbeitsblatt/didactics/escapeQualitaet')
+    const { escapeRegeln } = await import('../src/renderer/src/modules/arbeitsblatt/didactics/escape')
+    expect(bezugPlan(['tabelle', 'sortieren', 'fehler', 'domino', 'lochschablone'], 3)).toEqual([
+      { nach: 5, von: 3, was: 'das richtige (berichtigte) Ergebnis einer Rechnung' }
+    ])
+    const p5 = bezugPlan(['tabelle', 'sortieren', 'fehler', 'domino', 'lochschablone'], 5)
+    expect(p5).toHaveLength(2)
+    expect(p5.map((p) => p.nach)).toEqual([5, 4])
+    expect(new Set(p5.map((p) => p.von)).size).toBe(2)
+    expect(p5.every((p) => p.von < p.nach)).toBe(true)
+    expect(bezugPlan(['tabelle', 'sortieren'], 2)).toEqual([])
+    expect(bezugPlan(['tabelle', 'fehler', 'luecken'], 3)).toEqual([])
+    expect(escapeRegeln(meta, setup, setup.formen)).toMatch(
+      /PFLICHTPLAN BEZÜGE.*In Rätsel 3 \(sortieren\) braucht eine Aufgabe das richtige \(berichtigte\) Ergebnis einer Rechnung aus Rätsel 2 \(fehler\)/
+    )
+  })
+})

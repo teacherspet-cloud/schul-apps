@@ -607,6 +607,7 @@ export const BROWSER_SPEICHER: LokalerSpeicher[] = [
     schutz: 'Klartext',
     quellen: [
       'src/renderer/src/App.tsx',
+      'src/renderer/src/modules/arbeitsblatt/BlattFreigabeKnopf.tsx',
       'src/renderer/src/modules/arbeitsblatt/didactics/grammatikAuswahl.ts',
       'src/renderer/src/modules/elternbrief/steps/Bibliothek.tsx',
       'src/renderer/src/modules/grammatikformen/bank.ts',

@@ -1115,7 +1115,7 @@ export type WsBlockType = WsBlock['type']
  *  - `raetsel`: Kopf eines Rätsels (neue Seite) mit Schritten und ggf. Wortkasten; trägt Code und Herleitung
  *  - `schloss`: Codefelder am Ende des Rätsels (Kästchen je Zeichen); Code kommt aus dem Rätsel davor
  */
-export type EscapeRolle = 'einstieg' | 'raetsel' | 'schloss' | 'material'
+export type EscapeRolle = 'einstieg' | 'raetsel' | 'schloss' | 'material' | 'ablenker'
 /** Rätselformen: Etappe 1 (luecken … sortieren), Etappe 2 gezeichnet (domino … verteilt) – abgestimmt 17.12.2026 */
 export type EscapeForm =
   | 'luecken'
@@ -1241,6 +1241,9 @@ export interface EscapeBlock extends BaseBlock {
   afb?: 'I' | 'II' | 'III'
   /** raetsel: Bezüge auf frühere Rätsel (Nummer in der Kette und genutzter Wert) */
   bezuege?: { von: number; wert: string }[]
+  /** ablenker (Suchmodus, 18.12.2026): Seite mit einem typischen Fehlcode – `code` = der Code, den die Seite trägt,
+   *  `statt` = der richtige Code, `text` = der Hinweis auf den Fehler, `herleitung` = woher der Fehlcode kommt */
+  statt?: string
   /** einstieg: Antwort der KI und Saat – für „Rätsel neu erzeugen" (die Prüfung über die ganze Kette läuft erneut) */
   roh?: unknown
   seed?: number
@@ -1260,6 +1263,8 @@ export interface EscapeSetup {
   stufe?: EscapeStufe
   /** Ausgabe auf Papier: Umschläge (Standard) oder Suchmodus (alle Seiten gemischt) */
   ausgabe?: 'umschlag' | 'suche'
+  /** Suchmodus: Ablenkerseiten mit typischen Fehlcodes (Standard an) */
+  ablenker?: boolean
   /** Szenenbild zur Geschichte (Standard an) */
   bild?: boolean
   /** Logarithmen als Vorkenntnis freigegeben (sonst müssen Zeitpunkte durch Probieren/Tabellen lösbar sein) */

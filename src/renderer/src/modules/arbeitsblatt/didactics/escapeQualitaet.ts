@@ -109,6 +109,67 @@ export interface RechenItem {
   bezugWerte?: number[]
 }
 
+/**
+ * Pflichtplan für Umkehraufgaben (18.12.2026): Eine bloße Gesamtzahl im Auftrag erfüllte die KI oft nur mit EINER Art
+ * (Praxislauf Stufe 3: viermal „anfang"). Darum bekommt jedes Rätsel mit Rechenaufgaben konkrete Arten zugewiesen –
+ * eine mehr als verlangt (Puffer, falls die Prüfung eine Aufgabe verwirft), mindestens zwei verschiedene ab Stufe 3.
+ * Das Starträtsel bleibt möglichst frei (zugänglicher Einstieg); verteiltes Wissen hat nur eine Frage.
+ */
+export function umkehrPlan(formen: EscapeForm[], stufe: EscapeStufe, expThema: boolean): Map<number, AufgabenArt[]> {
+  const plan = new Map<number, AufgabenArt[]>()
+  const soll = REGELN[stufe].minUmkehr
+  if (!expThema || !soll) return plan
+  const rechnend = formen
+    .map((f, i) => ({ f, nr: i + 1 }))
+    .filter((x) => ['sortieren', 'domino', 'ausmal', 'punkte', 'verteilt', 'kreuzzahl', 'lochschablone'].includes(x.f))
+  if (!rechnend.length) return plan
+  const arten: AufgabenArt[] = ['faktor', 'anfang', 'zeit', 'prozent']
+  const platz = (x: { f: EscapeForm }): number => (x.f === 'verteilt' ? 1 : 2)
+  let k = 0
+  // erst die späteren Rätsel (reihum, dann ein zweites Mal), das Starträtsel nur, wenn es sonst nicht reicht
+  for (const gruppe of [rechnend.filter((x) => x.nr > 1), rechnend.filter((x) => x.nr === 1)])
+    for (let runde = 0; runde < 2; runde++)
+      for (const x of gruppe) {
+        if (k >= soll + 1) return plan
+        const liste = plan.get(x.nr) ?? []
+        if (liste.length >= platz(x) || liste.length > runde) continue
+        plan.set(x.nr, [...liste, arten[k % arten.length]])
+        k++
+      }
+  return plan
+}
+
+/**
+ * Pflichtplan für Bezüge (18.12.2026): Die bloße Forderung „mindestens ein Bezug" ließ die KI im Praxislauf D aus.
+ * Darum nennt der Auftrag konkret, welches Rätsel welchen Wert aus welchem früheren Rätsel braucht. Ziel: Rätsel mit
+ * Rechenaufgaben (das späteste zuerst – Stufe 5 verlangt einen am Ende), Quelle: bevorzugt Wertetabelle, Fehlersuche
+ * oder Graph-Trio (liefern Faktoren/Startwerte/berichtigte Ergebnisse), sonst das Rätsel davor.
+ */
+export function bezugPlan(formen: EscapeForm[], stufe: EscapeStufe): { nach: number; von: number; was: string }[] {
+  const soll = REGELN[stufe].minBezug
+  if (!soll) return []
+  const ziele = formen
+    .map((f, i) => ({ f, nr: i + 1 }))
+    .filter((x) => x.nr > 1 && ['sortieren', 'domino', 'ausmal', 'punkte', 'verteilt', 'kreuzzahl', 'lochschablone'].includes(x.f))
+    .reverse()
+  const was = (f: EscapeForm): string =>
+    f === 'tabelle'
+      ? 'den Wachstumsfaktor oder Startwert einer der Tabellen'
+      : f === 'fehler'
+      ? 'das richtige (berichtigte) Ergebnis einer Rechnung'
+      : f === 'trio'
+      ? 'den Anfangswert oder Faktor eines der Terme'
+      : 'das Ergebnis einer seiner Aufgaben'
+  const plan: { nach: number; von: number; was: string }[] = []
+  for (const z of ziele) {
+    if (plan.length >= soll) break
+    const quellen = formen.map((f, i) => ({ f, nr: i + 1 })).filter((q) => q.nr < z.nr && !plan.some((p) => p.von === q.nr))
+    const q = quellen.filter((x) => ['tabelle', 'fehler', 'trio'].includes(x.f)).pop() ?? quellen.filter((x) => x.f !== 'luecken' && x.f !== 'labyrinth').pop()
+    if (q) plan.push({ nach: z.nr, von: q.nr, was: was(q.f) })
+  }
+  return plan
+}
+
 export const artAus = (x: unknown): AufgabenArt => (AUFGABEN_ARTEN.includes(x as AufgabenArt) ? (x as AufgabenArt) : 'wert')
 
 /** Ist das Thema exponentielles Wachstum (dort gilt das volle Kompetenzmodell)? */
@@ -132,7 +193,10 @@ export function artPasst(art: AufgabenArt, texte: string[], wert: number, zusaet
   if (art === 'anfang') return v.some((e) => faktoren.some((b) => hochzahlen.some((n) => nahe(wert * b ** n, e) && !v.some((x) => nahe(x, wert)))))
   // Faktor: aus zwei Beständen ODER direkt aus einem genannten Prozentsatz („nimmt um 15 % ab" → 0,85)
   if (art === 'faktor')
-    return wert > 0 && (v.some((p) => p < 100 && (nahe(1 + p / 100, wert) || nahe(1 - p / 100, wert))) || paare((a, e) => hochzahlen.some((n) => nahe(a * wert ** n, e))))
+    return (
+      wert > 0 &&
+      (v.some((p) => p < 100 && (nahe(1 + p / 100, wert) || nahe(1 - p / 100, wert))) || paare((a, e) => hochzahlen.some((n) => nahe(a * wert ** n, e))))
+    )
   // Prozentsatz: aus einem genannten Faktor („Faktor 1,25" → 25 %) oder aus zwei Beständen
   if (wert > 0 && wert < 100 && v.some((b) => b > 0 && b < 3 && !Number.isInteger(b) && nahe(Math.abs(b - 1) * 100, wert))) return true
   return wert > 0 && wert < 100 && paare((a, e) => hochzahlen.some((n) => nahe(a * (1 + wert / 100) ** n, e) || nahe(a * (1 - wert / 100) ** n, e)))
@@ -265,7 +329,11 @@ export function geschichteProbleme(text: string, anzahl: number): string[] {
     aus.push(
       'Die Geschichte sagt, Teile des Codes erschienen nach jedem Rätsel – tatsächlich öffnet jeder Code das nächste Rätsel. Mechanik richtig beschreiben.'
     )
-  if (/zeit(messung)? läuft|countdown|stoppuhr|uhr tickt|minuten bleiben|nur noch \d+ minuten/i.test(text))
+  if (
+    /zeit(messung)? läuft|countdown|stoppuhr|uhr tickt|minuten bleiben|nur noch \d+ minuten|zeitlimit|bevor die zeit (abläuft|um ist)|in (\d+|zehn|zwanzig|dreißig|sechzig) minuten (muss|müsst|musst|schließt|explodiert|ist)/i.test(
+      text
+    )
+  )
     aus.push('Die Geschichte nennt eine Zeitmessung oder einen Countdown, den es nicht gibt.')
   const m = /(\d+|zwei|drei|vier|fünf|sechs|sieben|acht|neun|zehn)\s+(umschläge|rätsel|aufgaben|schlösser)/i.exec(text)
   if (m) {
@@ -349,7 +417,9 @@ export function stufenPruefung(
         ? `${bezuege.length} Bezug/Bezüge: ${bezuege.map((b) => `Rätsel ${b.nach} nutzt ${b.wert} aus Rätsel ${b.von}`).join('; ')}.`
         : `Stufe ${stufe} braucht mindestens ${r.minBezug} Bezug/Bezüge auf frühere Rätsel${
             r.bezugLetztes ? ', einer davon im letzten oder vorletzten Rätsel' : ''
-          } (gefunden: ${bezuege.length}${bezuege.length >= r.minBezug && !amEnde ? ', aber keiner in den letzten beiden Rätseln' : ''}). Eine Rechenaufgabe soll einen Wert aus einem früheren Rätsel brauchen (Feld bezug).`,
+          } (gefunden: ${bezuege.length}${
+            bezuege.length >= r.minBezug && !amEnde ? ', aber keiner in den letzten beiden Rätseln' : ''
+          }). Eine Rechenaufgabe soll einen Wert aus einem früheren Rätsel brauchen (Feld bezug).`,
       true,
       mitBezugMoeglich
     )

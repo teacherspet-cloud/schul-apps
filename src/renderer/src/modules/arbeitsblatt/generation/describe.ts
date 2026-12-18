@@ -114,7 +114,9 @@ export function describeBlockMit(b: WsBlock, wortzahl: boolean): string {
         ? `Escape Room – Einstiegsgeschichte „${b.title}": ${b.text}`
         : b.rolle === 'raetsel'
           ? `Escape-Room-Rätsel „${b.title}" (${b.form ?? 'frei'}), Code ${b.code || '–'}: ${b.text}${b.kasten?.length ? ` | Wortkasten: ${b.kasten.join(', ')}` : ''}`
-          : b.rolle === 'material'
+          : b.rolle === 'ablenker'
+            ? `Escape-Room-Ablenkerseite „${b.title}" mit Fehlcode ${b.code || '–'} (Sackgasse): ${b.text}`
+            : b.rolle === 'material'
             ? `Escape-Room-Material (${b.material?.art ?? b.form ?? 'frei'}) zum Rätsel „${b.title}" – von der App gezeichnet`
             : 'Escape Room – Schloss: Codefelder für den Code des Rätsels'
     case 'diktat':
