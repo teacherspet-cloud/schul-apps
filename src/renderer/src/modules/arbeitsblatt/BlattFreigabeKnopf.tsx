@@ -35,6 +35,7 @@ import { useArbeitsblatt } from './store'
 import { messeSeiten } from './render/seitenMessen'
 import { taskNumbersFor } from './render/SheetPages'
 import { escapeFreigabeDaten, escapeKettenfolge, escapeStufenHtml, istEscapeBlatt } from './generation/escapeFreigabe'
+import { istRollenspielFreigabe, rollenspielFreigabeDaten, rollenspielMarkenHtml } from './generation/rollenspielFreigabe'
 import { aufgabenSchluessel } from './blattSchluessel'
 import FreigabePlanen, { GeplantMarke, planGeaendert, planKnopf, planKoerper, planMeldung, planStart, type PlanWahl } from '../../shared/components/FreigabePlanen'
 import { gruppenAuswahl } from '../../shared/lerngruppenWahl'
@@ -244,6 +245,14 @@ export function BlattFreigabeDialog({
       return false
     }
   })
+  // Rollenspiel digital (18.12.2026): KI-Übungspartner – die letzte Wahl gilt beim nächsten Rollenspiel wieder
+  const [rsKi, setRsKi] = useState(() => {
+    try {
+      return localStorage.getItem('schulapps.rollenspielKi') !== '0'
+    } catch {
+      return true
+    }
+  })
   const [merkAmEnde, setMerkAmEnde] = useState(false)
   const mitAufgabenFeedback = schrittweise || merkAmEnde || (feedback && aufgabenFeedback)
   const runden = rundenWahl ?? (mitAufgabenFeedback ? 1 : 2)
@@ -305,7 +314,9 @@ export function BlattFreigabeDialog({
       const escape0 = istEscapeBlatt(blatt) ? escapeFreigabeDaten(blatt, ws.meta.subjectId) : null
       const escape = escape0 && !escape0.einzel && escGruppen ? { ...escape0, gruppen: true } : escape0
       if (istEscapeBlatt(sheet) && !escape) throw new Error('Mindestens ein Rätsel hat noch keinen Code – bitte im Editor ergänzen.')
-      const html = escape ? escapeStufenHtml(html0) : html0
+      // Rollenspiel digital (18.12.2026): jede Person sieht nur ihre Rollenkarte – Karten und Steckbriefe bleiben am Server
+      const rollenspiel = !escape && istRollenspielFreigabe(quelle, blatt) ? rollenspielFreigabeDaten(quelle, blatt, rsKi) : null
+      const html = escape ? escapeStufenHtml(html0) : rollenspiel ? rollenspielMarkenHtml(html0, blatt) : html0
       const loesung = loesungZeigen
         ? loesungFuerLernende(buildWorksheetHtml(fassung, plaene, { sheetIds: [sheet.id], includeKey: false, keyOnly: true }, logo, schoolName))
         : ''
@@ -315,6 +326,7 @@ export function BlattFreigabeDialog({
         // Escape Room: Hilfekarten gibt es am Schloss, nicht an der Aufgabe
         aufgaben: escape ? blattAufgaben(blatt).map(({ hilfekarten: _h, ...a }) => a) : blattAufgaben(sheet),
         ...(escape ? { escape } : {}),
+        ...(rollenspiel ? { rollenspiel } : {}),
         rueckmeldung: blattRueckmeldung(ws, sheet, titel),
         fach: ws.meta.subjectLabel,
         thema: ws.meta.topic,
@@ -510,6 +522,23 @@ export function BlattFreigabeDialog({
               }
             }}
             data-freigabe-escape-gruppen
+          />
+        )}
+        {sheet && istRollenspielFreigabe(ws, sheet) && (
+          <Checkbox
+            label="KI-Übungspartner im Rollenspiel"
+            description="Online sieht jede Person nur ihre eigene Rollenkarte; Gruppen bilden sich per Code und füllen Ergebnis-, Beobachtungs- und Textcheck-Bogen gemeinsam aus. Mit diesem Haken spielt die KI auf Wunsch eine andere Rolle als schriftlicher Übungspartner – mit festen Schutzregeln, das Gespräch wird nicht gespeichert."
+            checked={rsKi}
+            onChange={(e) => {
+              const an = e.currentTarget.checked
+              setRsKi(an)
+              try {
+                localStorage.setItem('schulapps.rollenspielKi', an ? '1' : '0')
+              } catch {
+                /* ohne Speicher: nur für diese Freigabe */
+              }
+            }}
+            data-freigabe-rollenspiel-ki
           />
         )}
         <Checkbox

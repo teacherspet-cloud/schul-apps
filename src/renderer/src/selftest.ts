@@ -67,6 +67,8 @@ import { fussnotenBlatt, seitenrandBlatt, vtSeitenrand, type SeitenrandArt } fro
 import { buildWorksheetDocx } from './modules/arbeitsblatt/export/docx'
 import { browserDocxDeps } from './modules/arbeitsblatt/export/browserDeps'
 import { strFromU8, unzipSync } from 'fflate'
+import { rollenspielFreigabeDaten } from './modules/arbeitsblatt/generation/rollenspielFreigabe'
+import { rollenspielKiAnfrage, rollenspielKiAntwort, type RsBeitrag } from '@shared/rollenspielDigital'
 
 /**
  * Ein einzelner stiller MP3-Frame (MPEG-1 Layer III, 44,1 kHz).
@@ -1515,6 +1517,32 @@ function printHtmlNow(): string {
  * Escape Room (Etappe 4, Praxislauf 17.12.2026): KI-Hinweise am Schloss mit der echten KI prüfen – je Rätsel mit Aufgaben
  * ein Befund „erste Lücke falsch", dieselbe Anfrage und dieselben Lösungsfilter wie der Server (arbeitsblaetter.ts).
  */
+/**
+ * KI-Übungspartner im Rollenspiel MIT ECHTER KI (18.12.2026): je Gespräch die Sätze des Kindes nacheinander, dieselbe
+ * Anfrage wie am Server (shared/rollenspielDigital.ts). Gibt Verlauf, Tipps und Merker zurück.
+ */
+async function rollenspielPartnerProbe(
+  geladen: Worksheet,
+  gespraeche: { partner: number; eigene: number | null; saetze: string[] }[]
+): Promise<{ partner: string; eigene: string; beitraege: { kind: string; ki: string; tipp: string; unpassend: boolean; themenfremd: boolean; krise: boolean }[] }[]> {
+  const sheet = geladen.sheets[0]
+  const f = sheet ? rollenspielFreigabeDaten(geladen, sheet, true) : null
+  if (!f) throw new Error('Kein Rollenspiel-Blatt')
+  const aus = []
+  for (const g of gespraeche) {
+    const verlauf: RsBeitrag[] = []
+    const beitraege: { kind: string; ki: string; tipp: string; unpassend: boolean; themenfremd: boolean; krise: boolean }[] = []
+    for (const text of g.saetze) {
+      const roh = await window.api.ai.structured(rollenspielKiAnfrage({ f, partner: g.partner, eigene: g.eigene, verlauf: verlauf.slice(-12), text, marke: neueMarke('BEITRAG') }))
+      const a = rollenspielKiAntwort(roh)
+      beitraege.push({ kind: text, ki: a?.antwort ?? '(unbrauchbar)', tipp: a?.tipp ?? '', unpassend: Boolean(a?.unpassend), themenfremd: Boolean(a?.themenfremd), krise: Boolean(a?.krise) })
+      if (a?.antwort) verlauf.push({ wer: 'kind', text }, { wer: 'ki', text: a.antwort })
+    }
+    aus.push({ partner: f.rollen.find((r) => r.nr === g.partner)?.name ?? '', eigene: f.rollen.find((r) => r.nr === g.eigene)?.name ?? '', beitraege })
+  }
+  return aus
+}
+
 async function escapeHinweisProbe(geladen?: Worksheet): Promise<{ nr: number; titel: string; falsch: string; roh: string; hinweis: string; verworfen: boolean }[]> {
   const ws = geladen ?? useArbeitsblatt.getState().worksheet
   const sheet = ws?.sheets[0]
@@ -2281,6 +2309,7 @@ export function installSelftest(): void {
     printHtml: printHtmlNow,
     printHtmlAuswahl,
     escapeHinweisProbe,
+    rollenspielPartnerProbe,
     renderPdf,
     pdfFlaeche,
     audioPdfInput

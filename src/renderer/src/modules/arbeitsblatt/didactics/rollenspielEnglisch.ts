@@ -739,6 +739,38 @@ export function englischBloecke(meta: WorksheetMeta, setup: RollenspielSetup, d:
       pageBreakBefore: true
     } as TableBlock)
 
+  // Ergebnisbogen der Gruppe (Etappe 4, 18.12.2026: digital füllt ihn die Gruppe gemeinsam aus)
+  const ergebnisZeilen = deutschFach
+    ? r.deFormat === 'gericht'
+      ? ['Urteil', 'Wichtigste Begründung (mit Textbeleg)', 'Stärkstes Gegenargument']
+      : r.deFormat === 'talkshow'
+      ? ['Ergebnis der Diskussion', 'Überzeugendste Aussage (Figur, Textbeleg)', 'Was offen bleibt']
+      : ['So endet unsere Szene', 'Was die Figuren dabei denken (Textbezug)', 'Was offen bleibt']
+    : [
+        L('Darauf haben wir uns geeinigt', 'What we agreed on'),
+        L('Wer hat nachgegeben – und warum?', 'Who changed their mind – and why?'),
+        L('Was ist noch offen?', 'What is still open?')
+      ]
+  bloecke.push(
+    aufgabe(
+      L('**Unser Ergebnis.** Haltet nach dem Spiel fest, wie eure Szene ausgegangen ist.', '**Our result.** After the scene, write down how it ended.'),
+      {
+        ...tabelle(
+          ['', L('Unser Ergebnis', 'Our result')],
+          ergebnisZeilen.map((z) => [z, ''])
+        ),
+        cellHeightMm: 16,
+        colWidths: [32, 68],
+        colWidthsVonHand: true
+      },
+      'Offen – das Ergebnis passt zu den Rollen und ist begründet.',
+      L('halte fest', 'write down'),
+      'II',
+      5
+    )
+  )
+  ;(bloecke[bloecke.length - 1] as TaskBlock).pageBreakBefore = true
+
   // Beobachtungsbogen (Mitlernende)
   const kriterien = [
     L('bleibt in der Rolle', 'stays in role'),

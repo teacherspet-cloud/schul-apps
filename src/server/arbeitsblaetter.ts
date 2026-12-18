@@ -97,6 +97,25 @@ import {
   type EscapeGruppe
 } from '../shared/escapeGruppe'
 import { neueMarke } from '../shared/kiSchutz'
+import {
+  besitzNachziehen,
+  freieRollen,
+  neueRollenGruppe,
+  rolleWaehlen,
+  rollenGruppeAus,
+  rollenGruppeOhne,
+  rollenspielFreigabeAus,
+  rollenspielHtml,
+  rollenspielKiAnfrage,
+  rollenspielKiAntwort,
+  rollenVerteilen,
+  RS_HOECHSTENS,
+  type RollenGruppe,
+  type RollenspielFreigabe,
+  type RollenspielSicht,
+  type RsBeitrag
+} from '../shared/rollenspielDigital'
+import { HILFETEXT } from '../shared/krise'
 import type { Rueckmeldung } from '../renderer/src/modules/rueckmeldung/model/types'
 import { ohneNamen } from '../renderer/src/modules/rueckmeldung/generation'
 import { abschrift, abschriftZaehlt, blattText, deckeln } from '../shared/abschrift'
@@ -175,6 +194,12 @@ CREATE TABLE IF NOT EXISTS escape_gruppen (
   id TEXT NOT NULL,
   daten TEXT NOT NULL,
   PRIMARY KEY (freigabe_id, id)
+);
+CREATE TABLE IF NOT EXISTS rollen_gruppen (
+  freigabe_id TEXT NOT NULL REFERENCES blatt_freigaben(id) ON DELETE CASCADE,
+  id TEXT NOT NULL,
+  daten TEXT NOT NULL,
+  PRIMARY KEY (freigabe_id, id)
 );`
 
 let bereit = false
@@ -211,6 +236,8 @@ const db = () => {
     // Escape Room digital (17.12.2026; verschlüsselt, feldschutz.ts): Codes/Hilfekarten der Freigabe, Stand je Person
     if (!spalten.has('escape_raum')) d.exec("ALTER TABLE blatt_freigaben ADD COLUMN escape_raum TEXT NOT NULL DEFAULT ''")
     if (!sp2.has('escape_raum')) d.exec("ALTER TABLE blatt_abgaben ADD COLUMN escape_raum TEXT NOT NULL DEFAULT ''")
+    // Rollenspiel digital (18.12.2026; verschlüsselt, feldschutz.ts): Rollenkarten, Steckbriefe, gemeinsame Bögen
+    if (!spalten.has('rollen_raum')) d.exec("ALTER TABLE blatt_freigaben ADD COLUMN rollen_raum TEXT NOT NULL DEFAULT ''")
     bereit = true
   }
   return d
@@ -435,6 +462,93 @@ const feldAufgabeAus = (roh: unknown): Record<string, number> =>
       .filter((f) => typeof f.id === 'string' && /^f\d{1,4}$/.test(f.id) && Number.isInteger(f.nr))
       .map((f) => [f.id as string, f.nr as number])
   )
+
+// ---------- Rollenspiel digital (Etappe 4, 18.12.2026; shared/rollenspielDigital.ts) ----------
+
+const rsVon = (z: Zeile): RollenspielFreigabe | null => {
+  const roh = (z as Zeile & { rollen_raum?: string }).rollen_raum
+  return roh ? rollenspielFreigabeAus(json_(roh, null as unknown)) : null
+}
+function rsGruppen(fid: string): RollenGruppe[] {
+  return (db().prepare('SELECT daten FROM rollen_gruppen WHERE freigabe_id = ? ORDER BY id').all(fid) as { daten: string }[])
+    .map((r) => rollenGruppeAus(json_(r.daten, null as unknown)))
+    .filter((g): g is RollenGruppe => Boolean(g))
+}
+const rsGruppe = (fid: string, gid: string): RollenGruppe | null => rsGruppen(fid).find((g) => g.id === gid) ?? null
+const rsMeineGruppe = (fid: string, uid: string): RollenGruppe | null => rsGruppen(fid).find((g) => g.mitglieder.includes(uid)) ?? null
+function rsGruppeSpeichern(fid: string, g: RollenGruppe): void {
+  const da = db().prepare('SELECT 1 FROM rollen_gruppen WHERE freigabe_id = ? AND id = ?').get(fid, g.id)
+  if (da) db().prepare('UPDATE rollen_gruppen SET daten = ? WHERE freigabe_id = ? AND id = ?').run(JSON.stringify(g), fid, g.id)
+  else db().prepare('INSERT INTO rollen_gruppen (freigabe_id, id, daten) VALUES (?, ?, ?)').run(fid, g.id, JSON.stringify(g))
+}
+const rsGruppeLoeschen = (fid: string, gid: string): void => void db().prepare('DELETE FROM rollen_gruppen WHERE freigabe_id = ? AND id = ?').run(fid, gid)
+/** Eine Person aus allen Gruppen nehmen; selbst gebildete Gruppen ohne Mitglieder fallen weg */
+function rsAustreten(fid: string, uid: string): void {
+  for (const g of rsGruppen(fid)) {
+    if (!g.mitglieder.includes(uid)) continue
+    const rest = rollenGruppeOhne(g, uid)
+    if (!rest.mitglieder.length && g.von === 'lernende') rsGruppeLoeschen(fid, g.id)
+    else rsGruppeSpeichern(fid, rest)
+  }
+}
+function rsNeueGruppe(fid: string, mitglieder: string[], von: RollenGruppe['von']): RollenGruppe {
+  const alle = rsGruppen(fid)
+  const codes = new Set(alle.map((g) => g.code))
+  let code = ''
+  do code = Array.from(randomBytes(4), (b) => CODE_ZEICHEN[b % CODE_ZEICHEN.length]).join('')
+  while (codes.has(code))
+  const nr = alle.reduce((m, g) => Math.max(m, Number(/(\d+)$/.exec(g.name)?.[1] ?? 0)), 0) + 1
+  const g = neueRollenGruppe(`r${randomBytes(6).toString('hex')}`, `Gruppe ${nr}`, code, mitglieder, von)
+  rsGruppeSpeichern(fid, g)
+  return g
+}
+/** Meine Rolle in der Gruppe: null = noch keine gewählt, 0 = beobachtet */
+const rsMeine = (g: RollenGruppe | null, uid: string): number | null => (g && g.rollen[uid] !== undefined ? g.rollen[uid] : null)
+/** Was eine Person sieht: Rollen (ohne Karten), ihre Gruppe, Rollen der anderen, Einträge anderer in den gemeinsamen Bögen */
+function rsSicht(z: Zeile, f: RollenspielFreigabe, g: RollenGruppe | null, uid: string): RollenspielSicht {
+  const jetzt = Date.now()
+  const zuletzt = escZuletzt(z.id)
+  const antwortenVon = new Map<string, Record<string, string>>()
+  const von = (m: string): Record<string, string> => {
+    if (!antwortenVon.has(m)) antwortenVon.set(m, json_(abgabeVon(z.id, m)?.antworten ?? '{}', {} as Record<string, string>))
+    return antwortenVon.get(m)!
+  }
+  return {
+    ki: f.ki,
+    ...(f.en ? { en: true } : {}),
+    ...(f.ausgang ? { ausgang: true, ausgangFrei: Boolean(f.ausgangFrei) } : {}),
+    rollen: f.rollen.map((r) => ({ nr: r.nr, name: r.name })),
+    gemeinsam: f.gemeinsam,
+    meine: rsMeine(g, uid),
+    gruppe: g
+      ? {
+          name: g.name,
+          code: g.code,
+          von: g.von,
+          mitglieder: g.mitglieder.map((m) => ({
+            name: escName(m),
+            ich: m === uid,
+            da: m === uid || jetzt - zuletzt(m) < ESCAPE_WEG_MS,
+            rolle: g.rollen[m] ?? null
+          })),
+          frei: freieRollen(g, f),
+          werte: Object.fromEntries(
+            Object.entries(g.besitz)
+              .filter(([, m]) => m !== uid)
+              .map(([fid, m]) => [fid, { wert: String(von(m)[fid] ?? '').slice(0, 4000), name: escName(m) }])
+          )
+        }
+      : null
+  }
+}
+/** KI-Übungspartner: Gespräche nur im Speicher (nicht gespeichert), Zähler je Tag, unpassende Beiträge */
+const rsGespraeche = new Map<string, { verlauf: RsBeitrag[]; zeit: number }>()
+const rsZaehler = new Map<string, number>()
+function rsAufraeumen(jetzt: number): void {
+  for (const [k, v] of rsGespraeche) if (jetzt - v.zeit > 3 * 3600_000) rsGespraeche.delete(k)
+  const heute = new Date(jetzt).toISOString().slice(0, 10)
+  for (const k of rsZaehler.keys()) if (k.startsWith('tag|') && !k.endsWith(heute)) rsZaehler.delete(k)
+}
 
 const freigabe = (id: string): Zeile | null => (db().prepare('SELECT * FROM blatt_freigaben WHERE id = ?').get(id) as Zeile | undefined) ?? null
 const nachCode = (code: string): Zeile | null =>
@@ -945,12 +1059,17 @@ export function blaetterRoute(aufruf: Aufruf, adresse = ''): (k: Anfrage) => Pro
         // Gruppen (Etappe 6): der Stand der Gruppe; ohne Gruppe nur der Einstieg mit Rätsel 1
         const ek = escKontext(z, ich.id)
         if (ek?.gruppe) escMelden(z.id, ich.id)
+        // Rollenspiel digital (18.12.2026): fremde Rollenkarten verdeckt, „nach dem Spiel" erst nach Freischaltung
+        const rs = ek ? null : rsVon(z)
+        const rsG = rs ? rsMeineGruppe(z.id, ich.id) : null
+        if (rsG) escMelden(z.id, ich.id)
         // NUR die Schülerfassung – Aufgaben ohne Erwartungen
         return (
           json(res, 200, {
             ...kurz(z, ich),
-            html: ek ? escapeHtmlBis(z.html, ek.stand.stufe, ek.esc.raetsel.length) : z.html,
+            html: ek ? escapeHtmlBis(z.html, ek.stand.stufe, ek.esc.raetsel.length) : rs ? rollenspielHtml(z.html, rs, rsMeine(rsG, ich.id)) : z.html,
             ...(ek ? { escape: escapeSicht(ek.esc, ek.stand, Date.now(), Boolean(ek.gruppe)) } : {}),
+            ...(rs ? { rollenspiel: rsSicht(z, rs, rsG, ich.id) } : {}),
             runden: e.runden + extraVon(z.id, ich.id),
             // Lösungsblatt erst nach dem ersten Einreichen (03.10.2026)
             // Escape Room (18.12.2026): das Lösungsblatt enthält alle Codes und Rätsel – erst, wenn das letzte Schloss offen ist
@@ -1032,6 +1151,130 @@ export function blaetterRoute(aufruf: Aufruf, adresse = ''): (k: Anfrage) => Pro
               z.id,
               ich.id
             )
+      }
+      /*
+       * Rollenspiel digital (Etappe 4, 18.12.2026): Gruppe bilden, Rolle wählen, live abrufen (gemeinsame Bögen: je Feld
+       * schreibt eine Person), KI-Übungspartner (schriftlich; Gespräch nur im Speicher, Krisenregel, Grenzen je Tag).
+       */
+      if (url.pathname.startsWith('/s/api/blatt/rollenspiel/')) {
+        const f = rsVon(z)
+        if (!f) return (json(res, 404, { fehler: 'Dieses Blatt ist kein digitales Rollenspiel.' }), true)
+        const teil = url.pathname.slice('/s/api/blatt/rollenspiel/'.length)
+        const jetzt = Date.now()
+        escMelden(z.id, ich.id)
+        const antwort = (g: RollenGruppe | null): boolean => (json(res, 200, { rollenspiel: rsSicht(z, f, g, ich.id) }), true)
+        if (teil === 'gruppe') {
+          let g = rsMeineGruppe(z.id, ich.id)
+          if (g) {
+            // Eigene Einträge in die gemeinsamen Bögen: freie Felder übernehmen, geleerte freigeben
+            const fa = feldAufgabeAus(k0.felder)
+            const gemeinsam = new Set(Object.entries(fa).filter(([, nr]) => f.gemeinsam.includes(nr)).map(([fid]) => fid))
+            const meine = json_(abgabeVon(z.id, ich.id)?.antworten ?? '{}', {} as Record<string, string>)
+            const n = besitzNachziehen(g, ich.id, meine, gemeinsam)
+            if (n.geaendert) {
+              const frisch = rsGruppe(z.id, g.id)
+              g = frisch ? besitzNachziehen(frisch, ich.id, meine, gemeinsam).gruppe : n.gruppe
+              rsGruppeSpeichern(z.id, g)
+            }
+          }
+          return antwort(g)
+        }
+        if (teil === 'gruenden') {
+          const alt = rsMeineGruppe(z.id, ich.id)
+          if (alt) return antwort(alt)
+          const g = rsNeueGruppe(z.id, [ich.id], 'lernende')
+          protokolliereServer('arbeitsblatt', 'Rollenspiel: Gruppe gegründet', ich.id)
+          return antwort(g)
+        }
+        if (teil === 'beitreten') {
+          const code = String(k0.code ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '')
+          const g = rsGruppen(z.id).find((x) => x.code === code)
+          if (!g) return (json(res, 404, { fehler: 'Diesen Gruppencode gibt es hier nicht.' }), true)
+          if (g.mitglieder.includes(ich.id)) return antwort(g)
+          if (g.mitglieder.length >= RS_HOECHSTENS.gruppe) return (json(res, 409, { fehler: `Die Gruppe ist voll (höchstens ${RS_HOECHSTENS.gruppe}).` }), true)
+          rsAustreten(z.id, ich.id)
+          const frisch = rsGruppe(z.id, g.id) ?? g
+          const neu = { ...frisch, mitglieder: [...frisch.mitglieder, ich.id] }
+          rsGruppeSpeichern(z.id, neu)
+          return antwort(neu)
+        }
+        if (teil === 'verlassen') {
+          const g = rsMeineGruppe(z.id, ich.id)
+          if (g?.von === 'lehrkraft') return (json(res, 409, { fehler: 'Deine Lehrkraft hat die Gruppen eingeteilt – sie kann dich umsetzen.' }), true)
+          rsAustreten(z.id, ich.id)
+          return antwort(null)
+        }
+        const g = rsMeineGruppe(z.id, ich.id)
+        if (teil === 'rolle') {
+          if (!g) return (json(res, 409, { fehler: 'Gründe zuerst eine Gruppe oder tritt einer bei – allein geht es auch.' }), true)
+          const neu = rolleWaehlen(g, ich.id, k0.nr, f)
+          if (!neu) return (json(res, 409, { fehler: 'Diese Rolle hat schon jemand in deiner Gruppe.' }), true)
+          rsGruppeSpeichern(z.id, neu)
+          return antwort(neu)
+        }
+        // KI-Übungspartner
+        const partner = Number(k0.partner)
+        if (!f.rollen.some((r) => r.nr === partner)) return (json(res, 400, { fehler: 'Unbekannte Rolle.' }), true)
+        rsAufraeumen(jetzt)
+        const schluessel = `${z.id}|${ich.id}|${partner}`
+        const gespraech = rsGespraeche.get(schluessel) ?? { verlauf: [] as RsBeitrag[], zeit: jetzt }
+        if (teil === 'ki/verlauf') return (json(res, 200, { verlauf: gespraech.verlauf }), true)
+        if (teil === 'ki/neu') {
+          rsGespraeche.delete(schluessel)
+          return (json(res, 200, { verlauf: [] }), true)
+        }
+        if (teil !== 'ki') return (json(res, 404, { fehler: 'Unbekannt.' }), true)
+        if (!f.ki) return (json(res, 403, { fehler: 'Der KI-Übungspartner ist für dieses Rollenspiel ausgeschaltet.' }), true)
+        const eigene = rsMeine(g, ich.id)
+        if (eigene === partner) return (json(res, 400, { fehler: 'Als Partner geht nur eine andere Rolle als die eigene.' }), true)
+        const text = String(k0.text ?? '')
+          .replace(/\s+/g, ' ')
+          .trim()
+          .slice(0, RS_HOECHSTENS.nachricht)
+        if (!text) return (json(res, 400, { fehler: 'Der Beitrag ist leer.' }), true)
+        const vorfallSchluessel = `vorfall|${z.id}|${ich.id}`
+        if ((rsZaehler.get(vorfallSchluessel) ?? 0) >= 3)
+          return (json(res, 403, { fehler: 'Der KI-Übungspartner ist für dich bei diesem Blatt gesperrt. Sprich mit deiner Lehrkraft.' }), true)
+        const tagSchluessel = `tag|${z.id}|${ich.id}|${new Date(jetzt).toISOString().slice(0, 10)}`
+        if ((rsZaehler.get(tagSchluessel) ?? 0) >= RS_HOECHSTENS.tag) return (json(res, 429, { fehler: 'Für heute ist genug mit der KI geübt. Morgen geht es weiter.' }), true)
+        if (gespraech.verlauf.filter((b) => b.wer === 'kind').length >= RS_HOECHSTENS.beitraege)
+          return (json(res, 409, { fehler: 'Dieses Gespräch ist lang genug. Beginne ein neues.' }), true)
+        // Krise: fester Hilfetext, vertraulicher Hinweis an die Lehrkraft – nie eine Sperre
+        if (kriseVerdacht(text)) {
+          kriseMelden(z.lehrkraft_id, ich.id, `Rollenspiel: ${z.titel}`)
+          return (json(res, 200, { verlauf: gespraech.verlauf, hilfe: HILFETEXT }), true)
+        }
+        if (injektionsVerdacht(text)) protokolliereServer('arbeitsblatt', 'Rollenspiel: auffälliger Beitrag an den KI-Partner', ich.id)
+        const lk = nutzerNachId(z.lehrkraft_id)
+        if (!lk) return (json(res, 503, { fehler: LERNENDEN_FEHLER }), true)
+        const frei = kiSperre('blatt', `${z.id}:rs:${ich.id}`, ich.id)
+        if (!frei) return (json(res, 429, { fehler: LAEUFT_SCHON }), true)
+        try {
+          const roh = await imNutzer(alsNutzer(lk), () =>
+            aufruf('ai:structured', [
+              rollenspielKiAnfrage({ f, partner, eigene: eigene || null, verlauf: gespraech.verlauf.slice(-12), text, marke: neueMarke('BEITRAG') })
+            ])
+          )
+          const a = rollenspielKiAntwort(roh)
+          if (!a) throw new Error('leere Antwort')
+          if (a.krise) {
+            kriseMelden(z.lehrkraft_id, ich.id, `Rollenspiel: ${z.titel}`)
+            return (json(res, 200, { verlauf: gespraech.verlauf, hilfe: HILFETEXT }), true)
+          }
+          if (a.unpassend) {
+            rsZaehler.set(vorfallSchluessel, (rsZaehler.get(vorfallSchluessel) ?? 0) + 1)
+            protokolliereServer('arbeitsblatt', 'Rollenspiel: unpassender Beitrag an den KI-Partner', ich.id)
+          }
+          const verlauf: RsBeitrag[] = [...gespraech.verlauf, { wer: 'kind', text }, { wer: 'ki', text: a.antwort }]
+          rsGespraeche.set(schluessel, { verlauf, zeit: jetzt })
+          rsZaehler.set(tagSchluessel, (rsZaehler.get(tagSchluessel) ?? 0) + 1)
+          return (json(res, 200, { verlauf, ...(a.tipp ? { tipp: a.tipp } : {}), ...(a.unpassend ? { unpassend: true } : {}) }), true)
+        } catch (err) {
+          protokolliereServer('arbeitsblatt', `Rollenspiel: KI-Partner fehlgeschlagen (${fehlerKurz(err)})`, ich.id)
+          return (json(res, 503, { fehler: kiGrenzeMeldung(err) ?? 'Der KI-Partner antwortet gerade nicht. Versuch es gleich noch einmal.' }), true)
+        } finally {
+          frei()
+        }
       }
       // Escape Room (17.12.2026): Code prüfen – das Programm vergleicht, Codes verlassen den Server nie
       // ---------- Escape Room in Gruppen (Etappe 6): Gruppe bilden, live abrufen, Vorschlag, Stab, Notizen
@@ -1698,6 +1941,9 @@ export function blaetterRoute(aufruf: Aufruf, adresse = ''): (k: Anfrage) => Pro
       // Escape Room (17.12.2026): Codes und Hilfekarten nur auf dem Server; das Blatt hat dafür Stufen-Marken
       const esc = k0.escape ? escapeFreigabeAus(k0.escape) : null
       if (esc) db().prepare('UPDATE blatt_freigaben SET escape_raum = ? WHERE id = ?').run(JSON.stringify(esc), id)
+      // Rollenspiel digital (18.12.2026): Rollenkarten, Steckbriefe und gemeinsame Bögen nur auf dem Server
+      const rsF = !esc && k0.rollenspiel ? rollenspielFreigabeAus(k0.rollenspiel) : null
+      if (rsF) db().prepare('UPDATE blatt_freigaben SET rollen_raum = ? WHERE id = ?').run(JSON.stringify(rsF), id)
       // „Planen …" (09.10.2026): sichtbar erst ab dem gewählten Zeitpunkt
       const geplant = nachFreigabe('blatt', [id], k0, ich.id, g?.id ?? '')
       protokolliereServer('arbeitsblatt', geplant ? 'Arbeitsblatt-Freigabe geplant' : 'Arbeitsblatt für Lernende freigegeben', ich.id)
@@ -1727,6 +1973,7 @@ export function blaetterRoute(aufruf: Aufruf, adresse = ''): (k: Anfrage) => Pro
       const nummern = json_(z.aufgaben, [] as BlattAufgabe[]).map((x) => x.nr)
       const escLk = escapeVon(z)
       const escGruppenLk = escLk?.gruppen ? escGruppen(z.id) : []
+      const rsLk = rsVon(z)
       // Ampel je Aufgabe und Person (05.10.2026)
       const ampeln = (a: Abgabe): Record<string, Ampel> => {
         const verlauf = json_(a.aufgaben_feedback ?? '{}', {} as AufgabenVerlauf)
@@ -1818,6 +2065,33 @@ export function blaetterRoute(aufruf: Aufruf, adresse = ''): (k: Anfrage) => Pro
                 }
               }
             : {}),
+          // Rollenspiel digital (18.12.2026): Gruppen mit Rollen – ohne Zeiten; dazu alle ohne Gruppe
+          ...(rsLk
+            ? {
+                rollenspiel: (() => {
+                  const jetzt = Date.now()
+                  const name = (id: string): string => namen.get(id)?.name || namen.get(id)?.benutzer || 'Unbekannt'
+                  const gruppen = rsGruppen(z.id)
+                  const drin = new Set(gruppen.flatMap((g) => g.mitglieder))
+                  return {
+                    rollen: rsLk.rollen.map((r) => ({ nr: r.nr, name: r.name })),
+                    ki: rsLk.ki,
+                    ...(rsLk.ausgang ? { ausgang: true, ausgangFrei: Boolean(rsLk.ausgangFrei) } : {}),
+                    gruppen: gruppen.map((g) => ({
+                      id: g.id,
+                      name: g.name,
+                      code: g.code,
+                      von: g.von,
+                      mitglieder: g.mitglieder.map((m) => ({ id: m, name: name(m), da: jetzt - escZuletzt(z.id)(m) < ESCAPE_WEG_MS, rolle: g.rollen[m] ?? null }))
+                    })),
+                    ohneGruppe: escLernende(z)
+                      .filter((id) => !drin.has(id))
+                      .map((id) => ({ id, name: name(id) }))
+                      .sort((x, y) => x.name.localeCompare(y.name, 'de'))
+                  }
+                })()
+              }
+            : {}),
           // Nach Namen statt nach letzter Aktivität (23.10.2026): die Reihenfolge verrät sonst Arbeitszeiten
           abgaben: abgaben.sort((x, y) => (x.name || x.benutzer).localeCompare(y.name || y.benutzer, 'de'))
         }),
@@ -1900,6 +2174,53 @@ export function blaetterRoute(aufruf: Aufruf, adresse = ''): (k: Anfrage) => Pro
       } else if (k0.aktion === 'aufloesen') escGruppeLoeschen(z.id, String(k0.gruppe ?? ''))
       else return (json(res, 400, { fehler: 'Unbekannte Aktion.' }), true)
       protokolliereServer('arbeitsblatt', 'Escape Room: Gruppen eingeteilt', ich.id)
+      return (json(res, 200, { ok: true }), true)
+    }
+    /*
+     * Rollenspiel digital (18.12.2026): Lehrkraft teilt ein (zufällig, Rollen der Reihe nach), setzt um, vergibt Rollen,
+     * löst Gruppen auf, schaltet „So ist es tatsächlich ausgegangen" frei und den KI-Übungspartner an oder aus.
+     */
+    if (req.method === 'POST' && teile[1] === 'rollen-gruppen') {
+      const f = rsVon(z)
+      if (!f) return (json(res, 400, { fehler: 'Dieses Blatt ist kein digitales Rollenspiel.' }), true)
+      const k0 = (await k.koerper()) as Record<string, unknown>
+      const lernende = escLernende(z)
+      if (k0.aktion === 'zufall') {
+        const groesse = Math.max(2, Math.min(RS_HOECHSTENS.gruppe, Math.round(Number(k0.groesse) || f.rollen.length)))
+        for (const g of rsGruppen(z.id)) rsGruppeLoeschen(z.id, g.id)
+        for (const m of zufallsGruppen(lernende, groesse)) {
+          const g = rsNeueGruppe(z.id, m, 'lehrkraft')
+          rsGruppeSpeichern(z.id, { ...g, rollen: rollenVerteilen(g.mitglieder, f) })
+        }
+      } else if (k0.aktion === 'setzen') {
+        const wer = String(k0.nutzer ?? '')
+        if (!lernende.includes(wer)) return (json(res, 400, { fehler: 'Diese Person gehört nicht zu diesem Blatt.' }), true)
+        const ziel = String(k0.gruppe ?? '')
+        const g = ziel && ziel !== 'neu' ? rsGruppe(z.id, ziel) : null
+        if (ziel && ziel !== 'neu' && !g) return (json(res, 404, { fehler: 'Diese Gruppe gibt es nicht mehr.' }), true)
+        if (g && g.mitglieder.length >= RS_HOECHSTENS.gruppe) return (json(res, 409, { fehler: `Höchstens ${RS_HOECHSTENS.gruppe} Personen je Gruppe.` }), true)
+        rsAustreten(z.id, wer)
+        if (ziel === 'neu') rsNeueGruppe(z.id, [wer], 'lehrkraft')
+        else if (g) {
+          const frisch = rsGruppe(z.id, g.id) ?? g
+          rsGruppeSpeichern(z.id, { ...frisch, von: 'lehrkraft', mitglieder: [...frisch.mitglieder, wer] })
+        }
+      } else if (k0.aktion === 'rolle') {
+        const wer = String(k0.nutzer ?? '')
+        const g = rsMeineGruppe(z.id, wer)
+        if (!g) return (json(res, 404, { fehler: 'Diese Person ist in keiner Gruppe.' }), true)
+        // Die Lehrkraft darf eine vergebene Rolle neu vergeben: die bisherige Person beobachtet dann
+        const nr = Number(k0.nr)
+        const alt = Object.entries(g.rollen).find(([m, r]) => r === nr && m !== wer && nr !== 0)?.[0]
+        const neu = rolleWaehlen(alt ? { ...g, rollen: { ...g.rollen, [alt]: 0 } } : g, wer, nr, f)
+        if (!neu) return (json(res, 400, { fehler: 'Unbekannte Rolle.' }), true)
+        rsGruppeSpeichern(z.id, neu)
+      } else if (k0.aktion === 'aufloesen') rsGruppeLoeschen(z.id, String(k0.gruppe ?? ''))
+      else if (k0.aktion === 'ausgang' || k0.aktion === 'ki') {
+        const neu: RollenspielFreigabe = k0.aktion === 'ausgang' ? { ...f, ausgangFrei: k0.an === true } : { ...f, ki: k0.an === true }
+        db().prepare('UPDATE blatt_freigaben SET rollen_raum = ? WHERE id = ?').run(JSON.stringify(neu), z.id)
+      } else return (json(res, 400, { fehler: 'Unbekannte Aktion.' }), true)
+      protokolliereServer('arbeitsblatt', 'Rollenspiel: Einteilung geändert', ich.id)
       return (json(res, 200, { ok: true }), true)
     }
     if (req.method === 'POST' && teile[1] === 'themenbereich') {

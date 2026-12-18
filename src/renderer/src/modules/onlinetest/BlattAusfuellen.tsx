@@ -80,6 +80,8 @@ import { eingabenAus, eingabeVerbuchen, PLAUS_SCHLUESSEL, ZUORDNUNG_SCHLUESSEL }
 import { holen, senden } from './serverApi'
 import { EscapeSchloss, type EscapeLiveSicht } from './EscapeSchloss'
 import type { EscapeSicht } from '@shared/escapeDigital'
+import type { RollenspielSicht } from '@shared/rollenspielDigital'
+import { RollenspielLeiste } from './RollenspielLeiste'
 import { BogenAnsicht, type FeedbackBogen } from './SchuelerBereich'
 import { KiMarke } from './KiMarke'
 import { BildNachweisListe } from '../../shared/components/BildNachweis'
@@ -183,6 +185,8 @@ export interface BlattDaten {
   loesung?: string
   /** Escape Room (17.12.2026): Stand am Schloss – das Blatt enthält nur die Seiten bis zum aktuellen Rätsel */
   escape?: EscapeSicht
+  /** Rollenspiel digital (18.12.2026): Gruppe, Rolle, gemeinsame Bögen – fremde Rollenkarten sind im Blatt verdeckt */
+  rollenspiel?: RollenspielSicht
 }
 
 type AufgabenFb = {
@@ -707,7 +711,13 @@ export default function BlattAusfuellen({ id }: { id: string }): React.JSX.Eleme
       </Center>
     )
   if (!d) return <Alert color="orange">{fehler || 'Dieses Arbeitsblatt gibt es nicht.'}</Alert>
-  return <Ausfuellen key={`${d.escape?.stufe ?? 0}`} d={d} neuLaden={() => setFassung((f) => f + 1)} />
+  return (
+    <Ausfuellen
+      key={`${d.escape?.stufe ?? 0}|${d.rollenspiel?.meine ?? '-'}|${d.rollenspiel?.ausgangFrei ? 1 : 0}`}
+      d={d}
+      neuLaden={() => setFassung((f) => f + 1)}
+    />
+  )
 }
 
 /**
@@ -1120,16 +1130,19 @@ function AusfuellenInnen({
   // Mit Kästchen-Text und Stelle im Lösungsschlüssel (08.10.2026) – für die KI und die automatische Prüfung
   // Escape Room live in Gruppen (Etappe 6): Teile anderer Personen nur ansehen, ihr Wert kommt vom Server
   const [live, setLive] = useState<EscapeLiveSicht | null>(null)
+  // Rollenspiel digital (18.12.2026): Felder der gemeinsamen Bögen, die andere der Gruppe beschreiben
+  const [rsWerte, setRsWerte] = useState<Record<string, { wert: string; name: string }> | null>(() => d.rollenspiel?.gruppe?.werte ?? null)
   const fremd = useMemo(() => {
-    if (!live || live.ich < 0) return undefined
-    const aus: Record<string, { wert: string; name: string }> = {}
-    for (const f of gemessen?.felder ?? []) {
-      const b = live.besitz[String(f.nr)]
-      if (b === undefined || b === live.ich) continue
-      aus[f.id] = { wert: live.werte[f.id]?.wert ?? '', name: live.mitglieder[b]?.name ?? 'jemand anderes' }
-    }
+    if ((!live || live.ich < 0) && !rsWerte) return undefined
+    const aus: Record<string, { wert: string; name: string }> = { ...(rsWerte ?? {}) }
+    if (live && live.ich >= 0)
+      for (const f of gemessen?.felder ?? []) {
+        const b = live.besitz[String(f.nr)]
+        if (b === undefined || b === live.ich) continue
+        aus[f.id] = { wert: live.werte[f.id]?.wert ?? '', name: live.mitglieder[b]?.name ?? 'jemand anderes' }
+      }
     return aus
-  }, [live, gemessen])
+  }, [live, gemessen, rsWerte])
   // Nach dem Öffnen (Blatt neu geladen): zum neuen Rätsel rollen – einmal, sobald die Seiten stehen
   const gerollt = useRef(false)
   useEffect(() => {
@@ -1568,6 +1581,16 @@ function AusfuellenInnen({
         )}
         {hilfe && <KrisenHilfe />}
         {pruefHinweis && <Alert color="orange">{pruefHinweis}</Alert>}
+        {d.rollenspiel && !lehrkraft && schreibbar && (
+          <RollenspielLeiste
+            id={d.id}
+            sicht={d.rollenspiel}
+            felder={() => felderAlsDaten()}
+            vorbereiten={sichern}
+            werte={setRsWerte}
+            neuLaden={() => neuLaden?.()}
+          />
+        )}
         {d.escape && (
           <EscapeSchloss
             id={d.id}

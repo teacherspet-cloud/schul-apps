@@ -32,6 +32,7 @@ import { Zugang } from '../onlinetest/OnlinetestModule'
 import { Ausfuellen, type BlattDaten } from '../onlinetest/BlattAusfuellen'
 import type { EscapeUebersicht } from '@shared/escapeDigital'
 import { EscapeGruppen, type EscapeGruppenLk } from './EscapeGruppen'
+import { RollenGruppen, type RollenGruppenLk } from './RollenGruppen'
 import { notifyError } from '../../shared/util'
 import { BlattWaehlenKnopf } from './BlattWaehlen'
 import { abgabeTeile, FortschrittsBalken } from '../../shared/components/FortschrittsBalken'
@@ -157,6 +158,8 @@ interface Detail {
   }[]
   /** Escape Room: Rätsel der Freigabe */
   escape?: { raetsel: { nr: number; titel: string }[]; einzel?: boolean } & Partial<EscapeGruppenLk>
+  /** Rollenspiel digital (18.12.2026): Gruppen mit Rollen */
+  rollenspiel?: RollenGruppenLk
 }
 
 export function useFreigaben(active = true): { liste: Freigabe[] | null; laden: () => void } {
@@ -510,6 +513,7 @@ function FreigabeDetail({ id, zurueck }: { id: string; zurueck: () => void }): R
           )}
         </Group>
       </Group>
+      {d.rollenspiel && <RollenGruppen id={id} daten={d.rollenspiel} />}
       {d.escape?.gruppen && <EscapeGruppen id={id} daten={{ gruppen: d.escape.gruppen, ohneGruppe: d.escape.ohneGruppe ?? [] }} neu={laden} />}
       {auswertung.daten && d.abgaben.length > 0 && <AuswertungLeiste id={id} titel={d.titel} daten={auswertung.daten} setDaten={auswertung.setDaten} />}
       {!d.abgaben.length ? (
