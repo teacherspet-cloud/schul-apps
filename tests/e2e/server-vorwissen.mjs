@@ -5,6 +5,8 @@
 //  2. „Arbeitsblatt erstellen" in Meine Klassen: Feld „Vorwissen der Lerngruppe" vorausgefüllt, „Für Lerngruppe" gewählt.
 //  3. „Unterrichtsreihe erstellen": Feld „Vorwissen der Lerngruppe" vorausgefüllt.
 //  4. „Förder- und Fordermaterial erstellen": Vorwissen-Feld im Schritt der Gruppen.
+//  5. (21.12.2026) Arbeitsblatt: „Gehört zur Unterrichtsreihe" wählt die Reihe der Lerngruppe vor; die KI-Angabe nennt
+//     Behandeltes, diese Stunde und Späteres.
 // Ohne KI. Aufruf: node tests/e2e/server-vorwissen.mjs <Ausgabeordner> [adresse] [admin] [passwort]
 import { chromium } from 'playwright-core'
 import { mkdirSync } from 'fs'
@@ -163,7 +165,7 @@ try {
   // ---------- Oberfläche
   const p = await lk.newPage()
   p.on('pageerror', (e) => console.log('  SEITENFEHLER', e.message.slice(0, 300)))
-  await p.goto(A)
+  await p.goto(`${A}/?selftest`)
   await p.waitForTimeout(2500)
   const sp = p.getByRole('button', { name: 'Später einrichten' })
   if (await sp.isVisible().catch(() => false)) await sp.click()
@@ -185,6 +187,42 @@ try {
     await p.locator('[data-klasse-neu]').waitFor({ timeout: 15000 })
   }
 
+  // Reihe der Lerngruppe (Vorwissen aus ihr): vier Stunden, die erste vor zwei Wochen, wöchentlich an jedem Wochentag
+  const iso = (d) => d.toISOString().slice(0, 10)
+  const vor = new Date(Date.now() - 14 * 864e5)
+  const schritt = (id, titel, stunde) => ({
+    id,
+    titel,
+    lernziele: [],
+    rolle: 'pflicht',
+    stunde,
+    erfolg: { art: 'abgabe' },
+    inhalt: { art: 'hefter', text: '' }
+  })
+  const reiheGesp = await a1.post('/server/reihen/speichern', {
+    reihe: {
+      id: '',
+      titel: `Simple past ${N}`,
+      fachId: 'englisch',
+      fachLabel: 'Englisch',
+      stateId: 'NI',
+      schoolTypeId: 'gymnasium',
+      grade: 8,
+      oberthema: 'Past tense',
+      lernziele: [{ text: 'über Erlebnisse in der Vergangenheit berichten', ichKann: '' }],
+      lerngruppe: { id: gE.id, name: KV },
+      schritte: [
+        schritt('s1', 'Regelmäßige Verben', 0),
+        schritt('s2', 'Unregelmäßige Verben', 1),
+        schritt('s3', 'Fragen mit did', 30),
+        schritt('s4', 'Erzähltext', 31)
+      ],
+      stunden: Array.from({ length: 32 }, () => 'einzel'),
+      stundenTermine: { beginn: iso(vor), tage: [1, 2, 3, 4, 5] }
+    }
+  })
+  pruefe(Boolean(reiheGesp.id), `Reihe der Lerngruppe gespeichert (${reiheGesp.id ?? reiheGesp.fehler})`)
+
   // 2. Arbeitsblatt
   await zurKlasse()
   await p.locator('[data-arbeitsblatt-erstellen]').click()
@@ -205,6 +243,20 @@ try {
     '„Für Lerngruppe" zeigt die Klasse'
   )
   pruefe(await da(p.locator('[data-lerngruppe-uebernommen]')), 'Hinweis „Vorwissen von … übernommen"')
+  // 5. Unterrichtsreihe der Lerngruppe vorausgewählt
+  pruefe(await da(p.locator('[data-reihe-uebernommen]'), 15000), 'Arbeitsblatt: Reihe der Lerngruppe vorausgewählt')
+  const reiheWert = await p
+    .locator('[data-reihe-select]')
+    .inputValue()
+    .catch(() => '')
+  pruefe(reiheWert.startsWith(`Simple past ${N}`), `„Gehört zur Unterrichtsreihe" zeigt die Reihe (${reiheWert})`)
+  const kontext = await p.evaluate(() => window.__selftest?.wsJetzt?.()?.meta?.reihe?.kontext ?? '')
+  pruefe(
+    /Bisher in der Reihe behandelt[^\n]*\n- Regelmäßige Verben\n- Unregelmäßige Verben/.test(kontext) &&
+      /Danach geplant \(NICHT vorwegnehmen\):\n- Fragen mit did\n- Erzähltext/.test(kontext) &&
+      /über Erlebnisse in der Vergangenheit berichten/.test(kontext),
+    `KI-Angabe der Reihe: Behandeltes, Lernziele, Späteres (${kontext.replace(/\n/g, ' | ').slice(0, 300)})`
+  )
   await p.screenshot({ path: join(out, '1-arbeitsblatt.png'), fullPage: true })
   // Abwählen nimmt den übernommenen Text heraus
   await p

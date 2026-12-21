@@ -1386,6 +1386,9 @@ export function reihenRoute(aufruf: Aufruf, adresse = ''): (k: Anfrage) => Promi
               fach: r.fachLabel,
               fachId: r.fachId,
               oberthema: r.oberthema,
+              // Für die Reihen-Wahl im Arbeitsblatt (21.12.2026): Jahrgang und Lerngruppen (Vorwissen bzw. Zuweisung)
+              grade: r.grade,
+              lerngruppen: [...new Set([r.lerngruppe?.id, ...zw.filter((z) => z.status === 'offen').map((z) => z.lerngruppe_id)].filter((g): g is string => Boolean(g)))],
               schritte: r.schritte?.length ?? 0,
               // Verknüpfte Dokumente der Ablage (09.10.2026, shared/reiheMaterial.ts): in den Bibliotheken zunächst ausgeblendet
               material: materialVerweise({ schritte: r.schritte ?? [] }),

@@ -14,6 +14,7 @@
  * Richtung, nicht Wortlaut. Misslingt die Anfrage, bleiben die Ziele aus der Gliederung.
  */
 import { arr, obj, str } from '../../../shared/aiSchema'
+import { reiheZeile } from './reiheKontext'
 import type { AiCall } from '../../../shared/imageChoice'
 import type { Outline, WorksheetMeta } from '../model/types'
 
@@ -61,6 +62,7 @@ export async function lernzieleFormulieren(meta: WorksheetMeta, outline: Outline
         `Thema: ${meta.topic}`,
         outline.title ? `Titel des Blattes: ${outline.title}` : '',
         meta.learningGoals?.trim() ? `Richtung der Lehrkraft (nicht wörtlich übernehmen): ${meta.learningGoals.trim()}` : '',
+        reiheZeile(meta),
         'Geplante Bausteine:',
         ...bausteine
       ]

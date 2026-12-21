@@ -15,6 +15,7 @@ import { stateInfo } from '../didactics/states'
 import type { SourceMaterial, WorksheetMeta } from '../model/types'
 import { competenceAreas } from './competences'
 import { bereinigeLernziele } from './lernziele'
+import { reiheZeile } from './reiheKontext'
 import { SHEET_TYPES } from './prompts/grundregeln'
 
 const SOZIAL: Record<string, string> = { EA: 'Einzelarbeit', PA: 'Partnerarbeit', GA: 'Gruppenarbeit', Plenum: 'Plenum', Rollenspiel: 'Rollenspiel' }
@@ -40,6 +41,7 @@ export function blattAngaben(meta: WorksheetMeta, sources: SourceMaterial[] = []
       ? `Sozialform: ${meta.socialForms.map((x) => SOZIAL[x] ?? x).join(', ')} – passt der Operator dazu (z. B. „diskutieren" nur mit Partner/Gruppe)?`
       : '',
     meta.ueberthema ? `Lehrplan-Thema (Überthema): ${meta.ueberthema}` : '',
+    reiheZeile(meta),
     meta.grammarTopics?.length || meta.grammarTopic ? `Grammatik: ${(meta.grammarTopics?.length ? meta.grammarTopics : [meta.grammarTopic]).join(', ')}` : '',
     meta.vocabWords?.trim() ? `Wortschatz: ${meta.vocabWords.trim().slice(0, 300)}` : '',
     meta.priorKnowledge.trim()

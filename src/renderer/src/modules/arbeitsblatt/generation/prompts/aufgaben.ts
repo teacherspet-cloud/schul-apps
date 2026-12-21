@@ -5,6 +5,7 @@ import type { WorksheetMeta } from '../../model/types'
 import { GEZAEHLTE_SEITEN, seitenBereich, seitenVorgabe } from '../../didactics/seiten'
 import { subjectById } from '../../model/subjects'
 import { vorwissenRegeln } from '../../didactics/vorwissen/vorwissen'
+import { reiheZeile } from '../reiheKontext'
 import { comprehensionFormatById, ComprehensionSkill, defaultComprehensionFormats } from '../../didactics/comprehensionFormats'
 import { sheetTypePrompt, wantedTasks } from './grundregeln'
 
@@ -216,6 +217,8 @@ export function taskContext(meta: WorksheetMeta, profile: LearnerProfile): strin
     // Gilt für Arbeitsblatt, Klassenarbeit, LZK und jede Einzelerzeugung – alle bauen ihren Auftrag mit taskContext
     VOLLSTAENDIGE_AUFGABE,
     meta.learningGoals ? `Vorgegebene Lernziele: ${meta.learningGoals}` : '',
+    // Unterrichtsreihe des Blatts (21.12.2026): Lernziele der Reihe, Behandeltes, Späteres
+    reiheZeile(meta),
     /*
      * Vorwissen nach Wirkung getrennt: voraussetzen, Fehlvorstellungen aufgreifen, nicht
      * voraussetzen (didactics/vorwissen). In einer Lernkontrolle – so baut auch die

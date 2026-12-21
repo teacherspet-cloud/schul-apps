@@ -5,6 +5,7 @@
  * Hinweis am Rätsel (die Lehrkraft sieht es im Editor). Niveaufassungen gibt es hier nicht – ein Escape Room für alle.
  */
 import { generateAiImage, GREEN_SCREEN_PROMPT, imageGenerationAvailable } from '../../../shared/images'
+import { reiheZeile } from './reiheKontext'
 import { newId } from '../../vokabeltest/model/random'
 import { escapeBloecke, escapeRegeln, escapeReihenfolge, escapeSchema, STANDARD_ESCAPE, type EscapeAntwort } from '../didactics/escape'
 import {
@@ -38,6 +39,7 @@ export async function escapeBlattErzeugen(ws: Worksheet, profile: LearnerProfile
       `Thema: „${ws.meta.topic}".`,
       ws.meta.learningGoals.trim() ? `Lernziele: ${ws.meta.learningGoals.trim()}` : '',
       ws.meta.priorKnowledge.trim() ? `Vorwissen der Lerngruppe: ${ws.meta.priorKnowledge.trim()}` : '',
+      reiheZeile(ws.meta),
       escapeRegeln(ws.meta, setup, formen, ws.sources),
       wunsch.trim() ? `Änderungswunsch der Lehrkraft (hat Vorrang): ${wunsch.trim()}` : ''
     ]

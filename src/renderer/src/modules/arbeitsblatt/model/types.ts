@@ -1442,6 +1442,8 @@ export interface WorksheetMeta {
   priorKnowledge: string
   /** Für Lerngruppe (13.10.2026): Vorwissen, Jahrgang und Wortschatz kamen aus ihr; `text` = übernommener Vorwissenstext */
   lerngruppe?: import('@shared/vorwissenLerngruppe').LerngruppeBezug
+  /** Unterrichtsreihe, in die das Blatt gehört (21.12.2026): Abbild für die KI (generation/reiheKontext.ts) */
+  reihe?: import('../generation/reiheKontext').ReiheBezug
   stateId: string
   schoolTypeId: string
   schoolTypeName: string

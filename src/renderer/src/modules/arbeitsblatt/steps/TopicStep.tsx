@@ -77,6 +77,7 @@ import { LANGUAGE_MODES, LanguageMode } from '../didactics/language'
 import { CourseLevel, courseLevelOptions, gradeRange } from '../didactics/schoolProfiles'
 import SchulortFelder from '../../../shared/components/SchulortFelder'
 import { mitLerngruppe } from '../../../shared/lerngruppe'
+import { ReiheWahl } from './ReiheWahl'
 import { appendCompetence } from '../generation/competences'
 import { lernzielPaketAnfrage, lernzielPaketAus } from '../generation/lernzielPaketBlatt'
 import { LernzielVorschlaege } from '../../../shared/components/LernzielVorschlaege'
@@ -572,6 +573,8 @@ export default function TopicStep(): React.JSX.Element {
                     <Stack gap="sm">
                       {/* Für Lerngruppe (13.10.2026): nur mit dem Schul-Apps-Server */}
                       <LerngruppeWahl wert={meta.lerngruppe} fachId={meta.subjectId} onWahl={lerngruppeWaehlen} />
+                      {/* Unterrichtsreihe des Blatts (21.12.2026): vorausgewählt die der Lerngruppe */}
+                      <ReiheWahl wert={meta.reihe} fachId={meta.subjectId} grade={meta.grade} gruppeId={meta.lerngruppe?.id} onWahl={(reihe) => patch({ reihe })} />
                       <SchulortFelder
                         table={table}
                         stateId={meta.stateId}
