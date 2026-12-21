@@ -261,3 +261,14 @@ describe('Zeitstrahl ab Stufe 4: Spur zum Jahr', () => {
     expect(JSON.stringify(baueZeitstrahl(mit(['', '']), 1, createRng(2), 3).bloecke)).not.toMatch(/Spur/)
   })
 })
+
+describe('Bezugswert als ganzes Wort (Probelauf Chemie 21.12.2026)', () => {
+  it('„6" steckt nicht in „0,060", wohl aber in „um den Faktor 6"', async () => {
+    const { alsWort } = await import('../src/renderer/src/modules/arbeitsblatt/didactics/escape')
+    expect(alsWort('Eine 0,060 mol/L Lösung wird verdünnt', '6')).toBe(false)
+    expect(alsWort('Verdünnt um den Faktor 6.', '6')).toBe(true)
+    expect(alsWort('Das Jahr 1919 war wichtig', '1919')).toBe(true)
+    expect(alsWort('Frauenwahlrecht', 'Frauen')).toBe(false)
+    expect(alsWort('Die Frauen durften wählen', 'Frauen')).toBe(true)
+  })
+})

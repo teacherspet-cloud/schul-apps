@@ -1356,6 +1356,17 @@ function fachErgaenzen(g: Gebaut, r: FachRaetselAntwort, form: EscapeForm, nr: n
   return { ...g, bloecke: [...text, ...g.bloecke], probleme }
 }
 
+/**
+ * Kommt der Wert als ganzes Wort bzw. ganze Zahl vor? (Probelauf Chemie 21.12.2026: „6" fand sich als Teil von
+ * „0,060" – der gültige Bezug wurde verworfen, die Karte nannte dann einen Faktor ohne Hinweis, woher er kommt.)
+ */
+export function alsWort(text: string, wert: string): boolean {
+  const w = textNormal(wert).trim()
+  if (!w) return false
+  const esc = w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  return new RegExp(`(^|[^\\p{L}\\p{N}])${esc}([^\\p{L}\\p{N}]|$)`, 'u').test(textNormal(text))
+}
+
 /** Bezüge in Englisch/Geschichte/Chemie: Wert kommt im früheren Rätsel heraus, steht im späteren nicht, Hinweis vorhanden */
 function fachBezuegePruefen(
   gebaut: { nr: number; form: EscapeForm; r: EscapeRaetselAntwort; g: Gebaut }[],
@@ -1382,14 +1393,14 @@ function fachBezuegePruefen(
     const loesung = textNormal(
       [quelle.g.code, quelle.g.herleitung, ...quelle.g.bloecke.map((b) => (b.type === 'task' ? b.solution : '')), JSON.stringify(quelle.r)].join(' ')
     )
-    if (!loesung.includes(textNormal(wert))) {
+    if (!alsWort(loesung, wert)) {
       probleme.push(`${marke}: „${wert}" kommt in Rätsel ${von} nicht als Ergebnis vor.`)
       continue
     }
     const kopf = { id: 'p', type: 'escape', rolle: 'raetsel', title: '', text: s(r.einleitung) } as EscapeBlock
     const mat = x.g.material ? [{ id: 'm', type: 'escape', rolle: 'material', title: '', text: '', material: x.g.material } as EscapeBlock] : []
     const sicht = textNormal(escapeSchuelerSicht([kopf, ...mat, ...x.g.bloecke])[0]?.sicht ?? '')
-    if (sicht.includes(textNormal(wert))) {
+    if (alsWort(sicht, wert)) {
       probleme.push(`${marke}: „${wert}" steht schon in Rätsel ${x.nr} – so braucht man Rätsel ${von} nicht.`)
       continue
     }
