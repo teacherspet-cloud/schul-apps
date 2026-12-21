@@ -427,25 +427,29 @@ async function materialDocx(ctx: Ctx, m: EscapeMaterial, key: boolean): Promise<
     const tw = m.tueren?.wahr ?? 'wahr'
     const tf = m.tueren?.falsch ?? 'falsch'
     const fw = m.en ? 'Field' : 'Feld'
+    const alle = [...m.stationen.map((st) => ({ ...st, taeusch: false })), ...(m.taeusch ?? []).map((st) => ({ ...st, taeusch: true }))]
     const felder: { feld: string; inhalt: Child[] }[] = [
       ...(await Promise.all(
-        m.stationen.map(async (st, i) => ({
+        alle.map(async (st, i) => ({
           feld: st.feld ?? String(i + 1),
           inhalt: [
-            new Paragraph({ spacing: { after: 40 }, children: [run(`${fw} ${st.feld ?? i + 1}`, { bold: true, color: ctx.accent })] }),
+            new Paragraph({
+              spacing: { after: 40 },
+              children: [run(`${fw} ${st.feld ?? i + 1}${key && st.taeusch ? (m.en ? ' · decoy' : ' · Täuschfeld') : ''}`, { bold: true, color: ctx.accent })]
+            }),
             ...(await rich(ctx, zeige(st.aussage))),
             new Paragraph({
               spacing: { before: 60 },
               children: [
                 run(`${tw} ⟨${st.wahr}⟩ → ${fw} ${st.zielWahr ?? '…'}`, {
-                  bold: key && st.richtig === 'wahr',
-                  color: key && st.richtig === 'wahr' ? RED : undefined,
+                  bold: key && !st.taeusch && st.richtig === 'wahr',
+                  color: key && !st.taeusch && st.richtig === 'wahr' ? RED : undefined,
                   size: klein
                 }),
                 run('     '),
                 run(`${tf} ⟨${st.falsch}⟩ → ${fw} ${st.zielFalsch ?? '…'}`, {
-                  bold: key && st.richtig === 'falsch',
-                  color: key && st.richtig === 'falsch' ? RED : undefined,
+                  bold: key && !st.taeusch && st.richtig === 'falsch',
+                  color: key && !st.taeusch && st.richtig === 'falsch' ? RED : undefined,
                   size: klein
                 })
               ]
@@ -466,7 +470,31 @@ async function materialDocx(ctx: Ctx, m: EscapeMaterial, key: boolean): Promise<
           })
         ]
       })),
-      ...(m.ziel
+      ...(m.ausgaenge ?? []).map((a) => ({
+        feld: a.feld,
+        inhalt: [
+          new Paragraph({
+            spacing: { after: 40 },
+            children: [
+              run(`${fw} ${a.feld}${key ? (a.echt ? (m.en ? ' · real exit' : ' · echter Ausgang') : m.en ? ' · false exit' : ' · falscher Ausgang') : ''}`, {
+                bold: true,
+                color: ctx.accent
+              })
+            ]
+          }),
+          new Paragraph({
+            children: [
+              run(
+                m.en
+                  ? `EXIT – check number ${m.pruefzahl}. Only if your door signs add up to ${m.pruefzahl} is this the real exit.`
+                  : `AUSGANG – Prüfzahl ${m.pruefzahl}. Nur wenn die Zeichen eurer Türen zusammen ${m.pruefzahl} ergeben, ist das der echte Ausgang.`,
+                { bold: true }
+              )
+            ]
+          })
+        ]
+      })),
+      ...(m.ziel && !m.ausgaenge?.length
         ? [
             {
               feld: m.ziel,

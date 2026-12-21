@@ -126,20 +126,23 @@ function materialEinheiten(m: EscapeMaterial, key: boolean): React.JSX.Element[]
     const tf = m.tueren?.falsch ?? 'falsch'
     const feldWort = m.en ? 'Field' : 'Feld'
     // Felder alphabetisch (= zufällig gegenüber der Kette): Stationen, Sackgassen, Ausgang
+    // Täuschfelder (21.12.2026) sehen aus wie Stationen; in der Lösung als solche gekennzeichnet
+    const alleStationen = [...m.stationen.map((st) => ({ ...st, taeusch: false })), ...(m.taeusch ?? []).map((st) => ({ ...st, taeusch: true }))]
     const felder: { feld: string; el: React.JSX.Element }[] = [
-      ...m.stationen.map((st, i) => ({
+      ...alleStationen.map((st, i) => ({
         feld: st.feld ?? String(i + 1),
         el: (
           <div className="ws-escape-station" data-escape-station>
             <div className="ws-escape-station-kopf">
               {feldWort} {st.feld ?? i + 1}
+              {key && st.taeusch ? (m.en ? ' · decoy' : ' · Täuschfeld') : ''}
             </div>
             <RichText value={zeige(st.aussage)} editable={false} />
             <div className="ws-escape-tueren">
-              <span className={key && st.richtig === 'wahr' ? 'ws-escape-tuer ws-escape-tuer-key' : 'ws-escape-tuer'}>
+              <span className={key && !st.taeusch && st.richtig === 'wahr' ? 'ws-escape-tuer ws-escape-tuer-key' : 'ws-escape-tuer'}>
                 {tw} ⟨{st.wahr}⟩ → {feldWort} {st.zielWahr ?? '…'}
               </span>
-              <span className={key && st.richtig === 'falsch' ? 'ws-escape-tuer ws-escape-tuer-key' : 'ws-escape-tuer'}>
+              <span className={key && !st.taeusch && st.richtig === 'falsch' ? 'ws-escape-tuer ws-escape-tuer-key' : 'ws-escape-tuer'}>
                 {tf} ⟨{st.falsch}⟩ → {feldWort} {st.zielFalsch ?? '…'}
               </span>
             </div>
@@ -157,7 +160,22 @@ function materialEinheiten(m: EscapeMaterial, key: boolean): React.JSX.Element[]
           </div>
         )
       })),
-      ...(m.ziel
+      // Mehrere Ausgänge mit Prüfzahl (21.12.2026) – alle gleich beschriftet, nur einer echt
+      ...(m.ausgaenge ?? []).map((a) => ({
+        feld: a.feld,
+        el: (
+          <div className="ws-escape-station ws-escape-ausgang" data-escape-ausgang>
+            <div className="ws-escape-station-kopf">
+              {feldWort} {a.feld}
+              {key ? (a.echt ? (m.en ? ' · real exit' : ' · echter Ausgang') : m.en ? ' · false exit' : ' · falscher Ausgang') : ''}
+            </div>
+            {m.en
+              ? `EXIT – check number ${m.pruefzahl}. Only if your door signs add up to ${m.pruefzahl} is this the real exit.`
+              : `AUSGANG – Prüfzahl ${m.pruefzahl}. Nur wenn die Zeichen eurer Türen zusammen ${m.pruefzahl} ergeben, ist das der echte Ausgang.`}
+          </div>
+        )
+      })),
+      ...(m.ziel && !m.ausgaenge?.length
         ? [
             {
               feld: m.ziel,

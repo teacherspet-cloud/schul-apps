@@ -151,6 +151,12 @@ describe('Ganzer Escape Room zum Satz des Pythagoras (Antwort wie von der KI)', 
     ...leer,
     form: 'labyrinth',
     titel: 'Der Gang',
+    taeuschAussagen: [
+      { text: 'Täuschaussage A', wahr: 'wahr' },
+      { text: 'Täuschaussage B', wahr: 'falsch' },
+      { text: 'Täuschaussage C', wahr: 'wahr' },
+      { text: 'Täuschaussage D', wahr: 'falsch' }
+    ],
     aussagen: [
       { text: 'Bei Katheten von 12 m und 35 m ist die Hypotenuse 37 m lang.', wahr: 'wahr', rechnung: '√(12^2 + 35^2)', behauptet: '37', art: 'wert' },
       { text: 'Bei Katheten von 9 m und 40 m ist die Hypotenuse 49 m lang.', wahr: 'falsch', rechnung: '√(9^2 + 40^2)', behauptet: '49', art: 'wert' },

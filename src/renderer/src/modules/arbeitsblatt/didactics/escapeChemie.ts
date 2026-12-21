@@ -60,7 +60,7 @@ export const CHEMIE_FORM_REGELN: Record<
   textfehler:
     'FORM textfehler: Ein kurzes Versuchsprotokoll oder ein Sachtext zum Thema in 6–9 Zeilen (textzeilen, je Zeile ein Satz). GENAU DREI Zeilen enthalten je GENAU EINEN fachlichen Fehler: falsche Formel, falsche Beobachtung, Beobachtung und Deutung vermischt, falsche Sicherheitsregel, falscher Fachbegriff. fehlerliste: zeile = Nummer ab 1, falsch = der fehlerhafte Ausdruck WÖRTLICH wie in der Zeile, richtig = die Berichtigung, erklaerung = kurze Begründung für die Lehrkraft. Alle anderen Zeilen sind fachlich richtig.',
   textlabyrinth:
-    'FORM textlabyrinth: Ein Sachtext oder eine Versuchsbeschreibung (quelle.text, 120–220 Wörter, quelle.art = „lesetext") zum Thema und GENAU 5 Aussagen (aussagen): text, wahr („wahr" oder „falsch" laut Text) und beleg = die Stelle des Textes, WÖRTLICH kopiert (5–15 Wörter). Mindestens zwei wahre und zwei falsche Aussagen; falsche Aussagen widersprechen dem Text klar (typische Fehlvorstellungen sind gute falsche Aussagen, z. B. „Beim Lösen verschwindet das Salz").'
+    'FORM textlabyrinth: Ein Sachtext oder eine Versuchsbeschreibung (quelle.text, 120–220 Wörter, quelle.art = „lesetext") zum Thema und GENAU 5 Aussagen (aussagen): text, wahr („wahr" oder „falsch" laut Text) und beleg = die Stelle des Textes, WÖRTLICH kopiert (5–15 Wörter). Mindestens zwei wahre und zwei falsche Aussagen; falsche Aussagen widersprechen dem Text klar (typische Fehlvorstellungen sind gute falsche Aussagen, z. B. „Beim Lösen verschwindet das Salz"). Dazu GENAU 4 weitere Aussagen (taeuschAussagen: text, wahr) zum selben Text für die Täuschfelder, ebenso am Text entscheidbar.'
 }
 
 export const CHEMIE_REGEL =

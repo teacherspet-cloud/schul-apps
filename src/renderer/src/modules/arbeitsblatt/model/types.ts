@@ -1201,8 +1201,20 @@ export type EscapeMaterial =
        * zu dem sie führt (`zielWahr`/`zielFalsch`) – ob dort die nächste Station oder eine Sackgasse wartet, sieht man erst dort.
        */
       stationen: { aussage: string; wahr: string; falsch: string; richtig: 'wahr' | 'falsch'; feld?: string; zielWahr?: string; zielFalsch?: string }[]
-      /** Sackgassen-Felder (Buchstabe, Station, zu der man zurück muss) und das Zielfeld */
+      /** Sackgassen-Felder (Buchstabe, Station, zu der man zurück muss) und das Zielfeld – nur noch in Räumen vor 0.4.441 */
       sackgassen?: { feld: string; zurueck: string }[]
+      /**
+       * Täuschfelder (21.12.2026, Probelauf: beschriftete Sackgassen verrieten den Weg): sehen aus wie Stationen, liegen
+       * hinter jeder falschen Tür und führen weiter – zurück auf den Weg (eine Station übersprungen) oder zu einem
+       * falschen Ausgang. `richtig` = Tür, die zur Wahrheit der Aussage passt (nur für die Lösung).
+       */
+      taeusch?: { aussage: string; wahr: string; falsch: string; richtig: 'wahr' | 'falsch'; feld: string; zielWahr: string; zielFalsch: string }[]
+      /**
+       * Alle Ausgänge (echter + falsche), gleich beschriftet mit derselben Prüfzahl (Quersumme der Türzeichen auf dem
+       * richtigen Weg). Das Programm stellt sicher, dass nur der richtige Weg an einem Ausgang auf diese Quersumme kommt.
+       */
+      ausgaenge?: { feld: string; echt: boolean }[]
+      pruefzahl?: number
       ziel?: string
       /** Beschriftung der Türen (Geschichte „belegt/widerlegt", Englisch „true/false"); fehlt = wahr/falsch */
       tueren?: { wahr: string; falsch: string }

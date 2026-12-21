@@ -62,9 +62,14 @@ function materialSicht(b: EscapeBlock): string[] {
       ]
     case 'labyrinth': {
       const t = m.tueren ?? { wahr: 'wahr', falsch: 'falsch' }
+      const felder = [...m.stationen, ...(m.taeusch ?? [])].sort((a, b) => s(a.feld).localeCompare(s(b.feld)))
       return [
-        `Labyrinth: Start im Feld ${m.stationen[0]?.feld ?? '?'}, Ziel ist das Feld ${m.ziel ?? '?'}.`,
-        ...m.stationen.map(
+        m.ausgaenge?.length
+          ? `Labyrinth: Start im Feld ${m.stationen[0]?.feld ?? '?'}. Ausgänge: ${m.ausgaenge.map((a) => a.feld).join(', ')} – jeder mit der Prüfzahl ${
+              m.pruefzahl
+            }; nur einer ist echt.`
+          : `Labyrinth: Start im Feld ${m.stationen[0]?.feld ?? '?'}, Ziel ist das Feld ${m.ziel ?? '?'}.`,
+        ...felder.map(
           (st) =>
             `- Feld ${st.feld}: „${st.aussage}" – Tür „${t.wahr}" (Zeichen ${st.wahr}) → Feld ${st.zielWahr}; Tür „${t.falsch}" (Zeichen ${st.falsch}) → Feld ${st.zielFalsch}`
         ),

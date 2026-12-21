@@ -23,7 +23,7 @@ import { deZahl, ganz, rechne, zahlAus } from './escapeRechnen'
 
 const REGELN_EXP = {
   labyrinth:
-    'FORM labyrinth (Labyrinth): GENAU 5 Aussagen (aussagen) zum Thema, jede eine Station auf dem Weg. Jede Aussage: text (kurz, eine mathematische Behauptung, die man prüfen muss – z. B. „Bei einer Abnahme um 20 % je Jahr ist der Faktor 0,8." oder „500 · 1,1² = 600"), wahr ("wahr" oder "falsch"), dazu – wenn die Aussage etwas ausrechnet – rechnung (der Ausdruck, z. B. „500 · 1,1^2") und behauptet (der in der Aussage behauptete Wert, z. B. „600"), sonst beide leer. Die rechnung berechnet GENAU die Größe, über die die Aussage etwas behauptet. Mindestens DREI Aussagen haben eine Rechnung. Mindestens zwei Aussagen sind wahr und mindestens zwei falsch; falsche Aussagen enthalten einen TYPISCHEN Fehler (falscher Faktor, linear statt exponentiell, falscher Exponent) und sind nicht offensichtlich. Die App baut den Weg und die Türen.',
+    'FORM labyrinth (Labyrinth): GENAU 5 Aussagen (aussagen) zum Thema, jede eine Station auf dem Weg. Jede Aussage: text (kurz, eine mathematische Behauptung, die man prüfen muss – z. B. „Bei einer Abnahme um 20 % je Jahr ist der Faktor 0,8." oder „500 · 1,1² = 600"), wahr ("wahr" oder "falsch"), dazu – wenn die Aussage etwas ausrechnet – rechnung (der Ausdruck, z. B. „500 · 1,1^2") und behauptet (der in der Aussage behauptete Wert, z. B. „600"), sonst beide leer. Die rechnung berechnet GENAU die Größe, über die die Aussage etwas behauptet. Mindestens DREI Aussagen haben eine Rechnung. Mindestens zwei Aussagen sind wahr und mindestens zwei falsch; falsche Aussagen enthalten einen TYPISCHEN Fehler (falscher Faktor, linear statt exponentiell, falscher Exponent) und sind nicht offensichtlich. Dazu GENAU 4 weitere Aussagen (taeuschAussagen: text, wahr) zum selben Thema für die Täuschfelder – genauso plausibel und prüfbar, mit typischen Fehlern. Die App baut den Weg, die Täuschfelder und die Türen.',
   kreuzzahl:
     'FORM kreuzzahl (Kreuzzahlrätsel): GENAU 12 kurze Rechenaufgaben (kreuzaufgaben), jede mit text (mit allen nötigen Zahlen), rechnung (ein Ausdruck) und art. Alle Ergebnisse sind GANZE Zahlen mit 3 oder 4 Ziffern, alle verschieden, und ihre Endziffern sind möglichst bunt gemischt (nicht alle auf 0). Die App wählt daraus die Aufgaben, deren Ergebnisse sich zu einem Kreuzzahlgitter verketten lassen.',
   lochschablone:
@@ -33,7 +33,7 @@ const REGELN_EXP = {
 /** Dieselben Regeln für jedes andere Thema (18.12.2026): themenneutrale Beispiele, Fehler des jeweiligen Themas */
 const REGELN_ALLG = {
   labyrinth:
-    'FORM labyrinth (Labyrinth): GENAU 5 Aussagen (aussagen) zum THEMA, jede eine Station auf dem Weg. Jede Aussage: text (kurz, eine mathematische Behauptung, die man prüfen muss), wahr ("wahr" oder "falsch"), dazu – wenn die Aussage etwas ausrechnet – rechnung (der Ausdruck für GENAU die Größe, über die die Aussage etwas behauptet – z. B. bei „Die Hypotenuse ist 13 cm lang" die Rechnung „√(5^2 + 12^2)", nicht „5^2 + 12^2") und behauptet (der in der Aussage behauptete Wert, z. B. „13"), sonst beide leer. Mindestens DREI Aussagen haben eine Rechnung. Mindestens zwei Aussagen sind wahr und mindestens zwei falsch; falsche Aussagen enthalten einen TYPISCHEN Fehler des Themas und sind nicht offensichtlich. Die App baut den Weg und die Türen.',
+    'FORM labyrinth (Labyrinth): GENAU 5 Aussagen (aussagen) zum THEMA, jede eine Station auf dem Weg. Jede Aussage: text (kurz, eine mathematische Behauptung, die man prüfen muss), wahr ("wahr" oder "falsch"), dazu – wenn die Aussage etwas ausrechnet – rechnung (der Ausdruck für GENAU die Größe, über die die Aussage etwas behauptet – z. B. bei „Die Hypotenuse ist 13 cm lang" die Rechnung „√(5^2 + 12^2)", nicht „5^2 + 12^2") und behauptet (der in der Aussage behauptete Wert, z. B. „13"), sonst beide leer. Mindestens DREI Aussagen haben eine Rechnung. Mindestens zwei Aussagen sind wahr und mindestens zwei falsch; falsche Aussagen enthalten einen TYPISCHEN Fehler des Themas und sind nicht offensichtlich. Dazu GENAU 4 weitere Aussagen (taeuschAussagen: text, wahr) zum selben Thema für die Täuschfelder – genauso plausibel und prüfbar, mit typischen Fehlern. Die App baut den Weg, die Täuschfelder und die Türen.',
   kreuzzahl:
     'FORM kreuzzahl (Kreuzzahlrätsel): GENAU 12 kurze Aufgaben zum THEMA (kreuzaufgaben – nicht bloß Grundrechenarten, wenn das Thema etwas anderes ist), jede mit text (mit allen nötigen Zahlen, ohne die Rechnung selbst), rechnung (ein Ausdruck) und art. Alle Ergebnisse sind GANZE Zahlen mit 3 oder 4 Ziffern, alle verschieden, und ihre Endziffern sind möglichst bunt gemischt (nicht alle auf 0). Die App wählt daraus die Aufgaben, deren Ergebnisse sich zu einem Kreuzzahlgitter verketten lassen.',
   lochschablone:
@@ -55,6 +55,7 @@ export const NEU_SCHEMA_FELDER = {
     }),
     'labyrinth: genau 5 Aussagen, sonst leer'
   ),
+  taeuschAussagen: arr(obj({ text: str(), wahr: enumOf(['wahr', 'falsch']) }), 'labyrinth: genau 4 weitere Aussagen für die Täuschfelder, sonst leer'),
   kreuzaufgaben: arr(
     obj({
       text: str(),
@@ -68,6 +69,7 @@ export const NEU_SCHEMA_FELDER = {
 
 export interface NeuAntwort {
   aussagen?: { text?: string; wahr?: string; rechnung?: string; behauptet?: string; art?: string }[]
+  taeuschAussagen?: { text?: string; wahr?: string }[]
   kreuzaufgaben?: { text?: string; rechnung?: string; art?: string; bezug?: string }[]
 }
 
@@ -120,6 +122,113 @@ export function labyrinthWege(g: Map<string, string[]>): string[][] {
   return wege
 }
 
+// ---------- Täuschfelder und mehrere Ausgänge (21.12.2026) ----------
+
+export interface LabStation {
+  aussage: string
+  richtig: 'wahr' | 'falsch'
+}
+
+export interface LabVerdrahtet {
+  stationen: { aussage: string; richtig: 'wahr' | 'falsch'; wahr: string; falsch: string; feld: string; zielWahr: string; zielFalsch: string }[]
+  taeusch: NonNullable<Extract<EscapeMaterial, { art: 'labyrinth' }>['taeusch']>
+  ausgaenge: { feld: string; echt: boolean }[]
+  pruefzahl: number
+  code: string[]
+}
+
+const quersumme = (z: string[]): number => z.reduce((n, x) => n + Number(x), 0)
+
+/** Alle Wege vom Start zu einem Ausgang: Felder, Türzeichen, Ausgang (der Weg läuft immer vorwärts, ohne Kreise) */
+export function labyrinthAlleWege(v: Pick<LabVerdrahtet, 'stationen' | 'taeusch' | 'ausgaenge'>): { felder: string[]; zeichen: string[]; ausgang: string }[] {
+  const feld = new Map<string, { wahr: string; falsch: string; zielWahr: string; zielFalsch: string }>()
+  for (const x of [...v.stationen, ...v.taeusch]) feld.set(x.feld, x)
+  const aus = new Set(v.ausgaenge.map((a) => a.feld))
+  const wege: { felder: string[]; zeichen: string[]; ausgang: string }[] = []
+  const gehe = (f: string, felder: string[], zeichen: string[]): void => {
+    if (aus.has(f)) return void wege.push({ felder, zeichen, ausgang: f })
+    const x = feld.get(f)
+    if (!x || felder.includes(f)) return
+    gehe(x.zielWahr, [...felder, f], [...zeichen, x.wahr])
+    gehe(x.zielFalsch, [...felder, f], [...zeichen, x.falsch])
+  }
+  gehe(v.stationen[0]?.feld ?? '', [], [])
+  return wege
+}
+
+/**
+ * Labyrinth verdrahten: Station i → richtige Tür → Station i+1 (zuletzt: echter Ausgang); falsche Tür → Täuschfeld i
+ * (letzte Station: falscher Ausgang). Täuschfeld i → zur Aussage passende Tür → Station i+2 (bzw. echter Ausgang), andere
+ * Tür → falscher Ausgang. So kommen auch falsche Wege nach gleich vielen Türen an einen Ausgang – rückwärts lesen hilft
+ * nicht. Alle Ausgänge zeigen dieselbe Prüfzahl; gewürfelt wird, bis NUR der richtige Weg auf sie kommt.
+ * Fehlen Täuschaussagen, führt die falsche Tür direkt zu einem falschen Ausgang.
+ */
+export function labyrinthVerdrahten(stationen: LabStation[], taeuschRoh: LabStation[], rng: Rng): LabVerdrahtet | null {
+  const n = stationen.length
+  const nT = Math.min(taeuschRoh.length, Math.max(0, n - 1))
+  const nX = Math.max(2, Math.min(3, nT))
+  const namen = shuffle('ABCDEFGHKLMNPRSTUVWXYZ'.split(''), rng).slice(0, n + nT + 1 + nX)
+  const fS = namen.slice(0, n)
+  const fT = namen.slice(n, n + nT)
+  const echt = namen[n + nT]
+  const fX = namen.slice(n + nT + 1)
+  const ziffer = (erste = false): string => String(erste ? 1 + Math.floor(rng() * 9) : Math.floor(rng() * 10))
+  const anders = (z: string): string => {
+    let x = z
+    while (x === z) x = ziffer()
+    return x
+  }
+  for (let versuch = 0; versuch < 200; versuch++) {
+    const code = stationen.map((_, i) => ziffer(i === 0))
+    const st = stationen.map((a, i) => {
+      const gut = code[i]
+      const falschZ = anders(gut)
+      const weiter = i + 1 < n ? fS[i + 1] : echt
+      const daneben = i < nT ? fT[i] : fX[Math.floor(rng() * nX)]
+      const w = a.richtig === 'wahr'
+      return {
+        aussage: a.aussage,
+        richtig: a.richtig,
+        feld: fS[i],
+        wahr: w ? gut : falschZ,
+        falsch: w ? falschZ : gut,
+        zielWahr: w ? weiter : daneben,
+        zielFalsch: w ? daneben : weiter
+      }
+    })
+    const ta = taeuschRoh.slice(0, nT).map((a, i) => {
+      const zurueck = i + 2 < n ? fS[i + 2] : echt
+      const weg = fX[Math.floor(rng() * nX)]
+      const w = a.richtig === 'wahr'
+      return {
+        aussage: a.aussage,
+        richtig: a.richtig,
+        feld: fT[i],
+        wahr: ziffer(),
+        falsch: ziffer(),
+        zielWahr: w ? zurueck : weg,
+        zielFalsch: w ? weg : zurueck
+      }
+    })
+    const v = { stationen: st, taeusch: ta, ausgaenge: [{ feld: echt, echt: true }, ...fX.map((feld) => ({ feld, echt: false }))] }
+    const pruef = quersumme(code)
+    const wege = labyrinthAlleWege(v)
+    const richtig = wege.filter((w) => w.ausgang === echt && w.felder.join() === fS.join())
+    const treffer = wege.filter((w) => quersumme(w.zeichen) === pruef)
+    // Jeder falsche Ausgang wird erreicht (sonst wäre er als Attrappe erkennbar) und nur der richtige Weg trifft die Prüfzahl
+    const erreicht = new Set(wege.map((w) => w.ausgang))
+    if (richtig.length === 1 && treffer.length === 1 && treffer[0] === richtig[0] && fX.every((x) => erreicht.has(x)))
+      return { ...v, ausgaenge: v.ausgaenge.sort((a, b) => a.feld.localeCompare(b.feld)), pruefzahl: pruef, code }
+  }
+  return null
+}
+
+/** Satz für die Lernenden: mehrere Ausgänge, nur einer echt, Prüfzahl entscheidet (Wunsch der Lehrkraft 21.12.2026) */
+export const ausgangRegel = (pruef: number, en: boolean): string =>
+  en
+    ? `Careful: there are several EXIT fields, but only ONE is real. Every exit shows the check number ${pruef}. Add up the signs of your doors: only if the sum is ${pruef} have you found the real exit. Otherwise you decided wrongly on the way – go back and check the statements again.`
+    : `Achtung: Es gibt mehrere Felder AUSGANG, aber nur EINER ist echt. An jedem Ausgang steht die Prüfzahl ${pruef}. Zählt die Zeichen eurer Türen zusammen: Nur wenn ihr auf ${pruef} kommt, habt ihr den echten Ausgang gefunden. Sonst habt ihr unterwegs falsch entschieden – zurück und die Aussagen noch einmal prüfen.`
+
 export function baueLabyrinth(r: EscapeRaetselAntwort & NeuAntwort, nr: number, rng: Rng): Gebaut {
   const probleme: string[] = []
   const marke = `Rätsel ${nr} (Labyrinth)`
@@ -147,50 +256,38 @@ export function baueLabyrinth(r: EscapeRaetselAntwort & NeuAntwort, nr: number, 
   const wahre = aussagen.filter((a) => a.wahr).length
   if (wahre < 2 || aussagen.length - wahre < 2) probleme.push(`${marke}: Mindestens zwei wahre und zwei falsche Aussagen nötig (wahr: ${wahre}).`)
   if (probleme.length) return leer(probleme)
-  // Türen: richtige Tür bekommt eine Ziffer des Codes, falsche eine andere Ziffer; erste Ziffer nie 0
-  const code: string[] = []
-  const stationen = aussagen.map((a, i) => {
-    const gut = String(i === 0 ? 1 + Math.floor(rng() * 9) : Math.floor(rng() * 10))
-    let falsch = gut
-    while (falsch === gut) falsch = String(Math.floor(rng() * 10))
-    code.push(gut)
-    return { aussage: a.text, richtig: (a.wahr ? 'wahr' : 'falsch') as 'wahr' | 'falsch', wahr: a.wahr ? gut : falsch, falsch: a.wahr ? falsch : gut }
-  })
-  // Validierung des Wegs: genau ein Weg zum Ziel, über die richtigen Türen
-  const wege = labyrinthWege(labyrinthGraph(stationen))
-  if (wege.length !== 1) return leer([`${marke}: Der Weg ist nicht eindeutig (${wege.length} Wege zum Ziel).`])
-  // Felder gemischt beschriften: Stationen, Sackgassen (je Station eine) und Ziel bekommen zufällige Buchstaben
-  const namen = shuffle('ABCDEFGHKLMNPRSTUVW'.split(''), rng).slice(0, stationen.length * 2 + 1)
-  const feldSt = stationen.map((_, i) => namen[i])
-  const feldSack = stationen.map((_, i) => namen[stationen.length + i])
-  const ziel = namen[stationen.length * 2]
-  const mitFeldern = stationen.map((st, i) => {
-    const weiter = i + 1 < stationen.length ? feldSt[i + 1] : ziel
-    const gut = st.richtig === 'wahr'
-    return { ...st, feld: feldSt[i], zielWahr: gut ? weiter : feldSack[i], zielFalsch: gut ? feldSack[i] : weiter }
-  })
-  const material: EscapeMaterial = {
-    art: 'labyrinth',
-    stationen: mitFeldern,
-    sackgassen: feldSack.map((f, i) => ({ feld: f, zurueck: feldSt[i] })),
-    ziel
-  }
+  const taeusch = (r.taeuschAussagen ?? [])
+    .map((a) => ({ aussage: s(a.text), richtig: (s(a.wahr) === 'wahr' ? 'wahr' : 'falsch') as 'wahr' | 'falsch' }))
+    .filter((a) => a.aussage)
+  if (taeusch.length < 2)
+    return leer([`${marke}: Mindestens zwei weitere Aussagen für die Täuschfelder nötig (taeuschAussagen, geliefert: ${taeusch.length}).`])
+  const v = labyrinthVerdrahten(
+    aussagen.map((a) => ({ aussage: a.text, richtig: a.wahr ? 'wahr' : 'falsch' })),
+    taeusch,
+    rng
+  )
+  if (!v) return leer([`${marke}: Das Labyrinth ließ sich nicht eindeutig bauen – bitte andere Aussagen.`])
+  const material: EscapeMaterial = { art: 'labyrinth', stationen: v.stationen, taeusch: v.taeusch, ausgaenge: v.ausgaenge, pruefzahl: v.pruefzahl }
+  const start = v.stationen[0].feld
   return {
     bloecke: [
       aufgabe(
-        `Startet im Feld ${feldSt[0]}. Prüft dort die Aussage. Ist sie wahr, geht durch die Tür „wahr", sonst durch „falsch", und weiter zu dem Feld, das an der Tür steht. Notiert das Zeichen jeder Tür, durch die ihr geht.`,
-        { ...emptyAnswer('gapText'), gapText: stationen.map((st, i) => `${i + 1}. Tür: [[${st.richtig === 'wahr' ? st.wahr : st.falsch}]]`).join('   ') },
-        mitFeldern.map((st, i) => `${i + 1}. Feld ${st.feld}: ${st.richtig}`).join(' · '),
+        `Startet im Feld ${start}. Prüft dort die Aussage. Ist sie wahr, geht durch die Tür „wahr", sonst durch „falsch", und weiter zu dem Feld, das an der Tür steht. Notiert das Zeichen jeder Tür, durch die ihr geht.\n\n${ausgangRegel(
+          v.pruefzahl,
+          false
+        )}`,
+        { ...emptyAnswer('gapText'), gapText: v.stationen.map((st, i) => `${i + 1}. Tür: [[${st.richtig === 'wahr' ? st.wahr : st.falsch}]]`).join('   ') },
+        v.stationen.map((st, i) => `${i + 1}. Feld ${st.feld}: ${st.richtig}`).join(' · '),
         'prüfe'
       )
     ],
     material,
-    code: code.join(''),
-    herleitung: mitFeldern.map((st, i) => `Feld ${st.feld}: ${st.richtig} → ${code[i]}`).join(' · '),
+    code: v.code.join(''),
+    herleitung: `${v.stationen.map((st, i) => `Feld ${st.feld}: ${st.richtig} → ${v.code[i]}`).join(' · ')} · Prüfzahl ${v.pruefzahl}`,
     schritte: [
-      `Startet im Feld ${feldSt[0]}. Entscheidet, ob die Aussage wahr oder falsch ist – rechnet nach, wo es nötig ist.`,
-      'Geht durch die passende Tür zum Feld, das dort steht. Landet ihr in einer Sackgasse, war die Entscheidung falsch: zurück und neu prüfen (das Zeichen dieser Tür streichen).',
-      'Im Feld AUSGANG seid ihr durch. Die Zeichen der Türen auf eurem Weg ergeben der Reihe nach den Code.'
+      `Startet im Feld ${start}. Entscheidet, ob die Aussage wahr oder falsch ist – rechnet nach, wo es nötig ist.`,
+      'Geht durch die passende Tür zum Feld, das dort steht, und notiert das Zeichen der Tür.',
+      'Am AUSGANG: Quersumme eurer Türzeichen mit der Prüfzahl vergleichen. Stimmt sie, sind die Zeichen der Reihe nach euer Code.'
     ],
     probleme
   }

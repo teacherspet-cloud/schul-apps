@@ -89,6 +89,12 @@ const EN_ANTWORT = {
       tipp3: 'Statement 1 is true.',
       afb: 'II',
       quelle: { text: LESETEXT, art: 'lesetext', herkunft: '' },
+      taeuschAussagen: [
+        { text: 'Täuschaussage A', wahr: 'wahr' },
+        { text: 'Täuschaussage B', wahr: 'falsch' },
+        { text: 'Täuschaussage C', wahr: 'wahr' },
+        { text: 'Täuschaussage D', wahr: 'falsch' }
+      ],
       aussagen: [
         { text: 'Tom stayed in Brighton for two weeks.', wahr: 'wahr', beleg: 'visited his aunt in Brighton for two weeks' },
         { text: 'On the first Sunday the sun was shining.', wahr: 'falsch', beleg: 'On the first Sunday it rained all day' },
@@ -245,6 +251,12 @@ describe('Escape Room: Prüfungen der neuen Formen', () => {
   it('Labyrinth: Beleg muss im Text stehen; Geschichte mit belegt/widerlegt und Quellenkennzeichnung', () => {
     const a: FachRaetselAntwort = {
       quelle: { text: LESETEXT, art: 'nachempfunden', herkunft: 'Brief eines Jungen, 2020' },
+      taeuschAussagen: [
+        { text: 'Täuschaussage A', wahr: 'wahr' },
+        { text: 'Täuschaussage B', wahr: 'falsch' },
+        { text: 'Täuschaussage C', wahr: 'wahr' },
+        { text: 'Täuschaussage D', wahr: 'falsch' }
+      ],
       aussagen: [
         { text: 'A', wahr: 'wahr', beleg: 'for two weeks' },
         { text: 'B', wahr: 'falsch', beleg: 'it rained all day' },

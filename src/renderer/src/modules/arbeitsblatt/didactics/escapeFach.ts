@@ -21,7 +21,7 @@ import { emptyAnswer } from '../model/factory'
 import type { EscapeBericht, EscapeForm, EscapeMaterial, EscapeSetup, EscapeStufe, SourceMaterial, TextBlock, WorksheetMeta } from '../model/types'
 import { anspruchRegeln, escapeMaterialAuftrag, fachBezugMin, istErarbeitung } from './escapeProbe'
 import { aufgabe, ohneZeilenNummer, s, zifferncode, type Gebaut } from './escapeBasis'
-import { labyrinthGraph, labyrinthWege } from './escapeNeu'
+import { ausgangRegel, labyrinthVerdrahten } from './escapeNeu'
 import { rechne } from './escapeRechnen'
 import { CHEMIE_FORM_REGELN, CHEMIE_RECHNER, CHEMIE_REGEL, CHEMIE_SCHEMA_FELDER, type ChemieRaetselAntwort } from './escapeChemie'
 import { newId } from '../../vokabeltest/model/random'
@@ -199,12 +199,20 @@ function formRegelnFach(fach: EscapeFach): Partial<Record<EscapeForm, string>> {
         : 'FORM textfehler: Ein kurzer Darstellungstext (Verfassertext eines Schulbuchs) zum Thema in 6–9 Zeilen (textzeilen, je Zeile ein Satz). GENAU DREI Zeilen enthalten je GENAU EINEN sachlichen Fehler: falsches Datum, falsche Person, falscher Ort, falsche Ursache/Folge oder ein ANACHRONISMUS (etwas, das es damals noch nicht gab). fehlerliste: zeile = Nummer ab 1, falsch = der fehlerhafte Ausdruck WÖRTLICH wie in der Zeile, richtig = die Berichtigung, erklaerung = kurze Begründung für die Lehrkraft. Die drei Fehlerzeilen sind verschieden; alle anderen Zeilen sind sachlich richtig und gesichertes Schulbuchwissen.',
     textlabyrinth:
       fach === 'englisch'
-        ? 'FORM textlabyrinth: Ein englischer Lesetext (quelle.text, 120–220 Wörter, passend zur Klasse; quelle.art = „lesetext") und GENAU 5 Aussagen (aussagen) auf Englisch. Jede Aussage: text, wahr („wahr" = true, „falsch" = false) und beleg = der Ausschnitt des Lesetexts, an dem man es entscheidet, WÖRTLICH aus dem Text kopiert (5–15 Wörter). Mindestens zwei wahre und zwei falsche Aussagen; falsche Aussagen widersprechen dem Text klar (kein „not given"). Die App baut daraus das Labyrinth.'
-        : 'FORM textlabyrinth: Eine Quelle (quelle) zum Thema: text (120–220 Wörter), art („echt" = Auszug aus einer bekannten, belegten historischen Quelle – dann herkunft mit Verfasser, Jahr, Gattung und Fundstelle; „nachempfunden" = für dieses Material verfasst, an Quellen angelehnt – dann herkunft = wem sie nachempfunden ist, z. B. „Brief eines Bauern, um 1525"). Erfinde NIE Zitate realer Personen als echt. Dazu GENAU 5 Aussagen (aussagen): text, wahr („wahr" = durch die Quelle belegt, „falsch" = durch die Quelle widerlegt) und beleg = die Stelle der Quelle, WÖRTLICH kopiert (5–15 Wörter). Mindestens zwei belegte und zwei widerlegte Aussagen; keine Aussage, die nur mit Vorwissen entscheidbar ist.',
+        ? 'FORM textlabyrinth: Ein englischer Lesetext (quelle.text, 120–220 Wörter, passend zur Klasse; quelle.art = „lesetext") und GENAU 5 Aussagen (aussagen) auf Englisch. Jede Aussage: text, wahr („wahr" = true, „falsch" = false) und beleg = der Ausschnitt des Lesetexts, an dem man es entscheidet, WÖRTLICH aus dem Text kopiert (5–15 Wörter). Mindestens zwei wahre und zwei falsche Aussagen; falsche Aussagen widersprechen dem Text klar (kein „not given"). Dazu GENAU 4 weitere Aussagen auf Englisch (taeuschAussagen: text, wahr) zum selben Text für die Täuschfelder, ebenso am Text entscheidbar. Die App baut daraus das Labyrinth.'
+        : 'FORM textlabyrinth: Eine Quelle (quelle) zum Thema: text (120–220 Wörter), art („echt" = Auszug aus einer bekannten, belegten historischen Quelle – dann herkunft mit Verfasser, Jahr, Gattung und Fundstelle; „nachempfunden" = für dieses Material verfasst, an Quellen angelehnt – dann herkunft = wem sie nachempfunden ist, z. B. „Brief eines Bauern, um 1525"). Erfinde NIE Zitate realer Personen als echt. Dazu GENAU 5 Aussagen (aussagen): text, wahr („wahr" = durch die Quelle belegt, „falsch" = durch die Quelle widerlegt) und beleg = die Stelle der Quelle, WÖRTLICH kopiert (5–15 Wörter). Mindestens zwei belegte und zwei widerlegte Aussagen; keine Aussage, die nur mit Vorwissen entscheidbar ist. Dazu GENAU 4 weitere Aussagen (taeuschAussagen: text, wahr) zur selben Quelle für die Täuschfelder, ebenso an der Quelle entscheidbar.',
     zeitstrahl: `FORM zeitstrahl: 5–7 Ereignisse (ereignisse); loesungswort bleibt leer – die App vergibt je Ereignis eine Ziffer. Jedes Ereignis: text (kurz, ohne Jahreszahl und ohne Datum – die Lernenden sollen ordnen, nicht ablesen) und jahr (die gesicherte Jahreszahl, v. Chr. als negative Zahl). Alle Jahre verschieden, möglichst mindestens zwei Jahre auseinander; nur gesichertes Schulbuchwissen. Die App ordnet und setzt die Ziffern.`,
     verteilt: `FORM verteilt: 3–4 Infokarten (infokarten) ${sprache}: Jede Karte ist ein kurzer Quellenauszug oder eine Perspektive (mit Angabe, von wem – nachempfundene Quellen mit „(nachempfunden)" kennzeichnen). Gesucht ist die JAHRESZAHL eines Ereignisses (frage: „In welchem Jahr …?"), die auf KEINER Karte steht, sondern sich nur durch Verknüpfen der Karten ergibt – historisches Denken, kein Rechenrätsel: Eine Karte nennt ein Ereignis mit Jahreszahl, eine andere sagt, dass das gesuchte Ereignis daraus folgte und wie viele Jahre später (oder früher) es geschah, die übrigen grenzen ein, welches Ereignis gemeint ist (Personen, Orte, Ursachen, Folgen). rechnung: genau EINE Jahreszahl plus oder minus eine Anzahl Jahre (z. B. „1923 + 1"). VERBOTEN: Summen von Zeitabständen, mehrere Rechenschritte, künstliche „Prüfzahlen", Artikelnummern oder Mengen als Rechenzahlen. Alle Angaben müssen historisch stimmen.`
   }
 }
+
+/**
+ * Zeitstrahl ab Stufe 4 (abgestimmt 21.12.2026, „Formen anspruchsvoller"): Die Karten nennen nicht mehr nur das
+ * Ereignis, sondern eine Spur zum Jahr – eine Fundstelle oder einen Bezug auf ein anderes Ereignis. Ordnen heißt dann:
+ * Jahr erschließen (nachlesen oder rechnen), mit den anderen verknüpfen, einordnen – statt aus dem Gedächtnis.
+ */
+const ZEITSTRAHL_SPUR =
+  'ZEITSTRAHL AB STUFE 4: Jedes Ereignis bekommt eine spur – wie man sein Jahr erschließt, OHNE es zu nennen: entweder die Fundstelle (z. B. „Das Jahr steht in VT3.") oder ein Bezug auf ein ANDERES Ereignis der Liste (z. B. „vier Jahre nach dem Ende des Ersten Weltkriegs", „im Jahr vor der Ruhrbesetzung"). Mindestens ZWEI Spuren sind solche Bezüge; kein Bezug nennt eine Jahreszahl.'
 
 export function fachRegeln(meta: WorksheetMeta, setup: EscapeSetup, formen: EscapeForm[], fach: EscapeFach, sources?: SourceMaterial[]): string {
   const stufe = (setup.stufe ?? 3) as EscapeStufe
@@ -227,6 +235,7 @@ export function fachRegeln(meta: WorksheetMeta, setup: EscapeSetup, formen: Esca
     } THEMA: Alle Rätsel behandeln das Thema „${meta.topic}".`,
     `SCHWIERIGKEIT – ${st.prompt} Schwierigkeit entsteht durch die Denkleistung, nie durch unklare Anweisungen oder lange Texte.`,
     anspruchRegeln(stufe, true),
+    stufe >= 4 && formen.includes('zeitstrahl') ? ZEITSTRAHL_SPUR : '',
     escapeMaterialAuftrag(meta, sources, true),
     fachBezugMin(stufe)
       ? `BEZÜGE ZWISCHEN RÄTSELN (Pflicht auf dieser Stufe, die App prüft nach): Mindestens ${fachBezugMin(stufe)} Rätsel ${
@@ -288,7 +297,18 @@ const RAETSEL_FELDER = {
   ),
   quelle: obj({ text: str('textlabyrinth: Lese- bzw. Quellentext, sonst leer'), art: enumOf(['lesetext', 'echt', 'nachempfunden', '']), herkunft: str() }),
   aussagen: arr(obj({ text: str(), wahr: enumOf(['wahr', 'falsch']), beleg: str('wörtlicher Ausschnitt des Textes') }), 'textlabyrinth: genau 5, sonst leer'),
-  ereignisse: arr(obj({ text: str('ohne Jahreszahl'), jahr: str('Jahreszahl, v. Chr. negativ') }), 'zeitstrahl: Ereignisse, sonst leer'),
+  taeuschAussagen: arr(
+    obj({ text: str(), wahr: enumOf(['wahr', 'falsch']) }),
+    'textlabyrinth: genau 4 weitere Aussagen zum Text für die Täuschfelder, sonst leer'
+  ),
+  ereignisse: arr(
+    obj({
+      text: str('ohne Jahreszahl'),
+      jahr: str('Jahreszahl, v. Chr. negativ'),
+      spur: str('ab Stufe 4: wie man das Jahr erschließt, ohne es zu nennen (Fundstelle oder Bezug auf ein anderes Ereignis), sonst leer')
+    }),
+    'zeitstrahl: Ereignisse, sonst leer'
+  ),
   infokarten: arr(str(), 'verteilt: 3–4 Karten, sonst leer'),
   frage: str('verteilt: Frage, sonst leer'),
   rechnung: str('verteilt: Rechnung mit den Zahlen der Karten, sonst leer'),
@@ -333,7 +353,8 @@ export interface FachRaetselAntwort extends ChemieRaetselAntwort {
   fehlerliste?: { zeile?: string; falsch?: string; richtig?: string; erklaerung?: string }[]
   quelle?: { text?: string; art?: string; herkunft?: string }
   aussagen?: { text?: string; wahr?: string; beleg?: string }[]
-  ereignisse?: { text?: string; jahr?: string }[]
+  taeuschAussagen?: { text?: string; wahr?: string }[]
+  ereignisse?: { text?: string; jahr?: string; spur?: string }[]
   infokarten?: string[]
   frage?: string
   rechnung?: string
@@ -394,8 +415,8 @@ const T = (en: boolean) =>
             `Start in field ${f}. Is the statement ${w} or ${x}? Go through the matching door to the field written on it. Write down the sign of every door you go through.`,
           schritte: (f: string) => [
             `Read the text. Then start in field ${f} and decide: is the statement true or false? Check it in the text.`,
-            'Go through the matching door to the field written on it. A dead end means: go back and check again.',
-            'At the EXIT, the signs of your doors are your code, in the right order.'
+            'Go through the matching door to the field written on it and write down the sign of the door.',
+            'At an EXIT: add up your signs and compare with the check number. If it matches, your signs in order are the code.'
           ],
           tuer: 'Door',
           wahr: 'true',
@@ -437,8 +458,8 @@ const T = (en: boolean) =>
             `Startet im Feld ${f}. Prüft dort die Aussage am Text: ${w} oder ${x}? Geht durch die passende Tür und weiter zu dem Feld, das an der Tür steht. Notiert das Zeichen jeder Tür, durch die ihr geht.`,
           schritte: (f: string) => [
             `Lest den Text. Startet dann im Feld ${f} und entscheidet: Stimmt die Aussage? Prüft sie am Text – nicht am Vorwissen.`,
-            'Geht durch die passende Tür zum Feld, das dort steht. Landet ihr in einer Sackgasse, war die Entscheidung falsch: zurück und neu prüfen.',
-            'Im Feld AUSGANG seid ihr durch. Die Zeichen der Türen auf eurem Weg ergeben der Reihe nach den Code.'
+            'Geht durch die passende Tür zum Feld, das dort steht, und notiert das Zeichen der Tür.',
+            'Am AUSGANG: Quersumme eurer Türzeichen mit der Prüfzahl vergleichen. Stimmt sie, sind die Zeichen der Reihe nach euer Code.'
           ],
           tuer: 'Tür',
           wahr: 'wahr',
@@ -613,29 +634,28 @@ export function baueTextlabyrinth(r: FachRaetselAntwort, nr: number, rng: Rng, e
   if (probleme.length) return leer(probleme)
   const wahrWort = fach === 'geschichte' ? 'belegt' : t.wahr
   const falschWort = fach === 'geschichte' ? 'widerlegt' : t.falsch
-  const code: string[] = []
-  const stationen = aussagen.map((a, i) => {
-    const gut = String(i === 0 ? 1 + Math.floor(rng() * 9) : Math.floor(rng() * 10))
-    let falsch = gut
-    while (falsch === gut) falsch = String(Math.floor(rng() * 10))
-    code.push(gut)
-    return { aussage: a.text, richtig: (a.wahr ? 'wahr' : 'falsch') as 'wahr' | 'falsch', wahr: a.wahr ? gut : falsch, falsch: a.wahr ? falsch : gut }
-  })
-  if (labyrinthWege(labyrinthGraph(stationen)).length !== 1) return leer([`${marke}: Der Weg ist nicht eindeutig.`])
-  const namen = shuffle('ABCDEFGHKLMNPRSTUVW'.split(''), rng).slice(0, stationen.length * 2 + 1)
-  const feldSt = stationen.map((_, i) => namen[i])
-  const feldSack = stationen.map((_, i) => namen[stationen.length + i])
-  const ziel = namen[stationen.length * 2]
-  const mitFeldern = stationen.map((st, i) => {
-    const weiter = i + 1 < stationen.length ? feldSt[i + 1] : ziel
-    const gut = st.richtig === 'wahr'
-    return { ...st, feld: feldSt[i], zielWahr: gut ? weiter : feldSack[i], zielFalsch: gut ? feldSack[i] : weiter }
-  })
+  const taeusch = (r.taeuschAussagen ?? [])
+    .map((a) => ({ aussage: s(a.text), richtig: (s(a.wahr) === 'wahr' ? 'wahr' : 'falsch') as 'wahr' | 'falsch' }))
+    .filter((a) => a.aussage)
+  if (taeusch.length < 2)
+    return leer([`${marke}: Mindestens zwei weitere Aussagen für die Täuschfelder nötig (taeuschAussagen, geliefert: ${taeusch.length}).`])
+  // 21.12.2026: Täuschfelder und mehrere Ausgänge mit Prüfzahl statt beschrifteter Sackgassen (Probelauf: Weg war ablesbar)
+  const v = labyrinthVerdrahten(
+    aussagen.map((a) => ({ aussage: a.text, richtig: a.wahr ? 'wahr' : 'falsch' })),
+    taeusch,
+    rng
+  )
+  if (!v) return leer([`${marke}: Das Labyrinth ließ sich nicht eindeutig bauen – bitte andere Aussagen.`])
+  const stationen = v.stationen
+  const code = v.code
+  const feldSt = stationen.map((x) => x.feld)
+  const mitFeldern = stationen
   const material: EscapeMaterial = {
     art: 'labyrinth',
-    stationen: mitFeldern,
-    sackgassen: feldSack.map((f, i) => ({ feld: f, zurueck: feldSt[i] })),
-    ziel,
+    stationen,
+    taeusch: v.taeusch,
+    ausgaenge: v.ausgaenge,
+    pruefzahl: v.pruefzahl,
     tueren: { wahr: wahrWort, falsch: falschWort },
     ...(en ? { en: true } : {})
   }
@@ -654,7 +674,7 @@ export function baueTextlabyrinth(r: FachRaetselAntwort, nr: number, rng: Rng, e
     bloecke: [
       lesetext,
       aufgabe(
-        t.a(feldSt[0], `„${wahrWort}"`, `„${falschWort}"`),
+        `${t.a(feldSt[0], `„${wahrWort}"`, `„${falschWort}"`)}\n\n${ausgangRegel(v.pruefzahl, en)}`,
         {
           ...emptyAnswer('gapText'),
           gapText: stationen.map((st, i) => `${i + 1}. ${t.tuer}: [[${st.richtig === 'wahr' ? st.wahr : st.falsch}]]`).join('   ')
@@ -665,7 +685,9 @@ export function baueTextlabyrinth(r: FachRaetselAntwort, nr: number, rng: Rng, e
     ],
     material,
     code: code.join(''),
-    herleitung: mitFeldern.map((st, i) => `Feld ${st.feld}: ${st.richtig === 'wahr' ? wahrWort : falschWort} → ${code[i]}`).join(' · '),
+    herleitung: `${mitFeldern.map((st, i) => `Feld ${st.feld}: ${st.richtig === 'wahr' ? wahrWort : falschWort} → ${code[i]}`).join(' · ')} · Prüfzahl ${
+      v.pruefzahl
+    }`,
     schritte: t.schritte(feldSt[0]),
     probleme
   }
@@ -682,7 +704,7 @@ export function jahrAus(t: string): number | null {
 /** Zeitstrahl: Ereignisse chronologisch ordnen, Ziffern in dieser Reihenfolge = Code */
 export function baueZeitstrahl(r: FachRaetselAntwort, nr: number, rng: Rng, stufe: EscapeStufe = 2): Gebaut {
   const marke = `Rätsel ${nr} (Zeitstrahl)`
-  const ereignisse = (r.ereignisse ?? []).map((e) => ({ text: s(e.text), jahr: jahrAus(s(e.jahr)) }))
+  const ereignisse = (r.ereignisse ?? []).map((e) => ({ text: s(e.text), jahr: jahrAus(s(e.jahr)), spur: s(e.spur) }))
   const probleme: string[] = []
   if (ereignisse.length < 4 || ereignisse.length > 8) probleme.push(`${marke}: 4 bis 8 Ereignisse nötig (geliefert: ${ereignisse.length}).`)
   const ohne = ereignisse.filter((e) => e.jahr === null || !e.text)
@@ -696,10 +718,20 @@ export function baueZeitstrahl(r: FachRaetselAntwort, nr: number, rng: Rng, stuf
   // Ab Stufe 3 (starke Ablenker, 21.12.2026): weit auseinanderliegende bekannte Ereignisse ordnet man ohne Nachdenken
   if (stufe >= 3 && !sortiert.some((e, i) => i > 0 && e.jahr! - sortiert[i - 1].jahr! <= 3))
     return leer([`${marke}: Ab Stufe 3 liegen mindestens zwei Ereignisse höchstens drei Jahre auseinander – sonst ist die Reihenfolge zu leicht zu erraten.`])
+  // Ab Stufe 4: Spur zum Jahr auf jeder Karte, mindestens zwei Bezüge, nirgends eine Jahreszahl der Ereignisse
+  const mitSpur = stufe >= 4
+  if (mitSpur) {
+    const ohneSpur = ereignisse.filter((e) => !e.spur)
+    if (ohneSpur.length) return leer([`${marke}: Ab Stufe 4 braucht jedes Ereignis eine Spur zum Jahr (fehlt bei „${ohneSpur[0].text}").`])
+    const jahrInSpur = ereignisse.find((e) => ereignisse.some((x) => new RegExp(`(^|\\D)${Math.abs(x.jahr!)}(\\D|$)`).test(e.spur)))
+    if (jahrInSpur) return leer([`${marke}: Die Spur „${jahrInSpur.spur}" nennt eine Jahreszahl – sie soll zum Jahr hinführen, nicht es verraten.`])
+    const bezuege = ereignisse.filter((e) => /\b(nach|vor|später|früher|davor|danach|after|before|later|earlier)\b/i.test(e.spur)).length
+    if (bezuege < 2) return leer([`${marke}: Ab Stufe 4 verweisen mindestens zwei Spuren auf ein anderes Ereignis („… Jahre nach …").`])
+  }
   // Zahlencode statt Lösungswort (21.12.2026)
   const wort = zifferncode(sortiert.length, rng)
   const jahrText = (j: number): string => (j < 0 ? `${-j} v. Chr.` : String(j))
-  const items = sortiert.map((e, i) => `**${wort[i]}**  ${e.text}`)
+  const items = sortiert.map((e, i) => `**${wort[i]}**  ${e.text}${mitSpur ? ` – *Spur:* ${e.spur}` : ''}`)
   const anzeige = shuffle(
     items.map((_, i) => i),
     rng
@@ -708,7 +740,9 @@ export function baueZeitstrahl(r: FachRaetselAntwort, nr: number, rng: Rng, stuf
   return {
     bloecke: [
       aufgabe(
-        'Ordnet die Ereignisse zeitlich – das früheste zuerst. Tragt die Reihenfolge (1, 2, 3 …) in die Kästchen ein.',
+        mitSpur
+          ? 'Erschließt zu jedem Ereignis das Jahr – folgt dazu seiner Spur (nachlesen oder rechnen). Ordnet die Ereignisse dann zeitlich, das früheste zuerst, und tragt die Reihenfolge (1, 2, 3 …) in die Kästchen ein.'
+          : 'Ordnet die Ereignisse zeitlich – das früheste zuerst. Tragt die Reihenfolge (1, 2, 3 …) in die Kästchen ein.',
         { ...emptyAnswer('ordering'), items, displayOrder: anzeige },
         sortiert.map((e, i) => `${i + 1}. ${wort[i]}: ${e.text} (${jahrText(e.jahr!)})`).join('\n'),
         'ordne'

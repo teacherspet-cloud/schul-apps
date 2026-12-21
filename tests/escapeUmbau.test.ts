@@ -17,8 +17,7 @@ import {
   kreuzGitter,
   kreuzKette,
   kreuzLage,
-  labyrinthGraph,
-  labyrinthWege
+  labyrinthAlleWege
 } from '../src/renderer/src/modules/arbeitsblatt/didactics/escapeNeu'
 import {
   artPasst,
@@ -133,6 +132,12 @@ const labyrinth: EscapeRaetselAntwort = {
   ...leer,
   form: 'labyrinth',
   titel: 'Der Lüftungsschacht',
+  taeuschAussagen: [
+    { text: 'Täuschaussage A', wahr: 'wahr' },
+    { text: 'Täuschaussage B', wahr: 'falsch' },
+    { text: 'Täuschaussage C', wahr: 'wahr' },
+    { text: 'Täuschaussage D', wahr: 'falsch' }
+  ],
   aussagen: [
     { text: 'Bei einer Abnahme um 20 % je Jahr ist der Faktor 0,8.', wahr: 'wahr', rechnung: '', behauptet: '', art: 'sonstiges' },
     { text: '500 · 1,1² = 600', wahr: 'falsch', rechnung: '500 · 1,1^2', behauptet: '600', art: 'vergleich' },
@@ -247,15 +252,27 @@ describe('Neue Formen', () => {
     const g = baueLabyrinth(labyrinth, 4, createRng(5))
     expect(g.probleme, g.probleme.join('\n')).toEqual([])
     const m = g.material as Extract<NonNullable<typeof g.material>, { art: 'labyrinth' }>
-    expect(labyrinthWege(labyrinthGraph(m.stationen))).toHaveLength(1)
     expect(m.stationen.map((s) => (s.richtig === 'wahr' ? s.wahr : s.falsch)).join('')).toBe(g.code)
-    // Felder: die richtige Tür führt zur nächsten Station, die falsche in eine Sackgasse
+    // 21.12.2026: keine beschrifteten Sackgassen mehr – Täuschfelder und mehrere Ausgänge mit derselben Prüfzahl
+    expect(m.sackgassen ?? []).toEqual([])
+    expect(m.taeusch!.length).toBe(4)
+    expect(m.ausgaenge!.filter((a) => a.echt)).toHaveLength(1)
+    expect(m.ausgaenge!.length).toBeGreaterThanOrEqual(3)
+    const echt = m.ausgaenge!.find((a) => a.echt)!.feld
     m.stationen.forEach((s, i) => {
       const weiter = s.richtig === 'wahr' ? s.zielWahr : s.zielFalsch
-      const sack = s.richtig === 'wahr' ? s.zielFalsch : s.zielWahr
-      expect(weiter).toBe(i + 1 < m.stationen.length ? m.stationen[i + 1].feld : m.ziel)
-      expect(m.sackgassen!.find((x) => x.feld === sack)?.zurueck).toBe(s.feld)
+      expect(weiter).toBe(i + 1 < m.stationen.length ? m.stationen[i + 1].feld : echt)
     })
+    // Nur der richtige Weg kommt an einem Ausgang auf die Prüfzahl; falsche Wege sind gleich lang wie der richtige
+    const wege = labyrinthAlleWege({ stationen: m.stationen as never, taeusch: m.taeusch!, ausgaenge: m.ausgaenge! })
+    const summe = (z: string[]): number => z.reduce((n, x) => n + Number(x), 0)
+    const treffer = wege.filter((w) => summe(w.zeichen) === m.pruefzahl)
+    expect(treffer).toHaveLength(1)
+    expect(treffer[0].zeichen.join('')).toBe(g.code)
+    expect(wege.filter((w) => w.zeichen.length === g.code.length).length).toBeGreaterThan(3)
+    // Jeder falsche Ausgang ist erreichbar (sonst wäre er als Attrappe erkennbar)
+    for (const a of m.ausgaenge!) expect(wege.some((w) => w.ausgang === a.feld)).toBe(true)
+    expect(JSON.stringify(g.bloecke)).toMatch(/nur EINER ist echt/)
     const falsch = baueLabyrinth({ ...labyrinth, aussagen: labyrinth.aussagen!.map((a, i) => (i === 2 ? { ...a, wahr: 'falsch' } : a)) }, 4, createRng(5))
     expect(falsch.probleme.join()).toMatch(/nachgerechnet aber wahr/)
   })

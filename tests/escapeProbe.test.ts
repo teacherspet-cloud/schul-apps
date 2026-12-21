@@ -239,3 +239,25 @@ describe('Bezüge in den Fächern', () => {
     expect(escapeBloecke(meta('uebung'), setup2, doppelt as never, 5).probleme.join(' ')).toMatch(/steht schon in Rätsel 2/)
   })
 })
+
+describe('Zeitstrahl ab Stufe 4: Spur zum Jahr', () => {
+  const mit = (spuren: string[]): FachRaetselAntwort =>
+    ({
+      ereignisse: [
+        { text: 'Ausrufung der Republik', jahr: '1918', spur: 'Das Jahr steht in VT1.' },
+        { text: 'Wahl zur Nationalversammlung', jahr: '1919', spur: spuren[0] },
+        { text: 'Kapp-Putsch', jahr: '1920', spur: spuren[1] },
+        { text: 'Hyperinflation', jahr: '1923', spur: 'Das Jahr steht in VT4.' }
+      ]
+    } as unknown as FachRaetselAntwort)
+  it('Spuren auf den Karten, mindestens zwei Bezüge, keine Jahreszahl', () => {
+    const ok = baueZeitstrahl(mit(['ein Jahr nach der Ausrufung der Republik', 'im Jahr nach der Wahl']), 1, createRng(2), 4)
+    expect(ok.probleme).toEqual([])
+    expect(JSON.stringify(ok.bloecke)).toMatch(/Spur:\* ein Jahr nach/)
+    expect(JSON.stringify(ok.bloecke)).toMatch(/folgt dazu seiner Spur/)
+    expect(baueZeitstrahl(mit(['ein Jahr nach der Ausrufung', 'Das Jahr steht in VT2.']), 1, createRng(2), 4).probleme.join()).toMatch(/mindestens zwei Spuren/)
+    expect(baueZeitstrahl(mit(['1919, nach dem Krieg', 'im Jahr nach der Wahl']), 1, createRng(2), 4).probleme.join()).toMatch(/nennt eine Jahreszahl/)
+    // Stufe 3 bleibt wie bisher (ohne Spur)
+    expect(JSON.stringify(baueZeitstrahl(mit(['', '']), 1, createRng(2), 3).bloecke)).not.toMatch(/Spur/)
+  })
+})
