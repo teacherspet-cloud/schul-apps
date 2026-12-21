@@ -7,46 +7,53 @@
 import { generateAiImage, GREEN_SCREEN_PROMPT, imageGenerationAvailable } from '../../../shared/images'
 import { newId } from '../../vokabeltest/model/random'
 import { escapeBloecke, escapeRegeln, escapeReihenfolge, escapeSchema, STANDARD_ESCAPE, type EscapeAntwort } from '../didactics/escape'
+import { escapeProbeBefunde, escapeSchuelerSicht, istErarbeitung, probeAnfrage, type ProbeAntwort, type ProbeErgebnis } from '../didactics/escapeProbe'
+import { stufeVon } from '../didactics/escapeQualitaet'
 import { escapeFachVon, jahresAngaben, type FachRaetselAntwort } from '../didactics/escapeFach'
 import { arr, enumOf, obj, str } from '../../../shared/aiSchema'
 import type { LearnerProfile } from '../didactics/profile'
-import type { EscapeBlock, Worksheet, WsBlock } from '../model/types'
+import type { EscapeBericht, EscapeBlock, EscapeSetup, EscapeStufe, Worksheet, WsBlock } from '../model/types'
 import type { AiCall } from './generate'
 import { systemPrompt } from './prompts'
 
 type Antwort = EscapeAntwort & { teacherNote?: string }
 
 export async function escapeBlattErzeugen(ws: Worksheet, profile: LearnerProfile, ai: AiCall, melde?: (t: string) => void, wunsch = ''): Promise<Worksheet> {
-  const setup = { ...STANDARD_ESCAPE, ...ws.meta.escape }
-  const formen = escapeReihenfolge(setup.formen, ws.meta)
-  const auftrag = [
-    `Thema: „${ws.meta.topic}".`,
-    ws.meta.learningGoals.trim() ? `Lernziele: ${ws.meta.learningGoals.trim()}` : '',
-    ws.meta.priorKnowledge.trim() ? `Vorwissen der Lerngruppe: ${ws.meta.priorKnowledge.trim()}` : '',
-    escapeRegeln(ws.meta, setup, formen),
-    wunsch.trim() ? `Änderungswunsch der Lehrkraft (hat Vorrang): ${wunsch.trim()}` : ''
-  ]
-    .filter(Boolean)
-    .join('\n\n')
+  let setup: EscapeSetup = { ...STANDARD_ESCAPE, ...ws.meta.escape }
+  let formen = escapeReihenfolge(setup.formen, ws.meta)
+  const auftrag = (): string =>
+    [
+      `Thema: „${ws.meta.topic}".`,
+      ws.meta.learningGoals.trim() ? `Lernziele: ${ws.meta.learningGoals.trim()}` : '',
+      ws.meta.priorKnowledge.trim() ? `Vorwissen der Lerngruppe: ${ws.meta.priorKnowledge.trim()}` : '',
+      escapeRegeln(ws.meta, setup, formen, ws.sources),
+      wunsch.trim() ? `Änderungswunsch der Lehrkraft (hat Vorrang): ${wunsch.trim()}` : ''
+    ]
+      .filter(Boolean)
+      .join('\n\n')
   melde?.('Die KI entwirft Geschichte und Rätsel …')
-  let d = await ai<Antwort>({ system: systemPrompt(ws.meta, profile), user: auftrag, schemaName: 'escape_room', schema: escapeSchema(ws.meta) })
+  let d = await ai<Antwort>({ system: systemPrompt(ws.meta, profile), user: auftrag(), schemaName: 'escape_room', schema: escapeSchema(ws.meta) })
   const seed = Math.floor(Math.random() * 2 ** 31)
-  let gebaut = escapeBloecke(ws.meta, setup, d, seed)
-  if (gebaut.probleme.length) {
-    melde?.('Die App hat nachgerechnet – die KI bessert einzelne Rätsel nach …')
-    const zweite = await ai<Antwort>({
+  const bauen = (x: Antwort): ReturnType<typeof escapeBloecke> => escapeBloecke(ws.meta, setup, x, seed, ws.sources)
+  let gebaut = bauen(d)
+  /** Nachbessern: die KI liefert die ganze Antwort neu, nur die genannten Stellen berichtigt */
+  const nachbessern = async (befunde: string[], warum: string): Promise<Antwort | null> =>
+    ai<Antwort>({
       system: systemPrompt(ws.meta, profile),
       user: [
-        auftrag,
+        auftrag(),
         `Deine bisherige Antwort:\n${JSON.stringify(d)}`,
-        `Die App hat alles nachgerechnet und diese Probleme gefunden:\n- ${gebaut.probleme.join('\n- ')}`,
-        'Liefere die VOLLSTÄNDIGE Antwort noch einmal, mit diesen Stellen berichtigt. Was schon stimmt, bleibt unverändert.'
+        `${warum}\n- ${befunde.join('\n- ')}`,
+        'Liefere die VOLLSTÄNDIGE Antwort noch einmal, mit diesen Stellen berichtigt. Rätsel ohne Befund bleiben unverändert.'
       ].join('\n\n'),
       schemaName: 'escape_room',
       schema: escapeSchema(ws.meta)
     }).catch(() => null)
+  if (gebaut.probleme.length) {
+    melde?.('Die App hat nachgerechnet – die KI bessert einzelne Rätsel nach …')
+    const zweite = await nachbessern(gebaut.probleme, 'Die App hat alles nachgerechnet und diese Probleme gefunden:')
     if (zweite) {
-      const neu = escapeBloecke(ws.meta, setup, zweite, seed)
+      const neu = bauen(zweite)
       // Nur übernehmen, wenn es wirklich besser ist
       if (neu.probleme.length < gebaut.probleme.length) {
         d = zweite
@@ -54,12 +61,65 @@ export async function escapeBlattErzeugen(ws: Worksheet, profile: LearnerProfile
       }
     }
   }
+  /*
+   * Schüler-Probelauf (21.12.2026, abgestimmt): eine zweite KI löst den Raum nur mit dem Schülermaterial; das Programm prüft
+   * ihre Rückmeldung gegen die Stufe. Bis zu zwei Nachbesserungsrunden für die betroffenen Rätsel; übernommen wird nur, was
+   * besser ist (weniger Befunde, nicht mehr Programmprobleme).
+   */
+  const stufe = stufeVon(setup.stufe)
+  const erarbeitung = istErarbeitung(ws.meta)
+  const probe = async (g: typeof gebaut): Promise<ProbeErgebnis | null> => {
+    const sicht = escapeSchuelerSicht(g.bloecke).filter((r) => r.code)
+    if (!sicht.length) return null
+    const bezug = bezugRaetsel(g.bloecke)
+    const antwort = await ai<ProbeAntwort>(probeAnfrage(ws.meta, sicht, ws.sources, bezug)).catch(() => null)
+    return antwort ? escapeProbeBefunde(antwort, sicht, stufe, erarbeitung, bezug) : null
+  }
+  melde?.('Eine Testgruppe (KI) löst den Raum probeweise …')
+  let ergebnis = await probe(gebaut)
+  for (let runde = 1; runde <= 2 && ergebnis && (!ergebnis.ok || gebaut.probleme.length); runde++) {
+    const liste = [...gebaut.probleme, ...[...ergebnis.befunde.entries()].flatMap(([nr, l]) => l.map((b) => `Rätsel ${nr}: ${b}`))]
+    melde?.(`Der Probelauf zeigt ${liste.length} Befund${liste.length === 1 ? '' : 'e'} – die KI bessert nach (Runde ${runde} von 2) …`)
+    const neuD = await nachbessern(
+      liste,
+      `Eine Testgruppe der Klasse ${
+        ws.meta.grade
+      } hat den Raum probeweise gelöst; die App hat ihre Rückmeldung gegen die Stufe ${stufe} geprüft. Diese Rätsel erreichen die Stufe noch nicht – berichtige GENAU diese Punkte (anspruchsvoller, eindeutig, nicht ratbar${
+        erarbeitung ? ', nur mit Wissen aus Material und Buchseiten' : ''
+      }):`
+    )
+    if (!neuD) break
+    const neuG = bauen(neuD)
+    if (neuG.probleme.length > gebaut.probleme.length) continue
+    melde?.('Die Testgruppe prüft die nachgebesserte Fassung …')
+    const neuE = await probe(neuG)
+    const zahl = (e: ProbeErgebnis | null): number => (e ? [...e.befunde.values()].reduce((n, l) => n + l.length, 0) : Infinity)
+    if (neuE && zahl(neuE) + neuG.probleme.length < zahl(ergebnis) + gebaut.probleme.length) {
+      d = neuD
+      gebaut = neuG
+      ergebnis = neuE
+    }
+  }
+  // Abgestimmt: Ein Rätsel ohne gültigen Code wird nie ausgeliefert – es fällt weg, die Kette schließt sich ohne es
+  const ohneCode = escapeSchuelerSicht(gebaut.bloecke).filter((r) => !r.code)
+  const fehlend = formen
+    .map((_, i) => i + 1)
+    .filter((nr) => !gebaut.bloecke.some((b) => b.type === 'escape' && b.rolle === 'raetsel' && b.kettenNr === nr && b.code))
+  const entfernt: string[] = []
+  if ((ohneCode.length || fehlend.length) && formen.length - fehlend.length >= 2) {
+    const bleibt = formen.map((f, i) => ({ f, r: (d.raetsel ?? [])[i], nr: i + 1 })).filter((x) => !fehlend.includes(x.nr) && x.r)
+    entfernt.push(...fehlend.map((nr) => `Rätsel ${nr} (${formen[nr - 1]})`))
+    setup = { ...setup, formen: bleibt.map((x) => x.f) }
+    formen = escapeReihenfolge(setup.formen, ws.meta)
+    d = { ...d, raetsel: bleibt.map((x) => x.r!) }
+    gebaut = bauen(d)
+  }
   // Geschichte (18.12.2026, abgestimmt): Jahreszahlen prüft eine zweite KI-Anfrage; Abweichungen in den Prüfbericht
   if (escapeFachVon(ws.meta.subjectId) === 'geschichte') {
     melde?.('Eine zweite KI-Anfrage prüft die Jahreszahlen …')
-    const probe = await jahreszahlenPruefen(d, ws, profile, ai).catch(() => null)
+    const jahre = await jahreszahlenPruefen(d, ws, profile, ai).catch(() => null)
     const ein = gebaut.bloecke.find((b): b is EscapeBlock => b.type === 'escape' && b.rolle === 'einstieg')
-    if (probe && ein?.bericht) ein.bericht = { ...ein.bericht, pruefungen: [...ein.bericht.pruefungen, probe] }
+    if (jahre && ein?.bericht) ein.bericht = { ...ein.bericht, pruefungen: [...ein.bericht.pruefungen, jahre] }
   }
   // Szenenbild zur Geschichte (abgestimmt 17.12.2026: automatisch, abschaltbar): freigestellt, damit der Text es umfließt.
   // Nur Bild-KI für die Szene – nie für mathematische Darstellungen (die zeichnet die App selbst).
@@ -67,22 +127,74 @@ export async function escapeBlattErzeugen(ws: Worksheet, profile: LearnerProfile
   if (einstieg) {
     einstieg.roh = d
     einstieg.seed = seed
+    if (einstieg.bericht) einstieg.bericht = { ...einstieg.bericht, pruefungen: probeZeilen(einstieg.bericht.pruefungen, ergebnis, stufe, entfernt) }
   }
+  // Offene Befunde des Probelaufs als Warnung am Rätsel (die Lehrkraft sieht sie im Editor)
+  if (ergebnis)
+    for (const b of gebaut.bloecke)
+      if (b.type === 'escape' && b.rolle === 'raetsel' && ergebnis.befunde.get(b.kettenNr ?? 0)?.length)
+        b.warnings = [...(b.warnings ?? []), ...ergebnis.befunde.get(b.kettenNr ?? 0)!.map((x) => `[Probelauf] ${x}`)]
   if (einstieg && setup.bild !== false && einstieg.text && (await imageGenerationAvailable())) {
     melde?.('Die Bild-KI zeichnet die Szene zur Geschichte …')
     const bild = await escapeSzene(einstieg.title, einstieg.text).catch(() => null)
     if (bild) einstieg.bild = bild
   }
-  const rest = gebaut.probleme.length ? ` Offen nach dem Nachrechnen: ${gebaut.probleme.join(' ')}` : ''
+  const rest = [
+    gebaut.probleme.length ? `Offen nach dem Nachrechnen: ${gebaut.probleme.join(' ')}` : '',
+    ergebnis && !ergebnis.ok ? 'Der Schüler-Probelauf hat noch Befunde (siehe Prüfbericht).' : '',
+    entfernt.length ? `Ohne gültigen Code entfernt: ${entfernt.join(', ')}.` : ''
+  ]
+    .filter(Boolean)
+    .join(' ')
   return {
     ...ws,
     meta: {
       ...ws.meta,
+      escape: setup,
       title: ws.meta.title || gebaut.titel || `Escape Room: ${ws.meta.topic}`,
-      teacherNote: `${(d.teacherNote ?? '').trim()}${rest}`.trim() || ws.meta.teacherNote
+      teacherNote: `${(d.teacherNote ?? '').trim()}${rest ? ` ${rest}` : ''}`.trim() || ws.meta.teacherNote
     },
     sheets: [{ id: newId(), label: 'Escape Room', blocks: gebaut.bloecke }]
   }
+}
+
+/** Rätsel, die laut Bericht einen Wert aus einem früheren brauchen (für die Frage „bezugNoetig" im Probelauf) */
+function bezugRaetsel(bloecke: WsBlock[]): number[] {
+  return bloecke
+    .filter((b): b is EscapeBlock => b.type === 'escape' && b.rolle === 'raetsel' && Boolean(b.bezuege?.length))
+    .map((b) => b.kettenNr ?? 0)
+    .filter(Boolean)
+}
+
+/** Prüfbericht: Probelauf statt „bitte beim Durchsehen prüfen"; entfernte Rätsel als harte Zeile */
+export function probeZeilen(
+  pruefungen: EscapeBericht['pruefungen'],
+  ergebnis: ProbeErgebnis | null,
+  stufe: EscapeStufe,
+  entfernt: string[] = []
+): EscapeBericht['pruefungen'] {
+  const ohneStufe = ergebnis ? pruefungen.filter((p) => !(p.art === 'heuristisch' && /^Stufe \d/.test(p.name))) : pruefungen
+  return [
+    ...ohneStufe,
+    ergebnis
+      ? { name: `Schüler-Probelauf · Stufe ${stufe}`, ok: ergebnis.ok, art: 'probe' as const, text: ergebnis.text }
+      : {
+          name: 'Schüler-Probelauf',
+          ok: false,
+          art: 'probe' as const,
+          text: 'Der Probelauf war nicht möglich (keine Antwort der KI). Bitte die Rätsel selbst auf Stufe und Eindeutigkeit prüfen.'
+        },
+    ...(entfernt.length
+      ? [
+          {
+            name: 'Rätsel ohne gültigen Code',
+            ok: false,
+            art: 'hart' as const,
+            text: `Entfernt, weil auch nach dem Nachbessern kein gültiger Code entstand: ${entfernt.join(', ')}.`
+          }
+        ]
+      : [])
+  ]
 }
 
 const JAHRE_SCHEMA = obj({
@@ -172,7 +284,7 @@ export async function escapeRaetselNeu(
   const form = formen[nr - 1]
   const auftrag = [
     `Thema: „${ws.meta.topic}".`,
-    escapeRegeln(ws.meta, setup, formen),
+    escapeRegeln(ws.meta, setup, formen, ws.sources),
     `Deine bisherige Antwort:\n${JSON.stringify(roh)}`,
     `Erzeuge NUR Rätsel ${nr} (Form ${form}) NEU – mit anderen Aufgaben, anderen Zahlen und anderem Sachkontext, passend zu Geschichte und Stufe. Beachte die Bezüge: Spätere Rätsel, die einen Wert aus Rätsel ${nr} brauchen, müssen weiter funktionieren (gleiche Größe mit demselben Wert behalten oder den Bezug im späteren Rätsel nicht verletzen).`,
     wunsch.trim() ? `Wunsch der Lehrkraft für dieses Rätsel (hat Vorrang): ${wunsch.trim()}` : '',
@@ -186,7 +298,7 @@ export async function escapeRaetselNeu(
     const ersatz = neu.raetsel?.[nr - 1]?.form === form ? neu.raetsel[nr - 1] : neu.raetsel?.find((r) => r.form === form)
     if (!ersatz) throw new Error(`Die KI hat kein Rätsel der Form „${form}" geliefert.`)
     const d: Antwort = { ...roh, raetsel: roh.raetsel!.map((r, i) => (i === nr - 1 ? ersatz : r)) }
-    return { d, g: escapeBloecke(ws.meta, setup, d, seed) }
+    return { d, g: escapeBloecke(ws.meta, setup, d, seed, ws.sources) }
   }
   let { d, g } = await versuch()
   const hier = (p: string[]): string[] => p.filter((x) => x.includes(`Rätsel ${nr}`) || /Bezug|Wiederhol|dieselbe|Stufe/.test(x))

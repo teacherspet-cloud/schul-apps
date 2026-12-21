@@ -24,14 +24,14 @@ import { shuffle, type Rng } from '../../vokabeltest/model/random'
 import { emptyAnswer } from '../model/factory'
 import type { EscapeFenster, EscapeMaterial } from '../model/types'
 import type { EscapeRaetselAntwort } from './escape'
-import { aufgabe, s, termWert, zahlenFehlen, zeige, type Gebaut } from './escapeBasis'
+import { aufgabe, s, sichtbareZahlen, termWert, zahlenFehlen, zeige, zifferncode, type Gebaut } from './escapeBasis'
 import { deZahl, ganz, rechne } from './escapeRechnen'
 
 // ---------- KI-Auftrag ----------
 
 const REGELN_EXP = {
   domino:
-    'FORM domino: Ein Lösungswort (loesungswort, ein THEMENFERNES Alltagswort mit 5–7 Buchstaben, nur A–Z, Ä, Ö, Ü – kein Fachbegriff, nichts aus der Geschichte, damit man es nicht erraten kann) und GENAU so viele kurze Aufgaben (karten) wie das Wort Buchstaben hat. Jede Aufgabe: was auf der Karte steht (text, kurz – sie passt auf eine halbe Dominokarte, z. B. „50 · 3^2" oder „Start 50, ×3 je Stunde: nach 2 h") und die Rechnung, die ihr Ergebnis ergibt (rechnung, z. B. „50 · 3^2"). WICHTIG: Der Text enthält ALLE Zahlen, die man zum Rechnen braucht (Startwert, Faktor oder Prozentsatz, Zeit) – die Rechnung selbst sehen die Lernenden NICHT. Falsch: „Berechne den Bestand nach 2 Schritten." Richtig: „200 Zellen, +50 % je Stunde: Bestand nach 2 h" oder „50 · 3²". Alle Ergebnisse sind GANZE Zahlen und verschieden. Die App baut daraus die Dominokette (START → Aufgabe → Ergebnis der Aufgabe auf der nächsten Karte → … → ZIEL) und setzt die Buchstaben.',
+    'FORM domino: 5–7 kurze Aufgaben (karten); loesungswort bleibt leer – die App vergibt je Karte eine Ziffer. Jede Aufgabe: was auf der Karte steht (text, kurz – sie passt auf eine halbe Dominokarte, z. B. „50 · 3^2" oder „Start 50, ×3 je Stunde: nach 2 h") und die Rechnung, die ihr Ergebnis ergibt (rechnung, z. B. „50 · 3^2"). WICHTIG: Der Text enthält ALLE Zahlen, die man zum Rechnen braucht (Startwert, Faktor oder Prozentsatz, Zeit) – die Rechnung selbst sehen die Lernenden NICHT. Falsch: „Berechne den Bestand nach 2 Schritten." Richtig: „200 Zellen, +50 % je Stunde: Bestand nach 2 h" oder „50 · 3²". Alle Ergebnisse sind GANZE Zahlen und verschieden. Die App baut daraus die Dominokette (START → Aufgabe → Ergebnis der Aufgabe auf der nächsten Karte → … → ZIEL) und setzt die Ziffern.',
   trio: 'FORM trio (Graph – Term – Situation): GENAU DREI Trios (trios). Jedes Trio: ein Funktionsterm in x (term, Schulschreibweise, z. B. „100 · 1,5^x") und eine kurze Sachsituation (situation, 1–2 Sätze), die genau zu diesem Term passt, ihn aber nicht wörtlich nennt. Dazu GENAU EIN Ablenker-Term (ablenker, ein Term, zu dem es keine Situation gibt – z. B. ein naheliegender Verwechsler). Beschriftung der Achsen (achsen.x z. B. „Zeit in Stunden", achsen.y z. B. „Bestand"). WICHTIG: Alle vier Terme sind für x von 0 bis 6 positiv und liegen in DERSELBEN Größenordnung (z. B. alle zwischen 0 und 1000), damit man ihre Graphen im selben Koordinatensystem unterscheiden kann; sie unterscheiden sich deutlich im Startwert ODER im Faktor (Wachstum/Abnahme). Höchstens ZWEI der vier Terme nehmen ab, und abnehmende Terme unterscheiden sich im Startwert um mindestens ein Drittel (abnehmende Graphen laufen sonst dicht nebeneinander am Boden). Die App zeichnet die Graphen selbst aus den Termen.',
   ausmal:
     'FORM ausmal (Ausmalbild): 6–8 kurze Rechenaufgaben (kurzaufgaben). Jede: Aufgabentext (text, kurz, mit allen Zahlen); WICHTIG: Der Text enthält ALLE Zahlen, die man zum Rechnen braucht (Startwert, Faktor oder Prozentsatz, Zeit) – die Rechnung selbst sehen die Lernenden NICHT. Falsch: „Berechne den Bestand nach 2 Schritten." Richtig: „200 Zellen, +50 % je Stunde: Bestand nach 2 h" oder „50 · 3²". Dazu die Rechnung (rechnung, z. B. „200 · 1,5^2") und eine TYPISCHE FEHLRECHNUNG zu dieser Aufgabe (fehlrechnung, z. B. „200 · 0,5^2" oder „200 · 1,5 · 2" – ein Denkfehler, der ein anderes Ergebnis ergibt). Alle richtigen Ergebnisse sind GANZE Zahlen, verschieden und höchstens fünfstellig; die Fehlergebnisse unterscheiden sich von allen richtigen Ergebnissen. Die App versteckt damit den Code in einem Zahlenbild.',
@@ -47,7 +47,7 @@ const REGELN_EXP = {
  */
 const REGELN_ALLG = {
   domino:
-    'FORM domino: Ein Lösungswort (loesungswort, ein THEMENFERNES Alltagswort mit 5–7 Buchstaben, nur A–Z, Ä, Ö, Ü – kein Fachbegriff, nichts aus der Geschichte, damit man es nicht erraten kann) und GENAU so viele kurze Aufgaben (karten) wie das Wort Buchstaben hat. Jede Aufgabe übt das THEMA: was auf der Karte steht (text, kurz – sie passt auf eine halbe Dominokarte) und die Rechnung, die ihr Ergebnis ergibt (rechnung). WICHTIG: Der Text enthält ALLE Zahlen, die man braucht – die Rechnung selbst sehen die Lernenden NICHT, und der Text schreibt sie auch nicht hin. Alle Ergebnisse sind GANZE Zahlen und verschieden. Die App baut daraus die Dominokette (START → Aufgabe → Ergebnis der Aufgabe auf der nächsten Karte → … → ZIEL) und setzt die Buchstaben.',
+    'FORM domino: 5–7 kurze Aufgaben (karten); loesungswort bleibt leer – die App vergibt je Karte eine Ziffer. Jede Aufgabe übt das THEMA: was auf der Karte steht (text, kurz – sie passt auf eine halbe Dominokarte) und die Rechnung, die ihr Ergebnis ergibt (rechnung). WICHTIG: Der Text enthält ALLE Zahlen, die man braucht – die Rechnung selbst sehen die Lernenden NICHT, und der Text schreibt sie auch nicht hin. Alle Ergebnisse sind GANZE Zahlen und verschieden. Die App baut daraus die Dominokette (START → Aufgabe → Ergebnis der Aufgabe auf der nächsten Karte → … → ZIEL) und setzt die Ziffern.',
   trio: 'FORM trio (Graph – Term – Situation): GENAU DREI Trios (trios). Jedes Trio: ein Funktionsterm in x, wie ihn die Klasse zum Thema kennt (term, Schulschreibweise), und eine kurze Sachsituation (situation, 1–2 Sätze), die genau zu diesem Term passt, ihn aber nicht wörtlich nennt. Dazu GENAU EIN Ablenker-Term (ablenker, ein naheliegender Verwechsler ohne Situation). Beschriftung der Achsen (achsen.x, achsen.y). WICHTIG: Alle vier Terme sind für x von 0 bis 6 positiv und liegen in DERSELBEN Größenordnung, damit man ihre Graphen im selben Koordinatensystem unterscheiden kann; sie unterscheiden sich deutlich im Wert bei x = 0 ODER in der Änderung. Die App zeichnet die Graphen selbst aus den Termen.',
   ausmal:
     'FORM ausmal (Ausmalbild): 6–8 kurze Aufgaben zum THEMA (kurzaufgaben). Jede: Aufgabentext (text, kurz, mit allen Zahlen; die Rechnung selbst steht NICHT im Text), dazu die Rechnung (rechnung) und eine TYPISCHE FEHLRECHNUNG zu dieser Aufgabe (fehlrechnung – ein Denkfehler des Themas, der ein anderes Ergebnis ergibt). Alle richtigen Ergebnisse sind GANZE Zahlen, verschieden und höchstens fünfstellig; die Fehlergebnisse unterscheiden sich von allen richtigen Ergebnissen. Die App versteckt damit den Code in einem Zahlenbild.',
@@ -97,7 +97,6 @@ export interface GezeichnetAntwort {
 
 // ---------- Hilfen ----------
 
-const BUCHSTABE = /^[A-ZÄÖÜ]$/
 const ROEMISCH = ['I', 'II', 'III', 'IV', 'V', 'VI']
 /** Ganze Ergebnisse runden (250 · 1,2^3 ergibt im Rechner 431,99999…) */
 const glatt = (w: number | null): number | null => (w !== null && ganz(w) ? Math.round(w) : w)
@@ -167,16 +166,15 @@ const aufgabenListe = (liste: { text: string; wert: number }[], start = 1): stri
 export function baueDomino(r: EscapeRaetselAntwort, nr: number, rng: Rng): Gebaut {
   const probleme: string[] = []
   const marke = `Rätsel ${nr} (Domino)`
-  const wort = s(r.loesungswort).toUpperCase().replace(/ß/g, 'SS')
   const karten = (r.karten ?? []).map((k) => ({ text: s(k.text), rechnung: s(k.rechnung), wert: glatt(rechne(s(k.rechnung))) }))
-  if (wort.length < 4 || wort.length > 8 || ![...wort].every((c) => BUCHSTABE.test(c)))
-    probleme.push(`${marke}: Das Lösungswort „${wort}" ist ungeeignet (4–8 Buchstaben A–Z).`)
-  if (karten.length !== wort.length) probleme.push(`${marke}: ${karten.length} Aufgaben für ${wort.length} Buchstaben.`)
+  if (karten.length < 4 || karten.length > 8) probleme.push(`${marke}: 4 bis 8 Aufgaben nötig (geliefert: ${karten.length}).`)
   const unklar = karten.filter((k) => k.wert === null || !ganz(k.wert))
   if (unklar.length) probleme.push(`${marke}: Rechnungen ohne glattes Ergebnis: ${unklar.map((k) => `„${k.rechnung}"`).join(', ')}.`)
   if (new Set(karten.map((k) => k.wert)).size < karten.length)
     probleme.push(`${marke}: Zwei Aufgaben haben dasselbe Ergebnis – die Kette wäre nicht eindeutig.`)
   if (probleme.length) return leer(probleme)
+  // Zahlencode statt Lösungswort (21.12.2026): jede Aufgabenkarte trägt eine Ziffer
+  const wort = zifferncode(karten.length, rng)
   // Kette: Karte i trägt links das Ergebnis der Aufgabe davor (Karte 0: START), rechts Aufgabe i (letzte Karte: ZIEL)
   const kette = [
     ...karten.map((k, i) => ({ links: i === 0 ? 'START' : deZahl(karten[i - 1].wert!), rechts: k.text, buchstabe: wort[i] })),
@@ -191,12 +189,12 @@ export function baueDomino(r: EscapeRaetselAntwort, nr: number, rng: Rng): Gebau
   return {
     bloecke: [],
     material,
-    code: wort,
+    code: wort.join(''),
     herleitung: `START → ${karten.map((k, i) => `${wort[i]} (${k.rechnung} = ${deZahl(k.wert!)})`).join(' → ')} → ZIEL`,
     schritte: [
       'Schneidet die Dominokarten aus. Beginnt mit der Karte START und rechnet die Aufgabe auf ihrer rechten Hälfte.',
       'Legt die Karte an, auf deren linker Hälfte euer Ergebnis steht, und rechnet ihre Aufgabe. So geht es weiter bis ZIEL.',
-      'Lest die Buchstaben in der Reihenfolge der gelegten Karten: Sie ergeben das Lösungswort – das ist euer Code.'
+      'Lest die Ziffern in der Reihenfolge der gelegten Karten: Sie ergeben euren Code.'
     ],
     probleme
   }
@@ -509,7 +507,7 @@ export function bauePunkte(r: EscapeRaetselAntwort & GezeichnetAntwort, nr: numb
 
 // ---------- Verteiltes Wissen ----------
 
-export function baueVerteilt(r: EscapeRaetselAntwort & GezeichnetAntwort, nr: number, einzel = false): Gebaut {
+export function baueVerteilt(r: EscapeRaetselAntwort & GezeichnetAntwort, nr: number, einzel = false, zusaetzlich: number[] = []): Gebaut {
   const probleme: string[] = []
   const marke = `Rätsel ${nr} (Verteiltes Wissen)`
   const karten = (r.infokarten ?? []).map(s).filter(Boolean)
@@ -523,7 +521,9 @@ export function baueVerteilt(r: EscapeRaetselAntwort & GezeichnetAntwort, nr: nu
   // Jede Zahl der Rechnung muss auf einer Karte stehen (sonst fehlt den Gruppen eine Angabe). Ein Faktor darf als
   // Prozentsatz dastehen: 1,2 ← „um 20 % mehr", 0,85 ← „um 15 % weniger".
   const zahlWert = (t: string): number => Number(t.replace(/\.(?=\d{3}\b)/g, '').replace(',', '.'))
-  const aufKarten = (karten.join(' ').match(/\d+(?:\.\d{3})*(?:,\d+)?/g) ?? []).map(zahlWert)
+  // Zahlwörter zählen mit (GE-Raum 20.12.2026: „Vier Jahre nach …“ galt als fehlende 4 – das Rätsel fiel aus)
+  // Ein Wert aus einem früheren Rätsel (Bezug, 21.12.2026) steht absichtlich auf keiner Karte
+  const aufKarten = [...sichtbareZahlen(karten), ...zusaetzlich]
   const nahe = (a: number, b: number): boolean => Math.abs(a - b) < 1e-9
   const zahlen = [...new Set(rechnung.match(/\d+(?:,\d+)?/g) ?? [])].filter((z) => !['0', '1', '2', '10', '100'].includes(z))
   const fehlend = zahlen.filter((z) => {

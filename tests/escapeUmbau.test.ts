@@ -308,7 +308,9 @@ describe('Neue Formen', () => {
     expect(g.probleme).toEqual([])
     const m = g.material as Extract<NonNullable<typeof g.material>, { art: 'lochschablone' }>
     expect(m.zahlen).toHaveLength(m.groesse ** 2)
-    expect(m.buchstaben.filter((_, i) => m.loch[i]).join('')).toBe('GARTEN')
+    // Unter den Löchern liegen die Ziffern des Codes (21.12.2026), sonst Zufallsziffern
+    expect(m.buchstaben.filter((_, i) => m.loch[i]).join('')).toBe(g.code)
+    expect(m.buchstaben.every((b) => /^\d$/.test(b))).toBe(true)
     expect(
       m.zahlen
         .filter((_, i) => m.loch[i])
@@ -419,7 +421,7 @@ describe('Druck und Word: neue Formen, Bericht, Szenenbild, Suchmodus', () => {
     const loesung = buildWorksheetHtml(ws, new Map(), { sheetIds: [ws.sheets[0].id], includeKey: false, keyOnly: true }, null, '')
     expect(blatt).toContain('data-escape-station')
     expect(blatt).toContain('Sackgasse')
-    expect(blatt).toContain('Buchstabenfeld')
+    expect(blatt).toContain('Codefeld')
     expect(blatt).toContain('data-escape-szene')
     // Suchmodus: Schülerblatt ohne Rätselnummern, START statt STARTRÄTSEL
     expect(blatt).not.toMatch(/class="ws-escape-nr"/)
@@ -585,9 +587,11 @@ describe('Ablenkerseiten im Suchmodus (18.12.2026)', () => {
     const r = await escapeRaetselNeu(ws, 's1', kopf.id, {} as never, ai)
     const { glieder, ablenker } = escapeKette(r.bloecke)
     const neuCode = glieder.find((x) => x.form === 'sortieren')!.code
-    expect(neuCode).toBe('GURKEN')
-    expect(ablenker.some((a) => a.statt === kopf.code)).toBe(false)
-    expect(ablenker.find((a) => a.statt === 'GURKEN')?.code).toBe('NEKRUG')
+    // Zahlencode (21.12.2026): gleiche Saat und Kartenzahl → derselbe Code; der Ablenker passt zum Code der neuen Seite
+    expect(neuCode).toMatch(/^[1-9]\d{5}$/)
+    const zuNeu = ablenker.find((a) => a.statt === neuCode)
+    expect(zuNeu?.code).toBeTruthy()
+    expect(zuNeu?.code).not.toBe(neuCode)
     // Ablenker vor der neuen Seite tragen deren neuen Titel
     const zuSort = ablenker.find((a) => a.statt === glieder[glieder.findIndex((x) => x.form === 'sortieren') - 1].code)
     expect(zuSort?.titel).toBe('Neu sortiert')

@@ -1152,7 +1152,8 @@ export interface EscapeBericht {
   /** Anteil reiner Funktionswert-Aufgaben an allen Rechenaufgaben (0–1) */
   anteilWert: number
   abhaengigkeiten: { von: number; nach: number; wert: string }[]
-  pruefungen: { name: string; ok: boolean; art: 'hart' | 'heuristisch'; text: string }[]
+  /** art „probe": Schüler-Probelauf durch eine zweite KI, vom Programm gegen die Stufenregeln ausgewertet (21.12.2026) */
+  pruefungen: { name: string; ok: boolean; art: 'hart' | 'heuristisch' | 'probe'; text: string }[]
 }
 
 /** Ein Wert im Koordinatenfenster eines Graphen (Graph-Term-Situation) */

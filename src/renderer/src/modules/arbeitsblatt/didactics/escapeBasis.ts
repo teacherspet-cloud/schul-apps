@@ -256,3 +256,34 @@ export const ihrReste = (text: string): string[] =>
     const k = w.toLowerCase()
     return k in DU_VERBEN || ['ihr', 'euer', 'eure', 'euren', 'eurem', 'eurer', 'eures', 'euch'].includes(k)
   })
+
+/**
+ * Zahlencode statt Lösungswort (Praxisrückmeldung 21.12.2026, abgestimmt: „Das sollte alles ein Zahlencode bleiben" –
+ * Wörter wie KISSEN oder JACKE ließen sich nach zwei, drei Buchstaben erraten). Die App vergibt je Karte bzw. Ereignis
+ * eine Ziffer: erste Ziffer nicht 0, keine zwei gleichen Ziffern hintereinander, keine durchgehend auf- oder absteigende
+ * Folge (1234 …) und nicht überall dieselbe – so verrät die Form des Codes nichts.
+ */
+export function zifferncode(n: number, rng: () => number): string[] {
+  const ziffer = (): string => String(Math.floor(rng() * 10))
+  for (let versuch = 0; versuch < 200; versuch++) {
+    const z: string[] = []
+    while (z.length < n) {
+      const c = ziffer()
+      if ((z.length === 0 && c === '0') || c === z[z.length - 1]) continue
+      z.push(c)
+    }
+    const d = z.slice(1).map((c, i) => Number(c) - Number(z[i]))
+    const folge = n >= 3 && (d.every((x) => x === 1) || d.every((x) => x === -1))
+    if (!folge && new Set(z).size >= Math.min(3, n)) return z
+  }
+  return Array.from({ length: n }, (_, i) => String((i * 7 + 3) % 10))
+}
+
+/**
+ * Zeilentext ohne eigene Nummer (Praxisrückmeldung 21.12.2026, „Zeile 1 und 1"): Die KI schrieb „1. N(x) = 80 · 2ˣ",
+ * die App setzt „Zeile 1:" davor. Eine führende Nummer („1.", „1)", „Zeile 1:", „Line 1:") fällt weg.
+ */
+export const ohneZeilenNummer = (t: string): string =>
+  s(t)
+    .replace(/^\s*(?:\*\*)?(?:(?:zeile|line|schritt|step)\s*)?\d{1,2}\s*[.):](?:\*\*)?\s+(?=\S)/i, '')
+    .trim()

@@ -53,7 +53,7 @@ const paare = <T,>(liste: T[], n = 2): T[][] => Array.from({ length: Math.ceil(l
 function materialEinheiten(m: EscapeMaterial, key: boolean): React.JSX.Element[] {
   if (m.art === 'domino')
     return paare(m.karten.map((k, i) => ({ k, platz: m.kette.indexOf(i) }))).map((reihe, r) => (
-      <div key={`d${r}`} className="ws-escape-reihe" data-unit>
+      <div key={`d${r}`} className="ws-escape-reihe" data-paar data-unit>
         {reihe.map(({ k, platz }, i) => (
           <div key={i} className="ws-escape-domino" data-escape-domino>
             <div className="ws-escape-domino-halb ws-escape-domino-links">
@@ -85,7 +85,7 @@ function materialEinheiten(m: EscapeMaterial, key: boolean): React.JSX.Element[]
         ))}
       </div>,
       ...paare(m.graphen).map((reihe, r) => (
-        <div key={`g${r}`} className="ws-escape-reihe" data-unit>
+        <div key={`g${r}`} className="ws-escape-reihe" data-paar data-unit>
           {reihe.map((g) => (
             <div key={g.ziffer} className="ws-escape-graph">
               <Bild z={graphZeichnung(g.term, m.fenster, g.ziffer, achsen)} alt={`Graph ${g.ziffer}`} />
@@ -95,7 +95,7 @@ function materialEinheiten(m: EscapeMaterial, key: boolean): React.JSX.Element[]
         </div>
       )),
       ...paare(m.situationen).map((reihe, r) => (
-        <div key={`s${r}`} className="ws-escape-reihe" data-unit>
+        <div key={`s${r}`} className="ws-escape-reihe" data-paar data-unit>
           {reihe.map((x) => (
             <div key={x.marke} className="ws-escape-karte">
               <span className="ws-escape-karte-marke">{x.marke}</span>
@@ -174,7 +174,7 @@ function materialEinheiten(m: EscapeMaterial, key: boolean): React.JSX.Element[]
         : [])
     ].sort((a, b) => a.feld.localeCompare(b.feld))
     return paare(felder).map((reihe, r) => (
-      <div key={`l${r}`} className="ws-escape-reihe" data-unit>
+      <div key={`l${r}`} className="ws-escape-reihe" data-paar data-unit>
         {reihe.map((f) => (
           <div key={f.feld} className="ws-escape-labyrinth-feld">
             {f.el}
@@ -203,13 +203,13 @@ function materialEinheiten(m: EscapeMaterial, key: boolean): React.JSX.Element[]
           <Bild z={schablonenZeichnung(m, 'zahlen', key)} alt="Zahlenfeld" />
         </div>
         <div>
-          <div className="ws-escape-karte-marke">Buchstabenfeld</div>
-          <Bild z={schablonenZeichnung(m, 'buchstaben', key)} alt="Buchstabenfeld" />
+          <div className="ws-escape-karte-marke">Codefeld</div>
+          <Bild z={schablonenZeichnung(m, 'buchstaben', key)} alt="Codefeld" />
         </div>
       </div>
     ]
   return paare(m.karten).map((reihe, r) => (
-    <div key={`v${r}`} className="ws-escape-reihe" data-unit>
+    <div key={`v${r}`} className="ws-escape-reihe" data-paar data-unit>
       {reihe.map((k) => (
         <div key={k.person} className="ws-escape-info" data-escape-info data-escape-person={k.person}>
           <div className="ws-escape-info-kopf">{m.einzel ? `Infokarte ${k.person}` : `Person ${k.person} · nur vorlesen, nicht zeigen`}</div>
@@ -235,11 +235,11 @@ function BerichtTabelle({ bericht }: { bericht: NonNullable<EscapeBlock['bericht
       </thead>
       <tbody>
         {bericht.pruefungen.map((p, i) => (
-          <tr key={i}>
+          <tr key={i} className={p.ok ? undefined : 'ws-escape-bericht-offen'}>
             <td>{p.ok ? '✓' : '✗'}</td>
             <td>
               {p.name}
-              <div className="ws-escape-form">{p.art === 'hart' ? 'Programmprüfung' : 'Einschätzung'}</div>
+              <div className="ws-escape-form">{p.art === 'hart' ? 'Programmprüfung' : p.art === 'probe' ? 'Probelauf (KI) + Programm' : 'Einschätzung'}</div>
             </td>
             <td>{p.text}</td>
           </tr>

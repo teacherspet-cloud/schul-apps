@@ -237,8 +237,10 @@ describe('Runden ohne Hilfszahlen im Text (Praxislauf 2)', () => {
     expect(zahlenFehlen(['Bestimme den Nachfolger von 2896.'], '2896 + 1')).toEqual([])
     expect(zahlenFehlen(['Bestimme die größte ganze Zahl, die gerundet 5600 ergibt.'], '5600 + 49')).toEqual(['49'])
   })
-  it('Lösungswörter: Anregungen statt immer desselben Worts', () => {
+  it('keine Lösungswörter mehr (21.12.2026): die App vergibt Ziffern', () => {
     const setup: EscapeSetup = { formen: ['domino', 'sortieren', 'fehler'], geschichte: '', gruppe: '2–4', stufe: 2 }
-    expect(escapeRegeln(metaVon('Brüche addieren', 6), setup, setup.formen)).toMatch(/LÖSUNGSWÖRTER: .*nicht „KISSEN"\. Anregungen/)
+    const r = escapeRegeln(metaVon('Brüche addieren', 6), setup, setup.formen)
+    expect(r).not.toMatch(/LÖSUNGSWÖRTER|Alltagswort/)
+    expect(r).toMatch(/loesungswort bleibt leer/)
   })
 })

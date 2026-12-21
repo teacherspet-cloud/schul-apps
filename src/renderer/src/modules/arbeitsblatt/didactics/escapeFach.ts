@@ -18,8 +18,9 @@
 import { arr, enumOf, obj, str } from '../../../shared/aiSchema'
 import { shuffle, type Rng } from '../../vokabeltest/model/random'
 import { emptyAnswer } from '../model/factory'
-import type { EscapeBericht, EscapeForm, EscapeMaterial, EscapeSetup, EscapeStufe, TextBlock, WorksheetMeta } from '../model/types'
-import { aufgabe, s, type Gebaut } from './escapeBasis'
+import type { EscapeBericht, EscapeForm, EscapeMaterial, EscapeSetup, EscapeStufe, SourceMaterial, TextBlock, WorksheetMeta } from '../model/types'
+import { anspruchRegeln, escapeMaterialAuftrag, fachBezugMin, istErarbeitung } from './escapeProbe'
+import { aufgabe, ohneZeilenNummer, s, zifferncode, type Gebaut } from './escapeBasis'
 import { labyrinthGraph, labyrinthWege } from './escapeNeu'
 import { rechne } from './escapeRechnen'
 import { CHEMIE_FORM_REGELN, CHEMIE_RECHNER, CHEMIE_REGEL, CHEMIE_SCHEMA_FELDER, type ChemieRaetselAntwort } from './escapeChemie'
@@ -53,7 +54,10 @@ export const FACH_FORM_INFO: Record<EscapeFach, Partial<Record<EscapeForm, { lab
       label: 'Grammatik-Lücken',
       beschreibung: 'Sätze mit je einer Lücke, Formen im Wortkasten mit Ziffern; die Ziffern der richtigen Formen ergeben den Code.'
     },
-    zuordnung: { label: 'Domino', beschreibung: 'Wort ↔ Erklärung oder Satzanfang ↔ Satzende als Dominokette; die Buchstaben ergeben ein Lösungswort.' },
+    zuordnung: {
+      label: 'Domino',
+      beschreibung: 'Wort ↔ Erklärung oder Satzanfang ↔ Satzende als Dominokette; die Ziffern in Legereihenfolge ergeben den Code.'
+    },
     textfehler: { label: 'Fehlersuche im Text', beschreibung: 'Kurztext (Brief, Blog) mit drei Fehlern; die Zeilennummern der Fehler ergeben den Code.' },
     textlabyrinth: {
       label: 'Leseverstehen-Labyrinth',
@@ -61,7 +65,7 @@ export const FACH_FORM_INFO: Record<EscapeFach, Partial<Record<EscapeForm, { lab
     }
   },
   geschichte: {
-    zeitstrahl: { label: 'Zeitstrahl', beschreibung: 'Ereignisse chronologisch ordnen; die Buchstaben in der richtigen Reihenfolge ergeben ein Lösungswort.' },
+    zeitstrahl: { label: 'Zeitstrahl', beschreibung: 'Ereignisse chronologisch ordnen; die Ziffern in der richtigen Reihenfolge ergeben den Code.' },
     textlabyrinth: {
       label: 'Quellen-Labyrinth',
       beschreibung: 'Quelle und Aussagen „belegt/nicht belegt" als Türen; nur sauber belegte Entscheidungen führen weiter.'
@@ -85,7 +89,7 @@ export const FACH_FORM_INFO: Record<EscapeFach, Partial<Record<EscapeForm, { lab
     ghs: { label: 'Gefahrenpiktogramme', beschreibung: 'Gefahren den neun GHS-Piktogrammen zuordnen; die Nummern der Piktogramme ergeben den Code.' },
     zuordnung: {
       label: 'Domino',
-      beschreibung: 'Nachweis ↔ Beobachtung, Stoff ↔ Formel, Begriff ↔ Erklärung als Dominokette; die Buchstaben ergeben ein Lösungswort.'
+      beschreibung: 'Nachweis ↔ Beobachtung, Stoff ↔ Formel, Begriff ↔ Erklärung als Dominokette; die Ziffern in Legereihenfolge ergeben den Code.'
     },
     textfehler: {
       label: 'Fehler im Versuchsprotokoll',
@@ -98,7 +102,7 @@ export const FACH_FORM_INFO: Record<EscapeFach, Partial<Record<EscapeForm, { lab
     },
     lochschablone: {
       label: 'Lochschablone',
-      beschreibung: 'Chemie-Ergebnisse ausschneiden und aufs Buchstabenfeld legen – typische Denkfehler führen auf falsche Felder.'
+      beschreibung: 'Chemie-Ergebnisse ausschneiden und aufs Codefeld legen – typische Denkfehler führen auf falsche Felder.'
     },
     verteilt: {
       label: 'Verteiltes Wissen',
@@ -182,24 +186,13 @@ export const allesEnglisch = (meta: Pick<WorksheetMeta, 'subjectId' | 'grade'>):
 
 // ---------- KI-Auftrag ----------
 
-const WORT_DE = ['ANKER', 'BIRNE', 'FEDER', 'GABEL', 'HONIG', 'JACKE', 'KERZE', 'LAMPE', 'MELONE', 'NUDEL', 'PINSEL', 'SOCKE', 'TASSE', 'WOLKE', 'ZEBRA']
-const WORT_EN = ['APPLE', 'BRIDGE', 'CANDLE', 'GARDEN', 'HONEY', 'JACKET', 'LEMON', 'MIRROR', 'PENCIL', 'PLANET', 'ROCKET', 'SPOON', 'TIGER', 'WINDOW']
-const zufall = (liste: string[], n = 6): string[] =>
-  liste
-    .map((w) => [Math.random(), w] as const)
-    .sort((a, b) => a[0] - b[0])
-    .slice(0, n)
-    .map((x) => x[1])
-
-function formRegelnFach(fach: EscapeFach, en: boolean): Partial<Record<EscapeForm, string>> {
+function formRegelnFach(fach: EscapeFach): Partial<Record<EscapeForm, string>> {
   if (fach === 'chemie') return CHEMIE_FORM_REGELN
   const sprache = fach === 'englisch' ? 'auf Englisch' : 'auf Deutsch'
   return {
     grammatik:
       'FORM grammatik: 5–7 englische Sätze (saetze) zur Geschichte, in jedem GENAU EINE Lücke [[Form]] mit der richtigen Wortform (z. B. „Yesterday we [[went]] to the museum." oder „She [[has lived]] here since 2019."). Jeder Satz hat ein Signalwort oder einen Kontext, der GENAU EINE Form erzwingt. Jede Lösungsform nur einmal. Dazu 2–3 Ablenker (ablenker): falsche Formen DERSELBEN Verben bzw. Wörter (z. B. „goed", „have lived", „was living"), die in KEINE Lücke passen. Höchstens 10 Formen insgesamt. Nur Grammatik, die die Klasse schon kennt (Lernziele/Unit beachten). Die App vergibt die Ziffern im Kasten selbst.',
-    zuordnung: `FORM zuordnung: Ein Lösungswort (loesungswort, ${
-      en ? 'ein englisches Alltagswort' : 'ein Alltagswort'
-    } mit 5–7 Buchstaben, nur A–Z, themenfern, damit man es nicht erraten kann) und GENAU so viele Paare (paare) wie das Wort Buchstaben hat. Jedes Paar: frage (ein englisches Wort, eine Erklärung, ein Satzanfang oder eine Frage) und antwort (das passende Gegenstück: Wort zur Erklärung, Satzende, Antwort). Jede antwort passt zu GENAU EINER frage, alle antworten sind verschieden, und keine frage enthält ihre eigene antwort. Die App baut daraus die Dominokette.`,
+    zuordnung: `FORM zuordnung: 5–7 Paare (paare); loesungswort bleibt leer – die App vergibt je Karte eine Ziffer. Jedes Paar: frage (ein englisches Wort, eine Erklärung, ein Satzanfang oder eine Frage) und antwort (das passende Gegenstück: Wort zur Erklärung, Satzende, Antwort). Jede antwort passt zu GENAU EINER frage, alle antworten sind verschieden, und keine frage enthält ihre eigene antwort. Die App baut daraus die Dominokette.`,
     textfehler:
       fach === 'englisch'
         ? 'FORM textfehler: Ein kurzer englischer Text (Brief, E-Mail, Blogeintrag) zur Geschichte in 6–9 Zeilen (textzeilen, je Zeile ein Satz oder Satzteil). GENAU DREI Zeilen enthalten je GENAU EINEN Fehler aus Grammatik oder Wortschatz, den die Klasse kennt (fehlerliste: zeile = Nummer ab 1, falsch = der fehlerhafte Ausdruck WÖRTLICH wie in der Zeile, richtig = die Berichtigung, erklaerung = kurz auf Deutsch für die Lehrkraft). Die drei Fehlerzeilen sind verschieden; alle anderen Zeilen sind fehlerfrei.'
@@ -208,29 +201,40 @@ function formRegelnFach(fach: EscapeFach, en: boolean): Partial<Record<EscapeFor
       fach === 'englisch'
         ? 'FORM textlabyrinth: Ein englischer Lesetext (quelle.text, 120–220 Wörter, passend zur Klasse; quelle.art = „lesetext") und GENAU 5 Aussagen (aussagen) auf Englisch. Jede Aussage: text, wahr („wahr" = true, „falsch" = false) und beleg = der Ausschnitt des Lesetexts, an dem man es entscheidet, WÖRTLICH aus dem Text kopiert (5–15 Wörter). Mindestens zwei wahre und zwei falsche Aussagen; falsche Aussagen widersprechen dem Text klar (kein „not given"). Die App baut daraus das Labyrinth.'
         : 'FORM textlabyrinth: Eine Quelle (quelle) zum Thema: text (120–220 Wörter), art („echt" = Auszug aus einer bekannten, belegten historischen Quelle – dann herkunft mit Verfasser, Jahr, Gattung und Fundstelle; „nachempfunden" = für dieses Material verfasst, an Quellen angelehnt – dann herkunft = wem sie nachempfunden ist, z. B. „Brief eines Bauern, um 1525"). Erfinde NIE Zitate realer Personen als echt. Dazu GENAU 5 Aussagen (aussagen): text, wahr („wahr" = durch die Quelle belegt, „falsch" = durch die Quelle widerlegt) und beleg = die Stelle der Quelle, WÖRTLICH kopiert (5–15 Wörter). Mindestens zwei belegte und zwei widerlegte Aussagen; keine Aussage, die nur mit Vorwissen entscheidbar ist.',
-    zeitstrahl: `FORM zeitstrahl: Ein Lösungswort (loesungswort, ein Alltagswort mit 5–7 Buchstaben, nur A–Z, themenfern) und GENAU so viele Ereignisse (ereignisse) wie das Wort Buchstaben hat. Jedes Ereignis: text (kurz, ohne Jahreszahl und ohne Datum – die Lernenden sollen ordnen, nicht ablesen) und jahr (die gesicherte Jahreszahl, v. Chr. als negative Zahl). Alle Jahre verschieden, möglichst mindestens zwei Jahre auseinander; nur gesichertes Schulbuchwissen. Die App ordnet und setzt die Buchstaben.`,
+    zeitstrahl: `FORM zeitstrahl: 5–7 Ereignisse (ereignisse); loesungswort bleibt leer – die App vergibt je Ereignis eine Ziffer. Jedes Ereignis: text (kurz, ohne Jahreszahl und ohne Datum – die Lernenden sollen ordnen, nicht ablesen) und jahr (die gesicherte Jahreszahl, v. Chr. als negative Zahl). Alle Jahre verschieden, möglichst mindestens zwei Jahre auseinander; nur gesichertes Schulbuchwissen. Die App ordnet und setzt die Ziffern.`,
     verteilt: `FORM verteilt: 3–4 Infokarten (infokarten) ${sprache}: Jede Karte ist ein kurzer Quellenauszug oder eine Perspektive (mit Angabe, von wem – nachempfundene Quellen mit „(nachempfunden)" kennzeichnen). Gesucht ist die JAHRESZAHL eines Ereignisses (frage: „In welchem Jahr …?"), die auf KEINER Karte steht, sondern sich nur durch Verknüpfen der Karten ergibt – historisches Denken, kein Rechenrätsel: Eine Karte nennt ein Ereignis mit Jahreszahl, eine andere sagt, dass das gesuchte Ereignis daraus folgte und wie viele Jahre später (oder früher) es geschah, die übrigen grenzen ein, welches Ereignis gemeint ist (Personen, Orte, Ursachen, Folgen). rechnung: genau EINE Jahreszahl plus oder minus eine Anzahl Jahre (z. B. „1923 + 1"). VERBOTEN: Summen von Zeitabständen, mehrere Rechenschritte, künstliche „Prüfzahlen", Artikelnummern oder Mengen als Rechenzahlen. Alle Angaben müssen historisch stimmen.`
   }
 }
 
-export function fachRegeln(meta: WorksheetMeta, setup: EscapeSetup, formen: EscapeForm[], fach: EscapeFach): string {
+export function fachRegeln(meta: WorksheetMeta, setup: EscapeSetup, formen: EscapeForm[], fach: EscapeFach, sources?: SourceMaterial[]): string {
   const stufe = (setup.stufe ?? 3) as EscapeStufe
   const st = FACH_STUFEN[fach].find((x) => x.wert === stufe) ?? FACH_STUFEN[fach][2]
   const du = Boolean(setup.einzel)
   const en = allesEnglisch(meta)
   const suche = setup.ausgabe === 'suche'
-  const regeln = formRegelnFach(fach, en)
+  const regeln = formRegelnFach(fach)
   const anrede = du ? '„du"' : '„ihr"'
   return [
     `Erstelle einen ESCAPE ROOM (Breakout) für das Fach ${FACH_NAME[fach]}${du ? ' für EINZELARBEIT' : ' für Gruppenarbeit'}: ${
       du ? 'Eine Person ist' : 'Die Gruppe ist'
     } in einer Geschichte eingeschlossen und kommt nur frei, wenn ${
       du ? 'sie' : 'sie'
-    } alle Rätsel löst. Die App setzt Rätselkette, Codes, Buchstaben, Ziffern und Türen selbst zusammen; du lieferst nur die Inhalte.`,
+    } alle Rätsel löst. Die App setzt Rätselkette, Codes, Ziffern und Türen selbst zusammen; du lieferst nur die Inhalte.`,
     `Klasse ${meta.grade}${meta.schoolTypeName ? `, ${meta.schoolTypeName}` : ''}${
       fach === 'englisch' && meta.cefrLevel ? `, Niveau ${meta.cefrLevel}` : ''
-    }. Nur Stoff, den die Klasse schon kennt. THEMA: Alle Rätsel üben das Thema „${meta.topic}".`,
+    }. ${
+      istErarbeitung(meta) ? 'Das Thema ist NEU für die Klasse (siehe unten).' : 'Nur Stoff, den die Klasse schon kennt.'
+    } THEMA: Alle Rätsel behandeln das Thema „${meta.topic}".`,
     `SCHWIERIGKEIT – ${st.prompt} Schwierigkeit entsteht durch die Denkleistung, nie durch unklare Anweisungen oder lange Texte.`,
+    anspruchRegeln(stufe, true),
+    escapeMaterialAuftrag(meta, sources, true),
+    fachBezugMin(stufe)
+      ? `BEZÜGE ZWISCHEN RÄTSELN (Pflicht auf dieser Stufe, die App prüft nach): Mindestens ${fachBezugMin(stufe)} Rätsel ${
+          fachBezugMin(stufe) > 1 ? 'brauchen' : 'braucht'
+        } ein ERGEBNIS eines FRÜHEREN Rätsels, ohne das es sich nicht lösen lässt${
+          stufe >= 5 ? ' – eines davon ist das letzte oder vorletzte Rätsel' : ''
+        } (z. B. eine Jahreszahl aus dem Zeitstrahl als Ausgangspunkt der Infokarten, eine Person oder ein Begriff aus dem Domino, die eine Aussage im Labyrinth entscheidet). Dann: bezugVon = Nummer des früheren Rätsels, bezugWert = genau dieser Wert, wie er dort als Lösung herauskommt, bezugHinweis = ein Satz für die Lernenden, WELCHER Wert gemeint ist – ohne ihn zu nennen (z. B. „Nehmt das Jahr des frühesten Ereignisses aus der Chronologie."). Der Wert steht im späteren Rätsel NICHT noch einmal. Sonst bleiben die drei Felder leer.`
+      : '',
     fach === 'englisch'
       ? `SPRACHE: Rätselinhalte (Sätze, Texte, Aussagen, Paare) auf Englisch. ${
           en
@@ -258,9 +262,6 @@ export function fachRegeln(meta: WorksheetMeta, setup: EscapeSetup, formen: Esca
     'KEINE ERFUNDENE MECHANIK: titel und einleitung erzählen nur die Handlung. Keine Rückseiten, Teilcodes, Fächer, Schubladen oder Hinweise, die es im Material nicht gibt – wie man den Code findet, schreibt die App.',
     ...formen.filter((f, i) => formen.indexOf(f) === i).map((f) => regeln[f] ?? ''),
     fach === 'chemie' && formen.some((f) => f === 'kreuzzahl' || f === 'lochschablone' || f === 'verteilt') ? CHEMIE_RECHNER : '',
-    formen.some((f) => f === 'zuordnung' || f === 'zeitstrahl' || f === 'lochschablone')
-      ? `LÖSUNGSWÖRTER: Für jedes Rätsel mit Lösungswort ein ANDERES Wort. Anregungen: ${zufall(en ? WORT_EN : WORT_DE).join(', ')}.`
-      : '',
     'vorkenntnisse: Was die Lernenden können müssen (eine Zeile, Deutsch). teacherNote: kurzer didaktischer Hinweis für die Lehrkraft (Deutsch), ohne Zeitangabe und ohne Lösungen.'
   ]
     .filter(Boolean)
@@ -276,7 +277,7 @@ const RAETSEL_FELDER = {
   tipp2: str(),
   tipp3: str(),
   afb: enumOf(['I', 'II', 'III']),
-  loesungswort: str('zuordnung/zeitstrahl: Lösungswort, sonst leer'),
+  loesungswort: str('immer leer lassen (Codes sind Zahlen; die App vergibt die Ziffern)'),
   saetze: arr(str('Satz mit genau einer [[Lücke]]'), 'grammatik: Sätze, sonst leer'),
   ablenker: arr(str(), 'grammatik: falsche Formen, sonst leer'),
   paare: arr(obj({ frage: str(), antwort: str() }), 'zuordnung: Paare, sonst leer'),
@@ -290,7 +291,13 @@ const RAETSEL_FELDER = {
   ereignisse: arr(obj({ text: str('ohne Jahreszahl'), jahr: str('Jahreszahl, v. Chr. negativ') }), 'zeitstrahl: Ereignisse, sonst leer'),
   infokarten: arr(str(), 'verteilt: 3–4 Karten, sonst leer'),
   frage: str('verteilt: Frage, sonst leer'),
-  rechnung: str('verteilt: Rechnung mit den Zahlen der Karten, sonst leer')
+  rechnung: str('verteilt: Rechnung mit den Zahlen der Karten, sonst leer'),
+  // 21.12.2026: Erarbeitung (Fundstellen, Infotext) und Bezüge auf frühere Rätsel auch außerhalb der Mathematik
+  fundstellen: arr(str('Kennung der Buchseite (z. B. VT3) oder „Material"'), 'nur bei Erarbeitung: je Ereignis/Zeile/Paar die Fundstelle, sonst leer'),
+  infotext: str('nur bei Erarbeitung: kurzer Sachtext mit allem, was nicht auf den Buchseiten steht, sonst leer'),
+  bezugVon: str('Nummer eines FRÜHEREN Rätsels, dessen Ergebnis man hier braucht, sonst leer'),
+  bezugWert: str('dieses Ergebnis, wie es dort herauskommt, sonst leer'),
+  bezugHinweis: str('Satz für die Lernenden, welcher Wert gemeint ist – ohne ihn zu nennen, sonst leer')
 }
 
 const fachSchema = (felder: Record<string, unknown>) =>
@@ -330,12 +337,16 @@ export interface FachRaetselAntwort extends ChemieRaetselAntwort {
   infokarten?: string[]
   frage?: string
   rechnung?: string
+  fundstellen?: string[]
+  infotext?: string
+  bezugVon?: string
+  bezugWert?: string
+  bezugHinweis?: string
 }
 
 // ---------- Aufbau (rein, ohne KI) ----------
 
 const leer = (probleme: string[]): Gebaut => ({ bloecke: [], code: '', herleitung: '', schritte: [], probleme })
-const BUCHSTABE = /^[A-ZÄÖÜ]$/
 /** Vergleichbar machen: Kleinbuchstaben, typografische Zeichen vereinheitlicht, Leerraum zusammengefasst */
 export const textNormal = (t: string): string =>
   t
@@ -362,12 +373,13 @@ const T = (en: boolean) =>
         zuordnung: [
           'Cut out the domino cards. Start with the card START and read the right half.',
           'Find the card whose left half matches it and put it next to the first one. Go on until you reach FINISH.',
-          'Read the letters in the order of your cards: they make the code word.'
+          'Read the digits in the order of your cards: they are your code.'
         ],
         start: 'START',
         ziel: 'FINISH',
         textfehler: {
           a: 'Read the text. Three lines contain one mistake each. Write down the numbers of these lines (smallest first) and correct the mistakes.',
+          aOffen: 'Read the text carefully. Find the lines with mistakes, write down their numbers (smallest first) and correct the mistakes.',
           schritte: [
             'Read the text line by line. Exactly three lines contain a mistake.',
             'Write down the line numbers of the mistakes and correct them.',
@@ -403,12 +415,13 @@ const T = (en: boolean) =>
         zuordnung: [
           'Schneidet die Dominokarten aus. Beginnt mit der Karte START und lest ihre rechte Hälfte.',
           'Legt die Karte an, deren linke Hälfte dazu passt, und lest deren rechte Hälfte. So geht es weiter bis ZIEL.',
-          'Lest die Buchstaben in der Reihenfolge der gelegten Karten: Sie ergeben das Lösungswort – das ist euer Code.'
+          'Lest die Ziffern in der Reihenfolge der gelegten Karten: Sie ergeben euren Code.'
         ],
         start: 'START',
         ziel: 'ZIEL',
         textfehler: {
           a: 'Lest den Text. In drei Zeilen steckt je ein Fehler. Notiert die Nummern dieser Zeilen (kleinste zuerst) und berichtigt die Fehler.',
+          aOffen: 'Prüft den Text Zeile für Zeile. Findet die fehlerhaften Zeilen, notiert ihre Nummern (kleinste zuerst) und berichtigt die Fehler.',
           schritte: [
             'Lest den Text Zeile für Zeile. In genau drei Zeilen steckt ein Fehler.',
             'Notiert die Nummern der Fehlerzeilen und berichtigt die Fehler.',
@@ -474,21 +487,20 @@ export function baueGrammatik(r: FachRaetselAntwort, nr: number, rng: Rng, en: b
   }
 }
 
-/** Domino ohne Rechnung: Karte i = [Antwort der Karte davor | Frage i]; die Buchstaben in Legereihenfolge = Lösungswort */
+/** Domino ohne Rechnung: Karte i = [Antwort der Karte davor | Frage i]; die Ziffern in Legereihenfolge = Code */
 export function baueZuordnung(r: FachRaetselAntwort, nr: number, rng: Rng, en: boolean): Gebaut {
   const t = T(en)
   const marke = `Rätsel ${nr} (Domino)`
-  const wort = s(r.loesungswort).toUpperCase().replace(/ß/g, 'SS')
   const paare = (r.paare ?? []).map((p) => ({ frage: s(p.frage), antwort: s(p.antwort) })).filter((p) => p.frage && p.antwort)
   const probleme: string[] = []
-  if (wort.length < 4 || wort.length > 8 || ![...wort].every((c) => BUCHSTABE.test(c)))
-    probleme.push(`${marke}: Das Lösungswort „${wort}" ist ungeeignet (4–8 Buchstaben A–Z).`)
-  if (paare.length !== wort.length) probleme.push(`${marke}: ${paare.length} Paare für ${wort.length} Buchstaben.`)
+  if (paare.length < 4 || paare.length > 8) probleme.push(`${marke}: 4 bis 8 Paare nötig (geliefert: ${paare.length}).`)
   if (new Set(paare.map((p) => textNormal(p.antwort))).size < paare.length)
     probleme.push(`${marke}: Zwei Antworten sind gleich – die Kette wäre nicht eindeutig.`)
   const verraten = paare.filter((p) => textNormal(p.antwort).length > 2 && textNormal(p.frage).includes(textNormal(p.antwort)))
   if (verraten.length) probleme.push(`${marke}: Die Frage enthält schon ihre Antwort („${verraten[0].frage}").`)
   if (probleme.length) return leer(probleme)
+  // Zahlencode statt Lösungswort (21.12.2026)
+  const wort = zifferncode(paare.length, rng)
   const kette = [
     ...paare.map((p, i) => ({ links: i === 0 ? t.start : paare[i - 1].antwort, rechts: p.frage, buchstabe: wort[i] })),
     { links: paare[paare.length - 1].antwort, rechts: t.ziel, buchstabe: '' }
@@ -502,7 +514,7 @@ export function baueZuordnung(r: FachRaetselAntwort, nr: number, rng: Rng, en: b
   return {
     bloecke: [],
     material,
-    code: wort,
+    code: wort.join(''),
     herleitung: `${t.start} → ${paare.map((p, i) => `${wort[i]} (${p.frage} → ${p.antwort})`).join(' → ')} → ${t.ziel}`,
     schritte: t.zuordnung,
     probleme
@@ -510,12 +522,12 @@ export function baueZuordnung(r: FachRaetselAntwort, nr: number, rng: Rng, en: b
 }
 
 /** Fehlersuche im Text: drei Fehlerzeilen, Code = Zeilennummern aufsteigend */
-export function baueTextfehler(r: FachRaetselAntwort, nr: number, en: boolean, fach: EscapeFach): Gebaut {
+export function baueTextfehler(r: FachRaetselAntwort, nr: number, en: boolean, fach: EscapeFach, stufe: EscapeStufe = 3): Gebaut {
   const t = T(en).textfehler
   const marke = `Rätsel ${nr} (${
     fach === 'englisch' ? 'Fehlersuche im Text' : fach === 'chemie' ? 'Fehler im Versuchsprotokoll' : 'Fehler im Darstellungstext'
   })`
-  const zeilen = (r.textzeilen ?? []).map(s).filter(Boolean)
+  const zeilen = (r.textzeilen ?? []).map(ohneZeilenNummer).filter(Boolean)
   const fehler = (r.fehlerliste ?? []).map((f) => ({ zeile: Number(s(f.zeile)), falsch: s(f.falsch), richtig: s(f.richtig), erklaerung: s(f.erklaerung) }))
   const probleme: string[] = []
   if (zeilen.length < 6 || zeilen.length > 9) probleme.push(`${marke}: 6 bis 9 Zeilen nötig (geliefert: ${zeilen.length}).`)
@@ -535,7 +547,8 @@ export function baueTextfehler(r: FachRaetselAntwort, nr: number, en: boolean, f
   return {
     bloecke: [
       aufgabe(
-        `${t.a}\n\n${text}`,
+        // Ab Stufe 4 (weniger Anleitung, 21.12.2026): kein „in drei Zeilen" – wie viele Fehler es sind, verrät nur die Länge des Codes
+        `${stufe >= 4 ? t.aOffen : t.a}\n\n${text}`,
         {
           ...emptyAnswer('gapText'),
           gapText: `${t.luecke}: ${sortiert.map((f) => `[[${f.zeile}]]`).join(' ')}\n${sortiert.map((f) => `${f.zeile}: [[${f.richtig}]]`).join('\n')}`
@@ -662,15 +675,12 @@ export function jahrAus(t: string): number | null {
   return m[2] && j > 0 ? -j : j
 }
 
-/** Zeitstrahl: Ereignisse chronologisch ordnen, Buchstaben in dieser Reihenfolge = Lösungswort */
-export function baueZeitstrahl(r: FachRaetselAntwort, nr: number, rng: Rng): Gebaut {
+/** Zeitstrahl: Ereignisse chronologisch ordnen, Ziffern in dieser Reihenfolge = Code */
+export function baueZeitstrahl(r: FachRaetselAntwort, nr: number, rng: Rng, stufe: EscapeStufe = 2): Gebaut {
   const marke = `Rätsel ${nr} (Zeitstrahl)`
-  const wort = s(r.loesungswort).toUpperCase().replace(/ß/g, 'SS')
   const ereignisse = (r.ereignisse ?? []).map((e) => ({ text: s(e.text), jahr: jahrAus(s(e.jahr)) }))
   const probleme: string[] = []
-  if (wort.length < 4 || wort.length > 8 || ![...wort].every((c) => BUCHSTABE.test(c)))
-    probleme.push(`${marke}: Das Lösungswort „${wort}" ist ungeeignet (4–8 Buchstaben A–Z).`)
-  if (ereignisse.length !== wort.length) probleme.push(`${marke}: ${ereignisse.length} Ereignisse für ${wort.length} Buchstaben.`)
+  if (ereignisse.length < 4 || ereignisse.length > 8) probleme.push(`${marke}: 4 bis 8 Ereignisse nötig (geliefert: ${ereignisse.length}).`)
   const ohne = ereignisse.filter((e) => e.jahr === null || !e.text)
   if (ohne.length) probleme.push(`${marke}: Ereignisse ohne gültige Jahreszahl oder Text.`)
   const jahre = ereignisse.map((e) => e.jahr)
@@ -679,6 +689,11 @@ export function baueZeitstrahl(r: FachRaetselAntwort, nr: number, rng: Rng): Geb
   if (verraten.length) probleme.push(`${marke}: Der Ereignistext nennt seine Jahreszahl („${verraten[0].text}") – dann gibt es nichts zu ordnen.`)
   if (probleme.length) return leer(probleme)
   const sortiert = [...ereignisse].sort((a, b) => a.jahr! - b.jahr!)
+  // Ab Stufe 3 (starke Ablenker, 21.12.2026): weit auseinanderliegende bekannte Ereignisse ordnet man ohne Nachdenken
+  if (stufe >= 3 && !sortiert.some((e, i) => i > 0 && e.jahr! - sortiert[i - 1].jahr! <= 3))
+    return leer([`${marke}: Ab Stufe 3 liegen mindestens zwei Ereignisse höchstens drei Jahre auseinander – sonst ist die Reihenfolge zu leicht zu erraten.`])
+  // Zahlencode statt Lösungswort (21.12.2026)
+  const wort = zifferncode(sortiert.length, rng)
   const jahrText = (j: number): string => (j < 0 ? `${-j} v. Chr.` : String(j))
   const items = sortiert.map((e, i) => `**${wort[i]}**  ${e.text}`)
   const anzeige = shuffle(
@@ -695,12 +710,12 @@ export function baueZeitstrahl(r: FachRaetselAntwort, nr: number, rng: Rng): Geb
         'ordne'
       )
     ],
-    code: wort,
+    code: wort.join(''),
     herleitung: sortiert.map((e, i) => `${wort[i]} = ${jahrText(e.jahr!)}`).join(' < '),
     schritte: [
       'Lest alle Ereigniskarten. Überlegt, was ihr über die Zeit wisst: Was musste vorher geschehen, was folgte daraus?',
       'Ordnet die Ereignisse vom frühesten zum spätesten.',
-      'Lest die Buchstaben in dieser Reihenfolge: Sie ergeben das Lösungswort – das ist euer Code.'
+      'Lest die Ziffern in dieser Reihenfolge: Sie ergeben euren Code.'
     ],
     probleme
   }

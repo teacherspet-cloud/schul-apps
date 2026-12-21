@@ -20,8 +20,9 @@
 import { arr, enumOf, obj, str } from '../../../shared/aiSchema'
 import { createRng, newId, shuffle, type Rng } from '../../vokabeltest/model/random'
 import { emptyAnswer } from '../model/factory'
-import type { EscapeBlock, EscapeForm, EscapeSetup, ScaffoldBlock, WorksheetMeta, WsBlock } from '../model/types'
-import { alsDu, aufgabe, s, sichtbareZahlen, termWert, verraet, zahlenFehlen, zeige, type Gebaut } from './escapeBasis'
+import type { EscapeBlock, EscapeForm, EscapeSetup, EscapeStufe, ScaffoldBlock, SourceMaterial, TextBlock, WorksheetMeta, WsBlock } from '../model/types'
+import { anspruchRegeln, buchAbschnitte, escapeMaterialAuftrag, escapeSchuelerSicht, fachBezugMin, fundstellenProbleme, istErarbeitung } from './escapeProbe'
+import { alsDu, aufgabe, ohneZeilenNummer, s, sichtbareZahlen, termWert, verraet, zahlenFehlen, zeige, zifferncode, type Gebaut } from './escapeBasis'
 import { ablenkerCode, ablenkerHerleitung, ablenkerHinweis } from './escapeAblenker'
 import { baueKreuzzahl, baueLabyrinth, baueLochschablone, NEU_SCHEMA_FELDER, neuRegeln, type NeuAntwort } from './escapeNeu'
 import {
@@ -75,6 +76,7 @@ import {
   fachStufenName,
   quellenZeile,
   STANDARD_FACH,
+  textNormal,
   type FachRaetselAntwort
 } from './escapeFach'
 import { baueElement, baueGhs, baueGleichung, baueMolmasse, chemieAufgaben, verteiltChemieVorbereiten } from './escapeChemie'
@@ -97,8 +99,8 @@ export const ESCAPE_FORMEN: { value: EscapeForm; label: string; beschreibung: st
   {
     value: 'sortieren',
     label: 'Sortierrätsel',
-    beschreibung: 'Karten nach ihrem Wert ordnen; die Buchstaben in dieser Reihenfolge ergeben ein Lösungswort.',
-    code: 'wort'
+    beschreibung: 'Karten nach ihrem Wert ordnen; die Ziffern der Karten in dieser Reihenfolge ergeben den Code.',
+    code: 'zahl'
   },
   {
     value: 'luecken',
@@ -109,8 +111,8 @@ export const ESCAPE_FORMEN: { value: EscapeForm; label: string; beschreibung: st
   {
     value: 'domino',
     label: 'Domino',
-    beschreibung: 'Dominokarten [Ergebnis | Aufgabe] zu einer Kette legen; die Buchstaben in Legereihenfolge ergeben ein Lösungswort.',
-    code: 'wort'
+    beschreibung: 'Dominokarten [Ergebnis | Aufgabe] zu einer Kette legen; die Ziffern in Legereihenfolge ergeben den Code.',
+    code: 'zahl'
   },
   {
     value: 'trio',
@@ -151,15 +153,20 @@ export const ESCAPE_FORMEN: { value: EscapeForm; label: string; beschreibung: st
   {
     value: 'lochschablone',
     label: 'Lochschablone',
-    beschreibung: 'Felder mit den Ergebnissen ausschneiden und auf das Buchstabenfeld legen – die Löcher zeigen das Lösungswort.',
-    code: 'wort'
+    beschreibung: 'Felder mit den Ergebnissen ausschneiden und auf das Ziffernfeld legen – die Löcher zeigen den Code.',
+    code: 'zahl'
   },
   // Englisch/Geschichte (18.12.2026) – Beschriftung je Fach in escapeFach.ts (FACH_FORM_INFO)
   { value: 'grammatik', label: 'Grammatik-Lücken', beschreibung: 'Sätze mit je einer Lücke, Formen im Wortkasten mit Ziffern.', code: 'zahl' },
-  { value: 'zuordnung', label: 'Domino (Zuordnung)', beschreibung: 'Paare als Dominokette; die Buchstaben ergeben ein Lösungswort.', code: 'wort' },
+  { value: 'zuordnung', label: 'Domino (Zuordnung)', beschreibung: 'Paare als Dominokette; die Ziffern in Legereihenfolge ergeben den Code.', code: 'zahl' },
   { value: 'textfehler', label: 'Fehlersuche im Text', beschreibung: 'Text mit drei Fehlern; die Zeilennummern ergeben den Code.', code: 'zahl' },
   { value: 'textlabyrinth', label: 'Labyrinth am Text', beschreibung: 'Aussagen am Text prüfen; die Türen ergeben den Code.', code: 'zahl' },
-  { value: 'zeitstrahl', label: 'Zeitstrahl', beschreibung: 'Ereignisse chronologisch ordnen; die Buchstaben ergeben ein Lösungswort.', code: 'wort' },
+  {
+    value: 'zeitstrahl',
+    label: 'Zeitstrahl',
+    beschreibung: 'Ereignisse chronologisch ordnen; die Ziffern in dieser Reihenfolge ergeben den Code.',
+    code: 'zahl'
+  },
   // Chemie (18.12.2026) – escapeChemie.ts
   {
     value: 'gleichung',
@@ -240,7 +247,7 @@ const FORM_REGELN_EXP = {
   fehler:
     'FORM fehler: Liefere GENAU DREI Teile (teile). Jeder Teil: eine kurze Aufgabe (aufgabe) und ihre vorgerechnete Lösung in 3–7 Zeilen (zeilen). Jede Zeile hat den Text, wie er auf dem Blatt steht (text, Rechnungen in Schulschreibweise OHNE LaTeX, z. B. „N(3) = 200 · 1,5³ = 675"), und – wenn die Zeile rechnet – die Rechnung allein (rechnung, z. B. „200 · 1,5^3") und das in der Zeile angegebene Ergebnis (ergebnis, z. B. „675"); sonst beide leer. GENAU EINE Zeile enthält einen typischen Fehler (fehlerZeile = ihre Nummer ab 1, höchstens 9): ein Rechenfehler ODER ein typischer Denkfehler (z. B. falscher Wachstumsfaktor 0,05 statt 1,05, lineares statt exponentielles Wachstum, falscher Exponent). Alle ANDEREN Zeilen sind fachlich und rechnerisch richtig, auch die Folgezeilen rechnen mit dem fehlerhaften Wert konsequent weiter. Die Fehlerzeilen der drei Teile sollen verschieden sein. erklaerung = kurze Erklärung des Fehlers mit Berichtigung (für die Lehrkraft). korrektur = die RICHTIGE Rechnung für das Endergebnis der Aufgabe als ein Ausdruck (z. B. „120 · 1,5^3"); ihr Ergebnis ist eine GANZE Zahl und weicht vom falschen Endergebnis ab.',
   sortieren:
-    'FORM sortieren: Ein Lösungswort (loesungswort, ein THEMENFERNES Alltagswort mit 5–7 Buchstaben, nur A–Z, Ä, Ö, Ü – kein Fachbegriff, nichts aus der Geschichte, damit man es nicht erraten kann) und GENAU so viele Karten (karten) wie das Wort Buchstaben hat. Alle Karten fragen nach DERSELBEN Größe in derselben Einheit (z. B. alle „Anzahl der Zellen" oder alle „Zeit in Stunden"), damit das Sortieren Sinn ergibt. Jede Karte: was auf der Karte steht (text – mit ALLEN Zahlen, die man braucht; die Rechnung sehen die Lernenden nicht), die Rechnung, die ihren Wert ergibt (rechnung), und ihre art. Alle Werte sind verschieden und nicht zu nah beieinander; die App ordnet sie und setzt die Buchstaben.',
+    'FORM sortieren: 5–7 Karten (karten); loesungswort bleibt leer – die App vergibt je Karte eine Ziffer, der Code ist die Ziffernfolge in sortierter Reihenfolge. Alle Karten fragen nach DERSELBEN Größe in derselben Einheit (z. B. alle „Anzahl der Zellen" oder alle „Zeit in Stunden"), damit das Sortieren Sinn ergibt. Jede Karte: was auf der Karte steht (text – mit ALLEN Zahlen, die man braucht; die Rechnung sehen die Lernenden nicht), die Rechnung, die ihren Wert ergibt (rechnung), und ihre art. Alle Werte sind verschieden und nicht zu nah beieinander; die App ordnet sie und setzt die Ziffern. EINDEUTIG FORMULIERT (Praxisrückmeldung: „Aufgaben ungenau"): Jede Karte fragt direkt nach der Größe („Wie groß ist der Wachstumsfaktor JE STUNDE?"), nennt bei Faktoren und Zeitspannen ausdrücklich „je Schritt/je Stunde" oder „insgesamt" (nicht „vervierfachen sich in zwei Schritten") und benutzt keine Kunstwörter wie „Kontrollzahl".',
   luecken:
     'FORM luecken: 5–7 Merksätze zum Thema (saetze), in jedem GENAU EINE Lücke [[Fachbegriff]] (z. B. „Bei exponentiellem Wachstum wird der Bestand in gleichen Zeitschritten mit demselben [[Wachstumsfaktor]] multipliziert."). Jeder Fachbegriff kommt nur einmal vor. EINDEUTIG: In jede Lücke passt fachlich NUR ihr Begriff – kein anderer Lösungsbegriff und kein Ablenker (z. B. nicht „liegt der [[Zerfallsfaktor]] zwischen 0 und 1", wenn auch „Wachstumsfaktor" im Kasten steht und dort passen würde). Dazu 2–3 Ablenker (ablenker): Fachbegriffe, die naheliegend, aber in KEINER Lücke richtig sind – grammatisch passend (gleiches Geschlecht und gleiche Wortform wie die Lückenwörter, damit die Form nichts verrät) und nur ECHTE Fachbegriffe. Höchstens 9 Begriffe insgesamt. Die App vergibt die Ziffern zu den Begriffen selbst; jede Lücke liefert eine Stelle des Codes.'
 }
@@ -255,58 +262,6 @@ const FORM_REGELN_ALLG = {
   luecken:
     'FORM luecken: 5–7 Merksätze zum THEMA (saetze), in jedem GENAU EINE Lücke [[Fachbegriff]] (z. B. „Im rechtwinkligen Dreieck heißt die längste Seite [[Hypotenuse]]."). Jeder Fachbegriff kommt nur einmal vor. EINDEUTIG: In jede Lücke passt fachlich NUR ihr Begriff – kein anderer Lösungsbegriff und kein Ablenker. Dazu 2–3 Ablenker (ablenker): Fachbegriffe, die naheliegend, aber in KEINER Lücke richtig sind – grammatisch passend (gleiches Geschlecht und gleiche Wortform wie die Lückenwörter, damit die Form nichts verrät) und nur ECHTE Fachbegriffe. Höchstens 9 Begriffe insgesamt. Die App vergibt die Ziffern zu den Begriffen selbst; jede Lücke liefert eine Stelle des Codes.'
 }
-
-/**
- * Anregungen für Lösungswörter (18.12.2026: Im Praxislauf wählte die KI in 5 von 8 Räumen „KISSEN" – ein Wort, das
- * sich herumspricht, lässt sich erraten). Je Auftrag eine zufällige Auswahl.
- */
-const WORT_ANREGUNGEN = [
-  'ANKER',
-  'BIRNE',
-  'BLUME',
-  'BRILLE',
-  'DACKEL',
-  'FEDER',
-  'GABEL',
-  'GURKE',
-  'HAMMER',
-  'HONIG',
-  'IGLU',
-  'JACKE',
-  'KAKAO',
-  'KERZE',
-  'KOMPASS',
-  'LAMPE',
-  'LEITER',
-  'LÖFFEL',
-  'MANTEL',
-  'MELONE',
-  'MÖWE',
-  'NUDEL',
-  'PAPRIKA',
-  'PINSEL',
-  'POSTKARTE',
-  'RAKETE',
-  'REGEN',
-  'ROLLER',
-  'SCHAL',
-  'SOCKE',
-  'SPATEN',
-  'STIEFEL',
-  'TASSE',
-  'TEPPICH',
-  'TOMATE',
-  'TROMPETE',
-  'WOLKE',
-  'ZANGE',
-  'ZEBRA',
-  'ZWIEBEL'
-]
-const wortAnregungen = (n = 8): string[] =>
-  WORT_ANREGUNGEN.map((w) => [Math.random(), w] as const)
-    .sort((a, b) => a[0] - b[0])
-    .slice(0, n)
-    .map((x) => x[1])
 
 /** Regeln je Form: Wachstumsthema mit seinen Beispielen, sonst themenneutral */
 const formRegeln = (exp: boolean): Partial<Record<EscapeForm, string>> => ({
@@ -330,9 +285,9 @@ export const escapeSchema = (meta: Pick<WorksheetMeta, 'subjectId'>): typeof ESC
     ? FACH_ESCAPE_SCHEMA
     : ESCAPE_SCHEMA) as unknown as typeof ESCAPE_SCHEMA
 
-export function escapeRegeln(meta: WorksheetMeta, setup: EscapeSetup, formen: EscapeForm[]): string {
+export function escapeRegeln(meta: WorksheetMeta, setup: EscapeSetup, formen: EscapeForm[], sources?: SourceMaterial[]): string {
   const fach = escapeFachVon(meta.subjectId)
-  if (fach) return fachRegeln(meta, setup, formen, fach)
+  if (fach) return fachRegeln(meta, setup, formen, fach, sources)
   const stufe = stufeVon(setup.stufe)
   const st = ESCAPE_STUFEN.find((x) => x.wert === stufe)!
   const exp = istExpThema(`${meta.topic} ${meta.learningGoals ?? ''}`)
@@ -347,14 +302,20 @@ export function escapeRegeln(meta: WorksheetMeta, setup: EscapeSetup, formen: Es
     `Klasse ${meta.grade}${
       meta.schoolTypeName ? `, ${meta.schoolTypeName}` : ''
     }. Die Klassenstufe legt fest, was die Lernenden schon KÖNNEN (nichts aus höheren Klassen); die Stufe legt fest, wie anspruchsvoll sie es anwenden müssen. Der Escape Room dient der ${
-      meta.sheetType === 'erarbeitung' ? 'Anwendung' : meta.sheetType === 'wiederholung' ? 'Wiederholung' : 'Festigung'
-    }.`,
+      istErarbeitung(meta)
+        ? `Erarbeitung eines NEUEN Themas: Ohne Material der Lehrkraft führt Rätsel 1 das neue Verfahren in seiner einleitung an einem durchgerechneten Beispiel ein; die weiteren Rätsel wenden es an.`
+        : meta.sheetType === 'wiederholung'
+        ? 'Wiederholung.'
+        : 'Festigung.'
+    }`,
     exp
       ? ''
       : `THEMA: Alle Rätsel üben das Thema „${meta.topic}" – Inhalte, Rechenarten und Fachbegriffe kommen allein aus diesem Thema und dem Stoff bis Klasse ${meta.grade}. Kein Stoff eines anderen Themas (z. B. keine Potenzen, Wachstumsfaktoren oder Funktionen, wenn das Thema sie nicht hat). Rätsel, die nur Grundrechenarten üben, obwohl das Thema etwas anderes verlangt, verfehlen das Ziel. Die Beispiele in den Formregeln zeigen nur das FORMAT.`,
     `SCHWIERIGKEIT – ${
       exp ? st.prompt : st.promptAllg
     } Schwierigkeit entsteht durch die DENKLEISTUNG (Umkehraufgaben, Darstellungswechsel, Modelle vergleichen, Fehler erklären, Werte aus früheren Rätseln verknüpfen), NIE durch große Zahlen, lange Rechnungen, viele gleiche Aufgaben oder unklare Anweisungen. Sprache klar und altersgerecht.`,
+    anspruchRegeln(stufe, false),
+    escapeMaterialAuftrag(meta, sources, false),
     exp
       ? `KOMPETENZEN (exponentielles Wachstum): ${Object.entries(KOMPETENZEN)
           .map(([k, v]) => `${k} ${v}`)
@@ -429,11 +390,6 @@ export function escapeRegeln(meta: WorksheetMeta, setup: EscapeSetup, formen: Es
     'KEINE WIEDERHOLUNGEN: Keine Aufgabe, kein Sachkontext und keine Zahlenkombination doppelt – auch nicht in verschiedenen Rätseln. Nicht überwiegend dieselbe Rechenform mit anderen Zahlen. Die App erkennt Wiederholungen und verwirft sie.',
     ...formen.filter((f, i) => formen.indexOf(f) === i).map((f) => regelnJe[f]),
     RECHNER,
-    formen.some((f) => formInfo(f).code === 'wort')
-      ? `LÖSUNGSWÖRTER: Wähle für jedes Rätsel mit Lösungswort ein ANDERES Wort, nicht „KISSEN". Anregungen (frei wählbar, auch andere): ${wortAnregungen().join(
-          ', '
-        )}.`
-      : '',
     exp
       ? 'Zahlen mit Dezimalkomma; Potenzen als „^" oder hochgestellt. Sachlogik: passende Einheiten, plausible Größen, eindeutige Zeitschritte („je Stunde"), Prozent richtig als Faktor. Alles fachlich richtig – die App rechnet jede Rechnung nach und verwirft Rätsel, die nicht stimmen.'
       : 'Zahlen mit Dezimalkomma. Sachlogik: passende Einheiten, plausible Größen. Alles fachlich richtig – die App rechnet jede Rechnung nach und verwirft Rätsel, die nicht stimmen.',
@@ -474,7 +430,7 @@ export const ESCAPE_SCHEMA = obj({
       kompetenzen: arr(enumOf(Object.keys(KOMPETENZEN)), 'geprüfte Kompetenzen'),
       afb: enumOf(['I', 'II', 'III']),
       teile: arr(TEIL, 'tabelle/fehler: genau drei Teile, sonst leer'),
-      loesungswort: str('sortieren/domino/lochschablone: themenfernes Lösungswort, sonst leer'),
+      loesungswort: str('immer leer lassen (Codes sind Zahlen; die App vergibt die Ziffern)'),
       karten: arr(
         obj({
           text: str(),
@@ -643,7 +599,7 @@ function baueFehler(r: EscapeRaetselAntwort, nr: number, stufe = 3): Gebaut {
       return void probleme.push(`${marke}: Die Berichtigung (korrektur) fehlt oder ergibt keine ganze Zahl („${s(t.korrektur)}").`)
     if (mitKorrektur && letzteErg && stimmt(s(t.korrektur), letzteErg))
       return void probleme.push(`${marke}: Das berichtigte Ergebnis ist dasselbe wie das falsche – der Fehler wirkt sich nicht aus.`)
-    const text = `**Lösung ${k + 1}:** ${s(t.aufgabe)}\n\n${zeilen.map((z, i) => `**Zeile ${i + 1}:** ${zeige(z.text)}`).join('\n\n')}`
+    const text = `**Lösung ${k + 1}:** ${s(t.aufgabe)}\n\n${zeilen.map((z, i) => `**Zeile ${i + 1}:** ${zeige(ohneZeilenNummer(s(z.text)))}`).join('\n\n')}`
     const gap = mitKorrektur ? `Der Fehler steckt in Zeile [[${f}]]. Richtiges Ergebnis: [[${deZahl(richtigGlatt!)}]]` : `Der Fehler steckt in Zeile [[${f}]].`
     const answer = { ...emptyAnswer('gapText'), gapText: gap }
     bloecke.push(
@@ -679,23 +635,20 @@ function baueFehler(r: EscapeRaetselAntwort, nr: number, stufe = 3): Gebaut {
   }
 }
 
-const BUCHSTABE = /^[A-ZÄÖÜ]$/
-
+/** Sortierrätsel: Karten nach Wert ordnen; jede Karte trägt eine Ziffer, die Ziffern in sortierter Reihenfolge = Code (21.12.2026) */
 function baueSortieren(r: EscapeRaetselAntwort, nr: number, rng: Rng): Gebaut {
   const probleme: string[] = []
-  const wort = s(r.loesungswort).toUpperCase().replace(/ß/g, 'SS')
   const karten = (r.karten ?? []).map((k) => ({ text: s(k.text), rechnung: s(k.rechnung), wert: rechne(s(k.rechnung)) }))
   const marke = `Rätsel ${nr} (Sortieren)`
-  if (wort.length < 4 || wort.length > 8 || ![...wort].every((c) => BUCHSTABE.test(c)))
-    probleme.push(`${marke}: Das Lösungswort „${wort}" ist ungeeignet (4–8 Buchstaben A–Z).`)
-  if (karten.length !== wort.length) probleme.push(`${marke}: ${karten.length} Karten für ${wort.length} Buchstaben.`)
+  if (karten.length < 4 || karten.length > 8) probleme.push(`${marke}: 4 bis 8 Karten nötig (geliefert: ${karten.length}).`)
   const unklar = karten.filter((k) => k.wert === null)
   if (unklar.length) probleme.push(`${marke}: Rechnungen nicht auswertbar: ${unklar.map((k) => `„${k.rechnung}"`).join(', ')}.`)
   const sortiert = [...karten].filter((k) => k.wert !== null).sort((a, b) => a.wert! - b.wert!)
   for (let i = 1; i < sortiert.length; i++)
     if (Math.abs(sortiert[i].wert! - sortiert[i - 1].wert!) < 1e-9) probleme.push(`${marke}: Zwei Karten haben denselben Wert (${deZahl(sortiert[i].wert!)}).`)
   if (probleme.length) return { bloecke: [], code: '', herleitung: '', schritte: [], probleme }
-  const items = sortiert.map((k, i) => `**${wort[i]}**  ${zeige(k.text)}`)
+  const ziffern = zifferncode(sortiert.length, rng)
+  const items = sortiert.map((k, i) => `**${ziffern[i]}**  ${zeige(k.text)}`)
   const anzeige = shuffle(
     items.map((_, i) => i),
     rng
@@ -708,16 +661,16 @@ function baueSortieren(r: EscapeRaetselAntwort, nr: number, rng: Rng): Gebaut {
       aufgabe(
         'Berechnet den Wert jeder Karte und ordnet die Karten vom kleinsten zum größten Wert. Tragt die Reihenfolge (1, 2, 3 …) in die Kästchen ein.',
         answer,
-        sortiert.map((k, i) => `${i + 1}. ${wort[i]}: ${k.rechnung} = ${deZahl(k.wert!)}`).join('\n'),
+        sortiert.map((k, i) => `${i + 1}. ${ziffern[i]}: ${k.rechnung} = ${deZahl(k.wert!)}`).join('\n'),
         'ordne'
       )
     ],
-    code: wort,
-    herleitung: sortiert.map((k, i) => `${wort[i]} = ${deZahl(k.wert!)}`).join(' < '),
+    code: ziffern.join(''),
+    herleitung: sortiert.map((k, i) => `${ziffern[i]} = ${deZahl(k.wert!)}`).join(' < '),
     schritte: [
       'Berechnet für jede Karte ihren Wert.',
       'Ordnet die Karten nach dem berechneten Wert, vom kleinsten zum größten.',
-      'Lest die Buchstaben in dieser Reihenfolge: Sie ergeben das Lösungswort – das ist euer Code.'
+      'Lest die Ziffern der Karten in dieser Reihenfolge: Sie ergeben euren Code.'
     ],
     probleme
   }
@@ -808,7 +761,8 @@ export function escapeBloecke(
   meta: WorksheetMeta,
   setup: EscapeSetup,
   d: EscapeAntwort,
-  seed?: number
+  seed?: number,
+  sources?: SourceMaterial[]
 ): { bloecke: WsBlock[]; probleme: string[]; titel: string } {
   const rng = createRng(seed ?? Math.floor(Math.random() * 2 ** 31))
   const formen = escapeReihenfolge(setup.formen, meta)
@@ -817,6 +771,7 @@ export function escapeBloecke(
   const suche = setup.ausgabe === 'suche'
   const fach = escapeFachVon(meta.subjectId)
   const en = allesEnglisch(meta)
+  const kennungen = buchAbschnitte(sources).map((b) => b.kennung)
   const probleme: string[] = []
   const raetsel = d.raetsel ?? []
   const einstieg: EscapeBlock = {
@@ -832,9 +787,9 @@ export function escapeBloecke(
       dauer: escapeDauer(formen, stufe),
       gruppe: setup.einzel ? 'Einzelarbeit' : setup.gruppe || '2–4',
       vorkenntnisse: s(d.vorkenntnisse),
-      ziel: `${meta.sheetType === 'wiederholung' ? 'Wiederholung' : meta.sheetType === 'erarbeitung' ? 'Anwendung' : 'Festigung'} · Stufe ${stufe} (${
-        fach ? fachStufenName(fach, stufe) : stufenName(stufe)
-      })`
+      ziel: `${
+        meta.sheetType === 'wiederholung' ? 'Wiederholung' : meta.sheetType === 'erarbeitung' ? 'Erarbeitung (neues Thema)' : 'Festigung'
+      } · Stufe ${stufe} (${fach ? fachStufenName(fach, stufe) : stufenName(stufe)})`
     }
   }
   if (!einstieg.text) probleme.push('Die Einstiegsgeschichte fehlt.')
@@ -865,7 +820,7 @@ export function escapeBloecke(
       punkte: () => bauePunkte(r, nr, rng),
       verteilt: () =>
         fach === 'geschichte'
-          ? verteiltGeschichte(baueVerteilt(r, nr, Boolean(setup.einzel)), r as FachRaetselAntwort, nr)
+          ? verteiltGeschichte(baueVerteilt(r, nr, Boolean(setup.einzel), bezugZahl(r as FachRaetselAntwort)), r as FachRaetselAntwort, nr)
           : fach === 'chemie'
           ? chemieVerteilt(r, nr, Boolean(setup.einzel))
           : baueVerteilt(r, nr, Boolean(setup.einzel)),
@@ -874,15 +829,17 @@ export function escapeBloecke(
       lochschablone: () => (fach === 'chemie' ? chemieLochschablone(r, nr, rng) : baueLochschablone(r, nr, rng)),
       grammatik: () => baueGrammatik(r as FachRaetselAntwort, nr, rng, en),
       zuordnung: () => baueZuordnung(r as FachRaetselAntwort, nr, rng, en),
-      textfehler: () => baueTextfehler(r as FachRaetselAntwort, nr, en, fach ?? 'englisch'),
+      textfehler: () => baueTextfehler(r as FachRaetselAntwort, nr, en, fach ?? 'englisch', stufe),
       textlabyrinth: () => baueTextlabyrinth(r as FachRaetselAntwort, nr, rng, en, fach ?? 'englisch'),
-      zeitstrahl: () => baueZeitstrahl(r as FachRaetselAntwort, nr, rng),
+      zeitstrahl: () => baueZeitstrahl(r as FachRaetselAntwort, nr, rng, stufe),
       gleichung: () => baueGleichung(r as FachRaetselAntwort, nr, rng),
       element: () => baueElement(r as FachRaetselAntwort, nr),
       molmasse: () => baueMolmasse(r as FachRaetselAntwort, nr),
       ghs: () => baueGhs(r as FachRaetselAntwort, nr, rng)
     }
-    const g0 = bauer[form]()
+    const g1 = bauer[form]()
+    // Fächer (21.12.2026): Erarbeitung – Fundstellen prüfen, Infotext als Text vor die Aufgaben
+    const g0 = fach ? fachErgaenzen(g1, r as FachRaetselAntwort, form, nr, meta, kennungen, en) : g1
     // Einzelarbeit: feste Anweisungen der App mit „du" (die Texte der KI kommen schon so)
     const g: Gebaut =
       setup.einzel && !en
@@ -959,6 +916,9 @@ export function escapeBloecke(
     probleme.push(...fehlerHier)
   }
   probleme.push(...wiederholungen(alleItems, stufe))
+  // ---- Fächer: Bezüge auf frühere Rätsel (21.12.2026, abgestimmt „Rätsel verknüpfen" auch außerhalb der Mathematik)
+  const fachBezug = fach ? fachBezuegePruefen(gebaut, stufe) : { gueltig: [], probleme: [] }
+  probleme.push(...fachBezug.probleme)
   // ---- Wortcodes: nicht aus Thema, Fachsprache oder Geschichte erratbar
   const kontext = [meta.topic, einstieg.text, einstieg.title, ...gebaut.map((x) => s(x.r.titel)), ...gebaut.map((x) => s(x.r.einleitung))]
   for (const x of gebaut)
@@ -1006,12 +966,20 @@ export function escapeBloecke(
       .filter((x) => x.form === 'textlabyrinth')
       .map((x) => quellenZeile((x.r as FachRaetselAntwort).quelle, fach).problem)
       .filter(Boolean)
+    if (fachBezugMin(stufe))
+      zusatz.push({
+        name: 'Bezüge zwischen Rätseln',
+        ok: !fachBezug.probleme.length,
+        art: 'hart' as const,
+        text: fachBezug.probleme.join(' ') || fachBezug.gueltig.map((b) => `Rätsel ${b.nach} braucht „${b.wert}" aus Rätsel ${b.von}.`).join(' ')
+      })
     einstieg.bericht = fachBericht(fach, stufe, zusatz, {
       kennzeichnung: !quellenFehler.length,
       text: quellenFehler.length
         ? quellenFehler.join(' ')
         : 'Quellen der KI tragen den Hinweis „nachempfunden"; echte Quellen nennen ihre Herkunft. Infokarten bitte beim Durchsehen prüfen.'
     })
+    einstieg.bericht.abhaengigkeiten = fachBezug.gueltig
   } else {
     const pruefung = stufenPruefung(stufe, formen, alleItems, bezuege, zusatz, exp)
     probleme.push(...pruefung.probleme)
@@ -1024,13 +992,24 @@ export function escapeBloecke(
     const { nr, form, r, g } = x
     const titel = s(r.titel) || formInfo(form).label
     const bezuegeHier = x.items.filter((it) => it.bezug && it.bezug < nr && it.bezugWerte)
+    const fachBezugHier = fachBezug.gueltig.find((b) => b.nach === nr)
+    // Ab Stufe 4 weniger Anleitung (21.12.2026): nur noch, wie der Code gebildet wird
+    const schritte = stufe >= 4 && g.schritte.length > 1 ? [g.schritte[g.schritte.length - 1]] : g.schritte
     const kopf: EscapeBlock = {
       id: newId(),
       type: 'escape',
       rolle: 'raetsel',
       title: titel,
       // Absätze (Leerzeile) – ein einfacher Zeilenwechsel liefe im Text zu einem Absatz zusammen
-      text: [s(r.einleitung), ...g.schritte.map((t, k) => `**Schritt ${k + 1}:** ${t}`)].filter(Boolean).join('\n\n'),
+      text: [
+        s(r.einleitung),
+        fachBezugHier ? s((r as FachRaetselAntwort).bezugHinweis) : '',
+        ...(schritte.length === 1 && g.schritte.length > 1
+          ? [`**Code:** ${schritte[0].replace(/^der code:\s*/i, '')}`]
+          : schritte.map((t, k) => `**${en ? 'Step' : 'Schritt'} ${k + 1}:** ${t}`))
+      ]
+        .filter(Boolean)
+        .join('\n\n'),
       form,
       code: g.code,
       herleitung: g.herleitung,
@@ -1038,6 +1017,7 @@ export function escapeBloecke(
       ...(r.kompetenzen?.length ? { kompetenzen: r.kompetenzen.filter((k) => k in KOMPETENZEN) } : {}),
       ...(['I', 'II', 'III'].includes(s(r.afb)) ? { afb: s(r.afb) as 'I' | 'II' | 'III' } : {}),
       ...(bezuegeHier.length ? { bezuege: bezuegeHier.map((it) => ({ von: it.bezug, wert: (it.bezugWerte ?? []).map(deZahl).join(', ') })) } : {}),
+      ...(fachBezugHier ? { bezuege: [{ von: fachBezugHier.von, wert: fachBezugHier.wert }] } : {}),
       ...(g.kasten ? { kasten: g.kasten } : {}),
       pageBreakBefore: true,
       ...(g.probleme.length ? { warnings: g.probleme.map((p) => `[Escape] ${p}`) } : {})
@@ -1048,6 +1028,12 @@ export function escapeBloecke(
       ? `Falls ein Wert aus einem früheren Rätsel nicht passt: ${bezuegeHier
           .map((it) => `Aus ${quelleName(it.bezug)} braucht ihr ${(it.bezugWerte ?? []).map(deZahl).join(' bzw. ')}.`)
           .join(' ')}`
+      : fachBezugHier
+      ? en
+        ? `If a result from an earlier puzzle does not fit: from ${suche ? quelleName(fachBezugHier.von) : `puzzle ${fachBezugHier.von}`} you need „${
+            fachBezugHier.wert
+          }".`
+        : `Falls ein Ergebnis aus einem früheren Rätsel nicht passt: Aus ${quelleName(fachBezugHier.von)} braucht ihr „${fachBezugHier.wert}".`
       : ''
     const hilfen: ScaffoldBlock = {
       id: newId(),
@@ -1336,4 +1322,82 @@ function chemieVerteilt(r: EscapeRaetselAntwort, nr: number, einzel: boolean): G
   const probleme = [...g.probleme, ...v.probleme]
   if (probleme.length) return { bloecke: [], code: '', herleitung: '', schritte: [], probleme }
   return chemieWege({ ...g, probleme }, new Map([[v.rechnung, v.weg]]))
+}
+
+// ---------- Fächer: Erarbeitung und Bezüge (21.12.2026) ----------
+
+/** Zahl eines Bezugswerts (z. B. Jahreszahl), damit die Infokarten ihn nicht enthalten müssen */
+function bezugZahl(r: FachRaetselAntwort): number[] {
+  const z = /-?\d+(?:,\d+)?/.exec(s(r.bezugWert))
+  return s(r.bezugVon) && z ? [Number(z[0].replace(',', '.'))] : []
+}
+
+/**
+ * Erarbeitung (abgestimmt: „nur Blatt + Buchseiten"): Fundstellen je Ereignis, Zeile und Paar prüfen; der Infotext des
+ * Rätsels steht als Text vor den Aufgaben, damit die Lernenden dort nachlesen können.
+ */
+function fachErgaenzen(g: Gebaut, r: FachRaetselAntwort, form: EscapeForm, nr: number, meta: WorksheetMeta, kennungen: string[], en: boolean): Gebaut {
+  const info = s(r.infotext)
+  const probleme = [...g.probleme]
+  if (istErarbeitung(meta) && g.code) {
+    const eintraege =
+      form === 'zeitstrahl'
+        ? (r.ereignisse ?? []).map((e) => s(e.text))
+        : form === 'textfehler'
+        ? (r.textzeilen ?? []).map(s).filter(Boolean)
+        : form === 'zuordnung'
+        ? (r.paare ?? []).map((p) => `${s(p.frage)} – ${s(p.antwort)}`)
+        : []
+    probleme.push(...fundstellenProbleme(`Rätsel ${nr} (${formInfo(form).label})`, eintraege, r.fundstellen, kennungen, info))
+  }
+  const text: TextBlock[] = info
+    ? [{ id: newId(), type: 'text', title: en ? 'Information' : 'Info', body: info, lineNumbers: false, source: '', glossary: [] }]
+    : []
+  return { ...g, bloecke: [...text, ...g.bloecke], probleme }
+}
+
+/** Bezüge in Englisch/Geschichte/Chemie: Wert kommt im früheren Rätsel heraus, steht im späteren nicht, Hinweis vorhanden */
+function fachBezuegePruefen(
+  gebaut: { nr: number; form: EscapeForm; r: EscapeRaetselAntwort; g: Gebaut }[],
+  stufe: EscapeStufe
+): { gueltig: { von: number; nach: number; wert: string }[]; probleme: string[] } {
+  const gueltig: { von: number; nach: number; wert: string }[] = []
+  const probleme: string[] = []
+  const letzte = Math.max(0, ...gebaut.map((x) => x.nr))
+  for (const x of gebaut) {
+    const r = x.r as FachRaetselAntwort
+    const von = Number(s(r.bezugVon).replace(/\D/g, '')) || 0
+    const wert = s(r.bezugWert)
+    if (!von && !wert) continue
+    const marke = `Rätsel ${x.nr} (Bezug)`
+    const quelle = gebaut.find((y) => y.nr === von)
+    if (!von || von >= x.nr || !quelle) {
+      probleme.push(`${marke}: Der Bezug muss auf ein FRÜHERES Rätsel zeigen (angegeben: „${s(r.bezugVon)}").`)
+      continue
+    }
+    if (!wert || !s(r.bezugHinweis)) {
+      probleme.push(`${marke}: bezugWert und bezugHinweis gehören zusammen – beide angeben.`)
+      continue
+    }
+    const loesung = textNormal(
+      [quelle.g.code, quelle.g.herleitung, ...quelle.g.bloecke.map((b) => (b.type === 'task' ? b.solution : '')), JSON.stringify(quelle.r)].join(' ')
+    )
+    if (!loesung.includes(textNormal(wert))) {
+      probleme.push(`${marke}: „${wert}" kommt in Rätsel ${von} nicht als Ergebnis vor.`)
+      continue
+    }
+    const kopf = { id: 'p', type: 'escape', rolle: 'raetsel', title: '', text: s(r.einleitung) } as EscapeBlock
+    const mat = x.g.material ? [{ id: 'm', type: 'escape', rolle: 'material', title: '', text: '', material: x.g.material } as EscapeBlock] : []
+    const sicht = textNormal(escapeSchuelerSicht([kopf, ...mat, ...x.g.bloecke])[0]?.sicht ?? '')
+    if (sicht.includes(textNormal(wert))) {
+      probleme.push(`${marke}: „${wert}" steht schon in Rätsel ${x.nr} – so braucht man Rätsel ${von} nicht.`)
+      continue
+    }
+    gueltig.push({ von, nach: x.nr, wert })
+  }
+  const noetig = fachBezugMin(stufe)
+  if (gueltig.length < noetig)
+    probleme.push(`Stufe ${stufe} verlangt ${noetig === 1 ? 'einen Bezug' : `${noetig} Bezüge`} auf frühere Rätsel (gültig: ${gueltig.length}).`)
+  else if (stufe >= 5 && !gueltig.some((b) => b.nach >= letzte - 1)) probleme.push('Stufe 5: Einer der Bezüge gehört ins letzte oder vorletzte Rätsel.')
+  return { gueltig, probleme }
 }

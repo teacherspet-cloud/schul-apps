@@ -9,15 +9,15 @@
  *  - Kreuzzahl: die Ergebnisse werden als Treppe verkettet (Ende eines Eintrags = Anfang des nächsten, abwechselnd
  *    waagerecht/senkrecht) – die Kreuzungen sind die Selbstkontrolle. Drei markierte Felder (keine Kreuzung) ergeben den Code.
  *  - Lochschablone: Zahlenfeld mit den richtigen Ergebnissen und typischen Fehlergebnissen; die Felder mit richtigen
- *    Ergebnissen werden ausgeschnitten und auf das gleich große Buchstabenfeld gelegt – zeilenweise gelesen ergibt sich ein
- *    themenfernes Lösungswort.
+ *    Ergebnissen werden ausgeschnitten und auf das gleich große Codefeld gelegt – zeilenweise gelesen ergeben die Ziffern
+ *    unter den Löchern den Code (bis 21.12.2026 ein Lösungswort).
  */
 import { arr, enumOf, obj, str } from '../../../shared/aiSchema'
 import { shuffle, type Rng } from '../../vokabeltest/model/random'
 import { emptyAnswer } from '../model/factory'
 import type { EscapeMaterial } from '../model/types'
 import type { EscapeRaetselAntwort } from './escape'
-import { aufgabe, s, zeige, type Gebaut } from './escapeBasis'
+import { aufgabe, s, zeige, zifferncode, type Gebaut } from './escapeBasis'
 import { AUFGABEN_ARTEN } from './escapeQualitaet'
 import { deZahl, ganz, rechne, zahlAus } from './escapeRechnen'
 
@@ -27,7 +27,7 @@ const REGELN_EXP = {
   kreuzzahl:
     'FORM kreuzzahl (Kreuzzahlrätsel): GENAU 12 kurze Rechenaufgaben (kreuzaufgaben), jede mit text (mit allen nötigen Zahlen), rechnung (ein Ausdruck) und art. Alle Ergebnisse sind GANZE Zahlen mit 3 oder 4 Ziffern, alle verschieden, und ihre Endziffern sind möglichst bunt gemischt (nicht alle auf 0). Die App wählt daraus die Aufgaben, deren Ergebnisse sich zu einem Kreuzzahlgitter verketten lassen.',
   lochschablone:
-    'FORM lochschablone (Lochschablone): Ein Lösungswort (loesungswort, ein THEMENFERNES Alltagswort mit 6–8 Buchstaben, nur A–Z, kein Fachbegriff, nichts aus der Geschichte) und GENAU so viele kurze Rechenaufgaben (kurzaufgaben) wie das Wort Buchstaben hat, jede mit text (mit allen nötigen Zahlen), rechnung, art und einer TYPISCHEN fehlrechnung. Alle richtigen Ergebnisse sind GANZE Zahlen, verschieden, höchstens fünfstellig; Fehlergebnisse unterscheiden sich von allen richtigen. Die App baut Zahlenfeld, Schablone und Buchstabenfeld.'
+    'FORM lochschablone (Lochschablone): 6–8 kurze Rechenaufgaben (kurzaufgaben); loesungswort bleibt leer – die App legt die Ziffern des Codes unter die Löcher. Jede Aufgabe jede mit text (mit allen nötigen Zahlen), rechnung, art und einer TYPISCHEN fehlrechnung. Alle richtigen Ergebnisse sind GANZE Zahlen, verschieden, höchstens fünfstellig; Fehlergebnisse unterscheiden sich von allen richtigen. Die App baut Zahlenfeld, Schablone und Codefeld.'
 } as const
 
 /** Dieselben Regeln für jedes andere Thema (18.12.2026): themenneutrale Beispiele, Fehler des jeweiligen Themas */
@@ -37,7 +37,7 @@ const REGELN_ALLG = {
   kreuzzahl:
     'FORM kreuzzahl (Kreuzzahlrätsel): GENAU 12 kurze Aufgaben zum THEMA (kreuzaufgaben – nicht bloß Grundrechenarten, wenn das Thema etwas anderes ist), jede mit text (mit allen nötigen Zahlen, ohne die Rechnung selbst), rechnung (ein Ausdruck) und art. Alle Ergebnisse sind GANZE Zahlen mit 3 oder 4 Ziffern, alle verschieden, und ihre Endziffern sind möglichst bunt gemischt (nicht alle auf 0). Die App wählt daraus die Aufgaben, deren Ergebnisse sich zu einem Kreuzzahlgitter verketten lassen.',
   lochschablone:
-    'FORM lochschablone (Lochschablone): Ein Lösungswort (loesungswort, ein THEMENFERNES Alltagswort mit 6–8 Buchstaben, nur A–Z, kein Fachbegriff, nichts aus der Geschichte) und GENAU so viele kurze Aufgaben zum THEMA (kurzaufgaben) wie das Wort Buchstaben hat, jede mit text (mit allen nötigen Zahlen, ohne die Rechnung selbst), rechnung, art und einer TYPISCHEN fehlrechnung. Alle richtigen Ergebnisse sind GANZE Zahlen, verschieden, höchstens fünfstellig; Fehlergebnisse unterscheiden sich von allen richtigen. Die App baut Zahlenfeld, Schablone und Buchstabenfeld.'
+    'FORM lochschablone (Lochschablone): 6–8 kurze Aufgaben zum THEMA (kurzaufgaben); loesungswort bleibt leer – die App legt die Ziffern des Codes unter die Löcher. Jede Aufgabe jede mit text (mit allen nötigen Zahlen, ohne die Rechnung selbst), rechnung, art und einer TYPISCHEN fehlrechnung. Alle richtigen Ergebnisse sind GANZE Zahlen, verschieden, höchstens fünfstellig; Fehlergebnisse unterscheiden sich von allen richtigen. Die App baut Zahlenfeld, Schablone und Codefeld.'
 } as const
 
 export const NEU_REGELN = REGELN_EXP
@@ -330,24 +330,22 @@ export function baueKreuzzahl(r: EscapeRaetselAntwort & NeuAntwort, nr: number, 
 
 // ---------- Lochschablone ----------
 
-const BUCHSTABEN = 'ABCDEFGHIJKLMNOPRSTUVWZ'
-
 export function baueLochschablone(r: EscapeRaetselAntwort, nr: number, rng: Rng): Gebaut {
   const probleme: string[] = []
   const marke = `Rätsel ${nr} (Lochschablone)`
-  const wort = s(r.loesungswort).toUpperCase().replace(/ß/g, 'SS')
   const roh = (r.kurzaufgaben ?? []).map((k) => ({
     text: s(k.text),
     rechnung: s(k.rechnung),
     wert: glatt(rechne(s(k.rechnung))),
     fehl: glatt(rechne(s(k.fehlrechnung)))
   }))
-  if (wort.length < 5 || wort.length > 9 || !/^[A-ZÄÖÜ]+$/.test(wort)) probleme.push(`${marke}: Das Lösungswort „${wort}" ist ungeeignet (5–9 Buchstaben A–Z).`)
-  if (roh.length !== wort.length) probleme.push(`${marke}: ${roh.length} Aufgaben für ${wort.length} Buchstaben.`)
+  if (roh.length < 5 || roh.length > 9) probleme.push(`${marke}: 5 bis 9 Aufgaben nötig (geliefert: ${roh.length}).`)
   const unklar = roh.filter((k) => k.wert === null || !ganz(k.wert) || k.wert <= 0)
   if (unklar.length) probleme.push(`${marke}: Aufgaben ohne glattes, positives Ergebnis: ${unklar.map((k) => `„${k.rechnung}"`).join(', ')}.`)
   if (new Set(roh.map((k) => k.wert)).size < roh.length) probleme.push(`${marke}: Zwei Aufgaben haben dasselbe Ergebnis.`)
   if (probleme.length) return leer(probleme)
+  // Zahlencode statt Lösungswort (21.12.2026): unter den Löchern liegen die Ziffern des Codes, sonst Zufallsziffern
+  const wort = zifferncode(roh.length, rng)
   const groesse = wort.length <= 7 ? 5 : 6
   const n = groesse * groesse
   const richtige = roh.map((k) => k.wert!)
@@ -364,7 +362,7 @@ export function baueLochschablone(r: EscapeRaetselAntwort, nr: number, rng: Rng)
   for (const w of richtige)
     for (const f of [w * 2, w + 10, w - 10, Math.round(w * 1.1), Math.round(w / 2), w + 100, w * 3]) if (fuell.length < n - richtige.length) dazu(f)
   for (let x = 11; fuell.length < n - richtige.length; x += 7) dazu(x)
-  // Löcher: zufällige Lage; das Wort wird zeilenweise gelesen → Buchstaben in der Reihenfolge der Löcher
+  // Löcher: zufällige Lage; der Code wird zeilenweise gelesen → Ziffern in der Reihenfolge der Löcher
   const loecher = shuffle(
     Array.from({ length: n }, (_, i) => i),
     rng
@@ -388,7 +386,7 @@ export function baueLochschablone(r: EscapeRaetselAntwort, nr: number, rng: Rng)
   for (let i = 0; i < n; i++)
     if (!loch[i]) {
       zahlen[i] = deZahl(fehlGemischt[f++])
-      buchstaben[i] = BUCHSTABEN[Math.floor(rng() * BUCHSTABEN.length)]
+      buchstaben[i] = String(Math.floor(rng() * 10))
     }
   const material: EscapeMaterial = { art: 'lochschablone', groesse, zahlen, buchstaben, loch }
   return {
@@ -401,12 +399,12 @@ export function baueLochschablone(r: EscapeRaetselAntwort, nr: number, rng: Rng)
       )
     ],
     material,
-    code: wort,
+    code: wort.join(''),
     herleitung: `Löcher (zeilenweise): ${loecher.map((p) => `${zahlen[p]}→${buchstaben[p]}`).join(', ')}`,
     schritte: [
       'Berechnet alle Aufgaben.',
       'Sucht eure Ergebnisse im Zahlenfeld und schneidet genau diese Kästchen aus – so entsteht eine Lochschablone. (Digital: markiert die Kästchen.)',
-      'Legt die Schablone deckungsgleich auf das Buchstabenfeld. Die Buchstaben in den Löchern ergeben zeilenweise von links oben gelesen das Lösungswort – das ist euer Code.'
+      'Legt die Schablone deckungsgleich auf das Codefeld. Die Ziffern in den Löchern ergeben zeilenweise von links oben gelesen euren Code.'
     ],
     probleme
   }

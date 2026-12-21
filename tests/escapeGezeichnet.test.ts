@@ -147,8 +147,9 @@ describe('Etappe 2: gezeichnete Rätsel', () => {
     expect(reihe[0].links).toBe('START')
     expect(reihe[reihe.length - 1].rechts).toBe('ZIEL')
     for (let k = 1; k < reihe.length; k++) expect(reihe[k].links).toBe(deZahl(rechne(reihe[k - 1].rechts)!))
-    expect(reihe.map((k) => k.buchstabe).join('')).toBe('GURKEN')
-    expect(glieder[0].code).toBe('GURKEN')
+    // Zahlencode statt Lösungswort (21.12.2026): die Ziffern in Legereihenfolge
+    expect(reihe.map((k) => k.buchstabe).join('')).toBe(glieder[0].code)
+    expect(glieder[0].code).toMatch(/^[1-9]\d{5}$/)
     expect(m.kette).not.toEqual(m.kette.map((_, i) => i))
   })
   it('Trio: Ziffern der passenden Graphen ergeben den Code, Situationen passen', () => {
@@ -227,7 +228,8 @@ describe('Etappe 2: gezeichnete Rätsel', () => {
     const ohne = escapeBloecke(
       meta,
       { ...setup, formen: ['verteilt'] },
-      { ...antwort, raetsel: [{ ...r, infokarten: r.infokarten!.map((k) => k.replace('3 Tage', 'drei Tage')) }] },
+      // Zahlwörter zählen seit 21.12.2026 mit („drei Tage" = 3) – fehlen muss die Zahl wirklich
+      { ...antwort, raetsel: [{ ...r, infokarten: r.infokarten!.map((k) => k.replace('3 Tage', 'einige Tage')) }] },
       1
     )
     expect(ohne.probleme.some((p) => /Zahl\(en\) 3 der Rechnung stehen auf keiner Karte/.test(p))).toBe(true)

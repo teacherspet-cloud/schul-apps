@@ -52,9 +52,9 @@ describe('Rechenwerk', () => {
 })
 
 describe('Reihenfolge', () => {
-  it('lässt das letzte Rätsel eine Zahl ergeben', () => {
-    expect(escapeReihenfolge(['tabelle', 'sortieren'])).toEqual(['sortieren', 'tabelle'])
-    expect(escapeReihenfolge(['sortieren'])).toEqual(['sortieren', 'tabelle'])
+  it('alle Formen ergeben Zahlencodes (21.12.2026) – die gewählte Reihenfolge bleibt', () => {
+    expect(escapeReihenfolge(['tabelle', 'sortieren'])).toEqual(['tabelle', 'sortieren'])
+    expect(escapeReihenfolge(['sortieren'])).toEqual(['sortieren'])
     expect(escapeReihenfolge(STANDARD_ESCAPE.formen)).toEqual(['tabelle', 'fehler', 'sortieren', 'luecken'])
   })
 })
@@ -164,7 +164,8 @@ describe('Mappe', () => {
     expect(probleme, probleme.join('\n')).toEqual([])
     expect(glieder.map((g) => g.form)).toEqual(['tabelle', 'fehler', 'sortieren', 'luecken'])
     expect(glieder[1].code).toBe('324')
-    expect(glieder[2].code).toBe('PINSEL')
+    // Sortieren: sechs Karten → sechsstelliger Zahlencode (21.12.2026)
+    expect(glieder[2].code).toMatch(/^[1-9]\d{5}$/)
     expect(glieder[3].letztes).toBe(true)
     // Lückentext: eine Ziffer je Satz (5 Sätze), erste nicht 0
     expect(glieder[3].code).toMatch(/^[1-9]\d{4}$/)
@@ -196,9 +197,9 @@ describe('Mappe', () => {
     })
     expect(ziffern.join('')).toBe(glieder[0].code)
   })
-  it('Sortieren: Buchstaben in Wertreihenfolge, Anzeige gemischt', () => {
+  it('Sortieren: Ziffern in Wertreihenfolge = Code, Anzeige gemischt', () => {
     const t = bloecke.find((b): b is TaskBlock => b.type === 'task' && b.answer.kind === 'ordering')!
-    expect(t.answer.items.map((x) => x.slice(2, 3)).join('')).toBe('PINSEL')
+    expect(t.answer.items.map((x) => x.slice(2, 3)).join('')).toBe(glieder[2].code)
     expect(t.answer.displayOrder).not.toEqual([0, 1, 2, 3, 4, 5])
   })
   it('Lückentext: Ablenker, die eine Lösung sind, fallen weg; Code = Ziffern in Satzreihenfolge', () => {

@@ -4589,6 +4589,15 @@ html[data-griff-zug] * {
   flex: 1 1 0;
   min-width: 0;
 }
+/* Paarweise Reihen (Karten, Graphen, Felder): eine einzelne letzte Karte bleibt halb breit (Praxisrückmeldung 21.12.2026 –
+   die letzte Dominokarte lief bei ungerader Zahl über die ganze Zeile) */
+.ws-escape-reihe[data-paar] > :only-child {
+  flex: 0 0 calc((100% - 4mm) / 2);
+}
+/* Prüfbericht: offene Befunde rot (21.12.2026, abgestimmt „rot im Prüfbericht") */
+.ws-escape-bericht-offen td {
+  color: #b42318;
+}
 .ws-escape-domino {
   position: relative;
   display: flex;

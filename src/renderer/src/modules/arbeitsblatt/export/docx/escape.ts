@@ -202,7 +202,7 @@ export async function escapeDocx(ctx: Ctx, block: EscapeBlock): Promise<Child[]>
                   cantSplit: true,
                   children: [
                     zelle(p.ok ? '✓' : '✗', { fett: true }),
-                    zelle(`${p.name}\n${p.art === 'hart' ? 'Programmprüfung' : 'Einschätzung'}`),
+                    zelle(`${p.name}\n${p.art === 'hart' ? 'Programmprüfung' : p.art === 'probe' ? 'Probelauf (KI) + Programm' : 'Einschätzung'}`),
                     zelle(p.text)
                   ]
                 })
@@ -510,7 +510,7 @@ async function materialDocx(ctx: Ctx, m: EscapeMaterial, key: boolean): Promise<
   if (m.art === 'lochschablone')
     return [
       new Paragraph({
-        children: [run('Zahlenfeld (Kästchen mit euren Ergebnissen ausschneiden) und Buchstabenfeld', { bold: true, color: ctx.accent, size: klein })]
+        children: [run('Zahlenfeld (Kästchen mit euren Ergebnissen ausschneiden) und Codefeld', { bold: true, color: ctx.accent, size: klein })]
       }),
       new Paragraph({
         alignment: AlignmentType.CENTER,

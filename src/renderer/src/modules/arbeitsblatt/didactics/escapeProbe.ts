@@ -1,0 +1,388 @@
+/**
+ * Schüler-Probelauf (21.12.2026, abgestimmt mit der Lehrkraft nach zwei Praxisrückmeldungen: Mathe-Raum „insgesamt etwas zu
+ * einfach", Lösungswörter erratbar; Geschichts-Raum mit Vorwissen außerhalb des Schulbuchs, obwohl „Erarbeitung" gewählt war).
+ *
+ * Die Stufe stand bisher nur im KI-Auftrag; ob die Rätsel sie erreichen, hieß im Prüfbericht „bitte beim Durchsehen prüfen".
+ * Jetzt löst eine zweite KI den fertigen Raum wie eine Gruppe der Klasse – NUR mit dem, was die Lernenden sehen (Blatt ohne
+ * Lösungen, Codes und Hilfekarten; dazu die Buchseiten, wenn welche hinterlegt sind). Sie meldet je Rätsel ihren Code, die
+ * nötigen Denkschritte, Abkürzungen zum Raten, Mehrdeutigkeiten, fehlendes Vorwissen und offensichtliche Ablenker. Das PROGRAMM
+ * wertet das gegen feste Regeln der Stufe aus (escapeProbeBefunde) – die KI urteilt nicht selbst über „Stufe erreicht".
+ *
+ * Abgestimmt: bis zu zwei Nachbesserungsrunden nur für die betroffenen Rätsel (generation/escapeBlatt.ts); was danach offen
+ * bleibt, steht rot im Prüfbericht und als Warnung am Rätsel.
+ */
+import { arr, enumOf, obj, str } from '../../../shared/aiSchema'
+import type { EscapeBlock, EscapeStufe, SourceMaterial, TaskBlock, WorksheetMeta, WsBlock } from '../model/types'
+import { s } from './escapeBasis'
+
+/** Ein Rätsel, wie es die Lernenden vor sich haben */
+export interface ProbeRaetsel {
+  nr: number
+  titel: string
+  form: string
+  code: string
+  /** Alles Sichtbare als Text, ohne Lösungen */
+  sicht: string
+}
+
+const ohneFett = (t: string): string => s(t).replace(/\*\*/g, '')
+const ohneLuecken = (t: string): string => s(t).replace(/\[\[[^\]]*\]\]/g, '_____')
+
+/** Antwortbereich einer Aufgabe ohne Lösung */
+function antwortSicht(a: TaskBlock['answer']): string[] {
+  switch (a.kind) {
+    case 'ordering': {
+      const folge = a.displayOrder?.length === a.items.length ? a.displayOrder : a.items.map((_, i) => i)
+      return ['Karten (in dieser Reihenfolge ausgeteilt):', ...folge.map((i) => `- ${ohneFett(a.items[i] ?? '')}`)]
+    }
+    case 'gapText':
+      return a.gapText ? [ohneLuecken(a.gapText)] : []
+    case 'tableFill':
+      return [`| ${a.headers.join(' | ')} |`, ...a.rows.map((r) => `| ${r.map((z) => z || '____').join(' | ')} |`)]
+    case 'matching':
+      return [`Links: ${a.left.join(' · ')}`, `Rechts: ${a.right.join(' · ')}`]
+    case 'multipleChoice':
+      return a.options.map((o) => `( ) ${o}`)
+    case 'trueFalse':
+      return a.statements.map((x) => `- ${typeof x === 'string' ? x : s((x as { text?: string }).text)}`)
+    default:
+      return []
+  }
+}
+
+/** Gezeichnetes Material ohne Lösung (Kettenfolge, Löcher, Zuordnungen und Farben fehlen) */
+function materialSicht(b: EscapeBlock): string[] {
+  const m = b.material
+  if (!m) return []
+  switch (m.art) {
+    case 'domino':
+      return [
+        'Dominokarten [links | rechts] (Ziffer der Karte in Klammern):',
+        ...m.karten.map((k) => `- [${k.links} | ${k.rechts}]${k.buchstabe ? ` (${k.buchstabe})` : ''}`)
+      ]
+    case 'labyrinth': {
+      const t = m.tueren ?? { wahr: 'wahr', falsch: 'falsch' }
+      return [
+        `Labyrinth: Start im Feld ${m.stationen[0]?.feld ?? '?'}, Ziel ist das Feld ${m.ziel ?? '?'}.`,
+        ...m.stationen.map(
+          (st) =>
+            `- Feld ${st.feld}: „${st.aussage}" – Tür „${t.wahr}" (Zeichen ${st.wahr}) → Feld ${st.zielWahr}; Tür „${t.falsch}" (Zeichen ${st.falsch}) → Feld ${st.zielFalsch}`
+        ),
+        ...(m.sackgassen ?? []).map((x) => `- Feld ${x.feld}: Sackgasse – zurück zu Feld ${x.zurueck}`)
+      ]
+    }
+    case 'verteilt':
+      return ['Infokarten (jede Person hat eine):', ...m.karten.map((k) => `- Person ${k.person}: ${k.text}`)]
+    case 'trio':
+      return [
+        `Terme: ${m.terme.map((x) => `${x.marke}: ${x.term}`).join(' · ')}`,
+        `Graphen (gezeichnet, hier als Term beschrieben): ${m.graphen.map((g) => `Graph ${g.ziffer}: Verlauf von ${g.term}`).join(' · ')}`,
+        `Situationen: ${m.situationen.map((x) => `${x.marke}: ${x.text}`).join(' · ')}`
+      ]
+    case 'kreuzzahl':
+      return ['Kreuzzahlrätsel:', ...m.eintraege.map((e) => `- ${e.nr} ${e.richtung}: ${e.text}`), 'Die markierten Felder ergeben den Code.']
+    case 'lochschablone':
+      return [
+        `Zahlenfeld (${m.groesse} × ${m.groesse}, zeilenweise): ${m.zahlen.join(', ')}`,
+        `Codefeld (gleiche Lage, zeilenweise): ${m.buchstaben.join(', ')}`
+      ]
+    case 'ausmal':
+      return [`Zahlenbild (${m.zeilen} × ${m.spalten}, zeilenweise): ${m.zellen.map((z) => z.wert).join(', ')}`]
+    case 'punkte':
+      return m.felder.map((f, i) => `Punktefeld ${i + 1}: ${f.punkte.map((p) => p.wert).join(', ')}`)
+    case 'piktogramme':
+      return [`Piktogramme: ${m.tafeln.map((x) => `Nr. ${x.nr} = ${x.ghs}`).join(' · ')}`]
+    default:
+      return []
+  }
+}
+
+/**
+ * Das Blatt, wie es die Lernenden sehen – je Rätsel in Kettenreihenfolge. Hilfekarten, Schlösser, Ablenkerseiten,
+ * Lehrkraftteil und Lösungen fehlen.
+ */
+export function escapeSchuelerSicht(bloecke: WsBlock[]): ProbeRaetsel[] {
+  const aus: ProbeRaetsel[] = []
+  let aktuell: (ProbeRaetsel & { zeilen: string[] }) | null = null
+  const fertig = (): void => {
+    if (aktuell) aus.push({ nr: aktuell.nr, titel: aktuell.titel, form: aktuell.form, code: aktuell.code, sicht: aktuell.zeilen.filter(Boolean).join('\n') })
+    aktuell = null
+  }
+  for (const b of bloecke) {
+    if (b.type === 'escape' && b.rolle === 'raetsel') {
+      fertig()
+      aktuell = {
+        nr: b.kettenNr ?? aus.length + 1,
+        titel: b.title,
+        form: b.form ?? '',
+        code: s(b.code).replace(/\s+/g, '').toUpperCase(),
+        sicht: '',
+        zeilen: [ohneFett(b.text), ...(b.kasten?.length ? [`Kasten: ${b.kasten.join(' · ')}`] : [])]
+      }
+      continue
+    }
+    if (!aktuell) continue
+    const a = aktuell as ProbeRaetsel & { zeilen: string[] }
+    if (b.type === 'escape') {
+      if (b.rolle === 'schloss' || b.rolle === 'ablenker' || b.rolle === 'einstieg') {
+        if (b.rolle !== 'schloss') fertig()
+        continue
+      }
+      if (b.rolle === 'material') a.zeilen.push(...materialSicht(b))
+    } else if (b.type === 'task') {
+      if (b.nurLoesung) continue
+      a.zeilen.push(`Aufgabe: ${ohneFett(b.instruction)}`, ...antwortSicht(b.answer))
+    } else if (b.type === 'text') {
+      a.zeilen.push(`${b.title ? `${b.title}: ` : ''}${s(b.body)}${b.source ? ` (${b.source})` : ''}`)
+    } else if (b.type === 'image') {
+      const x = b as { title?: string; imageDescription?: string }
+      a.zeilen.push(`Bild: ${s(x.title)} – ${s(x.imageDescription)}`)
+    }
+  }
+  fertig()
+  return aus.sort((x, y) => x.nr - y.nr)
+}
+
+/** Buchseiten der Lehrkraft (Schulbuch-Scans mit Abschnitten) – als Liste mit Kennung, für Auftrag und Probelauf */
+export function buchAbschnitte(sources: SourceMaterial[] | undefined): { kennung: string; zeile: string }[] {
+  return (sources ?? [])
+    .filter((q) => q.useAsBasis && q.schulbuch?.abschnitte?.length)
+    .flatMap((q) =>
+      q.schulbuch!.abschnitte.map((a) => ({
+        kennung: s(a.kennung),
+        zeile: `[${s(a.kennung)}] ${s(a.art)} „${s(a.titel)}" (S. ${s(a.seite)}): ${s(a.text).replace(/\s+/g, ' ').slice(0, 1600)}`
+      }))
+    )
+    .filter((x) => x.kennung)
+}
+
+/** Übriges Material der Lehrkraft als Text (ohne Buchseiten, gekürzt) */
+export function weiteresMaterial(sources: SourceMaterial[] | undefined): string[] {
+  return (sources ?? [])
+    .filter((q) => q.useAsBasis && !q.schulbuch?.abschnitte?.length && s(q.text))
+    .map((q, i) => `--- Material ${i + 1}: ${q.fileName} ---\n${s(q.text).slice(0, 6000)}`)
+}
+
+export const istErarbeitung = (meta: Pick<WorksheetMeta, 'sheetType'>): boolean => meta.sheetType === 'erarbeitung'
+
+/**
+ * Abschnitt des KI-Auftrags (Erzeugung): Buchseiten und Material der Lehrkraft; bei „Erarbeitung (neues Thema)" die Regel
+ * „nur Blatt und Buchseiten" mit Fundstellen (abgestimmt 21.12.2026). Vorher kam das Material im Escape Room gar nicht an.
+ */
+export function escapeMaterialAuftrag(meta: WorksheetMeta, sources: SourceMaterial[] | undefined, mitFundstellen: boolean): string {
+  const buch = buchAbschnitte(sources)
+  const weiter = weiteresMaterial(sources)
+  const teile: string[] = []
+  if (buch.length)
+    teile.push(
+      [
+        'BUCHSEITEN DER LERNENDEN (jede Gruppe hat ihr Buch dabei; die Seiten werden NICHT abgedruckt – Rätsel dürfen auf sie verweisen, z. B. „Lest VT3 auf S. 50"):',
+        ...buch.map((b) => b.zeile)
+      ].join('\n')
+    )
+  if (weiter.length) teile.push(['MATERIAL DER LEHRKRAFT (Grundlage der Rätsel; nicht wörtlich abschreiben):', ...weiter].join('\n\n'))
+  if (istErarbeitung(meta))
+    teile.push(
+      [
+        'NEUES THEMA (Erarbeitung – verbindlich): Die Klasse hat dieses Thema NOCH NICHT behandelt. Alles, was man zum Lösen braucht, steht im Material des Raums (Quellen, Texte, Infokarten, infotext) oder auf den Buchseiten oben. Setze KEIN weiteres Fachwissen voraus – keine Ereignisse, Jahreszahlen, Personen, Begriffe oder Verfahren, die dort nicht vorkommen. Auch richtige Zeilen und richtige Aussagen müssen sich dort nachprüfen lassen.',
+        buch.length ? 'Halte dich inhaltlich an die Buchseiten; was darüber hinausgeht, bringt das Rätsel selbst als infotext mit.' : '',
+        mitFundstellen
+          ? `fundstellen: Bei Zeitstrahl (je Ereignis), Fehlersuche im Text (je Zeile) und Domino (je Paar) nennt die Liste in derselben Reihenfolge, wo man es nachprüft: ${
+              buch.length
+                ? `die Kennung der Buchseite (${buch
+                    .map((b) => b.kennung)
+                    .slice(0, 12)
+                    .join(', ')}) oder `
+                : ''
+            }„Material" (steht im infotext dieses Rätsels). infotext: kurzer Sachtext (60–150 Wörter) mit allem, was nicht auf den Buchseiten steht – sonst leer.`
+          : '',
+        'vorkenntnisse nennt dann nur Fertigkeiten (z. B. „Texte genau lesen, Jahreszahlen ordnen"), kein Fachwissen.'
+      ]
+        .filter(Boolean)
+        .join(' ')
+    )
+  return teile.join('\n\n')
+}
+
+/** Fundstellen prüfen (Erarbeitung): je Eintrag eine bekannte Buchkennung oder „Material" mit vorhandenem infotext */
+export function fundstellenProbleme(marke: string, eintraege: string[], fundstellen: string[] | undefined, kennungen: string[], infotext: string): string[] {
+  if (!eintraege.length) return []
+  const f = (fundstellen ?? []).map(s)
+  if (f.length < eintraege.length)
+    return [`${marke}: Bei „Erarbeitung" braucht jeder Eintrag eine Fundstelle (geliefert: ${f.length} für ${eintraege.length}).`]
+  const norm = (x: string): string => x.toUpperCase().replace(/[\s.]/g, '')
+  const bekannt = kennungen.map(norm).filter(Boolean)
+  const probleme: string[] = []
+  eintraege.forEach((e, i) => {
+    const wo = f[i]
+    if (/^material/i.test(wo)) {
+      if (!s(infotext)) probleme.push(`${marke}: „${e.slice(0, 60)}" verweist auf „Material", aber das Rätsel hat keinen infotext.`)
+      return
+    }
+    if (!bekannt.some((k) => norm(wo).startsWith(k) || norm(wo).includes(k)))
+      probleme.push(`${marke}: Die Fundstelle „${wo}" zu „${e.slice(0, 60)}" gibt es nicht – nur Buchkennungen oder „Material".`)
+  })
+  return probleme
+}
+
+// ---------- Probelauf: Anfrage und Auswertung ----------
+
+export const PROBE_SCHEMA = obj({
+  raetsel: arr(
+    obj({
+      nr: str('Nummer des Rätsels'),
+      code: str('euer Code (nur die Zeichen, ohne Leerzeichen); „?" wenn ihr ihn nicht herausbekommt'),
+      schritte: arr(str(), 'die einzelnen Denkschritte, die ihr wirklich gebraucht habt, je kurz'),
+      schritteJeZiffer: str('wie viele verknüpfte Denkschritte typischerweise für EINE Ziffer nötig waren (Zahl)'),
+      raten: str('wie man den Code ohne echtes Lösen finden oder raten könnte – sonst leer'),
+      mehrdeutig: arr(str(), 'Stellen, die man verschieden verstehen kann (mit Zitat) – sonst leer'),
+      vorwissen: arr(str(), 'nötiges Wissen, das weder im Material noch auf den Buchseiten steht – sonst leer'),
+      offensichtlich: arr(str(), 'Fehler oder Ablenker, die man ohne Nachdenken erkennt – sonst leer'),
+      bezugNoetig: enumOf(['ja', 'nein'])
+    })
+  )
+})
+
+export interface ProbeAntwort {
+  raetsel?: {
+    nr?: string
+    code?: string
+    schritte?: string[]
+    schritteJeZiffer?: string
+    raten?: string
+    mehrdeutig?: string[]
+    vorwissen?: string[]
+    offensichtlich?: string[]
+    bezugNoetig?: string
+  }[]
+}
+
+export function probeAnfrage(
+  meta: WorksheetMeta,
+  sicht: ProbeRaetsel[],
+  sources: SourceMaterial[] | undefined,
+  bezugRaetsel: number[]
+): { system: string; user: string; schemaName: string; schema: typeof PROBE_SCHEMA } {
+  const buch = buchAbschnitte(sources)
+  const neu = istErarbeitung(meta)
+  const system = [
+    `Du bist eine Gruppe von Lernenden der Klasse ${meta.grade}${meta.schoolTypeName ? ` (${meta.schoolTypeName})` : ''} im Fach ${
+      meta.subjectLabel
+    } und spielst einen Escape Room auf Papier.`,
+    neu
+      ? `Das Thema „${meta.topic}" ist für euch NEU: Ihr wisst dazu nur, was im Material steht${buch.length ? ' und was auf euren Buchseiten steht' : ''}.`
+      : `Ihr kennt den Stoff bis Klasse ${meta.grade}, nicht mehr.`,
+    'Löst jedes Rätsel ehrlich und sorgfältig NUR mit dem, was unten steht. Erfindet nichts dazu und benutzt kein Wissen, das ihr als Klasse nicht hättet – meldet es stattdessen unter „vorwissen".',
+    'Ihr bewertet zugleich als kritische Testgruppe: Wo kann man abkürzen oder raten, wo ist etwas mehrdeutig, wo ist ein Fehler oder Ablenker so offensichtlich, dass man nicht nachdenken muss?'
+  ].join(' ')
+  const user = [
+    buch.length ? `EURE BUCHSEITEN:\n${buch.map((b) => b.zeile).join('\n')}` : '',
+    ...sicht.map((r) => `=== RÄTSEL ${r.nr}: ${r.titel} ===\n${r.sicht}`),
+    'Gebt für JEDES Rätsel an: nr, code (was ihr herausbekommt), schritte, schritteJeZiffer, raten, mehrdeutig, vorwissen, offensichtlich und bezugNoetig.',
+    bezugRaetsel.length
+      ? `bezugNoetig: Bei den Rätseln ${bezugRaetsel.join(
+          ', '
+        )} soll man ein Ergebnis eines FRÜHEREN Rätsels brauchen – „ja", wenn es ohne dieses Ergebnis wirklich nicht geht, sonst „nein". Bei allen anderen „nein".`
+      : 'bezugNoetig: immer „nein".'
+  ]
+    .filter(Boolean)
+    .join('\n\n')
+  return { system, user, schemaName: 'escape_probelauf', schema: PROBE_SCHEMA }
+}
+
+/** Mindestzahl verknüpfter Denkschritte je Ziffer (abgestimmt: ≥ 2 ab Stufe 3, ≥ 3 auf Stufe 5) */
+export const MIN_SCHRITTE: Record<EscapeStufe, number> = { 1: 1, 2: 1, 3: 2, 4: 2, 5: 3 }
+
+const zahl = (x: unknown): number => {
+  const m = /\d+(?:[.,]\d+)?/.exec(s(x))
+  return m ? Number(m[0].replace(',', '.')) : NaN
+}
+const codeNorm = (x: string): string =>
+  s(x)
+    .replace(/[\s.,;:–-]+/g, '')
+    .toUpperCase()
+
+export interface ProbeErgebnis {
+  /** Befunde je Rätsel (Nummer der Kette) – leer = Rätsel hat die Stufe im Probelauf erreicht */
+  befunde: Map<number, string[]>
+  /** Nur zur Information (z. B. Vorwissen, wenn keine Erarbeitung) */
+  hinweise: Map<number, string[]>
+  /** Kurzfassung für den Prüfbericht */
+  text: string
+  ok: boolean
+}
+
+/** Probelauf gegen die Regeln der Stufe auswerten (rein, ohne KI) */
+export function escapeProbeBefunde(
+  probe: ProbeAntwort,
+  sicht: ProbeRaetsel[],
+  stufe: EscapeStufe,
+  erarbeitung: boolean,
+  bezugRaetsel: number[]
+): ProbeErgebnis {
+  const befunde = new Map<number, string[]>()
+  const hinweise = new Map<number, string[]>()
+  const dazu = (m: Map<number, string[]>, nr: number, t: string): void => void m.set(nr, [...(m.get(nr) ?? []), t])
+  const liste = probe.raetsel ?? []
+  for (const r of sicht) {
+    const p = liste.find((x) => zahl(x.nr) === r.nr) ?? liste[sicht.indexOf(r)]
+    if (!p) {
+      dazu(hinweise, r.nr, 'Im Probelauf nicht bearbeitet.')
+      continue
+    }
+    const pc = codeNorm(s(p.code))
+    if (!pc || pc.includes('?')) dazu(befunde, r.nr, 'Die Testgruppe kam zu keinem Code – Aufgabe unklar oder nicht lösbar.')
+    else if (pc !== codeNorm(r.code))
+      dazu(befunde, r.nr, `Die Testgruppe kam auf „${s(p.code)}" statt „${r.code}" – prüfen, ob die Aufgabe eindeutig und fehlerfrei ist.`)
+    const je = zahl(p.schritteJeZiffer)
+    if (Number.isFinite(je) && je < MIN_SCHRITTE[stufe])
+      dazu(
+        befunde,
+        r.nr,
+        `Zu wenig Denkleistung: etwa ${je} Schritt${je === 1 ? '' : 'e'} je Ziffer – Stufe ${stufe} verlangt mindestens ${
+          MIN_SCHRITTE[stufe]
+        } verknüpfte Schritte.`
+      )
+    if (s(p.raten)) dazu(befunde, r.nr, `Ratbar: ${s(p.raten)}`)
+    for (const m of (p.mehrdeutig ?? []).map(s).filter(Boolean)) dazu(befunde, r.nr, `Mehrdeutig: ${m}`)
+    for (const v of (p.vorwissen ?? []).map(s).filter(Boolean))
+      dazu(erarbeitung ? befunde : hinweise, r.nr, `${erarbeitung ? 'Vorwissen außerhalb von Blatt und Buch' : 'Setzt Vorwissen voraus'}: ${v}`)
+    for (const o of (p.offensichtlich ?? []).map(s).filter(Boolean)) dazu(stufe >= 3 ? befunde : hinweise, r.nr, `Zu offensichtlich: ${o}`)
+    if (bezugRaetsel.includes(r.nr) && s(p.bezugNoetig) !== 'ja')
+      dazu(befunde, r.nr, 'Der Bezug auf ein früheres Rätsel wird nicht gebraucht – das Ergebnis von dort muss zum Lösen nötig sein.')
+  }
+  const ok = [...befunde.values()].every((l) => !l.length)
+  const zeilen = sicht.map((r) => {
+    const b = befunde.get(r.nr) ?? []
+    const h = hinweise.get(r.nr) ?? []
+    return `Rätsel ${r.nr}: ${b.length ? b.join(' ') : 'Stufe erreicht.'}${h.length ? ` (Hinweis: ${h.join(' ')})` : ''}`
+  })
+  return { befunde, hinweise, ok, text: zeilen.join(' · ') }
+}
+
+/**
+ * Anspruch der Stufe im KI-Auftrag (abgestimmt 21.12.2026, alle vier Hebel): weniger Anleitung (setzt die App selbst um),
+ * mehr Denkschritte je Ziffer, starke Ablenker statt offensichtlicher Fehler, Rätsel verknüpfen – auch außerhalb der
+ * Mathematik. Der Probelauf prüft genau diese Punkte nach.
+ */
+export function anspruchRegeln(stufe: EscapeStufe, fach: boolean): string {
+  if (stufe <= 2)
+    return 'ANSPRUCH: zugänglich, aber nicht ratbar – jede Ziffer verlangt eine echte Überlegung, keine Aufgabe lässt zwei Lesarten zu. Eine Testgruppe löst den Raum danach probeweise.'
+  return [
+    `ANSPRUCH DER STUFE ${stufe} (eine Testgruppe löst den Raum danach probeweise und meldet, was zu leicht ist):`,
+    `- DENKSCHRITTE: Jede Ziffer des Codes verlangt mindestens ${MIN_SCHRITTE[stufe]} verknüpfte Denkschritte (z. B. eine Angabe im Material finden, mit einer zweiten verknüpfen und daraus schließen bzw. rechnen) – nie eine Ziffer, die man direkt abliest oder auf einen Blick sieht.`,
+    fach
+      ? '- ABLENKER: Falsche Aussagen, Fehler und übrige Karten sind TYPISCHE Fehlvorstellungen und sehen plausibel aus (eine verwechselte Jahreszahl eines nahen Ereignisses, vertauschte Ursache und Folge, eine falsche Zuständigkeit, eine Aussage, die nur halb stimmt). VERBOTEN sind Fehler, die man ohne Fachwissen sofort sieht (z. B. „soziale Medien" vor 1990, absurde Zahlen, Anachronismen aus dem Alltag). Auch die richtigen Zeilen und Aussagen müssen eine Prüfung verlangen.'
+      : '- ABLENKER: Fehlrechnungen, falsche Aussagen und übrige Begriffe sind TYPISCHE Denkfehler des Themas und sehen plausibel aus; keine offensichtlich falschen Zahlen.',
+    '- NICHT RATBAR: Kein Code, den man ohne Lösen findet – etwa weil die Reihenfolge allgemein bekannt ist, nur ein Weg plausibel aussieht oder ein Fehler ins Auge springt.',
+    '- EINDEUTIG: Jede Aufgabe lässt genau eine Lesart zu (Bezugsgrößen wie „je Stunde" oder „insgesamt" ausdrücklich nennen); Schwierigkeit entsteht durch Denken, nie durch unklare Sätze.',
+    stufe >= 4
+      ? '- ANLEITUNG: Die App gibt auf dieser Stufe nur noch an, wie der Code gebildet wird – Einleitungen und Aufgaben dürfen den Lösungsweg nicht vorsagen.'
+      : ''
+  ]
+    .filter(Boolean)
+    .join('\n')
+}
+
+/** Wie viele Rätsel auf ein früheres Bezug nehmen müssen (Fächer außer Mathematik; Mathematik: escapeQualitaet) */
+export const fachBezugMin = (stufe: EscapeStufe): number => (stufe >= 5 ? 2 : stufe >= 3 ? 1 : 0)
