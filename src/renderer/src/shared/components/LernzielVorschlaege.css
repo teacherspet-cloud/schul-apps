@@ -1,0 +1,17 @@
+/* Vorschläge für Lernziele (Tafelbild, Arbeitsblatt) – antippen übernimmt bzw. entfernt */
+.tb-lernziel-vorschlag {
+  display: block;
+  width: 100%;
+  padding: 6px 10px;
+  border: 1px solid var(--mantine-color-default-border);
+  border-radius: 8px;
+  background: var(--mantine-color-body);
+}
+.tb-lernziel-vorschlag:hover {
+  border-color: var(--mantine-color-blue-5);
+}
+.tb-lernziel-vorschlag[data-gewaehlt] {
+  border-color: var(--mantine-color-blue-6);
+  background: var(--mantine-color-blue-light);
+}
+

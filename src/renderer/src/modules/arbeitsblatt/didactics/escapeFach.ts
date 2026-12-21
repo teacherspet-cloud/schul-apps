@@ -386,7 +386,8 @@ const T = (en: boolean) =>
             'The three line numbers, from the smallest to the largest, are your code.'
           ],
           zeile: 'Line',
-          luecke: 'Mistakes in lines'
+          luecke: 'Mistakes in lines',
+          berichtigung: 'Correction'
         },
         labyrinth: {
           a: (f: string, w: string, x: string) =>
@@ -428,7 +429,8 @@ const T = (en: boolean) =>
             'Die drei Zeilennummern, von der kleinsten zur größten, ergeben euren Code.'
           ],
           zeile: 'Zeile',
-          luecke: 'Fehler in den Zeilen'
+          luecke: 'Fehler in den Zeilen',
+          berichtigung: 'Berichtigung'
         },
         labyrinth: {
           a: (f: string, w: string, x: string) =>
@@ -551,7 +553,9 @@ export function baueTextfehler(r: FachRaetselAntwort, nr: number, en: boolean, f
         `${stufe >= 4 ? t.aOffen : t.a}\n\n${text}`,
         {
           ...emptyAnswer('gapText'),
-          gapText: `${t.luecke}: ${sortiert.map((f) => `[[${f.zeile}]]`).join(' ')}\n${sortiert.map((f) => `${f.zeile}: [[${f.richtig}]]`).join('\n')}`
+          gapText: `${t.luecke}: ${sortiert.map((f) => `[[${f.zeile}]]`).join(' ')}\n${sortiert
+            .map((f, i) => `${t.berichtigung} ${i + 1}: [[${f.richtig}]]`)
+            .join('\n')}`
         },
         sortiert.map((f) => `${t.zeile} ${f.zeile}: ${f.falsch} → ${f.richtig} (${f.erklaerung})`).join('\n'),
         'finde'

@@ -47,12 +47,14 @@ try {
         topic: formen.thema,
         learningGoals: formen.ziele,
         priorKnowledge: '',
-        sheetType: 'uebung',
+        // 21.12.2026: ESCAPE_ART=erarbeitung|uebung|wiederholung, ESCAPE_QUELLDATEI=<JSON-Liste der Quellen (z. B. Buchseiten)>
+        sheetType: formen.art,
         boardPlan: false,
         escape: { geschichte: '', gruppe: '2–4', ...formen.escape },
         ...(formen.fach === 'englisch' ? { languageMode: 'target', cefrLevel: formen.klasse >= 9 ? 'B1' : 'A2' } : {})
       }
       delete ws.meta.board
+      if (formen.quellen) ws.sources = formen.quellen
       ws.outline = null
       ws.sheets = [{ ...ws.sheets[0], blocks: [] }]
       st.setWorksheet(ws, 0)
@@ -60,6 +62,8 @@ try {
     {
       // Thema per Umgebung (18.12.2026): ESCAPE_THEMA, ESCAPE_KLASSE, ESCAPE_ZIELE – Standard exponentielles Wachstum Jg. 10
       fach: process.env.ESCAPE_FACH ?? 'mathematik',
+      art: process.env.ESCAPE_ART ?? 'uebung',
+      quellen: process.env.ESCAPE_QUELLDATEI ? JSON.parse(readFileSync(process.env.ESCAPE_QUELLDATEI, 'utf8')) : null,
       thema: process.env.ESCAPE_THEMA ?? 'Exponentielles Wachstum',
       klasse: Number(process.env.ESCAPE_KLASSE ?? 10),
       ziele:

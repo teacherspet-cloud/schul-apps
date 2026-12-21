@@ -1,0 +1,140 @@
+import { describe, expect, it } from 'vitest'
+import { kandidatenAusZeilen, kcAbschnitt, kcKandidaten, paketAus } from '../src/renderer/src/shared/lernzielPaket'
+import { bereinigeLernziele } from '../src/renderer/src/modules/arbeitsblatt/generation/lernziele'
+import { blattAngaben, lernzielPaketAnfrage, lernzielPaketAus } from '../src/renderer/src/modules/arbeitsblatt/generation/lernzielPaketBlatt'
+import { buildLearnerProfile } from '../src/renderer/src/modules/arbeitsblatt/didactics/profile'
+import { reihenLernziele } from '../src/renderer/src/modules/unterrichtsreihe/lernzieleKi'
+import type { KatalogThema } from '../src/renderer/src/shared/themenVorschlag'
+import type { WorksheetMeta } from '../src/renderer/src/modules/arbeitsblatt/model/types'
+import type { Reihe } from '../src/shared/reihe'
+
+const OPS = [
+  { name: 'nennen', afb: 1 as const },
+  { name: 'erklären', afb: 2 as const },
+  { name: 'beurteilen', afb: 3 as const }
+]
+
+describe('Lehrplan-Einträge als Grundlage', () => {
+  const themen: KatalogThema[] = [
+    {
+      name: 'Weimarer Republik',
+      quelle: 'lehrplan',
+      jahrgaenge: [9, 10],
+      pfad: ['Demokratie und Diktatur'],
+      wortlaut: 'erklären die Gefährdung der Weimarer Demokratie'
+    },
+    { name: 'Industrialisierung', quelle: 'lehrplan', jahrgaenge: [8], pfad: ['Wandel'] },
+    { name: 'Unit 3', quelle: 'lehrwerk' }
+  ]
+  it('nur passende Einträge des Jahrgangs, mit Pfad', () => {
+    const k = kcKandidaten(themen, { thema: 'Weimarer Republik – Demokratie ohne Demokraten?', jahrgang: 9 })
+    expect(k).toHaveLength(1)
+    expect(k[0]).toMatchObject({ id: 'K1', pfad: 'Demokratie und Diktatur' })
+    expect(kcKandidaten(themen, { thema: 'Weimarer Republik', jahrgang: 8 })).toEqual([])
+  })
+  it('Abschnitt mit Pflicht zur Kennung, sonst KMK-Rückfall ohne Fundstellen', () => {
+    expect(kcAbschnitt([{ id: 'K1', text: 'x', pfad: '' }], 'Kerncurriculum').join('\n')).toMatch(/GENAU EINEN/)
+    expect(kcAbschnitt([], 'Kerncurriculum')[0]).toMatch(/KMK/)
+  })
+})
+
+describe('Antwort lesen', () => {
+  const k = kandidatenAusZeilen(['Gefährdung der Demokratie erklären', 'Haltungen anhand von Quellen beurteilen'])
+  it('Ziele ohne gültige Kennung oder fremden Operator fallen weg', () => {
+    const roh = [
+      { text: 'die Gefährdung der Weimarer Demokratie anhand von Wahlergebnissen erklären', operator: 'erklären', kc: 'K1' },
+      { text: 'Haltungen von Arbeitern zur Republik anhand einer Quelle beurteilen', operator: 'beurteilen', kc: 'K9' },
+      { text: 'die Parteien der Weimarer Koalition nennen', operator: 'nennen', kc: 'k2' },
+      { text: 'die Republik verstehen', operator: 'verstehen', kc: 'K1' }
+    ]
+    const aus = paketAus(roh, OPS, k, bereinigeLernziele)
+    expect(aus.map((v) => v.operator)).toEqual(['erklären', 'nennen'])
+    expect(aus[0].kc?.text).toMatch(/Gefährdung/)
+    expect(aus[1].afb).toBe(1)
+  })
+  it('ohne Einträge kein Beleg und kein Zwang', () => {
+    expect(paketAus([{ text: 'die Parteien nennen', operator: 'nennen' }], OPS, [], bereinigeLernziele)).toHaveLength(1)
+  })
+})
+
+describe('Arbeitsblatt: Paket mit allen Angaben zum Blatt', () => {
+  const meta = {
+    subjectId: 'geschichte',
+    subjectLabel: 'Geschichte',
+    topic: 'Weimarer Republik',
+    learningGoals: '',
+    priorKnowledge: 'Unsicher: Verfassung lesen',
+    stateId: 'NI',
+    schoolTypeId: 'gym',
+    schoolTypeName: 'Gymnasium',
+    grade: 9,
+    courseLevel: 'mixed',
+    languageMode: 'standard',
+    sheetType: 'erarbeitung',
+    pages: 2,
+    minutes: 45,
+    taskCount: 4,
+    socialForms: ['PA'],
+    differentiation: { levels: 3, mode: 'separate' }
+  } as unknown as WorksheetMeta
+  it('Art, Umfang, Differenzierung, Sozialform, Vorwissen, Material', () => {
+    const z = blattAngaben(meta, [{ fileName: 'Buch S. 50', useAsBasis: true, text: 'Am 9. November 1918 …' } as never]).join('\n')
+    expect(z).toMatch(/neues Thema/)
+    expect(z).toMatch(/2 Seite\(n\), 4 Aufgaben, etwa 45 Minuten/)
+    expect(z).toMatch(/3 Niveaus/)
+    expect(z).toMatch(/Partnerarbeit/)
+    expect(z).toMatch(/Unsicher: Verfassung/)
+    expect(z).toMatch(/\[M1\] Buch S\. 50/)
+  })
+  it('Paket 2–4 bzw. ein Ziel, Kennung im Schema nur mit Einträgen', () => {
+    const profile = buildLearnerProfile(meta as never)
+    const k = kandidatenAusZeilen(['Gefährdung der Demokratie erklären'])
+    const a = lernzielPaketAnfrage(meta, profile, { vorhanden: ['x'], kandidaten: k, anzahl: 'paket' })
+    expect(a.system).toMatch(/2 bis 4 Ziele/)
+    expect(a.system).toMatch(/K1: Gefährdung/)
+    expect(JSON.stringify(a.schema)).toMatch(/"kc"/)
+    const b = lernzielPaketAnfrage(meta, profile, { vorhanden: [], kandidaten: [], anzahl: 'eins' })
+    expect(b.system).toMatch(/Genau EIN weiteres/)
+    expect(JSON.stringify(b.schema)).not.toMatch(/"kc"/)
+    const ein = lernzielPaketAus(
+      {
+        vorschlaege: [
+          { text: 'die Gefährdung der Weimarer Demokratie erklären', kc: 'K1' },
+          { text: 'die Parteien der Republik nennen', kc: 'K1' }
+        ]
+      },
+      meta,
+      k,
+      'eins'
+    )
+    expect(ein.length).toBeLessThanOrEqual(1)
+  })
+})
+
+describe('Unterrichtsreihe: Ziele am Kerncurriculum verankert', () => {
+  it('Kennungen in der Anfrage, Beleg in der Herkunft, ohne Kennung kein Ziel', async () => {
+    let anfrage = ''
+    const ki = async <T>(req: { user: string }): Promise<T> => {
+      anfrage = req.user
+      return {
+        lernziele: [
+          { kc: 'K2', text: 'Haltungen zur Republik anhand von Quellen beurteilen', ichKann: 'Ich kann Meinungen zur Republik beurteilen.' },
+          { kc: 'K7', text: 'erfunden', ichKann: 'Ich kann etwas.' }
+        ]
+      } as T
+    }
+    const r = {
+      fachLabel: 'Geschichte',
+      grade: 9,
+      stateId: 'NI',
+      schoolTypeId: 'gym',
+      oberthema: 'Weimarer Republik',
+      titel: 'Weimar',
+      schritte: []
+    } as unknown as Reihe
+    const z = await reihenLernziele(r, { auszug: ['Gefährdung erklären', 'Haltungen beurteilen'], quelle: 'Kerncurriculum NI Geschichte' }, ki as never)
+    expect(anfrage).toMatch(/K1: Gefährdung erklären/)
+    expect(z).toHaveLength(1)
+    expect(z[0].quelle).toBe('Kerncurriculum NI Geschichte · Haltungen beurteilen')
+  })
+})

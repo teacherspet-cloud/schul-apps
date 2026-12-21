@@ -8,25 +8,37 @@
  */
 import type { StructuredRequest } from '@shared/types'
 import type { Lernziel, Reihe, Schritt } from '@shared/reihe'
+import { kandidatenAusZeilen, kcAus, KC_FELD_TEXT, type KcKandidat } from '../../shared/lernzielPaket'
+import { kcAuszugFuer } from './grundlage'
 
 type Ki = <T>(req: StructuredRequest) => Promise<T>
 
-const SCHEMA = {
+/** Antwortschema; mit Kerncurriculum-Einträgen nennt jedes Ziel seinen Eintrag (21.12.2026) */
+const schema = (mitKc: boolean): Record<string, unknown> => ({
   type: 'object',
   properties: {
     lernziele: {
       type: 'array',
       items: {
         type: 'object',
-        properties: { text: { type: 'string' }, ichKann: { type: 'string' } },
-        required: ['text', 'ichKann'],
+        properties: { ...(mitKc ? { kc: { type: 'string', description: KC_FELD_TEXT } } : {}), text: { type: 'string' }, ichKann: { type: 'string' } },
+        required: [...(mitKc ? ['kc'] : []), 'text', 'ichKann'],
         additionalProperties: false
       }
     }
   },
   required: ['lernziele'],
   additionalProperties: false
-}
+})
+const SCHEMA = schema(false)
+
+/** Einträge des Kerncurriculums als nummerierte Liste mit der Verankerungsregel */
+const kcListe = (kandidaten: KcKandidat[], quelle: string): string =>
+  [
+    `EINTRÄGE DES KERNCURRICULUMS (${quelle}) – Grundlage jedes Ziels:`,
+    ...kandidaten.map((k) => `${k.id}: ${k.text}`),
+    'VERANKERUNG (verbindlich): Jedes Ziel stützt sich auf GENAU EINEN dieser Einträge und nennt dessen Kennung im Feld "kc"; Inhalt und Kompetenz kommen aus diesem Eintrag.'
+  ].join('\n')
 
 const REGELN = [
   'REGELN:',
@@ -39,14 +51,24 @@ const REGELN = [
 const kopf = (r: Pick<Reihe, 'fachLabel' | 'grade' | 'stateId' | 'schoolTypeId'>): string =>
   `${r.fachLabel}, Klasse ${r.grade}, Schulform ${r.schoolTypeId}, Bundesland ${r.stateId}`
 
-const bereinigt = (roh: unknown, hoechstens: number, quelle?: string): Lernziel[] =>
-  ((roh as { lernziele?: { text?: unknown; ichKann?: unknown }[] })?.lernziele ?? [])
-    .map((l) => ({ text: String(l.text ?? '').trim(), ichKann: String(l.ichKann ?? '').trim(), ...(quelle ? { quelle } : {}) }))
-    .filter((l) => l.text && l.ichKann)
+/**
+ * Antwort lesen. Mit Kerncurriculum-Einträgen (21.12.2026, abgestimmt „am KC verankert"): Ziele ohne gültige Kennung
+ * fallen weg; die Herkunft zeigt den Eintrag als Beleg („Kerncurriculum NI Geschichte · Eintrag").
+ */
+const bereinigt = (roh: unknown, hoechstens: number, quelle?: string, kandidaten: KcKandidat[] = []): Lernziel[] =>
+  ((roh as { lernziele?: { text?: unknown; ichKann?: unknown; kc?: unknown }[] })?.lernziele ?? [])
+    .map((l) => {
+      const beleg = kcAus(l.kc, kandidaten)
+      if (!beleg.ok) return null
+      const herkunft = beleg.kc ? `${quelle ? `${quelle} · ` : ''}${beleg.kc.text}` : quelle
+      return { text: String(l.text ?? '').trim(), ichKann: String(l.ichKann ?? '').trim(), ...(herkunft ? { quelle: herkunft } : {}) }
+    })
+    .filter((l): l is Lernziel => Boolean(l && l.text && l.ichKann))
     .slice(0, hoechstens)
 
 /** Übergeordnete Lernziele der Reihe (3–5) aus dem Kerncurriculum */
 export async function reihenLernziele(r: Reihe, kc: { auszug: string[]; quelle: string }, ki: Ki): Promise<Lernziel[]> {
+  const kandidaten = kandidatenAusZeilen(kc.auszug)
   const d = await ki({
     system: `Du planst eine Unterrichtsreihe (${kopf(r)}) und formulierst ihre übergeordneten Lernziele aus dem Kerncurriculum.`,
     user: [
@@ -54,21 +76,24 @@ export async function reihenLernziele(r: Reihe, kc: { auszug: string[]; quelle: 
       '- 3 bis 5 Lernziele, die zusammen die ganze Reihe abdecken.',
       `OBERTHEMA: ${r.oberthema || r.titel}`,
       r.titel ? `TITEL DER REIHE: ${r.titel}` : '',
-      kc.auszug.length
-        ? `AUSZUG AUS DEM KERNCURRICULUM (${kc.quelle}):\n${kc.auszug.map((a) => `- ${a}`).join('\n')}`
-        : 'Kein Auszug vorhanden – orientiere dich am üblichen Kerncurriculum dieses Landes und Jahrgangs.',
+      kandidaten.length
+        ? kcListe(kandidaten, kc.quelle)
+        : 'Kein Auszug vorhanden – orientiere dich am üblichen Kerncurriculum dieses Landes und Jahrgangs; zitiere keine Fundstellen.',
       r.schritte.length ? `GEPLANTE SCHRITTE: ${r.schritte.map((s) => s.titel).join('; ')}` : ''
     ]
       .filter(Boolean)
       .join('\n'),
     schemaName: 'reihe_lernziele',
-    schema: SCHEMA
+    schema: schema(kandidaten.length > 0)
   })
-  return bereinigt(d, 5, kc.quelle || undefined)
+  return bereinigt(d, 5, kc.quelle || undefined, kandidaten)
 }
 
 /** Lernziele eines Schritts (1–3), eingeordnet unter die Ziele der Reihe */
 export async function schrittLernziele(r: Reihe, s: Schritt, beschreibung: string, ki: Ki): Promise<Lernziel[]> {
+  // Derselbe Auszug wie bei den Reihenzielen (ReiheEditor legt ihn bereit) – auch Schrittziele stützen sich darauf
+  const kc = kcAuszugFuer(r)
+  const kandidaten = kandidatenAusZeilen(kc?.zeilen ?? [])
   const d = await ki({
     system: `Du formulierst die Lernziele EINES Schritts einer Unterrichtsreihe (${kopf(r)}), abgeleitet aus genau diesem Schritt.`,
     user: [
@@ -77,14 +102,15 @@ export async function schrittLernziele(r: Reihe, s: Schritt, beschreibung: strin
       `REIHE: ${r.titel} (Oberthema: ${r.oberthema})`,
       r.lernziele.length ? `ZIELE DER REIHE:\n${r.lernziele.map((l) => `- ${l.text}`).join('\n')}` : '',
       `SCHRITT: ${s.titel} (${s.inhalt.art})`,
-      beschreibung ? `INHALT DES SCHRITTS:\n${beschreibung.slice(0, 6000)}` : ''
+      beschreibung ? `INHALT DES SCHRITTS:\n${beschreibung.slice(0, 6000)}` : '',
+      kandidaten.length ? kcListe(kandidaten, kc!.quelle) : ''
     ]
       .filter(Boolean)
       .join('\n'),
     schemaName: 'schritt_lernziele',
-    schema: SCHEMA
+    schema: schema(kandidaten.length > 0)
   })
-  return bereinigt(d, 3)
+  return bereinigt(d, 3, kc?.quelle || undefined, kandidaten)
 }
 
 /** Fehlende Schülerfassungen („Ich kann …") zu ausgewählten Kerncurriculum-Zielen */

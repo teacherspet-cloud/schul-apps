@@ -105,6 +105,9 @@ describe('Stufenhebel in den Bauern', () => {
     const vier = JSON.stringify(baueTextfehler(r, 1, false, 'geschichte', 4).bloecke)
     expect(drei).toMatch(/In drei Zeilen/)
     expect(vier).not.toMatch(/drei Zeilen/)
+    // Probelauf 21.12.2026: Die Berichtigungsfelder dürfen die Zeilennummern (= Code) nicht nennen
+    expect(vier).toMatch(/Berichtigung 1: \[\[richtig\]\]/)
+    expect(vier).not.toMatch(/\\n[246]: \[\[/)
   })
 })
 

@@ -1,13 +1,12 @@
-import { Badge, Button, Group, Stack, Text, Textarea, Tooltip, UnstyledButton } from '@mantine/core'
-import { IconCheck, IconPlus, IconSparkles } from '@tabler/icons-react'
+import { Button, Group, Stack, Text, Textarea, Tooltip } from '@mantine/core'
+import { IconSparkles } from '@tabler/icons-react'
+import { LernzielVorschlaege } from '../../../shared/components/LernzielVorschlaege'
+import { ladeKcKandidaten } from '../../../shared/lernzielPaket'
 import { useState } from 'react'
 import { notifyError } from '../../../shared/util'
 import { materialFuer } from '../auftrag'
 import { lernzielAnfrage, lernzieleAus, lernzielEntfernen, lernzielGewaehlt, lernzielOperatoren, lernzielUebernehmen, lernzielZeilen, type LernzielVorschlag } from '../lernziele'
 import type { TafelbildMeta } from '../model'
-
-const AFB = ['', 'I', 'II', 'III']
-const AFB_FARBE = ['', 'teal', 'blue', 'grape']
 
 /**
  * Lernziele des Tafelbilds (Wunsch 30.09.2026): Feld wie im Arbeitsblatt, dazu „Lernziele vorschlagen
@@ -28,8 +27,16 @@ export default function LernzielFeld({ meta, onChange, kiDa }: { meta: Tafelbild
     setLaeuft(true)
     try {
       const { operatoren } = lernzielOperatoren(meta)
-      const d = await window.api.ai.structured<unknown>(lernzielAnfrage(meta, material, gewaehlt))
-      const neu = lernzieleAus(d, operatoren)
+      // Lehrplan-Einträge des Landes zum Thema (21.12.2026): jedes Ziel stützt sich auf einen davon
+      const kandidaten = await ladeKcKandidaten({
+        stateId: meta.stateId,
+        fachId: meta.subjectId,
+        schoolTypeId: meta.schoolTypeId,
+        grade: meta.grade,
+        thema: meta.thema.trim() || material.map((x) => x.name).join(' ')
+      }).catch(() => [])
+      const d = await window.api.ai.structured<unknown>(lernzielAnfrage(meta, material, gewaehlt, kandidaten))
+      const neu = lernzieleAus(d, operatoren, kandidaten)
       if (!neu.length) throw new Error('Die KI hat keine passenden Lernziele geliefert.')
       setVorschlaege({ fuer: schluessel, liste: neu })
     } catch (e) {
@@ -71,29 +78,11 @@ export default function LernzielFeld({ meta, onChange, kiDa }: { meta: Tafelbild
           </Text>
         )}
       </Group>
-      {liste.map((v) => {
-        const an = lernzielGewaehlt(meta.lernziel, v)
-        return (
-          <UnstyledButton
-            key={v.text}
-            className="tb-lernziel-vorschlag"
-            data-gewaehlt={an || undefined}
-            aria-pressed={an}
-            onClick={() => onChange(an ? lernzielEntfernen(meta.lernziel, v) : lernzielUebernehmen(meta.lernziel, v))}
-            data-tb-lernziel-vorschlag
-          >
-            <Group gap={8} wrap="nowrap" align="flex-start">
-              {an ? <IconCheck size={16} style={{ flex: 'none', marginTop: 2 }} /> : <IconPlus size={16} style={{ flex: 'none', marginTop: 2 }} />}
-              <Text size="sm" style={{ flex: 1 }}>
-                {v.text}
-              </Text>
-              <Badge size="xs" variant="light" color={AFB_FARBE[v.afb]} style={{ flex: 'none' }} title={v.operator ? `Operator: ${v.operator}` : undefined}>
-                AFB {AFB[v.afb]}
-              </Badge>
-            </Group>
-          </UnstyledButton>
-        )
-      })}
+      <LernzielVorschlaege
+        liste={liste}
+        gewaehlt={(v) => lernzielGewaehlt(meta.lernziel, v)}
+        umschalten={(v) => onChange(lernzielGewaehlt(meta.lernziel, v) ? lernzielEntfernen(meta.lernziel, v) : lernzielUebernehmen(meta.lernziel, v))}
+      />
     </Stack>
   )
 }

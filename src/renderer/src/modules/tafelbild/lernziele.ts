@@ -12,36 +12,18 @@
  * (prompt.ts: Merksatz und Sicherung sichern genau diese Ziele) und die Prüfung (lernzielBefunde).
  */
 import type { StructuredRequest } from '@shared/types'
-import { operatorenAuswahl } from '@shared/operatoren/zugriff'
 import { arr, enumOf, obj, str } from '../../shared/aiSchema'
 import { buildLearnerProfile } from '../arbeitsblatt/didactics/profile'
 import { stateInfo } from '../arbeitsblatt/didactics/states'
 import { appendCompetence, competenceAreas } from '../arbeitsblatt/generation/competences'
 import { bereinigeLernziele } from '../arbeitsblatt/generation/lernziele'
 import type { TafelbildMeta, TbInhalt } from './model'
+import { KC_FELD_TEXT, kcAbschnitt, lernzielOperatoren, operatorListe, paketAus, type KcKandidat, type LernzielOperator, type PaketVorschlag } from '../../shared/lernzielPaket'
 
-export interface LernzielVorschlag {
-  /** Satz ohne die Einleitung „Die Schülerinnen und Schüler …", beginnend mit dem Gegenstand */
-  text: string
-  operator: string
-  afb: 1 | 2 | 3
-  bereich: string
-}
-
-export interface LernzielOperator {
-  name: string
-  afb: 1 | 2 | 3
-}
-
-const AFB_ZAHL: Record<string, 1 | 2 | 3> = { I: 1, 'I–II': 1, II: 2, 'II–III': 2, III: 3, 'I–III': 2 }
-
-/** Operatoren der Landesliste für Fach, Stufe und Schulform (wie im Einrichten-Schritt) */
-export function lernzielOperatoren(m: Pick<TafelbildMeta, 'stateId' | 'subjectId' | 'grade' | 'schoolTypeId'>): { operatoren: LernzielOperator[]; quelle: string } {
-  const a = operatorenAuswahl({ stateId: m.stateId, fach: m.subjectId, stufe: m.grade >= 11 ? 'sek2' : 'sek1', schulform: m.schoolTypeId })
-  if (!a) return { operatoren: [], quelle: '' }
-  const operatoren = a.operatoren.filter((o) => o.definition.trim() && o.afb).map((o) => ({ name: o.operator, afb: AFB_ZAHL[o.afb!] ?? 2 }))
-  return { operatoren, quelle: a.quelle }
-}
+/** Vorschlag mit Lehrplan-Beleg (21.12.2026: gemeinsam mit Arbeitsblatt und Unterrichtsreihe, shared/lernzielPaket.ts) */
+export type LernzielVorschlag = PaketVorschlag
+export type { LernzielOperator }
+export { lernzielOperatoren }
 
 /** Lerngruppen-Profil wie im Arbeitsblatt: Lehrplanart des Landes und AFB-Mischung */
 export function lernzielProfil(m: TafelbildMeta): { lehrplan: string; afb: { I: number; II: number; III: number } } {
@@ -58,29 +40,30 @@ export function lernzielProfil(m: TafelbildMeta): { lehrplan: string; afb: { I: 
   return { lehrplan: p.curriculumName, afb: p.afbMix }
 }
 
-const SCHEMA = obj({
+const schema = (mitKc: boolean): ReturnType<typeof obj> =>
+  obj({
   vorschlaege: arr(
     obj({
+      ...(mitKc ? { kc: str(KC_FELD_TEXT) } : {}),
       text: str('Lernziel OHNE „Die Schülerinnen und Schüler": Gegenstand, Bedingung und Operator am Ende im Infinitiv, z. B. „die Ursachen der Hyperinflation 1923 anhand des Tafelbilds erläutern"'),
       operator: str('der Operator aus der Liste, genau so geschrieben'),
       afb: enumOf(['I', 'II', 'III']),
       bereich: str('Kompetenzbereich des Fachs')
     })
   )
-})
+  })
 
 /** Anfrage: 5–6 Lernziele zum Tafelbild – operatorisiert, gemischt über die Anforderungsbereiche */
-export function lernzielAnfrage(m: TafelbildMeta, material: { name: string; text: string }[], vorhanden: string[] = []): StructuredRequest {
+export function lernzielAnfrage(m: TafelbildMeta, material: { name: string; text: string }[], vorhanden: string[] = [], kandidaten: KcKandidat[] = []): StructuredRequest {
   const { operatoren, quelle } = lernzielOperatoren(m)
   const profil = lernzielProfil(m)
   const land = stateInfo(m.stateId)
-  const liste = operatoren.length
-    ? operatoren.map((o) => `${o.name} (AFB ${'I'.repeat(o.afb)})`).join(', ')
-    : 'nennen, beschreiben, erklären, erläutern, vergleichen, beurteilen, bewerten (gängige Operatoren; keine Landesliste vorhanden)'
+  const liste = operatorListe(operatoren)
   const system = [
     `Du bist Fachdidaktikerin für ${m.subjectLabel} und formulierst die Lernziele einer Stunde, deren Ergebnis ein TAFELBILD sichert.`,
     `Lerngruppe: ${m.schoolTypeName} in ${land.name}, Klasse ${m.grade}.`,
-    `Orientiere dich an den KMK-Bildungsstandards und an typischen Inhalten des ${profil.lehrplan}s (${land.name}); zitiere KEINE Lehrplanstellen und erfinde keine Fundstellen.`,
+    // 21.12.2026: am Lehrplan verankert – jedes Ziel nennt einen Eintrag der Landesdatei (ohne Datei: KMK-Rückfall)
+    ...kcAbschnitt(kandidaten, `${profil.lehrplan} (${land.name})`),
     `Kompetenzbereiche des Fachs: ${competenceAreas(m.subjectId).join(', ')}.`,
     `OPERATOREN (Liste des Landes${quelle ? `: ${quelle}` : ''}) – nur diese verwenden: ${liste}.`,
     '',
@@ -99,36 +82,17 @@ export function lernzielAnfrage(m: TafelbildMeta, material: { name: string; text
   ]
     .filter(Boolean)
     .join('\n')
-  return { system, user, schemaName: 'tafelbild_lernziele', schema: SCHEMA }
+  return { system, user, schemaName: 'tafelbild_lernziele', schema: schema(kandidaten.length > 0) }
 }
 
 const normal = (s: string): string => s.toLocaleLowerCase('de').replace(/\s+/g, ' ').trim()
 
 /**
- * Antwort lesen: bereinigt wie im Arbeitsblatt (keine Dubletten, keine Kompetenzformeln), der
- * Operator muss aus der Landesliste stammen (sonst wird er aus dem Satz erkannt) und bestimmt den AFB.
+ * Antwort lesen: bereinigt wie im Arbeitsblatt (keine Dubletten, keine Kompetenzformeln), der Operator muss aus der
+ * Landesliste stammen (bestimmt den AFB); mit Lehrplan-Einträgen fällt ein Ziel ohne gültigen Beleg weg.
  */
-export function lernzieleAus(d: unknown, operatoren: LernzielOperator[]): LernzielVorschlag[] {
-  const roh = ((d as { vorschlaege?: unknown })?.vorschlaege ?? []) as { text?: unknown; operator?: unknown; afb?: unknown; bereich?: unknown }[]
-  if (!Array.isArray(roh)) return []
-  const texte = bereinigeLernziele(
-    roh.map((v) => String(v?.text ?? '').replace(/^die schülerinnen und schüler( können)?\s*/i, '')),
-    8
-  )
-  const aus: LernzielVorschlag[] = []
-  for (const text of texte) {
-    const v = roh.find((x) => String(x?.text ?? '').includes(text)) ?? {}
-    const genannt = String(v.operator ?? '').trim()
-    // Operator der Liste: der genannte, sonst der, der im Satz steht (als letztes Wort bzw. irgendwo)
-    const op =
-      operatoren.find((o) => normal(o.name) === normal(genannt)) ??
-      operatoren.find((o) => normal(text).endsWith(normal(o.name))) ??
-      operatoren.find((o) => new RegExp(`\\b${normal(o.name).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`).test(normal(text)))
-    if (operatoren.length && !op) continue
-    const afb = op?.afb ?? AFB_ZAHL[String(v.afb ?? 'II')] ?? 2
-    aus.push({ text: text.replace(/[.;]+$/, ''), operator: op?.name ?? genannt, afb, bereich: String(v.bereich ?? '').trim() })
-  }
-  return aus
+export function lernzieleAus(d: unknown, operatoren: LernzielOperator[], kandidaten: KcKandidat[] = []): LernzielVorschlag[] {
+  return paketAus((d as { vorschlaege?: unknown })?.vorschlaege, operatoren, kandidaten, bereinigeLernziele)
 }
 
 /** Lernziele im Feld (eins je Zeile) */

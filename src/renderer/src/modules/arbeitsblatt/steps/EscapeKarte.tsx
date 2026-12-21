@@ -120,13 +120,16 @@ export default function EscapeKarte({
           <Text size="sm" fw={600} mb={4}>
             Schwierigkeit
           </Text>
-          <SegmentedControl
-            fullWidth
-            data={stufen.map((x) => ({ value: String(x.wert), label: `${x.wert} ${x.name}` }))}
-            value={String(stufeVon(setup.stufe))}
-            onChange={(v) => set({ stufe: Number(v) as EscapeStufe })}
-            data-escape-stufe
-          />
+          {/* Umbrechende Knöpfe statt fester Leiste (21.12.2026): im schmalen Browserfenster war ab Stufe 3 nichts mehr zu sehen */}
+          <Chip.Group value={String(stufeVon(setup.stufe))} onChange={(v) => set({ stufe: Number(v) as EscapeStufe })}>
+            <Group gap={6} wrap="wrap" data-escape-stufe>
+              {stufen.map((x) => (
+                <Chip key={x.wert} value={String(x.wert)} size="sm" title={x.beschreibung}>
+                  {x.wert} {x.name}
+                </Chip>
+              ))}
+            </Group>
+          </Chip.Group>
           <Text size="xs" c="dimmed" mt={4}>
             {stufen.find((x) => x.wert === stufeVon(setup.stufe))?.beschreibung} Die Klassenstufe bestimmt den Stoff, die Schwierigkeit die Denkleistung.
           </Text>

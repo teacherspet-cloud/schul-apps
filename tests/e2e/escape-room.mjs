@@ -62,12 +62,12 @@ try {
   )
   const reihe = await page.locator('[data-escape-reihe]').textContent()
   pruefe(/4\. Lückentext/.test(reihe ?? ''), `Reihenfolge endet mit einem Zahlenrätsel (${reihe})`)
-  // Nur „Sortierrätsel" gewählt: ein Zahlenrätsel kommt dazu
+  // Nur „Sortierrätsel" gewählt: seit 21.12.2026 ergibt jedes Rätsel einen Zahlencode – kein Abschlussrätsel kommt dazu
   for (const f of ['tabelle', 'fehler', 'luecken']) await page.locator(`[data-escape-form="${f}"] + label`).click()
   await page.waitForTimeout(300)
   pruefe(
-    /Sortierrätsel → 2\. Wertetabelle/.test((await page.locator('[data-escape-reihe]').textContent()) ?? ''),
-    'nur Wort-Rätsel: Wertetabelle kommt als Abschluss dazu'
+    !/2\. Wertetabelle/.test((await page.locator('[data-escape-reihe]').textContent()) ?? ''),
+    'nur Sortierrätsel: kein zusätzliches Zahlenrätsel (alle Codes sind Zahlen)'
   )
   await page.locator('[data-escape-karte]').scrollIntoViewIfNeeded()
   await page.screenshot({ path: join(out, 'schritt1.png') })

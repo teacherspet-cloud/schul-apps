@@ -77,7 +77,10 @@ import { LANGUAGE_MODES, LanguageMode } from '../didactics/language'
 import { CourseLevel, courseLevelOptions, gradeRange } from '../didactics/schoolProfiles'
 import SchulortFelder from '../../../shared/components/SchulortFelder'
 import { mitLerngruppe } from '../../../shared/lerngruppe'
-import { appendCompetence, suggestCompetence } from '../generation/competences'
+import { appendCompetence } from '../generation/competences'
+import { lernzielPaketAnfrage, lernzielPaketAus } from '../generation/lernzielPaketBlatt'
+import { LernzielVorschlaege } from '../../../shared/components/LernzielVorschlaege'
+import { ladeKcKandidaten, type PaketVorschlag } from '../../../shared/lernzielPaket'
 import { erstelleDirekt, planeGliederung } from '../auftraege'
 import AbiturCard from './AbiturCard'
 import BilingualSchalter from './BilingualSchalter'
@@ -172,7 +175,9 @@ export default function TopicStep(): React.JSX.Element {
   const [designs, setDesigns] = useState<DesignTemplate[]>([])
   const [hasKey, setHasKey] = useState(true)
   const [reading, setReading] = useState<string | null>(null)
-  const [competenceBusy, setCompetenceBusy] = useState(false)
+  const [competenceBusy, setCompetenceBusy] = useState<'paket' | 'eins' | null>(null)
+  // Lernziel-Paket (21.12.2026): Vorschläge gelten für die Lerngruppe und das Thema, zu denen sie entstanden
+  const [zielPaket, setZielPaket] = useState<{ fuer: string; liste: PaketVorschlag[] }>({ fuer: '', liste: [] })
   // Hörtexte: Die Option erscheint nur, wenn eine Stimme eingerichtet ist (ElevenLabs)
   const [tts, setTts] = useState(false)
   const [textOptions, setTextOptions] = useState<AiStatus['textOptions']>([])
@@ -383,6 +388,37 @@ export default function TopicStep(): React.JSX.Element {
   const tracks = languageTracks(table, meta.stateId, meta.schoolTypeId)
   const cefrSuggestion = subject.foreignLanguage ? suggestLevel(table, meta.stateId, meta.schoolTypeId, meta.languageOrder, meta.grade) : null
   const materialChars = worksheet.sources.filter((s) => s.useAsBasis).reduce((n, s) => n + s.text.length, 0)
+  const zielSchluessel = `${meta.subjectId}|${meta.grade}|${meta.stateId}|${meta.schoolTypeId}|${meta.topic.trim()}`
+  const zielListe = zielPaket.fuer === zielSchluessel ? zielPaket.liste : []
+  /** Lernziel-Paket (2–4) oder ein weiteres Ziel – jedes an einem Lehrplan-Eintrag des Landes verankert */
+  const zieleVorschlagen = async (anzahl: 'paket' | 'eins'): Promise<void> => {
+    setCompetenceBusy(anzahl)
+    try {
+      const vorhanden = [
+        ...meta.learningGoals
+          .split('\n')
+          .map((l) => l.trim())
+          .filter(Boolean),
+        ...(anzahl === 'eins' ? zielListe.map((v) => v.text) : [])
+      ]
+      const kandidaten = await ladeKcKandidaten({
+        stateId: meta.stateId,
+        fachId: meta.subjectId,
+        schoolTypeId: meta.schoolTypeId,
+        grade: meta.grade,
+        thema: meta.topic,
+        oberthema: meta.ueberthema
+      }).catch(() => [])
+      const d = await aiCall<unknown>(lernzielPaketAnfrage(meta, profile, { sources: worksheet.sources, vorhanden, kandidaten, anzahl }))
+      const neu = lernzielPaketAus(d, meta, kandidaten, anzahl)
+      if (!neu.length) throw new Error('Die KI hat keine Ziele geliefert, die sich auf einen Lehrplan-Eintrag stützen. Bitte noch einmal versuchen oder das Thema genauer fassen.')
+      setZielPaket({ fuer: zielSchluessel, liste: anzahl === 'eins' ? [...zielListe, ...neu] : neu })
+    } catch (e) {
+      notifyError(e, 'Lernziele konnten nicht vorgeschlagen werden')
+    } finally {
+      setCompetenceBusy(null)
+    }
+  }
 
   const addFiles = async (files: File[]): Promise<void> => {
     const added = [...worksheet.sources]
@@ -895,33 +931,32 @@ export default function TopicStep(): React.JSX.Element {
                       <Textarea
                         label="Lernziele (optional)"
                         description={
-                          <Group gap={6} wrap="nowrap">
-                            <span>Eine Kompetenz je Zeile.</span>
+                          <Group gap={6} wrap="wrap">
+                            <span>Eine Kompetenz je Zeile – Vorschläge stützen sich auf den Lehrplan des Landes.</span>
                             <Button
                               size="compact-xs"
                               variant="light"
                               leftSection={<IconSparkles size={13} />}
-                              loading={competenceBusy}
-                              disabled={!meta.topic.trim()}
-                              title={meta.topic.trim() ? undefined : 'Bitte zuerst ein Thema eintragen'}
-                              onClick={async () => {
-                                setCompetenceBusy(true)
-                                try {
-                                  const existing = meta.learningGoals
-                                    .split('\n')
-                                    .map((l) => l.trim())
-                                    .filter(Boolean)
-                                  const res = await suggestCompetence(meta, profile, existing, aiCall)
-                                  patch({ learningGoals: appendCompetence(meta.learningGoals, res.competence) })
-                                } catch (e) {
-                                  notifyError(e, 'Kompetenz konnte nicht vorgeschlagen werden')
-                                } finally {
-                                  setCompetenceBusy(false)
-                                }
-                              }}
+                              loading={competenceBusy === 'paket'}
+                              disabled={!meta.topic.trim() || Boolean(competenceBusy)}
+                              title={meta.topic.trim() ? 'Zwei bis vier Ziele zu Thema, Art und Umfang, Lerngruppe und Material' : 'Bitte zuerst ein Thema eintragen'}
+                              onClick={() => void zieleVorschlagen('paket')}
+                              data-lernziele-paket
                             >
-                              Kompetenz vorschlagen
+                              Lernziele vorschlagen
                             </Button>
+                            {zielListe.length > 0 && (
+                              <Button
+                                size="compact-xs"
+                                variant="subtle"
+                                loading={competenceBusy === 'eins'}
+                                disabled={Boolean(competenceBusy)}
+                                onClick={() => void zieleVorschlagen('eins')}
+                                data-lernziele-eins
+                              >
+                                Noch ein Ziel
+                              </Button>
+                            )}
                           </Group>
                         }
                         autosize
@@ -930,6 +965,27 @@ export default function TopicStep(): React.JSX.Element {
                         value={meta.learningGoals}
                         onChange={(e) => patch({ learningGoals: e.currentTarget.value })}
                       />
+                      {zielListe.length > 0 && (
+                        <Stack gap={4} data-lernziele-vorschlaege>
+                          <Text size="xs" c="dimmed">
+                            Antippen übernimmt ein Ziel ins Feld, nochmals antippen nimmt es heraus.
+                          </Text>
+                          <LernzielVorschlaege
+                            liste={zielListe}
+                            gewaehlt={(v) => zielGewaehlt(meta.learningGoals, v.text)}
+                            umschalten={(v) =>
+                              patch({
+                                learningGoals: zielGewaehlt(meta.learningGoals, v.text)
+                                  ? meta.learningGoals
+                                      .split('\n')
+                                      .filter((z) => z.trim().toLocaleLowerCase('de') !== v.text.trim().toLocaleLowerCase('de'))
+                                      .join('\n')
+                                  : appendCompetence(meta.learningGoals, v.text)
+                              })
+                            }
+                          />
+                        </Stack>
+                      )}
                       <Textarea
                         label="Vorwissen der Lerngruppe (optional)"
                         description="Eine Angabe je Zeile. „Fehlvorstellung: …“ greift das Blatt gezielt auf, „Noch nicht behandelt: …“ setzt es nicht voraus; „Unsicher: …“ und „Häufiger Fehler: …“ werden geübt, „Leistungsspanne: …“ bestimmt die Differenzierung."
@@ -1855,3 +1911,7 @@ export function geaenderteOptionen(meta: WorksheetMeta, design: DesignTemplate |
     meta.video ? 'Video' : ''
   ].filter(Boolean)
 }
+
+/** Steht das Ziel schon im Feld (eine Zeile je Ziel)? */
+const zielGewaehlt = (feld: string, text: string): boolean =>
+  feld.split('\n').some((z) => z.trim().toLocaleLowerCase('de') === text.trim().toLocaleLowerCase('de'))
