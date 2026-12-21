@@ -287,3 +287,14 @@ export const ohneZeilenNummer = (t: string): string =>
   s(t)
     .replace(/^\s*(?:\*\*)?(?:(?:zeile|line|schritt|step)\s*)?\d{1,2}\s*[.):](?:\*\*)?\s+(?=\S)/i, '')
     .trim()
+
+/**
+ * Formelschreibweise in Klartext (Probelauf Chemie 21.12.2026: Text „$4{,}25\,\mathrm{mL}$", Beleg „4,25 mL"):
+ * Dezimalkomma, schmale Leerzeichen, \mathrm/\text und Dollarzeichen vereinheitlichen.
+ */
+export const formelKlartext = (t: string): string =>
+  t
+    .replace(/\{,\}/g, ',')
+    .replace(/\\[,;:!]|~/g, ' ')
+    .replace(/\\(?:mathrm|text|textrm|ce)\{([^{}]*)\}/g, '$1')
+    .replace(/\$/g, '')

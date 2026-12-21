@@ -88,11 +88,18 @@ export async function escapeBlattErzeugen(ws: Worksheet, profile: LearnerProfile
     const chemie = escapeFachVon(ws.meta.subjectId) === 'chemie'
     const [antwort, fach] = await Promise.all([
       ai<ProbeAntwort>(probeAnfrage(ws.meta, sicht, ws.sources, bezug)).catch(() => null),
-      chemie ? ai<FachAntwort>(fachPruefAnfrage(ws.meta, escapeLehrkraftSicht(g.bloecke))).catch(() => null) : Promise.resolve(null)
+      chemie
+        ? ai<FachAntwort>(
+            fachPruefAnfrage(
+              ws.meta,
+              escapeLehrkraftSicht(g.bloecke).filter((r) => r.text)
+            )
+          ).catch(() => null)
+        : Promise.resolve(null)
     ])
     if (!antwort) return null
     const e = escapeProbeBefunde(antwort, sicht, stufe, erarbeitung, bezug)
-    return chemie ? mitFachBefunden(e, fachBefunde(fach, sicht)) : e
+    return chemie ? mitFachBefunden(e, fachBefunde(fach, escapeLehrkraftSicht(g.bloecke))) : e
   }
   melde?.(
     escapeFachVon(ws.meta.subjectId) === 'chemie'
@@ -141,7 +148,12 @@ export async function escapeBlattErzeugen(ws: Worksheet, profile: LearnerProfile
   const entfernt: string[] = []
   if ((ohneCode.length || fehlend.length) && formen.length - fehlend.length >= 2) {
     const bleibt = formen.map((f, i) => ({ f, r: (d.raetsel ?? [])[i], nr: i + 1 })).filter((x) => !fehlend.includes(x.nr) && x.r)
-    entfernt.push(...fehlend.map((nr) => `Rätsel ${nr} (${formen[nr - 1]})`))
+    // Grund dazuschreiben (Probelauf Chemie 21.12.2026: das Labyrinth fiel ohne Angabe weg)
+    const grund = (nr: number): string => {
+      const g = gebaut.probleme.find((x) => x.startsWith(`Rätsel ${nr} `) || x.startsWith(`Rätsel ${nr},`))
+      return g ? ` – ${g.replace(/^Rätsel \d+ \([^)]*\)[,:]?\s*/, '').slice(0, 220)}` : ''
+    }
+    entfernt.push(...fehlend.map((nr) => `Rätsel ${nr} (${formen[nr - 1]})${grund(nr)}`))
     setup = { ...setup, formen: bleibt.map((x) => x.f) }
     formen = escapeReihenfolge(setup.formen, ws.meta)
     d = { ...d, raetsel: bleibt.map((x) => x.r!) }

@@ -21,6 +21,7 @@ import { arr, enumOf, obj, str } from '../../../shared/aiSchema'
 import { createRng, newId, shuffle, type Rng } from '../../vokabeltest/model/random'
 import { emptyAnswer } from '../model/factory'
 import type { EscapeBlock, EscapeForm, EscapeSetup, EscapeStufe, ScaffoldBlock, SourceMaterial, TextBlock, WorksheetMeta, WsBlock } from '../model/types'
+import { formStufenProbleme, formStufenRegeln, materialText } from './escapeStufenFormen'
 import { anspruchRegeln, buchAbschnitte, escapeMaterialAuftrag, escapeSchuelerSicht, fachBezugMin, fundstellenProbleme, istErarbeitung } from './escapeProbe'
 import { alsDu, aufgabe, ohneZeilenNummer, s, sichtbareZahlen, termWert, verraet, zahlenFehlen, zeige, zifferncode, type Gebaut } from './escapeBasis'
 import { ablenkerCode, ablenkerHerleitung, ablenkerHinweis } from './escapeAblenker'
@@ -184,7 +185,10 @@ const NUR_FACH: EscapeForm[] = ['grammatik', 'zuordnung', 'textfehler', 'textlab
 
 /** Molare Masse nur bei Themen mit Stoffmenge/Stöchiometrie (abgestimmt: „nur bei passenden Themen") */
 const istMolThema = (t: string): boolean =>
-  /stoffmenge|\bmol\b|molar|stöchiometr|quantitativ|teilchenzahl|avogadro|massenverh|mengenverh|reaktionsgleichung.*(rechn|masse)/i.test(t)
+  // Seit 0.4.444 auch Konzentrationen (c, mc) – pH, Puffer, Titration rechnen mit Stoffmengen
+  /stoffmenge|\bmol\b|molar|stöchiometr|quantitativ|teilchenzahl|avogadro|massenverh|mengenverh|reaktionsgleichung.*(rechn|masse)|konzentration|ph-wert|\bph\b|puffer|titration|maßlösung|neutralisation/i.test(
+    t
+  )
 
 export const STANDARD_ESCAPE: EscapeSetup = { formen: ['tabelle', 'fehler', 'sortieren', 'luecken'], geschichte: '', gruppe: '2–4', stufe: 3, bild: true }
 
@@ -315,6 +319,7 @@ export function escapeRegeln(meta: WorksheetMeta, setup: EscapeSetup, formen: Es
       exp ? st.prompt : st.promptAllg
     } Schwierigkeit entsteht durch die DENKLEISTUNG (Umkehraufgaben, Darstellungswechsel, Modelle vergleichen, Fehler erklären, Werte aus früheren Rätseln verknüpfen), NIE durch große Zahlen, lange Rechnungen, viele gleiche Aufgaben oder unklare Anweisungen. Sprache klar und altersgerecht.`,
     anspruchRegeln(stufe, false),
+    formStufenRegeln(stufe, formen, undefined),
     escapeMaterialAuftrag(meta, sources, false),
     exp
       ? `KOMPETENZEN (exponentielles Wachstum): ${Object.entries(KOMPETENZEN)
@@ -772,6 +777,7 @@ export function escapeBloecke(
   const fach = escapeFachVon(meta.subjectId)
   const en = allesEnglisch(meta)
   const kennungen = buchAbschnitte(sources).map((b) => b.kennung)
+  const material = materialText(sources)
   const probleme: string[] = []
   const raetsel = d.raetsel ?? []
   const einstieg: EscapeBlock = {
@@ -839,7 +845,10 @@ export function escapeBloecke(
     }
     const g1 = bauer[form]()
     // Fächer (21.12.2026): Erarbeitung – Fundstellen prüfen, Infotext als Text vor die Aufgaben
-    const g0 = fach ? fachErgaenzen(g1, r as FachRaetselAntwort, form, nr, meta, kennungen, en) : g1
+    const g00 = fach ? fachErgaenzen(g1, r as FachRaetselAntwort, form, nr, meta, kennungen, en) : g1
+    // Stufen je Form (21.12.2026): ab Stufe 4 prüft das Programm, ob die Form die Stufe wirklich verlangt
+    const stufenBefunde = formStufenProbleme(form, r as never, stufe, fach ?? undefined, nr, g00.code, material)
+    const g0 = stufenBefunde.length ? { ...g00, probleme: [...g00.probleme, ...stufenBefunde] } : g00
     // Einzelarbeit: feste Anweisungen der App mit „du" (die Texte der KI kommen schon so)
     const g: Gebaut =
       setup.einzel && !en
@@ -1378,7 +1387,10 @@ export function alsWort(text: string, wert: string): boolean {
   const w = textNormal(wert).trim()
   if (!w) return false
   const esc = w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-  return new RegExp(`(^|[^\\p{L}\\p{N}])${esc}([^\\p{L}\\p{N}]|$)`, 'u').test(textNormal(text))
+  // Zahlen: „4" steckt nicht in „4,76" oder „0,4" (Probelauf Chemie 21.12.2026)
+  const zahl = /^\d/.test(w) ? '(?<!\\d[.,])' : ''
+  const nach = /\d$/.test(w) ? '(?![.,]\\d)' : ''
+  return new RegExp(`(^|[^\\p{L}\\p{N}])${zahl}${esc}${nach}([^\\p{L}\\p{N}]|$)`, 'u').test(textNormal(text))
 }
 
 /** Bezüge in Englisch/Geschichte/Chemie: Wert kommt im früheren Rätsel heraus, steht im späteren nicht, Hinweis vorhanden */

@@ -63,7 +63,7 @@ function materialEinheiten(m: EscapeMaterial, key: boolean): React.JSX.Element[]
               {k.buchstabe && <span className="ws-escape-domino-buchstabe">{k.buchstabe}</span>}
               <RichText value={zeige(k.rechts)} inline editable={false} />
             </div>
-            {key && <span className="ws-escape-domino-platz">{platz + 1}.</span>}
+            {key && <span className="ws-escape-domino-platz">{platz < 0 ? 'Ablenker' : `${platz + 1}.`}</span>}
           </div>
         ))}
       </div>

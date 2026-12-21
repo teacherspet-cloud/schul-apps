@@ -206,6 +206,37 @@ export function formelAtome(formel: string): { atome: Atome } | { fehler: string
   return { atome: gesamt }
 }
 
+const HOCH_ZIFFER = '⁰¹²³⁴⁵⁶⁷⁸⁹'
+
+/**
+ * Teilchen mit Ladung (21.12.2026, Ionen- und Redoxgleichungen ab Stufe 4): „H3O+", „OH-", „Fe^3+", „SO4^2-", „SO₄²⁻",
+ * Elektronen „e-". Ohne „^" zählt nur das Vorzeichen am Ende (Ziffern davor sind Indizes: „NH4+" = NH₄⁺).
+ */
+export function formelTeilchen(formel: string): { atome: Atome; ladung: number } | { fehler: string } {
+  let f = formel
+    .trim()
+    .replace(/\$|\\ce\{|[{}]/g, '')
+    .replace(/[₀-₉]/g, (z) => String('₀₁₂₃₄₅₆₇₈₉'.indexOf(z)))
+    .replace(/\s+/g, '')
+    .replace(/\((s|l|g|aq|fl|f)\)$/i, '')
+    .replace(/([⁰-⁹¹²³]*)([⁺⁻])$/, (_, z: string, v: string) => `^${[...z].map((c) => HOCH_ZIFFER.indexOf(c)).join('')}${v === '⁺' ? '+' : '-'}`)
+    .replace(/[−–]$/, '-')
+  if (/^e\^?-$/.test(f)) return { atome: new Map(), ladung: -1 }
+  let ladung = 0
+  const mit = /\^(\d*)([+-])$/.exec(f)
+  const ohne = mit ? null : /([+-])$/.exec(f)
+  if (mit) {
+    ladung = (mit[1] ? Number(mit[1]) : 1) * (mit[2] === '+' ? 1 : -1)
+    f = f.slice(0, mit.index)
+  } else if (ohne) {
+    ladung = ohne[1] === '+' ? 1 : -1
+    f = f.slice(0, -1)
+  }
+  if (ladung === 0 && /[+\-^]/.test(f)) return { fehler: `„${formel}": Ladung nicht lesbar (Schreibweise H3O+, OH-, Fe^3+, SO4^2-).` }
+  const a = formelAtome(f)
+  return 'fehler' in a ? a : { atome: a.atome, ladung }
+}
+
 /** Liest ab `i` bis zur schließenden Klammer bzw. zum Ende */
 function gruppe(f: string, i: number): { atome: Atome; ende: number } | { fehler: string } {
   const atome: Atome = new Map()
@@ -279,16 +310,20 @@ const ggt = (a: number, b: number): number => (b ? ggt(b, a % b) : Math.abs(a))
  * Kleinste ganzzahlige Koeffizienten (Edukte, dann Produkte). Eindeutig nur, wenn die Atombilanz genau EINE Lösung
  * bis auf Vielfache hat (sonst sind zwei Teilreaktionen vermischt) und alle Koeffizienten positiv sind.
  */
-export function ausgleichen(r: Reaktion): { koeffizienten: number[] } | { fehler: string } {
+export function ausgleichen(r: Reaktion, ionen = false): { koeffizienten: number[] } | { fehler: string } {
   const stoffe = [...r.edukte, ...r.produkte]
   const atome: Atome[] = []
   for (const s of stoffe) {
-    const a = formelAtome(s)
+    // Ionen (21.12.2026): die Ladung ist eine weitere Bilanz („±"), Elektronen tragen nur Ladung
+    const a = ionen ? formelTeilchen(s) : formelAtome(s)
     if ('fehler' in a) return { fehler: a.fehler }
-    atome.push(a.atome)
+    const m = new Map(a.atome)
+    if ('ladung' in a && typeof a.ladung === 'number' && a.ladung) m.set('±', a.ladung)
+    atome.push(m)
   }
   const elemente = [...new Set(atome.flatMap((a) => [...a.keys()]))]
   for (const e of elemente) {
+    if (e === '±') continue
     const links = atome.slice(0, r.edukte.length).some((a) => a.has(e))
     const rechts = atome.slice(r.edukte.length).some((a) => a.has(e))
     if (links !== rechts) return { fehler: `Das Element ${e} steht nur auf einer Seite – die Gleichung lässt sich nicht ausgleichen.` }

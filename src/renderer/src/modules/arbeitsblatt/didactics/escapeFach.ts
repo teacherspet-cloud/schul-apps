@@ -20,7 +20,8 @@ import { shuffle, type Rng } from '../../vokabeltest/model/random'
 import { emptyAnswer } from '../model/factory'
 import type { EscapeBericht, EscapeForm, EscapeMaterial, EscapeSetup, EscapeStufe, SourceMaterial, TextBlock, WorksheetMeta } from '../model/types'
 import { anspruchRegeln, escapeMaterialAuftrag, fachBezugMin, istErarbeitung } from './escapeProbe'
-import { aufgabe, ohneZeilenNummer, s, zifferncode, type Gebaut } from './escapeBasis'
+import { formStufenRegeln } from './escapeStufenFormen'
+import { aufgabe, formelKlartext, ohneZeilenNummer, s, zifferncode, type Gebaut } from './escapeBasis'
 import { ausgangRegel, labyrinthVerdrahten } from './escapeNeu'
 import { rechne } from './escapeRechnen'
 import { CHEMIE_FORM_REGELN, CHEMIE_RECHNER, CHEMIE_REGEL, CHEMIE_SCHEMA_FELDER, type ChemieRaetselAntwort } from './escapeChemie'
@@ -236,6 +237,7 @@ export function fachRegeln(meta: WorksheetMeta, setup: EscapeSetup, formen: Esca
     `SCHWIERIGKEIT – ${st.prompt} Schwierigkeit entsteht durch die Denkleistung, nie durch unklare Anweisungen oder lange Texte.`,
     anspruchRegeln(stufe, true),
     stufe >= 4 && formen.includes('zeitstrahl') ? ZEITSTRAHL_SPUR : '',
+    formStufenRegeln(stufe, formen, fach),
     escapeMaterialAuftrag(meta, sources, true),
     fachBezugMin(stufe)
       ? `BEZÜGE ZWISCHEN RÄTSELN (Pflicht auf dieser Stufe, die App prüft nach): Mindestens ${fachBezugMin(stufe)} Rätsel ${
@@ -298,6 +300,10 @@ const RAETSEL_FELDER = {
     }),
     'zuordnung: Paare, sonst leer'
   ),
+  ablenkerKarten: arr(
+    obj({ links: str('plausible, aber falsche Antwort auf eine der Fragen'), rechts: str('weitere Frage, deren Antwort auf keiner Karte steht') }),
+    'zuordnung ab Stufe 5: 2–3 Ablenkerkarten, sonst leer'
+  ),
   textzeilen: arr(str(), 'textfehler: Zeilen des Textes, sonst leer'),
   fehlerliste: arr(
     obj({ zeile: str('Nummer ab 1'), falsch: str('fehlerhafter Ausdruck wörtlich'), richtig: str(), erklaerung: str() }),
@@ -310,7 +316,8 @@ const RAETSEL_FELDER = {
       wahr: enumOf(['wahr', 'falsch']),
       beleg: str('wörtlicher Ausschnitt des Textes'),
       rechnung: str('nur Chemie: Rechnung zu einem berechneten Wert in der Aussage, sonst leer'),
-      behauptet: str('nur Chemie: dieser Wert, genau wie in der Aussage, sonst leer')
+      behauptet: str('nur Chemie: dieser Wert, genau wie in der Aussage, sonst leer'),
+      beleg2: str('ab Stufe 4 bei falschen Aussagen: zweite, andere Textstelle wörtlich, sonst leer')
     }),
     'textlabyrinth: genau 5, sonst leer'
   ),
@@ -369,7 +376,8 @@ export interface FachRaetselAntwort extends ChemieRaetselAntwort {
   textzeilen?: string[]
   fehlerliste?: { zeile?: string; falsch?: string; richtig?: string; erklaerung?: string }[]
   quelle?: { text?: string; art?: string; herkunft?: string }
-  aussagen?: { text?: string; wahr?: string; beleg?: string; rechnung?: string; behauptet?: string }[]
+  aussagen?: { text?: string; wahr?: string; beleg?: string; rechnung?: string; behauptet?: string; beleg2?: string }[]
+  ablenkerKarten?: { links?: string; rechts?: string }[]
   taeuschAussagen?: { text?: string; wahr?: string }[]
   ereignisse?: { text?: string; jahr?: string; spur?: string }[]
   infokarten?: string[]
@@ -387,7 +395,7 @@ export interface FachRaetselAntwort extends ChemieRaetselAntwort {
 const leer = (probleme: string[]): Gebaut => ({ bloecke: [], code: '', herleitung: '', schritte: [], probleme })
 /** Vergleichbar machen: Kleinbuchstaben, typografische Zeichen vereinheitlicht, Leerraum zusammengefasst */
 export const textNormal = (t: string): string =>
-  t
+  formelKlartext(t)
     .toLowerCase()
     .replace(/[„“”"«»‚‘’']/g, "'")
     .replace(/[–—]/g, '-')
@@ -411,7 +419,7 @@ const T = (en: boolean) =>
         zuordnung: [
           'Cut out the domino cards. Start with the card START and read the right half.',
           'Find the card whose left half matches it and put it next to the first one. Go on until you reach FINISH.',
-          'Read the digits in the order of your cards: they are your code.'
+          'Read the digits in the order of your cards – including the digit on the START card; the FINISH card has none. Cards that fit nowhere are not part of the chain.'
         ],
         start: 'START',
         ziel: 'FINISH',
@@ -454,7 +462,7 @@ const T = (en: boolean) =>
         zuordnung: [
           'Schneidet die Dominokarten aus. Beginnt mit der Karte START und lest ihre rechte Hälfte.',
           'Legt die Karte an, deren linke Hälfte dazu passt, und lest deren rechte Hälfte. So geht es weiter bis ZIEL.',
-          'Lest die Ziffern in der Reihenfolge der gelegten Karten: Sie ergeben euren Code.'
+          'Lest die Ziffern in der Reihenfolge der gelegten Karten – auch die Ziffer der START-Karte; die ZIEL-Karte hat keine. Karten, die nirgends passen, gehören nicht in die Kette.'
         ],
         start: 'START',
         ziel: 'ZIEL',
@@ -476,7 +484,7 @@ const T = (en: boolean) =>
           schritte: (f: string) => [
             `Lest den Text. Startet dann im Feld ${f} und entscheidet: Stimmt die Aussage? Prüft sie am Text – nicht am Vorwissen.`,
             'Geht durch die passende Tür zum Feld, das dort steht, und notiert das Zeichen der Tür.',
-            'Am AUSGANG: Quersumme eurer Türzeichen mit der Prüfzahl vergleichen. Stimmt sie, sind die Zeichen der Reihe nach euer Code.'
+            'Am AUSGANG: Zählt die Zeichen eurer Türen zusammen und vergleicht die Summe mit der Prüfzahl. Stimmt sie, sind die Zeichen der Reihe nach euer Code.'
           ],
           tuer: 'Tür',
           wahr: 'wahr',
@@ -550,7 +558,18 @@ export function baueZuordnung(r: FachRaetselAntwort, nr: number, rng: Rng, en: b
     rng
   )
   if (anzeige.every((x, i) => x === i)) anzeige.reverse()
-  const material: EscapeMaterial = { art: 'domino', karten: anzeige.map((i) => kette[i]), kette: kette.map((_, i) => anzeige.indexOf(i)) }
+  // Ablenkerkarten (Stufe 5, 21.12.2026): links eine typische falsche Antwort, rechts eine Frage ohne Anschluss –
+  // wer falsch zuordnet, landet in einer Sackgasse. Sie stehen in den Karten, aber nicht in der Kette.
+  const antworten = new Set(paare.map((p) => textNormal(p.antwort)))
+  const fragen = new Set(paare.map((p) => textNormal(p.frage)))
+  const ablenker = (r.ablenkerKarten ?? [])
+    .map((k) => ({ links: s(k.links), rechts: s(k.rechts) }))
+    .filter((k) => k.links && k.rechts && !antworten.has(textNormal(k.links)) && !fragen.has(textNormal(k.rechts)))
+    .slice(0, 3)
+    .map((k) => ({ ...k, buchstabe: String(Math.floor(rng() * 10)) }))
+  const karten = [...anzeige.map((i) => kette[i])]
+  for (const k of ablenker) karten.splice(Math.floor(rng() * (karten.length + 1)), 0, k)
+  const material: EscapeMaterial = { art: 'domino', karten, kette: kette.map((k) => karten.indexOf(k)) }
   return {
     bloecke: [],
     material,

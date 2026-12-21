@@ -13,7 +13,7 @@
  */
 import { arr, enumOf, obj, str } from '../../../shared/aiSchema'
 import type { EscapeBlock, EscapeStufe, SourceMaterial, TaskBlock, WorksheetMeta, WsBlock } from '../model/types'
-import { s } from './escapeBasis'
+import { formelKlartext, s } from './escapeBasis'
 
 /** Ein Rätsel, wie es die Lernenden vor sich haben */
 export interface ProbeRaetsel {
@@ -464,7 +464,8 @@ export function fachPruefAnfrage(
       `Du bist erfahrene Fachlehrkraft für ${meta.subjectLabel} (Klasse ${meta.grade}) und prüfst ein Rätselmaterial VOR dem Einsatz auf fachliche Richtigkeit.`,
       'Prüfe JEDE Angabe selbst nach: Zahlenwerte und Rechnungen (rechne sie vollständig durch, mit allen Zwischenschritten, z. B. erst Neutralisation, dann pH), Formeln, Reaktionsgleichungen (Ausgleich, Ladungen, Aggregatzustände, Produkte), Fachbegriffe, Aussagen über Stoffe, Teilchen, Reaktionen und Sicherheit, Zuordnungen und die angegebenen Lösungen.',
       'Prüfe auch, ob als FALSCH gekennzeichnete Aussagen wirklich falsch und als RICHTIG gekennzeichnete wirklich richtig sind.',
-      'Melde nur echte fachliche Fehler (keine Stilfragen, keine didaktischen Wünsche). Gibt es keine, liefere eine leere Liste.'
+      'Der Code ist eine von der App vergebene Ziffernfolge (Kartenziffern, Nummern, Koeffizienten) und KEIN Fachwert – beanstande ihn nicht und auch nicht, dass eine Lösung „nur" aus dem Code besteht.',
+      'Melde nur echte fachliche Fehler, die du mit Rechnung oder gesichertem Fachwissen belegen kannst (keine Stilfragen, keine didaktischen Wünsche); stelle = WÖRTLICHES Zitat aus dem Rätsel. Gibt es keine Fehler, liefere eine leere Liste.'
     ].join(' '),
     user: [`Thema: ${meta.topic}`, ...sicht.map((r) => `=== RÄTSEL ${r.nr}: ${r.titel} ===\n${r.text}`)].join('\n\n'),
     schemaName: 'escape_fachpruefung',
@@ -472,13 +473,23 @@ export function fachPruefAnfrage(
   }
 }
 
-/** Befunde der Fachprüfung je Rätsel (rein) */
-export function fachBefunde(d: FachAntwort | null, sicht: { nr: number }[]): Map<number, string[]> {
+/** Befunde der Fachprüfung je Rätsel (rein); das Zitat entscheidet, zu welchem Rätsel ein Befund gehört */
+export function fachBefunde(d: FachAntwort | null, sicht: { nr: number; text?: string }[]): Map<number, string[]> {
   const aus = new Map<number, string[]>()
+  const norm = (t: string): string =>
+    formelKlartext(t)
+      .toLowerCase()
+      .replace(/[„“”"«»‚‘’']/g, '')
+      .replace(/\s+/g, ' ')
+      .trim()
   for (const b of d?.befunde ?? []) {
+    const stelle = norm(s(b.stelle))
+    // Scheinbefund zum Code (Probelauf 21.12.2026: „LÖSUNG: Code … unvollständig")
+    if (/^lösung: code\b/.test(stelle) || !s(b.fehler)) continue
     const nr = zahl(b.nr)
-    const ziel = sicht.find((r) => r.nr === nr)?.nr ?? sicht[0]?.nr
-    if (!ziel || !s(b.fehler)) continue
+    const gefunden = stelle.length >= 6 ? sicht.find((r) => r.text && norm(r.text).includes(stelle.slice(0, 60))) : undefined
+    const ziel = gefunden?.nr ?? sicht.find((r) => r.nr === nr)?.nr ?? sicht[0]?.nr
+    if (!ziel) continue
     aus.set(ziel, [...(aus.get(ziel) ?? []), `Fachfehler (Fachprüfung): „${s(b.stelle)}" – ${s(b.fehler)} Richtig: ${s(b.korrektur)}`])
   }
   return aus

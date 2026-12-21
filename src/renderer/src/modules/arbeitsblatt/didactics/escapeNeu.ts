@@ -287,7 +287,7 @@ export function baueLabyrinth(r: EscapeRaetselAntwort & NeuAntwort, nr: number, 
     schritte: [
       `Startet im Feld ${start}. Entscheidet, ob die Aussage wahr oder falsch ist – rechnet nach, wo es nötig ist.`,
       'Geht durch die passende Tür zum Feld, das dort steht, und notiert das Zeichen der Tür.',
-      'Am AUSGANG: Quersumme eurer Türzeichen mit der Prüfzahl vergleichen. Stimmt sie, sind die Zeichen der Reihe nach euer Code.'
+      'Am AUSGANG: Zählt die Zeichen eurer Türen zusammen und vergleicht die Summe mit der Prüfzahl. Stimmt sie, sind die Zeichen der Reihe nach euer Code.'
     ],
     probleme
   }

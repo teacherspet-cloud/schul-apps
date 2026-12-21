@@ -387,7 +387,15 @@ async function materialDocx(ctx: Ctx, m: EscapeMaterial, key: boolean): Promise<
             })
           ]
         }),
-        ...(key ? [new Paragraph({ children: [run(`${m.kette.indexOf(i) + 1}. Karte der Kette`, { color: RED, bold: true, size: klein })] })] : [])
+        ...(key
+          ? [
+              new Paragraph({
+                children: [
+                  run(m.kette.indexOf(i) < 0 ? 'Ablenkerkarte' : `${m.kette.indexOf(i) + 1}. Karte der Kette`, { color: RED, bold: true, size: klein })
+                ]
+              })
+            ]
+          : [])
       ]
     }
     return [kartenTabelle(ctx, await Promise.all(m.karten.map(karte))), spacer()]
