@@ -4,7 +4,7 @@
 //  – Lehrkraft: dasselbe Lehrwerk nur ansehen (Hinweis, keine Leiste, Felder schreibgeschützt); Speichern und
 //    Medien ändern lehnt der Server ab; Bilder und Aussprache sieht/hört sie.
 //  – Lernende: /s/api/medien liefert Bild und Aussprache, die Dateien kommen an; der Trainer zeigt das Bild.
-// Vorher: Server lokal mit KI-Attrappe (bildsuche, bild, tts, antworten.vokabel_bildwahl), IServ NICHT eingerichtet.
+// Vorher: Server lokal mit KI-Attrappe (bildsuche, bild, tts, antworten.vokabel_bildwahl), IServ NICHT eingerichtet, SCHULAPPS_GRUNDBESTAND=0 (sonst bringt der Grundbestand Bilder und Aussprache schon mit) und frischer Datenordner.
 // Aufruf: node tests/e2e/server-medienbank.mjs <Ausgabeordner> [adresse] [admin] [passwort]
 import { chromium } from 'playwright-core'
 import { mkdirSync } from 'fs'

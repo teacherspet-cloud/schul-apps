@@ -101,6 +101,10 @@ const MOTIVE = {
   vokabeltraining:
     'Tile colour: warm orange (#ffa94d to #f76707). Motif: a white index-card box (vocabulary card file) seen at an angle, with coloured divider tabs (red, yellow, green) ' +
     'and cards inside; one card is lifted out above the box and shows a green check mark.',
+  // 21.12.2026: Sprachenlernen (Vokabeln + Grammatik je Kurs, Kachelfarbe orange wie das Vokabeltraining)
+  sprachenlernen:
+    'Tile colour: warm orange (#ffa94d to #f76707). Motif: two overlapping white rounded speech bubbles (blank, no letters), the front one with three short coloured stripes (blue, yellow, green) ' +
+    'like sentence parts; in front of them a small white vocabulary card with a green check mark and a tiny white globe at the lower left.',
   'gruppe-unterricht':
     'Tile colour: fresh green (#51cf66 to #2f9e44). Motif: a dark green school chalkboard on a light wooden frame with a simple white chalk drawing of a sun and a tree, ' +
     'a piece of white chalk on the ledge and a small red apple in front.',

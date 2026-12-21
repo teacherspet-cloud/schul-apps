@@ -67,7 +67,9 @@ const IDS = [
   // 18.12.2026: „Form des Materials" im Arbeitsblatt (Bild-KI des VPS-Kontos)
   'form-blatt',
   'form-escape',
-  'form-rollenspiel'
+  'form-rollenspiel',
+  // 21.12.2026: Sprachenlernen (bisher Bild des Vokabeltrainings), über das ChatGPT-Abo
+  'sprachenlernen'
 ]
 const ZIEL = resolve('src/renderer/src/assets/programme')
 const KANTE = 320
