@@ -89,6 +89,7 @@ import { mitVerbAufgabe } from './verbAufgabe'
 
 import { blindprobeAktiv, blindprobeBloecke } from '../../../shared/verstehen/blindprobe'
 import { zeigtLoesungImFeld } from '../model/loesungAnzeige'
+import { aufBaustein } from '../../hoertexte/vorlage'
 
 export type AiCall = <T>(req: StructuredRequest) => Promise<T>
 export type Progress = (message: string, done: number, total: number) => void
@@ -1274,21 +1275,14 @@ export function mitHoertextVorlage(ws: Worksheet): Worksheet {
   const v = ws.meta.hoertextVorlage
   if (!v) return ws
   const { hoertextVorlage: _v, ...meta } = ws.meta
-  const kopie = JSON.parse(JSON.stringify(v)) as typeof v
   return {
     ...ws,
     meta,
     sheets: ws.sheets.map((s) => {
       const i = s.blocks.findIndex((b) => b.type === 'audio')
       if (i < 0) return s
-      const b = s.blocks[i] as AudioBlock
       const blocks = [...s.blocks]
-      blocks[i] = {
-        ...b,
-        ...kopie,
-        speakers: kopie.speakers.map((sp, k) => ({ ...sp, id: `${b.id}-${k}` })),
-        ...(kopie.beforeListening.trim() ? {} : { beforeListening: b.beforeListening })
-      }
+      blocks[i] = aufBaustein(s.blocks[i] as AudioBlock, v)
       return { ...s, blocks }
     })
   }

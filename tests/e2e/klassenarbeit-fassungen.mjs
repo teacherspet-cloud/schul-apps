@@ -60,7 +60,8 @@ const page = await app.firstWindow()
 page.on('pageerror', (e) => problems.push(`Fehler im Fenster: ${e.message}`))
 await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.setSize(1500, 1050))
 await warteAufOberflaeche(page)
-const blattText = () => page.locator('.ws-editor-pages').first().innerText()
+// Silbentrennung (0.4.413) setzt weiche Trennstriche in den angezeigten Text
+const blattText = async () => (await page.locator('.ws-editor-pages').first().innerText()).replace(/\u00ad/g, '')
 
 try {
   await page.click('[aria-label="Klassenarbeiten"]')
@@ -84,6 +85,13 @@ try {
   await page.getByRole('button', { name: 'Weiter zu den Aufgaben' }).click()
   await page.getByRole('button', { name: 'Arbeit erzeugen' }).first().click()
   await page.locator('.ws-editor-pages .ws-page').first().waitFor({ timeout: 30000 })
+  // Der Editor erscheint schon nach dem ersten Teil (Live-Vorschau); die übrigen Anfragen laufen weiter – abwarten
+  const anzahl = () => (existsSync(protokoll) ? readFileSync(protokoll, 'utf-8').trim().split('\n').filter(Boolean).length : 0)
+  for (let i = 0; i < 60 && anzahl() < 4; i++) await page.waitForTimeout(500)
+  await page
+    .getByText('Gruppe B', { exact: true })
+    .waitFor({ timeout: 15000 })
+    .catch(() => undefined)
   await page.waitForTimeout(800)
   const zeilen = existsSync(protokoll)
     ? readFileSync(protokoll, 'utf-8')
@@ -91,7 +99,10 @@ try {
         .split('\n')
         .map((z) => JSON.parse(z))
     : []
-  pruefe(zeilen.length === 4, `Vier Anfragen: je Teil Fassung A und B (${zeilen.length})`)
+  pruefe(
+    zeilen.length === 4,
+    `Vier Anfragen: je Teil Fassung A und B (${zeilen.length}: ${zeilen.map((z) => z.schema ?? z.schemaName ?? Object.keys(z).join('/')).join(', ')})`
+  )
   pruefe(
     zeilen.every((z) => z.user.includes('Past progressive: was/were + -ing')),
     'Die hineingezogene Datei steht in jeder Anfrage'
@@ -114,10 +125,11 @@ try {
 
   // ---------- 4. Direkt bearbeiten und Strg+Z
   await page.locator('.ws-editor-pages .rt-editable', { hasText: 'Airport story of version B' }).first().click()
-  const feld = page.locator('.ws-editor-pages textarea.rt-editor').first()
+  // Seit der Textleiste (0.4.416) ein bearbeitbarer Bereich statt textarea
+  const feld = page.locator('.ws-editor-pages [data-rt-editor]').first()
   await feld.waitFor({ timeout: 3000 })
-  await feld.press('End')
-  await feld.type(' Geaendert im Blatt.')
+  await feld.press('Control+End')
+  await page.keyboard.type(' Geaendert im Blatt.')
   await page.getByText(/direkt im Blatt ändern/).click()
   await page.waitForTimeout(500)
   pruefe((await blattText()).includes('Geaendert im Blatt.'), 'Der Text lässt sich direkt im Blatt ändern')
@@ -137,7 +149,11 @@ try {
   await page.getByText('Erwartungshorizont', { exact: true }).click()
   await page.waitForTimeout(600)
   const key = await blattText()
-  pruefe(key.includes('Loesung B'), 'Die Ansicht „Erwartungshorizont" zeigt die Lösungen der Fassung B')
+  // Ankreuzaufgaben: die Lösung steht als Kreuz im Feld, nicht noch einmal als Text (Lösungsblatt-Dopplungen, 01.12.2026)
+  pruefe(
+    key.includes('(B)') && !key.includes('(A)') && /✗/.test(key) && key.includes('Erwartungshorizont'),
+    'Die Ansicht „Erwartungshorizont" zeigt die Lösungen der Fassung B (angekreuzt)'
+  )
   await page.screenshot({ path: join(shots, 'paket5-erwartungshorizont.png') })
   await page.getByText('Arbeit', { exact: true }).click()
 

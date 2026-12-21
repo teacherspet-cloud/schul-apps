@@ -194,7 +194,7 @@ export function baueDomino(r: EscapeRaetselAntwort, nr: number, rng: Rng): Gebau
     schritte: [
       'Schneidet die Dominokarten aus. Beginnt mit der Karte START und rechnet die Aufgabe auf ihrer rechten Hälfte.',
       'Legt die Karte an, auf deren linker Hälfte euer Ergebnis steht, und rechnet ihre Aufgabe. So geht es weiter bis ZIEL.',
-      'Lest die Ziffern in der Reihenfolge der gelegten Karten: Sie ergeben euren Code.'
+      'Lest die Ziffern in der Reihenfolge der gelegten Karten – auch die Ziffer der START-Karte; die ZIEL-Karte hat keine. Sie ergeben euren Code.'
     ],
     probleme
   }

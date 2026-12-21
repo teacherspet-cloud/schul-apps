@@ -61,7 +61,8 @@ await page.waitForTimeout(1500)
 
 const stand = async () => {
   const badges = await page.locator('.ws-editor-pages .ws-material-no').allTextContents()
-  const aufgabe = (await page.locator('.ws-editor-pages .ws-task').first().innerText()).replace(/\s+/g, ' ')
+  // Silbentrennung (0.4.413) setzt weiche Trennstriche in den angezeigten Text
+  const aufgabe = (await page.locator('.ws-editor-pages .ws-task').first().innerText()).replace(/\u00ad/g, '').replace(/\s+/g, ' ')
   return { badges, aufgabe }
 }
 let s = await stand()
@@ -89,9 +90,11 @@ await page.locator('.ws-editor-pages .ws-page').first().screenshot({ path: join(
 // Tippt die Lehrkraft eine Nummer, wird die Kennung des Materials gespeichert, das jetzt so heißt
 // Ein Klick auf den Aufgabentext öffnet das Textfeld (shared/richtext/RichText.tsx); Blur speichert
 await page.locator('.ws-editor-pages .ws-task .rt-editable').first().click()
-const feld = page.locator('.ws-editor-pages .ws-task textarea.rt-editor').first()
+// Seit der Textleiste (0.4.416) ein bearbeitbarer Bereich statt textarea
+const feld = page.locator('.ws-editor-pages .ws-task [data-rt-editor]').first()
 await feld.waitFor({ timeout: 5000 })
-await feld.fill('Beurteile mithilfe von M1 die Rede M2.')
+await feld.press('Control+a')
+await page.keyboard.type('Beurteile mithilfe von M1 die Rede M2.')
 await feld.evaluate((el) => el.blur())
 await page.waitForTimeout(800)
 const getippt = await page.evaluate(() => window.__selftest.worksheetJetzt().sheets[0].blocks.find((b) => b.id === 'auf').instruction)

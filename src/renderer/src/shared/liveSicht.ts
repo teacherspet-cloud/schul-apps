@@ -52,13 +52,15 @@ export function useLiveSicht<T>(o: {
   /** Antwort der Vorher-Anfrage enthält schon eine Sicht */
   sichtAus?: (antwort: unknown) => T | null
   aktiv?: boolean
+  /** Lebenszeichen alle 4 s an `${zustand}&lebt=1`, solange die Seite sichtbar ist (Mehrspieler, 21.12.2026) */
+  lebt?: boolean
 }): LiveSicht<T> {
   const [sicht, setSicht] = useState<T | null>(null)
   const [fehler, setFehler] = useState('')
   const [runde, setRunde] = useState(0)
   const [verbunden, setVerbunden] = useState(false)
   const strom = useRef(false)
-  const { strom: stromPfad, zustand, kanal, vorher, sichtAus, aktiv = true } = o
+  const { strom: stromPfad, zustand, kanal, vorher, sichtAus, aktiv = true, lebt = false } = o
 
   useEffect(() => {
     if (!aktiv) return
@@ -151,6 +153,13 @@ export function useLiveSicht<T>(o: {
       versuch?.abort()
       sofort?.()
     }
+    // Lebenszeichen: ein schlafendes Gerät schweigt, der Server gibt seinen Platz nach kurzer Zeit frei
+    const lebtPfad = `${zustand}${zustand.includes('?') ? '&' : '?'}lebt=1`
+    const melden = (): void => {
+      if (!aus && lebt && document.visibilityState !== 'hidden') void holen(lebtPfad).catch(() => undefined)
+    }
+    const lebtUhr = lebt ? setInterval(melden, 4000) : undefined
+    if (lebt) document.addEventListener('visibilitychange', melden)
     document.addEventListener('visibilitychange', zurueck)
     window.addEventListener('online', zurueck)
     window.addEventListener('pageshow', zurueck)
@@ -172,13 +181,15 @@ export function useLiveSicht<T>(o: {
     return () => {
       aus = true
       document.removeEventListener('visibilitychange', zurueck)
+      document.removeEventListener('visibilitychange', melden)
+      if (lebtUhr) clearInterval(lebtUhr)
       window.removeEventListener('online', zurueck)
       window.removeEventListener('pageshow', zurueck)
       steuerung.abort()
       if (abfrage) clearInterval(abfrage)
     }
     // vorher/sichtAus bewusst nicht als Abhängigkeit – sie wechseln je Render
-  }, [stromPfad, zustand, kanal, runde, aktiv]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [stromPfad, zustand, kanal, runde, aktiv, lebt]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const neuLaden = useCallback(() => setRunde((x) => x + 1), [])
   return { sicht, fehler, setSicht, setFehler, neuLaden, verbunden }

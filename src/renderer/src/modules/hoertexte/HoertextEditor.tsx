@@ -56,7 +56,8 @@ import { skriptNachWunsch } from '../arbeitsblatt/generation/hoertextWunsch'
 import { writeListeningScript, type ListeningScript } from '../arbeitsblatt/generation/listening'
 import { defaultMeta } from '../arbeitsblatt/model/defaults'
 import { SUBJECTS, subjectById } from '../arbeitsblatt/model/subjects'
-import type { AudioBlock, HoertextVorlage, Worksheet, WorksheetMeta } from '../arbeitsblatt/model/types'
+import type { AudioBlock, Worksheet, WorksheetMeta } from '../arbeitsblatt/model/types'
+import { vorlageVon } from './vorlage'
 import { qrDataUrl } from '../arbeitsblatt/render/qr'
 import { profileFromMeta } from '../arbeitsblatt/render/SheetPages'
 import { AudioPanel } from '../arbeitsblatt/steps/AudioPanel'
@@ -174,27 +175,6 @@ function alsVideo(h: EigenerHoertext): Lernvideo {
     erstellt: h.erstellt,
     geaendert: h.geaendert
   }
-}
-
-/** Was in ein neues Arbeitsblatt übernommen wird (Kopie, ohne Tondaten) */
-function vorlageVon(b: AudioBlock): HoertextVorlage {
-  const audio = b.audio ? (({ dataUrl: _d, ...rest }) => rest)(b.audio) : undefined
-  return JSON.parse(
-    JSON.stringify({
-      title: b.title,
-      textType: b.textType,
-      transcript: b.transcript,
-      speakers: b.speakers,
-      plays: b.plays,
-      beforeListening: b.beforeListening,
-      seconds: b.seconds,
-      audio,
-      url: b.url,
-      voiceSettings: b.voiceSettings,
-      origin: b.origin,
-      geraeusche: b.geraeusche
-    })
-  ) as HoertextVorlage
 }
 
 /** „In Arbeitsblatt verwenden“: neues Arbeitsblatt mit Schwerpunkt Hörverstehen, die KI schreibt die Aufgaben zu diesem Skript */

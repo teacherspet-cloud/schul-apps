@@ -56,7 +56,7 @@ async function lehrwerkOeffnen(p) {
   const reihe = p.locator('.module-container:not([hidden]) [data-reihe*="Green Line · Niedersachsen"] button[aria-expanded="false"]').first()
   if (await reihe.isVisible().catch(() => false)) await reihe.click().catch(() => undefined)
   await p.waitForTimeout(400)
-  await p.getByRole('button', { name: 'Vokabeln bearbeiten' }).first().click()
+  await p.getByRole('button', { name: /Vokabeln (bearbeiten|ansehen)/ }).first().click()
   await p.locator('.module-container:not([hidden]) .vokabel-tabelle').waitFor({ timeout: 20000 })
   await p.waitForTimeout(1200)
 }

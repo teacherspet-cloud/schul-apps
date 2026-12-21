@@ -134,4 +134,32 @@ describe('Zusammen spielen am Server', () => {
     const lk = nutzerAnlegen({ benutzer: 'y.lehr', name: 'Yo Lehr', rolle: 'lehrkraft', quelle: 'test' })
     expect((await rufe(spiel, lk, 'GET', `/s/api/spiel/angebot?bereich=vok&kurs=${kurs}`)).code).toBe(403)
   })
+
+  it('Lebenszeichen: ein schlafendes Gerät gilt nach 12 s als getrennt, Geräte ohne Lebenszeichen wie bisher (21.12.2026)', async () => {
+    const code = (await rufe(spiel, mia, 'POST', '/s/api/spiel/neu', { bereich: 'vok', kurs, spiel: 'teammatch' })).d.code as string
+    expect((await rufe(spiel, ben, 'POST', '/s/api/spiel/beitreten', { code })).code).toBe(200)
+    const raum = _spielIntern.raeume.get(code)!
+    // Offene Ströme vortäuschen (hinter der Weiche bleibt ein toter Strom „offen")
+    let beendet = 0
+    const strom = (): never => ({ end: () => void beendet++, write: () => true }) as never
+    raum.stroeme.set(mia.id, new Set([strom()]))
+    raum.stroeme.set(ben.id, new Set([strom()]))
+    const t0 = Date.now() + 10_000
+    // Ben sendet Lebenszeichen, Mia (ältere App) nicht
+    expect((await rufe(spiel, ben, 'GET', `/s/api/spiel/zustand?lobby=${code}&lebt=1`)).d).toEqual({ ok: true })
+    raum.lebt.set(ben.id, t0)
+    _spielIntern.takt(t0 + 5_000)
+    const sp = (id: string): boolean => raum.lobby.spieler.find((s) => s.id === id)!.verbunden
+    expect(sp(ben.id)).toBe(true)
+    _spielIntern.takt(t0 + 13_000)
+    expect(sp(ben.id)).toBe(false)
+    expect(beendet).toBe(1)
+    expect(raum.stroeme.has(ben.id)).toBe(false)
+    expect(sp(mia.id)).toBe(true)
+    // Aufgewacht: neues Lebenszeichen + neuer Strom → wieder verbunden
+    raum.lebt.set(ben.id, t0 + 20_000)
+    raum.stroeme.set(ben.id, new Set([strom()]))
+    _spielIntern.takt(t0 + 21_000)
+    expect(sp(ben.id)).toBe(true)
+  })
 })

@@ -108,10 +108,9 @@ try {
   const bearbeite = async (locator, text) => {
     await locator.scrollIntoViewIfNeeded()
     await locator.click()
-    const feld = page.locator('textarea.rt-editor, [contenteditable="plaintext-only"]:focus').first()
+    const feld = page.locator('[data-rt-editor], [contenteditable="plaintext-only"]:focus').first()
     await feld.waitFor({ timeout: 3000 })
-    if (await page.locator('textarea.rt-editor').count()) await page.locator('textarea.rt-editor').first().fill(text)
-    else {
+    {
       await page.keyboard.press('Control+a')
       await page.keyboard.type(text)
     }
@@ -289,10 +288,10 @@ try {
   const kopf = page.locator('.ws-editor-pages .ws-info-wissen .rt-editable').filter({ visible: true })
   pruefe((await kopf.count()) >= 2, `Grammatiktest: Titel und Inhalt des Kopfkastens sind bearbeitbar (${await kopf.count()})`)
   if ((await kopf.count()) >= 2) {
-    await bearbeite(kopf.nth(1), '- Bearbeitungszeit: 20 Minuten')
-    pruefe(
-      (await page.evaluate(() => window.__selftest.gtJetzt().meta.kopfText)) === '- Bearbeitungszeit: 20 Minuten',
-      'Grammatiktest: der geänderte Kopfkasten steht im Test (meta.kopfText)'
+    // WYSIWYG (0.4.416): Der Kasten ist schon eine Aufzählung – getippt wird nur der Text des Punkts
+    await bearbeite(kopf.nth(1), 'Bearbeitungszeit: 20 Minuten')
+    const kopfText = await page.evaluate(() => window.__selftest.gtJetzt().meta.kopfText)
+    pruefe(kopfText === '- Bearbeitungszeit: 20 Minuten', `Grammatiktest: der geänderte Kopfkasten steht im Test (meta.kopfText: ${JSON.stringify(kopfText)})`
     )
   }
   const gtAufgabe = page.locator('.ws-editor-pages .editor-block').filter({ has: page.locator('.ws-task'), visible: true }).first()

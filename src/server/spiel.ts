@@ -92,6 +92,13 @@ const vokNurFrei = (id: string): ReturnType<typeof vokZeile> => {
 
 const PULS_MS = 5000
 const ANWESEND_MS = 4000
+/**
+ * Lebenszeichen (21.12.2026, offener Punkt aus 0.4.238): Ein schlafendes iPad lässt seinen Strom hinter der Weiche
+ * „offen" – der Server merkt es erst beim TCP-Abbruch, und die anderen warten. Neuere Geräte melden sich deshalb alle
+ * 4 s (zustand?lebt=1); bleibt das 12 s aus, gilt der Strom als tot. Geräte ohne Lebenszeichen (ältere Apps) zählen
+ * wie bisher allein über den offenen Strom.
+ */
+export const LEBT_MS = 12000
 const RUF_ABSTAND_MS = 2000
 
 interface Raum {
@@ -101,6 +108,8 @@ interface Raum {
   ergebnis: SpielErgebnis | null
   stroeme: Map<string, Set<ServerResponse>>
   abfrage: Map<string, number>
+  /** Letztes Lebenszeichen je Gerät (nur Geräte, die es senden) */
+  lebt: Map<string, number>
   rufe: { name: string; text: string; zeit: number }[]
   rufZeit: Map<string, number>
   titel: string
@@ -526,7 +535,14 @@ function takt(jetzt = Date.now()): void {
   for (const r of [...raeume.values()]) {
     let geaendert = false
     for (const s of r.lobby.spieler) {
-      const da = (r.stroeme.get(s.id)?.size ?? 0) > 0 || jetzt - (r.abfrage.get(s.id) ?? 0) < ANWESEND_MS
+      const lebtSeit = r.lebt.get(s.id)
+      const still = lebtSeit !== undefined && jetzt - lebtSeit >= LEBT_MS
+      if (still && r.stroeme.get(s.id)?.size) {
+        // Toter Strom: beenden, damit er nicht weiter als „verbunden" zählt (das Gerät verbindet sich beim Aufwachen neu)
+        for (const res of r.stroeme.get(s.id) ?? []) res.end()
+        r.stroeme.delete(s.id)
+      }
+      const da = (!still && (r.stroeme.get(s.id)?.size ?? 0) > 0) || jetzt - (r.abfrage.get(s.id) ?? 0) < ANWESEND_MS
       if (da !== s.verbunden) {
         verbindung(r.lobby, s.id, da, jetzt)
         geaendert = true
@@ -632,6 +648,7 @@ export function spielRoute(): (k: Anfrage) => Promise<boolean> {
         ergebnis: null,
         stroeme: new Map(),
         abfrage: new Map([[ich.id, jetzt]]),
+        lebt: new Map(),
         rufe: [],
         rufZeit: new Map(),
         titel: kopf.titel,
@@ -674,10 +691,16 @@ export function spielRoute(): (k: Anfrage) => Promise<boolean> {
       const set = r.stroeme.get(ich.id) ?? new Set<ServerResponse>()
       set.add(res)
       r.stroeme.set(ich.id, set)
+      // Neu verbunden = lebt (sonst beendete der Takt den frischen Strom wegen des alten Lebenszeichens)
+      if (r.lebt.has(ich.id)) r.lebt.set(ich.id, jetzt)
       if (!l.spieler.find((s) => s.id === ich.id)?.verbunden) verbindung(l, ich.id, true, jetzt)
       verteilen(r, jetzt)
       res.on('close', () => set.delete(res))
       return true
+    }
+    if (req.method === 'GET' && aktion === 'zustand' && url.searchParams.get('lebt')) {
+      r.lebt.set(ich.id, jetzt)
+      return json(res, 200, { ok: true }), true
     }
     if (req.method === 'GET' && aktion === 'zustand') {
       r.abfrage.set(ich.id, jetzt)

@@ -2,6 +2,8 @@ import { STUFEN_WERTE, stufenLabel } from '../../../shared/verstehen/stufen'
 import ProtokollEinstellungen from './ProtokollEinstellungen'
 import { Fragment } from 'react'
 import { LernvideoWahl } from '../../lernvideos/LernvideoWahl'
+import { HoertextWahl } from '../../hoertexte/HoertextWahl'
+import { aufBaustein } from '../../hoertexte/vorlage'
 import { Anchor, Button, Group, Popover, Select, Slider, Stack, Switch, Text, Textarea, TextInput } from '@mantine/core'
 import ZahlFeld from '../../../shared/components/ZahlFeld'
 import { wortzahl } from '../generation/kuerzung'
@@ -1030,6 +1032,16 @@ export function BlockSettings({
           {block.type === 'protocol' && <ProtokollEinstellungen block={block} update={update} />}
           {block.type === 'audio' && (
             <>
+              {/* Hörtext-App (21.12.2026): eigenen Hörtext als Kopie übernehmen */}
+              <HoertextWahl
+                hatAufgaben={Boolean(block.transcript.trim())}
+                onWahl={(v) =>
+                  update((d) => {
+                    if (d.type !== 'audio') return
+                    Object.assign(d, aufBaustein(d, v))
+                  })
+                }
+              />
               <Group grow>
                 <TextInput
                   size="xs"

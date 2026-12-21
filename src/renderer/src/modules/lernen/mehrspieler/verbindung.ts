@@ -57,6 +57,7 @@ export function useSpielSicht(code: string): {
   const { sicht, fehler, setSicht, setFehler, neuLaden } = useLiveSicht<SpielSicht>({
     strom: `/s/api/spiel/strom?lobby=${code}`,
     zustand: `/s/api/spiel/zustand?lobby=${code}`,
+    lebt: true,
     kanal: 'spiel:sicht',
     vorher
   })
