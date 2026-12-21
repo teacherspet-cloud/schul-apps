@@ -289,14 +289,31 @@ const RAETSEL_FELDER = {
   loesungswort: str('immer leer lassen (Codes sind Zahlen; die App vergibt die Ziffern)'),
   saetze: arr(str('Satz mit genau einer [[Lücke]]'), 'grammatik: Sätze, sonst leer'),
   ablenker: arr(str(), 'grammatik: falsche Formen, sonst leer'),
-  paare: arr(obj({ frage: str(), antwort: str() }), 'zuordnung: Paare, sonst leer'),
+  paare: arr(
+    obj({
+      frage: str(),
+      antwort: str(),
+      rechnung: str('nur Chemie: Rechnung zu einem berechneten Wert in der antwort, sonst leer'),
+      wert: str('nur Chemie: dieser Wert, genau wie in der antwort, sonst leer')
+    }),
+    'zuordnung: Paare, sonst leer'
+  ),
   textzeilen: arr(str(), 'textfehler: Zeilen des Textes, sonst leer'),
   fehlerliste: arr(
     obj({ zeile: str('Nummer ab 1'), falsch: str('fehlerhafter Ausdruck wörtlich'), richtig: str(), erklaerung: str() }),
     'textfehler: genau drei Fehler, sonst leer'
   ),
   quelle: obj({ text: str('textlabyrinth: Lese- bzw. Quellentext, sonst leer'), art: enumOf(['lesetext', 'echt', 'nachempfunden', '']), herkunft: str() }),
-  aussagen: arr(obj({ text: str(), wahr: enumOf(['wahr', 'falsch']), beleg: str('wörtlicher Ausschnitt des Textes') }), 'textlabyrinth: genau 5, sonst leer'),
+  aussagen: arr(
+    obj({
+      text: str(),
+      wahr: enumOf(['wahr', 'falsch']),
+      beleg: str('wörtlicher Ausschnitt des Textes'),
+      rechnung: str('nur Chemie: Rechnung zu einem berechneten Wert in der Aussage, sonst leer'),
+      behauptet: str('nur Chemie: dieser Wert, genau wie in der Aussage, sonst leer')
+    }),
+    'textlabyrinth: genau 5, sonst leer'
+  ),
   taeuschAussagen: arr(
     obj({ text: str(), wahr: enumOf(['wahr', 'falsch']) }),
     'textlabyrinth: genau 4 weitere Aussagen zum Text für die Täuschfelder, sonst leer'
@@ -348,11 +365,11 @@ export interface FachRaetselAntwort extends ChemieRaetselAntwort {
   loesungswort?: string
   saetze?: string[]
   ablenker?: string[]
-  paare?: { frage?: string; antwort?: string }[]
+  paare?: { frage?: string; antwort?: string; rechnung?: string; wert?: string }[]
   textzeilen?: string[]
   fehlerliste?: { zeile?: string; falsch?: string; richtig?: string; erklaerung?: string }[]
   quelle?: { text?: string; art?: string; herkunft?: string }
-  aussagen?: { text?: string; wahr?: string; beleg?: string }[]
+  aussagen?: { text?: string; wahr?: string; beleg?: string; rechnung?: string; behauptet?: string }[]
   taeuschAussagen?: { text?: string; wahr?: string }[]
   ereignisse?: { text?: string; jahr?: string; spur?: string }[]
   infokarten?: string[]

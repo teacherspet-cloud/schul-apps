@@ -243,6 +243,7 @@ export const PROBE_SCHEMA = obj({
       mehrdeutig: arr(str(), 'Stellen, die man verschieden verstehen kann (mit Zitat) – sonst leer'),
       vorwissen: arr(str(), 'nötiges Wissen, das weder im Material noch auf den Buchseiten steht – sonst leer'),
       offensichtlich: arr(str(), 'Fehler oder Ablenker, die man ohne Nachdenken erkennt – sonst leer'),
+      fachfehler: arr(str(), 'FACHLICH falsche Angaben (Wert, Formel, Gleichung, Aussage, Begriff), jeweils mit Zitat und richtiger Angabe – sonst leer'),
       bezugNoetig: enumOf(['ja', 'nein'])
     })
   )
@@ -258,6 +259,7 @@ export interface ProbeAntwort {
     mehrdeutig?: string[]
     vorwissen?: string[]
     offensichtlich?: string[]
+    fachfehler?: string[]
     bezugNoetig?: string
   }[]
 }
@@ -278,7 +280,8 @@ export function probeAnfrage(
       ? `Das Thema „${meta.topic}" ist für euch NEU: Ihr wisst dazu nur, was im Material steht${buch.length ? ' und was auf euren Buchseiten steht' : ''}.`
       : `Ihr kennt den Stoff bis Klasse ${meta.grade}, nicht mehr.`,
     'Löst jedes Rätsel ehrlich und sorgfältig NUR mit dem, was unten steht. Erfindet nichts dazu und benutzt kein Wissen, das ihr als Klasse nicht hättet – meldet es stattdessen unter „vorwissen".',
-    'Ihr bewertet zugleich als kritische Testgruppe: Wo kann man abkürzen oder raten, wo ist etwas mehrdeutig, wo ist ein Fehler oder Ablenker so offensichtlich, dass man nicht nachdenken muss?'
+    'Ihr bewertet zugleich als kritische Testgruppe: Wo kann man abkürzen oder raten, wo ist etwas mehrdeutig, wo ist ein Fehler oder Ablenker so offensichtlich, dass man nicht nachdenken muss?',
+    'Rechnet jede Angabe nach, die ihr benutzt: Ist ein Wert, eine Formel, eine Gleichung oder eine Aussage fachlich FALSCH (auch auf Karten, die zum Weg gehören sollen), meldet es unter „fachfehler" mit Zitat und richtiger Angabe – auch wenn ihr trotzdem zu einem Code kommt.'
   ].join(' ')
   const user = [
     buch.length ? `EURE BUCHSEITEN:\n${buch.map((b) => b.zeile).join('\n')}` : '',
@@ -353,6 +356,8 @@ export function escapeProbeBefunde(
     for (const v of (p.vorwissen ?? []).map(s).filter(Boolean))
       dazu(erarbeitung ? befunde : hinweise, r.nr, `${erarbeitung ? 'Vorwissen außerhalb von Blatt und Buch' : 'Setzt Vorwissen voraus'}: ${v}`)
     for (const o of (p.offensichtlich ?? []).map(s).filter(Boolean)) dazu(stufe >= 3 ? befunde : hinweise, r.nr, `Zu offensichtlich: ${o}`)
+    // Fachliche Fehler (21.12.2026): immer ein Befund – auf jeder Stufe, in jedem Fach
+    for (const f of (p.fachfehler ?? []).map(s).filter(Boolean)) dazu(befunde, r.nr, `Fachfehler: ${f}`)
     if (bezugRaetsel.includes(r.nr) && s(p.bezugNoetig) !== 'ja')
       dazu(befunde, r.nr, 'Der Bezug auf ein früheres Rätsel wird nicht gebraucht – das Ergebnis von dort muss zum Lösen nötig sein.')
   }
@@ -391,3 +396,99 @@ export function anspruchRegeln(stufe: EscapeStufe, fach: boolean): string {
 
 /** Wie viele Rätsel auf ein früheres Bezug nehmen müssen (Fächer außer Mathematik; Mathematik: escapeQualitaet) */
 export const fachBezugMin = (stufe: EscapeStufe): number => (stufe >= 5 ? 2 : stufe >= 3 ? 1 : 0)
+
+// ---------- Fachprüfung Chemie (21.12.2026) ----------
+
+/**
+ * Lehrkraftsicht eines Rätsels: alles Sichtbare plus Lösung, Herleitung und Lösungen der Aufgaben – für die Fachprüfung,
+ * die (anders als die Testgruppe) auch die Lösungen prüfen soll.
+ */
+export function escapeLehrkraftSicht(bloecke: WsBlock[]): { nr: number; titel: string; text: string }[] {
+  const sicht = escapeSchuelerSicht(bloecke)
+  const raetsel = bloecke.filter((b): b is EscapeBlock => b.type === 'escape' && b.rolle === 'raetsel')
+  return sicht.map((r) => {
+    const b = raetsel.find((x) => (x.kettenNr ?? 0) === r.nr)
+    const start = b ? bloecke.indexOf(b) : -1
+    const ende =
+      start < 0
+        ? -1
+        : bloecke.findIndex((x, i) => i > start && x.type === 'escape' && (x.rolle === 'raetsel' || x.rolle === 'einstieg' || x.rolle === 'ablenker'))
+    const teil = start < 0 ? [] : bloecke.slice(start, ende < 0 ? undefined : ende)
+    const loesungen = teil.filter((x): x is TaskBlock => x.type === 'task' && Boolean(s(x.solution))).map((x) => s(x.solution))
+    const mat = teil.find((x): x is EscapeBlock => x.type === 'escape' && x.rolle === 'material')?.material
+    const richtig =
+      mat?.art === 'labyrinth'
+        ? `Richtige Bewertung der Stationen: ${mat.stationen.map((st) => `„${st.aussage}" = ${st.richtig}`).join('; ')}${
+            mat.taeusch?.length ? `; Täuschfelder: ${mat.taeusch.map((st) => `„${st.aussage}" = ${st.richtig}`).join('; ')}` : ''
+          }`
+        : mat?.art === 'domino'
+        ? `Kette (richtig verbunden): ${mat.kette.map((k) => `[${mat.karten[k]?.links} | ${mat.karten[k]?.rechts}]`).join(' → ')}`
+        : ''
+    return {
+      nr: r.nr,
+      titel: r.titel,
+      text: [r.sicht, `LÖSUNG: Code ${r.code}${b?.herleitung ? ` – ${s(b.herleitung)}` : ''}`, ...loesungen.map((l) => `Lösung: ${l}`), richtig]
+        .filter(Boolean)
+        .join('\n')
+    }
+  })
+}
+
+export const FACH_SCHEMA = obj({
+  befunde: arr(
+    obj({
+      nr: str('Nummer des Rätsels'),
+      stelle: str('wörtliches Zitat der fehlerhaften Stelle'),
+      fehler: str('was fachlich falsch ist'),
+      korrektur: str('die richtige Angabe, bei Rechnungen mit Rechenweg')
+    })
+  )
+})
+
+export interface FachAntwort {
+  befunde?: { nr?: string; stelle?: string; fehler?: string; korrektur?: string }[]
+}
+
+/** Anfrage: eine Fachlehrkraft Chemie prüft den ganzen Raum samt Lösungen auf fachliche Richtigkeit – für jedes Thema */
+export function fachPruefAnfrage(
+  meta: WorksheetMeta,
+  sicht: { nr: number; titel: string; text: string }[]
+): {
+  system: string
+  user: string
+  schemaName: string
+  schema: typeof FACH_SCHEMA
+} {
+  return {
+    system: [
+      `Du bist erfahrene Fachlehrkraft für ${meta.subjectLabel} (Klasse ${meta.grade}) und prüfst ein Rätselmaterial VOR dem Einsatz auf fachliche Richtigkeit.`,
+      'Prüfe JEDE Angabe selbst nach: Zahlenwerte und Rechnungen (rechne sie vollständig durch, mit allen Zwischenschritten, z. B. erst Neutralisation, dann pH), Formeln, Reaktionsgleichungen (Ausgleich, Ladungen, Aggregatzustände, Produkte), Fachbegriffe, Aussagen über Stoffe, Teilchen, Reaktionen und Sicherheit, Zuordnungen und die angegebenen Lösungen.',
+      'Prüfe auch, ob als FALSCH gekennzeichnete Aussagen wirklich falsch und als RICHTIG gekennzeichnete wirklich richtig sind.',
+      'Melde nur echte fachliche Fehler (keine Stilfragen, keine didaktischen Wünsche). Gibt es keine, liefere eine leere Liste.'
+    ].join(' '),
+    user: [`Thema: ${meta.topic}`, ...sicht.map((r) => `=== RÄTSEL ${r.nr}: ${r.titel} ===\n${r.text}`)].join('\n\n'),
+    schemaName: 'escape_fachpruefung',
+    schema: FACH_SCHEMA
+  }
+}
+
+/** Befunde der Fachprüfung je Rätsel (rein) */
+export function fachBefunde(d: FachAntwort | null, sicht: { nr: number }[]): Map<number, string[]> {
+  const aus = new Map<number, string[]>()
+  for (const b of d?.befunde ?? []) {
+    const nr = zahl(b.nr)
+    const ziel = sicht.find((r) => r.nr === nr)?.nr ?? sicht[0]?.nr
+    if (!ziel || !s(b.fehler)) continue
+    aus.set(ziel, [...(aus.get(ziel) ?? []), `Fachfehler (Fachprüfung): „${s(b.stelle)}" – ${s(b.fehler)} Richtig: ${s(b.korrektur)}`])
+  }
+  return aus
+}
+
+/** Fachprüfung in das Ergebnis des Probelaufs einrechnen */
+export function mitFachBefunden(e: ProbeErgebnis, fach: Map<number, string[]>): ProbeErgebnis {
+  if (!fach.size) return e
+  const befunde = new Map(e.befunde)
+  for (const [nr, l] of fach) befunde.set(nr, [...(befunde.get(nr) ?? []), ...l])
+  const zeilen = [...fach.entries()].map(([nr, l]) => `Rätsel ${nr}: ${l.join(' ')}`)
+  return { ...e, befunde, ok: false, text: `${e.text} · ${zeilen.join(' · ')}` }
+}

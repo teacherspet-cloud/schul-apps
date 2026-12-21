@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import {
+  escapeLehrkraftSicht,
+  fachBefunde,
+  fachPruefAnfrage,
+  mitFachBefunden,
   anspruchRegeln,
   buchAbschnitte,
   escapeMaterialAuftrag,
@@ -270,5 +274,42 @@ describe('Bezugswert als ganzes Wort (Probelauf Chemie 21.12.2026)', () => {
     expect(alsWort('Das Jahr 1919 war wichtig', '1919')).toBe(true)
     expect(alsWort('Frauenwahlrecht', 'Frauen')).toBe(false)
     expect(alsWort('Die Frauen durften wählen', 'Frauen')).toBe(true)
+  })
+})
+
+describe('Fachprüfung (21.12.2026)', () => {
+  const bloecke = [
+    { id: 'r', type: 'escape', rolle: 'raetsel', title: 'Puffer', text: 'Ordnet.', code: '4213', kettenNr: 1, form: 'zuordnung', herleitung: 'Kette 4-2-1-3' },
+    { id: 't', type: 'task', instruction: 'Legt die Kette.', solution: 'pH 4,58 gehört zum Puffer', answer: { kind: 'none' } }
+  ] as unknown as WsBlock[]
+  it('Lehrkraftsicht enthält Lösung und Herleitung, Anfrage prüft auch Lösungen', () => {
+    const l = escapeLehrkraftSicht(bloecke)
+    expect(l[0].text).toMatch(/LÖSUNG: Code 4213 – Kette 4-2-1-3/)
+    expect(l[0].text).toMatch(/pH 4,58 gehört/)
+    const a = fachPruefAnfrage({ subjectLabel: 'Chemie', grade: 12, topic: 'Puffer' } as never, l)
+    expect(a.system).toMatch(/erst Neutralisation, dann pH/)
+    expect(a.system).toMatch(/als FALSCH gekennzeichnete/)
+  })
+  it('Fachfehler machen den Probelauf rot – aus Testgruppe und Fachprüfung', () => {
+    const sicht = escapeSchuelerSicht(bloecke)
+    const e = escapeProbeBefunde(
+      { raetsel: [{ nr: '1', code: '4213', schritteJeZiffer: '3', fachfehler: ['„pH 4,58": nach Neutralisation 10:10, also 4,76'] }] },
+      sicht,
+      1,
+      false,
+      []
+    )
+    expect(e.ok).toBe(false)
+    expect(e.befunde.get(1)?.[0]).toMatch(/^Fachfehler: /)
+    const ohne = escapeProbeBefunde({ raetsel: [{ nr: '1', code: '4213', schritteJeZiffer: '3' }] }, sicht, 1, false, [])
+    expect(ohne.ok).toBe(true)
+    const f = fachBefunde(
+      { befunde: [{ nr: '1', stelle: 'pH ≈ 4,58', fehler: 'Neutralisation vergessen.', korrektur: 'pH = 4,76 + lg(10:10) = 4,76' }] },
+      sicht
+    )
+    const m = mitFachBefunden(ohne, f)
+    expect(m.ok).toBe(false)
+    expect(m.befunde.get(1)?.[0]).toMatch(/Fachfehler \(Fachprüfung\).*4,76/)
+    expect(mitFachBefunden(ohne, new Map()).ok).toBe(true)
   })
 })

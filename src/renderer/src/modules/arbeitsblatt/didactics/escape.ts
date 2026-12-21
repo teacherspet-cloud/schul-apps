@@ -79,7 +79,7 @@ import {
   textNormal,
   type FachRaetselAntwort
 } from './escapeFach'
-import { baueElement, baueGhs, baueGleichung, baueMolmasse, chemieAufgaben, verteiltChemieVorbereiten } from './escapeChemie'
+import { baueElement, baueGhs, baueGleichung, baueMolmasse, chemieAufgaben, chemieZahlPruefen, verteiltChemieVorbereiten } from './escapeChemie'
 
 export { termWert }
 
@@ -1349,6 +1349,20 @@ function fachErgaenzen(g: Gebaut, r: FachRaetselAntwort, form: EscapeForm, nr: n
         ? (r.paare ?? []).map((p) => `${s(p.frage)} – ${s(p.antwort)}`)
         : []
     probleme.push(...fundstellenProbleme(`Rätsel ${nr} (${formInfo(form).label})`, eintraege, r.fundstellen, kennungen, info))
+  }
+  // Chemie (21.12.2026): berechnete Werte in Paaren und Aussagen nachrechnen – unabhängig vom Thema
+  if (escapeFachVon(meta.subjectId) === 'chemie' && g.code) {
+    const m = `Rätsel ${nr} (${formInfo(form).label})`
+    if (form === 'zuordnung')
+      for (const p of r.paare ?? []) {
+        const f = chemieZahlPruefen(m, s(p.antwort), s(p.rechnung), s(p.wert))
+        if (f) probleme.push(f)
+      }
+    if (form === 'textlabyrinth')
+      for (const a of r.aussagen ?? []) {
+        const f = chemieZahlPruefen(m, s(a.text), s(a.rechnung), s(a.behauptet), s(a.wahr) === 'wahr')
+        if (f) probleme.push(f)
+      }
   }
   const text: TextBlock[] = info
     ? [{ id: newId(), type: 'text', title: en ? 'Information' : 'Info', body: info, lineNumbers: false, source: '', glossary: [] }]

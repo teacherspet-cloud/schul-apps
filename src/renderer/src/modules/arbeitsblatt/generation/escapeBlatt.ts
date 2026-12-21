@@ -7,7 +7,19 @@
 import { generateAiImage, GREEN_SCREEN_PROMPT, imageGenerationAvailable } from '../../../shared/images'
 import { newId } from '../../vokabeltest/model/random'
 import { escapeBloecke, escapeRegeln, escapeReihenfolge, escapeSchema, STANDARD_ESCAPE, type EscapeAntwort } from '../didactics/escape'
-import { escapeProbeBefunde, escapeSchuelerSicht, istErarbeitung, probeAnfrage, type ProbeAntwort, type ProbeErgebnis } from '../didactics/escapeProbe'
+import {
+  escapeLehrkraftSicht,
+  escapeProbeBefunde,
+  escapeSchuelerSicht,
+  fachBefunde,
+  fachPruefAnfrage,
+  istErarbeitung,
+  mitFachBefunden,
+  probeAnfrage,
+  type FachAntwort,
+  type ProbeAntwort,
+  type ProbeErgebnis
+} from '../didactics/escapeProbe'
 import { stufeVon } from '../didactics/escapeQualitaet'
 import { escapeFachVon, jahresAngaben, type FachRaetselAntwort } from '../didactics/escapeFach'
 import { arr, enumOf, obj, str } from '../../../shared/aiSchema'
@@ -72,28 +84,49 @@ export async function escapeBlattErzeugen(ws: Worksheet, profile: LearnerProfile
     const sicht = escapeSchuelerSicht(g.bloecke).filter((r) => r.code)
     if (!sicht.length) return null
     const bezug = bezugRaetsel(g.bloecke)
-    const antwort = await ai<ProbeAntwort>(probeAnfrage(ws.meta, sicht, ws.sources, bezug)).catch(() => null)
-    return antwort ? escapeProbeBefunde(antwort, sicht, stufe, erarbeitung, bezug) : null
+    // Chemie (21.12.2026): parallel prüft eine Fachlehrkraft (zweite KI) den Raum MIT Lösungen – für jedes Thema
+    const chemie = escapeFachVon(ws.meta.subjectId) === 'chemie'
+    const [antwort, fach] = await Promise.all([
+      ai<ProbeAntwort>(probeAnfrage(ws.meta, sicht, ws.sources, bezug)).catch(() => null),
+      chemie ? ai<FachAntwort>(fachPruefAnfrage(ws.meta, escapeLehrkraftSicht(g.bloecke))).catch(() => null) : Promise.resolve(null)
+    ])
+    if (!antwort) return null
+    const e = escapeProbeBefunde(antwort, sicht, stufe, erarbeitung, bezug)
+    return chemie ? mitFachBefunden(e, fachBefunde(fach, sicht)) : e
   }
-  melde?.('Eine Testgruppe (KI) löst den Raum probeweise …')
+  melde?.(
+    escapeFachVon(ws.meta.subjectId) === 'chemie'
+      ? 'Eine Testgruppe löst den Raum probeweise, eine Fachlehrkraft (KI) prüft ihn fachlich …'
+      : 'Eine Testgruppe (KI) löst den Raum probeweise …'
+  )
   let ergebnis = await probe(gebaut)
-  for (let runde = 1; runde <= 2 && ergebnis && (!ergebnis.ok || gebaut.probleme.length); runde++) {
-    const liste = [...gebaut.probleme, ...[...ergebnis.befunde.entries()].flatMap(([nr, l]) => l.map((b) => `Rätsel ${nr}: ${b}`))]
-    melde?.(`Der Probelauf zeigt ${liste.length} Befund${liste.length === 1 ? '' : 'e'} – die KI bessert nach (Runde ${runde} von 2) …`)
+  // Fachfehler (21.12.2026) wiegen schwerer als Stufenbefunde und bekommen notfalls eine dritte, eigene Runde
+  const fachfehler = (e: ProbeErgebnis | null): number => (e ? [...e.befunde.values()].flat().filter((b) => b.startsWith('Fachfehler')).length : 0)
+  for (let runde = 1; ergebnis && (runde <= 2 || (runde === 3 && fachfehler(ergebnis) > 0)) && (!ergebnis.ok || gebaut.probleme.length); runde++) {
+    const nurFach = runde === 3
+    const liste = [
+      ...(nurFach ? [] : gebaut.probleme),
+      ...[...ergebnis.befunde.entries()].flatMap(([nr, l]) => l.filter((b) => !nurFach || b.startsWith('Fachfehler')).map((b) => `Rätsel ${nr}: ${b}`))
+    ]
+    melde?.(
+      nurFach
+        ? `Noch ${liste.length} fachliche${liste.length === 1 ? 'r Fehler' : ' Fehler'} – die KI berichtigt sie (Runde 3) …`
+        : `Der Probelauf zeigt ${liste.length} Befund${liste.length === 1 ? '' : 'e'} – die KI bessert nach (Runde ${runde} von 2) …`
+    )
     const neuD = await nachbessern(
       liste,
       `Eine Testgruppe der Klasse ${
         ws.meta.grade
       } hat den Raum probeweise gelöst; die App hat ihre Rückmeldung gegen die Stufe ${stufe} geprüft. Diese Rätsel erreichen die Stufe noch nicht – berichtige GENAU diese Punkte (anspruchsvoller, eindeutig, nicht ratbar${
         erarbeitung ? ', nur mit Wissen aus Material und Buchseiten' : ''
-      }):`
+      }). FACHFEHLER zuerst und vollständig berichtigen – rechne jede geänderte Angabe selbst nach, auch in Lösung, Herleitung, Kette und Bewertung der Aussagen:`
     )
     if (!neuD) break
     const neuG = bauen(neuD)
     if (neuG.probleme.length > gebaut.probleme.length) continue
     melde?.('Die Testgruppe prüft die nachgebesserte Fassung …')
     const neuE = await probe(neuG)
-    const zahl = (e: ProbeErgebnis | null): number => (e ? [...e.befunde.values()].reduce((n, l) => n + l.length, 0) : Infinity)
+    const zahl = (e: ProbeErgebnis | null): number => (e ? [...e.befunde.values()].reduce((n, l) => n + l.length, 0) + 10 * fachfehler(e) : Infinity)
     if (neuE && zahl(neuE) + neuG.probleme.length < zahl(ergebnis) + gebaut.probleme.length) {
       d = neuD
       gebaut = neuG

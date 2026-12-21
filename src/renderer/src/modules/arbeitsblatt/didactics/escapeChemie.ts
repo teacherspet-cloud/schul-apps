@@ -64,6 +64,7 @@ export const CHEMIE_FORM_REGELN: Record<
 }
 
 export const CHEMIE_REGEL =
+  'ZAHLEN NACHRECHENBAR (Chemie, verbindlich): Nennt eine antwort (zuordnung) oder eine Aussage (aussagen beim textlabyrinth) einen BERECHNETEN Wert (pH, pOH, pKS, Konzentration, Stoffmenge, Masse, Volumen, Ausbeute …), dann gib dazu rechnung (Ausdruck in Schulschreibweise, z. B. „-lg(0,060 : 6)", „4,76 + lg(10 : 10)", „-lg(√(1,8 · 10^(-5) · 0,025))", „2 · M(H2O)") und wert bzw. behauptet (genau die Zahl, wie sie im Text steht) an – die App rechnet nach. Rechne jede Angabe selbst sorgfältig durch (z. B. erst neutralisieren, dann Henderson-Hasselbalch). ' +
   'CHEMIEDIDAKTIK: Nur gesichertes Fachwissen, Fachsprache der Klasse, Stoff- und Teilchenebene sauber trennen. Formeln in Texten als Summenformel in $\\ce{…}$ (z. B. $\\ce{H2O}$); in den Feldern reaktion, formel, symbol und paare OHNE $. Rahmenhandlung im Labor, Museum oder Alltag – keine Anleitungen zu gefährlichen Versuchen, keine Herstellung giftiger oder explosiver Stoffe; Versuche werden nur beschrieben (Papier, keine Durchführung).'
 
 /** Zusätzliche Felder im Antwortschema (nur Chemie) */
@@ -505,6 +506,38 @@ export function chemieWert(ausdruck: string): { wert: number } | { fehler: strin
   const r = Math.round(g)
   if (Math.round(sch) !== r || Math.abs(g - r) > 0.4) return { fehler: `„${a}" ergibt ${deZahl(g)} – keine eindeutige ganze Zahl (Rundungsgrenze).` }
   return { wert: r }
+}
+
+/**
+ * Zahlenangaben in Chemie-Texten nachrechnen (21.12.2026, Probelauf Jg. 12: Pufferkarte nannte pH 4,58 statt 4,76).
+ * Gilt für Werte mit Nachkommastellen (pH, pKS, Konzentrationen, Volumina …): Die KI nennt Rechnung und Wert, die App
+ * rechnet nach – mit dem Periodensystem für M(…) und mit lg/ln/√. `soll` = Aussage gilt als richtig (wahr) bzw. falsch.
+ */
+export function chemieZahlPruefen(marke: string, text: string, rechnung: string, behauptet: string, soll = true): string | null {
+  const a = s(rechnung)
+  const b = s(behauptet)
+  if (!a && !b) return null
+  if (!a || !b)
+    return `${marke}: Zu „${text.slice(0, 70)}" fehlt ${a ? 'der genannte Wert (wert/behauptet)' : 'die Rechnung'} – berechnete Werte rechnet die App nach.`
+  const zahl = Number(
+    b
+      .replace(/\s/g, '')
+      .replace(',', '.')
+      .replace(/[^\d.eE+-]/g, '')
+  )
+  if (!Number.isFinite(zahl)) return `${marke}: Der genannte Wert „${b}" ist keine Zahl.`
+  const roh = einsetzen(a, false)
+  if ('fehler' in roh) return `${marke}: ${roh.fehler}`
+  const w = rechne(roh.text)
+  if (w === null) return `${marke}: Die Rechnung „${a}" lässt sich nicht auswerten.`
+  const stellen = (b.split(/[.,]/)[1] ?? '').replace(/\D.*$/, '').length
+  const toleranz = Math.max(0.5 * 10 ** -stellen + 1e-9, Math.abs(zahl) * 0.005)
+  const stimmt = Math.abs(w - zahl) <= toleranz
+  const imText = text.replace(/\s/g, '').includes(b.replace(/\s/g, '').replace('.', ','))
+  if (!imText) return `${marke}: Der Wert „${b}" steht nicht im Text („${text.slice(0, 70)}").`
+  if (soll && !stimmt) return `${marke}: „${text.slice(0, 80)}" – nachgerechnet ${deZahl(w, Math.max(stellen, 2))} statt ${b} (${a}).`
+  if (!soll && stimmt) return `${marke}: „${text.slice(0, 80)}" ist als falsch angegeben, nachgerechnet stimmt ${b} aber (${a}).`
+  return null
 }
 
 type Kurz = { text?: string; rechnung?: string; fehlrechnung?: string; art?: string; bezug?: string }

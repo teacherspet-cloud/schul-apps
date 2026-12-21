@@ -36,9 +36,13 @@ const WOERTER: Record<string, string> = {
   abs: 'A',
   betrag: 'A',
   max: 'M',
-  min: 'N'
+  min: 'N',
+  // Chemie (21.12.2026): pH, pKS, Henderson-Hasselbalch – dekadischer und natürlicher Logarithmus
+  lg: 'L',
+  log10: 'L',
+  ln: 'X'
 }
-const FUNKTIONEN = 'SCTsctRGKAMN'
+const FUNKTIONEN = 'SCTsctRGKAMNLX'
 
 type Token = { art: 'zahl'; wert: number } | { art: 'op'; wert: string } | { art: 'fn'; wert: string }
 
@@ -153,6 +157,10 @@ function anwenden(f: string, args: number[]): number {
       return args.length >= 2 ? Math.max(...args) : NaN
     case 'N':
       return args.length >= 2 ? Math.min(...args) : NaN
+    case 'L':
+      return eins && a > 0 ? Math.log10(a) : NaN
+    case 'X':
+      return eins && a > 0 ? Math.log(a) : NaN
   }
   return NaN
 }

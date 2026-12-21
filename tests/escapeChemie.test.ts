@@ -399,3 +399,23 @@ describe('Chemie: Kreuzzahl, Lochschablone, Verteiltes Wissen (Ergänzung)', () 
     expect(loesung.solution).toContain('Z(Na) + Z(Cl) = 28')
   })
 })
+
+describe('Chemie: berechnete Werte nachrechnen (Probelauf Jg. 12, 21.12.2026)', () => {
+  it('pH, Puffer, schwache Säure – falsche Werte fallen auf, richtige nicht', async () => {
+    const { chemieZahlPruefen } = await import('../src/renderer/src/modules/arbeitsblatt/didactics/escapeChemie')
+    const { rechne } = await import('../src/renderer/src/modules/arbeitsblatt/didactics/escapeRechnen')
+    expect(rechne('-lg(0,01)')).toBeCloseTo(2)
+    expect(rechne('ln(1)')).toBe(0)
+    // Der Fehler aus dem Probelauf: 12 mmol HA + 8 mmol A⁻, 2 mmol OH⁻ → 10:10 → pH 4,76, nicht 4,58
+    expect(chemieZahlPruefen('R3', 'Die Rechnung ergibt pH ≈ 4,58', '4,76 + lg((8 + 2) : (12 - 2))', '4,58')).toMatch(/nachgerechnet 4,76 statt 4,58/)
+    expect(chemieZahlPruefen('R3', 'Die Rechnung ergibt pH ≈ 4,76', '4,76 + lg((8 + 2) : (12 - 2))', '4,76')).toBeNull()
+    expect(chemieZahlPruefen('R3', 'pH ≈ 3,17', '-lg(√(1,8 · 10^(-5) · 0,025))', '3,17')).toBeNull()
+    expect(chemieZahlPruefen('R3', 'pH = 2,00', '-lg(0,060 : 6)', '2,00')).toBeNull()
+    // Als falsch markierte Aussage darf nicht stimmen
+    expect(chemieZahlPruefen('R2', 'Der pH-Wert beträgt 4,67.', '4,76 + lg(9 : 11)', '4,67', false)).toMatch(/als falsch angegeben/)
+    // Wert muss im Text stehen, Rechnung und Wert gehören zusammen
+    expect(chemieZahlPruefen('R3', 'pH ≈ 2,6', '-lg(2,5 · 10^(-3))', '2,60')).toMatch(/steht nicht im Text/)
+    expect(chemieZahlPruefen('R3', 'pH ≈ 2,60', '', '2,60')).toMatch(/fehlt die Rechnung/)
+    expect(chemieZahlPruefen('R3', 'Molare Masse 18 g/mol', '2 · M(H) + M(O)', '18')).toBeNull()
+  })
+})
