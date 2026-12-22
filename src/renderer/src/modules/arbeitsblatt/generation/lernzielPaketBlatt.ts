@@ -35,7 +35,7 @@ export function blattAngaben(meta: WorksheetMeta, sources: SourceMaterial[] = []
     .map((q, i) => `[M${i + 1}] ${q.fileName}: ${q.text.replace(/\s+/g, ' ').slice(0, 1500)}`)
   return [
     `Art des Blatts: ${art}${meta.sheetType === 'erarbeitung' ? ' (neues Thema – Ziele der ersten Begegnung, nicht der Anwendung)' : ''}.`,
-    umfang.length ? `Umfang: ${umfang.join(', ')} – so viele Ziele, wie dieser Umfang wirklich sichern kann.` : '',
+    umfang.length ? `Umfang: ${umfang.join(', ')} – die Ziele müssen in diesem Umfang erreichbar sein.` : '',
     niveaus > 1 ? `Differenzierung: ${niveaus} Niveaus – mindestens ein Ziel, das alle erreichen (AFB I/II), und eines für die Stärkeren (AFB III).` : '',
     meta.socialForms?.length
       ? `Sozialform: ${meta.socialForms.map((x) => SOZIAL[x] ?? x).join(', ')} – passt der Operator dazu (z. B. „diskutieren" nur mit Partner/Gruppe)?`
@@ -64,11 +64,11 @@ const schema = (mitKc: boolean): ReturnType<typeof obj> =>
     )
   })
 
-/** Anfrage: `anzahl` Ziele (Paket 2–4 oder eines mehr), verankert an den Lehrplan-Einträgen */
+/** Anfrage: `anzahl` Ziele (22.12.2026: 4 je Klick, „Noch ein Ziel" = 1, Nachforderung = die fehlenden), verankert an den Lehrplan-Einträgen */
 export function lernzielPaketAnfrage(
   meta: WorksheetMeta,
   profile: LearnerProfile,
-  p: { sources?: SourceMaterial[]; vorhanden: string[]; kandidaten: KcKandidat[]; anzahl: 'paket' | 'eins' }
+  p: { sources?: SourceMaterial[]; vorhanden: string[]; kandidaten: KcKandidat[]; anzahl: number }
 ): StructuredRequest {
   const land = stateInfo(meta.stateId)
   const { operatoren, quelle } = lernzielOperatoren(meta)
@@ -81,9 +81,11 @@ export function lernzielPaketAnfrage(
     `OPERATOREN (Liste des Landes${quelle ? `: ${quelle}` : ''}) – nur diese verwenden: ${operatorListe(operatoren)}.`,
     '',
     'REGELN:',
-    p.anzahl === 'paket'
-      ? `- 2 bis 4 Ziele, zusammen ein stimmiges Paket für genau dieses Blatt; Anforderungsbereiche etwa ${mix.I} % AFB I, ${mix.II} % AFB II, ${mix.III} % AFB III.`
-      : '- Genau EIN weiteres Ziel, das das vorhandene Paket sinnvoll ergänzt (anderer Aspekt oder anderer Anforderungsbereich).',
+    p.anzahl === 1
+      ? '- Genau EIN weiteres Ziel, das das vorhandene Paket sinnvoll ergänzt (anderer Aspekt oder anderer Anforderungsbereich).'
+      : `- Genau ${p.anzahl} Ziele, jedes ein anderer Aspekt, zusammen${
+          p.vorhanden.length ? ' mit den schon gewählten' : ''
+        } ein stimmiges Paket für genau dieses Blatt; Anforderungsbereiche etwa ${mix.I} % AFB I, ${mix.II} % AFB II, ${mix.III} % AFB III.`,
     '- Jedes Ziel beobachtbar und am Blatt prüfbar: ein Operator, ein konkreter Gegenstand, wo sinnvoll die Bedingung („anhand …", „mithilfe …"). Nicht „verstehen", „kennen", „sich bewusst werden".',
     '- Genau eine Kompetenz je Ziel, keine Aufzählung mit „und/oder", höchstens 22 Wörter, altersgemäß.',
     '- Die Angaben zum Blatt bestimmen nur, welche Einträge, wie tief und mit welchem Operator – sie erfinden keine Inhalte außerhalb der Einträge.',
@@ -99,8 +101,8 @@ export function lernzielPaketAnfrage(
   return { system, user, schemaName: 'arbeitsblatt_lernziele', schema: schema(p.kandidaten.length > 0) }
 }
 
-/** Antwort lesen: Operator der Landesliste, Beleg aus den Kandidaten, höchstens 4 (bzw. 1) Ziele */
-export function lernzielPaketAus(d: unknown, meta: WorksheetMeta, kandidaten: KcKandidat[], anzahl: 'paket' | 'eins'): PaketVorschlag[] {
+/** Antwort lesen: Operator der Landesliste, Beleg aus den Kandidaten, höchstens `anzahl` Ziele */
+export function lernzielPaketAus(d: unknown, meta: WorksheetMeta, kandidaten: KcKandidat[], anzahl: number): PaketVorschlag[] {
   const { operatoren } = lernzielOperatoren(meta)
-  return paketAus((d as { vorschlaege?: unknown })?.vorschlaege, operatoren, kandidaten, bereinigeLernziele).slice(0, anzahl === 'paket' ? 4 : 1)
+  return paketAus((d as { vorschlaege?: unknown })?.vorschlaege, operatoren, kandidaten, bereinigeLernziele).slice(0, anzahl)
 }

@@ -66,14 +66,15 @@ const bereinigt = (roh: unknown, hoechstens: number, quelle?: string, kandidaten
     .filter((l): l is Lernziel => Boolean(l && l.text && l.ichKann))
     .slice(0, hoechstens)
 
-/** Übergeordnete Lernziele der Reihe (3–5) aus dem Kerncurriculum */
-export async function reihenLernziele(r: Reihe, kc: { auszug: string[]; quelle: string }, ki: Ki): Promise<Lernziel[]> {
+/** Übergeordnete Lernziele der Reihe aus dem Kerncurriculum (22.12.2026: `anzahl` je Anfrage, 4 je Klick) */
+export async function reihenLernziele(r: Reihe, kc: { auszug: string[]; quelle: string }, ki: Ki, vorhanden: string[] = [], anzahl = 4): Promise<Lernziel[]> {
   const kandidaten = kandidatenAusZeilen(kc.auszug)
   const d = await ki({
     system: `Du planst eine Unterrichtsreihe (${kopf(r)}) und formulierst ihre übergeordneten Lernziele aus dem Kerncurriculum.`,
     user: [
       REGELN,
-      '- 3 bis 5 Lernziele, die zusammen die ganze Reihe abdecken.',
+      `- Genau ${anzahl} Lernziel${anzahl === 1 ? '' : 'e'}, die zusammen${vorhanden.length ? ' mit den schon gewählten' : ''} die ganze Reihe abdecken.`,
+      vorhanden.length ? `SCHON GEWÄHLT (nicht wiederholen, andere Aspekte):\n${vorhanden.map((z) => `- ${z}`).join('\n')}` : '',
       `OBERTHEMA: ${r.oberthema || r.titel}`,
       r.titel ? `TITEL DER REIHE: ${r.titel}` : '',
       kandidaten.length
@@ -86,11 +87,11 @@ export async function reihenLernziele(r: Reihe, kc: { auszug: string[]; quelle: 
     schemaName: 'reihe_lernziele',
     schema: schema(kandidaten.length > 0)
   })
-  return bereinigt(d, 5, kc.quelle || undefined, kandidaten)
+  return bereinigt(d, anzahl, kc.quelle || undefined, kandidaten)
 }
 
-/** Lernziele eines Schritts (1–3), eingeordnet unter die Ziele der Reihe */
-export async function schrittLernziele(r: Reihe, s: Schritt, beschreibung: string, ki: Ki): Promise<Lernziel[]> {
+/** Lernziele eines Schritts, eingeordnet unter die Ziele der Reihe (22.12.2026: `anzahl` je Anfrage, 4 je Klick) */
+export async function schrittLernziele(r: Reihe, s: Schritt, beschreibung: string, ki: Ki, vorhanden: string[] = [], anzahl = 4): Promise<Lernziel[]> {
   // Derselbe Auszug wie bei den Reihenzielen (ReiheEditor legt ihn bereit) – auch Schrittziele stützen sich darauf
   const kc = kcAuszugFuer(r)
   const kandidaten = kandidatenAusZeilen(kc?.zeilen ?? [])
@@ -98,7 +99,8 @@ export async function schrittLernziele(r: Reihe, s: Schritt, beschreibung: strin
     system: `Du formulierst die Lernziele EINES Schritts einer Unterrichtsreihe (${kopf(r)}), abgeleitet aus genau diesem Schritt.`,
     user: [
       REGELN,
-      '- 1 bis 3 Lernziele; jedes ordnet sich einem Ziel der Reihe unter und nennt den konkreten Gegenstand dieses Schritts.',
+      `- Genau ${anzahl} Lernziel${anzahl === 1 ? '' : 'e'}; jedes ordnet sich einem Ziel der Reihe unter und nennt den konkreten Gegenstand dieses Schritts.`,
+      vorhanden.length ? `SCHON GEWÄHLT (nicht wiederholen, andere Aspekte):\n${vorhanden.map((z) => `- ${z}`).join('\n')}` : '',
       `REIHE: ${r.titel} (Oberthema: ${r.oberthema})`,
       r.lernziele.length ? `ZIELE DER REIHE:\n${r.lernziele.map((l) => `- ${l.text}`).join('\n')}` : '',
       `SCHRITT: ${s.titel} (${s.inhalt.art})`,
@@ -110,7 +112,7 @@ export async function schrittLernziele(r: Reihe, s: Schritt, beschreibung: strin
     schemaName: 'schritt_lernziele',
     schema: schema(kandidaten.length > 0)
   })
-  return bereinigt(d, 3, kc?.quelle || undefined, kandidaten)
+  return bereinigt(d, anzahl, kc?.quelle || undefined, kandidaten)
 }
 
 /** Fehlende Schülerfassungen („Ich kann …") zu ausgewählten Kerncurriculum-Zielen */

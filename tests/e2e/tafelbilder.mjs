@@ -183,28 +183,31 @@ try {
   // ---------- Erstellen ohne Material, alle vier Formate
   await sichtbar(page.locator('[data-tb-thema]')).fill('Scheitern der Weimarer Republik')
 
-  // ---------- Lernziele vorschlagen (KI) – wie im Arbeitsblatt, mehrere zum Anklicken
+  // ---------- Lernziele vorschlagen (KI) – seit 22.12.2026 vier Ziele gleich ins Feld, Kärtchen nehmen heraus
   await sichtbar(page.locator('[data-tb-lernziele-vorschlagen]')).click()
   const lzVorschlag = page.locator('[data-tb-lernziel-vorschlag]').filter({ visible: true })
   await lzVorschlag.first().waitFor({ timeout: 10000 })
+  await page.waitForTimeout(300)
   const zahlVorschlaege = await lzVorschlag.count()
   pruefe(zahlVorschlaege === 3, `Lernziele: ${zahlVorschlaege} Vorschläge (Operator „verstehen" nicht in der Landesliste – fällt weg)`)
   const la = anfragen().filter((z) => z.schemaName === 'tafelbild_lernziele')
   pruefe(
-    la.length === 1 && la[0].user.includes('Scheitern der Weimarer Republik') && /erläutern \(AFB II\)/.test(la[0].system ?? '') && /AFB III/.test(la[0].system ?? ''),
-    'Lernziele: Auftrag mit Thema, Operatoren der Landesliste und AFB'
+    la.length === 3 && la[0].user.includes('Scheitern der Weimarer Republik') && /erläutern \(AFB II\)/.test(la[0].system ?? '') && /AFB III/.test(la[0].system ?? ''),
+    `Lernziele: Auftrag mit Thema, Operatoren der Landesliste und AFB; zu wenige gültige → nachgefordert (${la.length} Anfragen)`
   )
+  pruefe(/Genau 4 Ziele/.test(la[0].system ?? '') && /Genau 1 Ziele|Genau EIN/.test(la[1].system ?? ''), 'Lernziele: erst vier, dann nur die fehlenden angefragt')
   const afbTexte = await lzVorschlag.allInnerTexts()
   pruefe(['AFB I', 'AFB II', 'AFB III'].every((a) => afbTexte.some((t) => t.includes(a))), `Lernziele: AFB-Mischung (${afbTexte.map((t) => t.split('\n').pop()).join(', ')})`)
-  await lzVorschlag.nth(0).click()
-  await lzVorschlag.nth(2).click()
-  await page.waitForTimeout(300)
   let lz = (await jetzt())?.meta?.lernziel ?? ''
-  pruefe(lz.includes('Ursachen des Scheiterns') && lz.includes('Artikel 48') && lz.split('\n').length === 2, `Lernziele: zwei Vorschläge übernommen (${lz.replace(/\n/g, ' | ')})`)
+  pruefe(lz.includes('Ursachen des Scheiterns') && lz.includes('Artikel 48') && lz.split('\n').length === 3, `Lernziele: alle gültigen Vorschläge gleich im Feld (${lz.replace(/\n/g, ' | ')})`)
   await lzVorschlag.nth(2).click()
   await page.waitForTimeout(300)
   lz = (await jetzt())?.meta?.lernziel ?? ''
-  pruefe(!lz.includes('Artikel 48'), 'Lernziele: zweiter Klick nimmt einen Vorschlag wieder heraus')
+  pruefe(!lz.includes('Artikel 48') && lz.split('\n').length === 2, 'Lernziele: Antippen nimmt einen Vorschlag heraus')
+  await lzVorschlag.nth(2).click()
+  await page.waitForTimeout(300)
+  lz = (await jetzt())?.meta?.lernziel ?? ''
+  pruefe(lz.includes('Artikel 48'), 'Lernziele: nochmals antippen nimmt ihn wieder hinein')
   await page.screenshot({ path: join(out, '01-lernziele.png') })
   for (const f of ['Whiteboard / digitale Tafel (16:9)', 'Flipchart / Plakat (hochkant)']) await sichtbar(page.getByText(f, { exact: true })).click()
   await page.screenshot({ path: join(out, '01-einrichten.png') })

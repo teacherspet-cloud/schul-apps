@@ -226,3 +226,50 @@ export function paketAus(
   }
   return aus
 }
+
+// ---------- Vier Ziele je Klick (22.12.2026) ----------
+
+/**
+ * Wunsch über die Lehrkraft (22.12.2026): schon der erste Klick liefert mehrere Kompetenzen. Abgestimmt: immer 4,
+ * gleich ins Feld (angehängt), die KI wählt die Bereiche frei. Ziele ohne Operator der Landesliste oder ohne
+ * Lehrplan-Beleg fallen weiter weg – statt still mit weniger zu enden, fragt die App nach den fehlenden.
+ */
+export const ZIELE_JE_KLICK = 4
+
+const zielSchluessel = (t: string): string =>
+  t
+    .toLocaleLowerCase('de')
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .trim()
+
+/**
+ * Ziele holen, bis `anzahl` neue, verschiedene da sind – höchstens `runden` Anfragen. `hole` bekommt die schon
+ * vorhandenen Ziele (nicht wiederholen) und die Zahl der fehlenden. Ein Fehler in der ersten Runde geht an den
+ * Aufrufer; später bleibt es bei dem, was schon da ist.
+ */
+export async function zieleSammeln<T extends { text: string }>(
+  hole: (vorhanden: string[], fehlend: number) => Promise<T[]>,
+  vorhanden: string[],
+  anzahl = ZIELE_JE_KLICK,
+  runden = 3
+): Promise<T[]> {
+  const aus: T[] = []
+  const gesehen = new Set(vorhanden.map(zielSchluessel))
+  for (let r = 0; r < runden && aus.length < anzahl; r++) {
+    let neu: T[]
+    try {
+      neu = await hole([...vorhanden, ...aus.map((x) => x.text)], anzahl - aus.length)
+    } catch (e) {
+      if (r === 0) throw e
+      break
+    }
+    for (const v of neu) {
+      const k = zielSchluessel(v.text)
+      if (!k || gesehen.has(k)) continue
+      gesehen.add(k)
+      aus.push(v)
+      if (aus.length >= anzahl) break
+    }
+  }
+  return aus
+}

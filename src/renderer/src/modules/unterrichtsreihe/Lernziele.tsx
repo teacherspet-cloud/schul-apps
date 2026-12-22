@@ -7,7 +7,8 @@
  */
 import { ActionIcon, Button, Checkbox, Group, Modal, Paper, Stack, Text, TextInput, Tooltip } from '@mantine/core'
 import { IconBook2, IconCheck, IconPencil, IconPlus, IconSparkles, IconTrash } from '@tabler/icons-react'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
+import { zieleSammeln } from '../../shared/lernzielPaket'
 import type { Lernziel } from '@shared/reihe'
 import { notifyError } from '../../shared/util'
 import { useExperte } from '../../shared/settingsStore'
@@ -21,15 +22,17 @@ export interface KcAuszug {
 export function LernzieleFeld(props: {
   ziele: Lernziel[]
   setze: (z: Lernziel[]) => void
-  /** Vorschlag der KI (Reihe: aus dem Kerncurriculum; Schritt: aus dem Inhalt) */
-  vorschlagen?: () => Promise<Lernziel[]>
+  /** Vorschlag der KI (Reihe: aus dem Kerncurriculum; Schritt: aus dem Inhalt) – `fehlend` Ziele, ohne die `vorhanden` */
+  vorschlagen?: (vorhanden: string[], fehlend: number) => Promise<Lernziel[]>
   /** Schülerfassungen ergänzen */
   ichKann?: (z: Lernziel[]) => Promise<Lernziel[]>
   kc?: KcAuszug | null
   titel?: string
 }): React.JSX.Element {
   const [laeuft, setLaeuft] = useState<string | null>(null)
-  const [vorschlaege, setVorschlaege] = useState<{ ziele: Lernziel[]; gewaehlt: boolean[] } | null>(null)
+  // Stand der Liste nach der Anfrage (währenddessen kann die Lehrkraft weiter bearbeiten)
+  const zieleRef = useRef(props.ziele)
+  zieleRef.current = props.ziele
   const [kcOffen, setKcOffen] = useState(false)
   const [kcWahl, setKcWahl] = useState<boolean[]>([])
   const experte = useExperte()
@@ -44,8 +47,11 @@ export function LernzieleFeld(props: {
     if (!props.vorschlagen) return
     setLaeuft('ki')
     try {
-      const z = await props.vorschlagen()
-      setVorschlaege({ ziele: z, gewaehlt: z.map(() => true) })
+      // 22.12.2026: vier Ziele gleich in die Liste (angehängt, nachgefordert bis vier) – Entfernen über den Papierkorb
+      const vorschlagen = props.vorschlagen
+      const z = await zieleSammeln(vorschlagen, props.ziele.map((x) => x.text).filter(Boolean))
+      if (!z.length) throw new Error('Die KI hat keine Lernziele geliefert, die sich auf das Kerncurriculum stützen.')
+      props.setze([...zieleRef.current, ...z])
     } catch (e) {
       notifyError(e, 'Keine Vorschläge')
     } finally {
@@ -176,42 +182,6 @@ export function LernzieleFeld(props: {
         <Text size="xs" c="dimmed">
           „Ich kann …" wird formuliert …
         </Text>
-      )}
-      {vorschlaege && (
-        <Modal opened onClose={() => setVorschlaege(null)} title="Vorschläge der KI" size="lg">
-          <Stack>
-            {vorschlaege.ziele.map((z, i) => (
-              <Checkbox
-                key={i}
-                checked={vorschlaege.gewaehlt[i]}
-                onChange={(e) => {
-                  const g = [...vorschlaege.gewaehlt]
-                  g[i] = e.currentTarget.checked
-                  setVorschlaege({ ...vorschlaege, gewaehlt: g })
-                }}
-                label={
-                  <div>
-                    <Text size="sm">{z.text}</Text>
-                    <Text size="xs" c="dimmed">
-                      {z.ichKann}
-                    </Text>
-                  </div>
-                }
-              />
-            ))}
-            <Group justify="flex-end">
-              <Button
-                onClick={() => {
-                  props.setze([...props.ziele, ...vorschlaege.ziele.filter((_, i) => vorschlaege.gewaehlt[i])])
-                  setVorschlaege(null)
-                }}
-                data-vorschlaege-uebernehmen
-              >
-                Übernehmen
-              </Button>
-            </Group>
-          </Stack>
-        </Modal>
       )}
       {kcOffen && props.kc && (
         <Modal opened onClose={() => setKcOffen(false)} title={`Kerncurriculum – ${props.kc.quelle}`} size="lg">

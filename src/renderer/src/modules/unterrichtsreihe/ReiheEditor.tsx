@@ -709,7 +709,7 @@ export function ReiheEditor({
               ziele={r.lernziele}
               setze={(l) => setze({ lernziele: l })}
               kc={auszug}
-              vorschlagen={() => reihenLernziele(r, { auszug: auszug?.zeilen ?? [], quelle: auszug?.quelle ?? '' }, ki)}
+              vorschlagen={(schon, fehlend) => reihenLernziele(r, { auszug: auszug?.zeilen ?? [], quelle: auszug?.quelle ?? '' }, ki, schon, fehlend)}
               ichKann={(z) => ichKannFormulieren(r, z, ki)}
             />
             <StundenLeiste reihe={r} setze={setze} />

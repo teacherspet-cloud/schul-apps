@@ -165,8 +165,9 @@ try {
   pruefe(await p.locator('[data-reihe-kopf-zeile]').isVisible(), 'Kopf der Reihe mit Schritten eingeklappt (eine Zeile)')
   await p.locator('[data-reihe-kopf-auf]').click()
   // Lernziele der Reihe: KI schlägt vor
+  // 22.12.2026: Ziele kommen ohne Auswahlfenster gleich in die Liste
   await p.locator('[data-lernziele-ki]').first().click()
-  await p.locator('[data-vorschlaege-uebernehmen]').click()
+  await p.getByText('Ich kann das Wetter auf Englisch beschreiben.').first().waitFor({ timeout: 15000 }).catch(() => {})
   pruefe(
     (await p
       .getByText('Ich kann das Wetter auf Englisch beschreiben.')

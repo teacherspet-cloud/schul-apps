@@ -126,7 +126,7 @@ export function SchrittBearbeiten({
             titel="Lernziele dieses Schritts"
             ziele={s.lernziele}
             setze={(l) => setze({ lernziele: l })}
-            vorschlagen={() => schrittLernziele(reihe, s, beschreibung(s.inhalt), ki)}
+            vorschlagen={(schon, fehlend) => schrittLernziele(reihe, s, beschreibung(s.inhalt), ki, schon, fehlend)}
           />
           <Divider />
           <Group grow align="start">

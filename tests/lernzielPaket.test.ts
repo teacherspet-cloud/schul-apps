@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { kandidatenAusZeilen, kcAbschnitt, kcKandidaten, paketAus } from '../src/renderer/src/shared/lernzielPaket'
+import { kandidatenAusZeilen, kcAbschnitt, kcKandidaten, paketAus, zieleSammeln } from '../src/renderer/src/shared/lernzielPaket'
 import { bereinigeLernziele } from '../src/renderer/src/modules/arbeitsblatt/generation/lernziele'
 import { blattAngaben, lernzielPaketAnfrage, lernzielPaketAus } from '../src/renderer/src/modules/arbeitsblatt/generation/lernzielPaketBlatt'
 import { buildLearnerProfile } from '../src/renderer/src/modules/arbeitsblatt/didactics/profile'
@@ -86,14 +86,15 @@ describe('Arbeitsblatt: Paket mit allen Angaben zum Blatt', () => {
     expect(z).toMatch(/Unsicher: Verfassung/)
     expect(z).toMatch(/\[M1\] Buch S\. 50/)
   })
-  it('Paket 2–4 bzw. ein Ziel, Kennung im Schema nur mit Einträgen', () => {
+  it('vier Ziele bzw. ein Ziel, Kennung im Schema nur mit Einträgen', () => {
     const profile = buildLearnerProfile(meta as never)
     const k = kandidatenAusZeilen(['Gefährdung der Demokratie erklären'])
-    const a = lernzielPaketAnfrage(meta, profile, { vorhanden: ['x'], kandidaten: k, anzahl: 'paket' })
-    expect(a.system).toMatch(/2 bis 4 Ziele/)
+    const a = lernzielPaketAnfrage(meta, profile, { vorhanden: ['x'], kandidaten: k, anzahl: 4 })
+    expect(a.system).toMatch(/Genau 4 Ziele/)
+    expect(a.system).toMatch(/mit den schon gewählten/)
     expect(a.system).toMatch(/K1: Gefährdung/)
     expect(JSON.stringify(a.schema)).toMatch(/"kc"/)
-    const b = lernzielPaketAnfrage(meta, profile, { vorhanden: [], kandidaten: [], anzahl: 'eins' })
+    const b = lernzielPaketAnfrage(meta, profile, { vorhanden: [], kandidaten: [], anzahl: 1 })
     expect(b.system).toMatch(/Genau EIN weiteres/)
     expect(JSON.stringify(b.schema)).not.toMatch(/"kc"/)
     const ein = lernzielPaketAus(
@@ -105,7 +106,7 @@ describe('Arbeitsblatt: Paket mit allen Angaben zum Blatt', () => {
       },
       meta,
       k,
-      'eins'
+      1
     )
     expect(ein.length).toBeLessThanOrEqual(1)
   })
@@ -136,5 +137,39 @@ describe('Unterrichtsreihe: Ziele am Kerncurriculum verankert', () => {
     expect(anfrage).toMatch(/K1: Gefährdung erklären/)
     expect(z).toHaveLength(1)
     expect(z[0].quelle).toBe('Kerncurriculum NI Geschichte · Haltungen beurteilen')
+  })
+})
+
+describe('Vier Ziele je Klick (22.12.2026)', () => {
+  it('fordert nach, bis vier verschiedene da sind; Vorhandenes und Dubletten zählen nicht', async () => {
+    const runden: { vorhanden: string[]; fehlend: number }[] = []
+    const antworten = [
+      [{ text: 'A erklären' }, { text: 'B nennen' }],
+      [{ text: 'b nennen' }, { text: 'C beurteilen' }, { text: 'Alt beschreiben' }],
+      [{ text: 'D vergleichen' }, { text: 'E darstellen' }]
+    ]
+    const z = await zieleSammeln(
+      async (vorhanden, fehlend) => {
+        runden.push({ vorhanden, fehlend })
+        return antworten[runden.length - 1]
+      },
+      ['Alt beschreiben']
+    )
+    expect(z.map((x) => x.text)).toEqual(['A erklären', 'B nennen', 'C beurteilen', 'D vergleichen'])
+    expect(runden.map((r) => r.fehlend)).toEqual([4, 2, 1])
+    expect(runden[2].vorhanden).toEqual(['Alt beschreiben', 'A erklären', 'B nennen', 'C beurteilen'])
+  })
+  it('höchstens drei Runden; Fehler erst nach der ersten Runde behält das Erreichte', async () => {
+    let n = 0
+    const wenig = await zieleSammeln(async () => (++n, [{ text: 'immer dasselbe' }]), [])
+    expect(n).toBe(3)
+    expect(wenig).toHaveLength(1)
+    let m = 0
+    const teil = await zieleSammeln(async () => {
+      if (m++) throw new Error('weg')
+      return [{ text: 'eins' }]
+    }, [])
+    expect(teil).toHaveLength(1)
+    await expect(zieleSammeln(async () => Promise.reject(new Error('KI aus')), [])).rejects.toThrow('KI aus')
   })
 })

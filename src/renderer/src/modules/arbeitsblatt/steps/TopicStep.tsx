@@ -81,7 +81,7 @@ import { ReiheWahl } from './ReiheWahl'
 import { appendCompetence } from '../generation/competences'
 import { lernzielPaketAnfrage, lernzielPaketAus } from '../generation/lernzielPaketBlatt'
 import { LernzielVorschlaege } from '../../../shared/components/LernzielVorschlaege'
-import { ladeKcKandidaten, type PaketVorschlag } from '../../../shared/lernzielPaket'
+import { ladeKcKandidaten, zieleSammeln, ZIELE_JE_KLICK, type PaketVorschlag } from '../../../shared/lernzielPaket'
 import { erstelleDirekt, planeGliederung } from '../auftraege'
 import AbiturCard from './AbiturCard'
 import BilingualSchalter from './BilingualSchalter'
@@ -391,7 +391,10 @@ export default function TopicStep(): React.JSX.Element {
   const materialChars = worksheet.sources.filter((s) => s.useAsBasis).reduce((n, s) => n + s.text.length, 0)
   const zielSchluessel = `${meta.subjectId}|${meta.grade}|${meta.stateId}|${meta.schoolTypeId}|${meta.topic.trim()}`
   const zielListe = zielPaket.fuer === zielSchluessel ? zielPaket.liste : []
-  /** Lernziel-Paket (2–4) oder ein weiteres Ziel – jedes an einem Lehrplan-Eintrag des Landes verankert */
+  /**
+   * Vier Ziele (22.12.2026) oder ein weiteres – jedes an einem Lehrplan-Eintrag des Landes verankert. Sie kommen gleich
+   * ins Feld (angehängt); die Kärtchen darunter nehmen einzelne heraus oder wieder hinein.
+   */
   const zieleVorschlagen = async (anzahl: 'paket' | 'eins'): Promise<void> => {
     setCompetenceBusy(anzahl)
     try {
@@ -400,7 +403,7 @@ export default function TopicStep(): React.JSX.Element {
           .split('\n')
           .map((l) => l.trim())
           .filter(Boolean),
-        ...(anzahl === 'eins' ? zielListe.map((v) => v.text) : [])
+        ...zielListe.map((v) => v.text)
       ]
       const kandidaten = await ladeKcKandidaten({
         stateId: meta.stateId,
@@ -410,10 +413,26 @@ export default function TopicStep(): React.JSX.Element {
         thema: meta.topic,
         oberthema: meta.ueberthema
       }).catch(() => [])
-      const d = await aiCall<unknown>(lernzielPaketAnfrage(meta, profile, { sources: worksheet.sources, vorhanden, kandidaten, anzahl }))
-      const neu = lernzielPaketAus(d, meta, kandidaten, anzahl)
+      const neu = await zieleSammeln(
+        async (schon, fehlend) =>
+          lernzielPaketAus(
+            await aiCall<unknown>(lernzielPaketAnfrage(meta, profile, { sources: worksheet.sources, vorhanden: schon, kandidaten, anzahl: fehlend })),
+            meta,
+            kandidaten,
+            fehlend
+          ),
+        vorhanden,
+        anzahl === 'eins' ? 1 : ZIELE_JE_KLICK
+      )
       if (!neu.length) throw new Error('Die KI hat keine Ziele geliefert, die sich auf einen Lehrplan-Eintrag stützen. Bitte noch einmal versuchen oder das Thema genauer fassen.')
-      setZielPaket({ fuer: zielSchluessel, liste: anzahl === 'eins' ? [...zielListe, ...neu] : neu })
+      setZielPaket({ fuer: zielSchluessel, liste: [...zielListe, ...neu] })
+      // Gleich ins Feld – auf den Stand von jetzt (die Lehrkraft kann während der Anfrage weitergeschrieben haben)
+      const jetzt = useArbeitsblatt.getState().worksheet
+      if (jetzt)
+        setWorksheet(
+          { ...jetzt, meta: { ...jetzt.meta, learningGoals: neu.reduce((feld, v) => appendCompetence(feld, v.text), jetzt.meta.learningGoals) } },
+          'angaben:learningGoals'
+        )
     } catch (e) {
       notifyError(e, 'Lernziele konnten nicht vorgeschlagen werden')
     } finally {
@@ -942,7 +961,7 @@ export default function TopicStep(): React.JSX.Element {
                               leftSection={<IconSparkles size={13} />}
                               loading={competenceBusy === 'paket'}
                               disabled={!meta.topic.trim() || Boolean(competenceBusy)}
-                              title={meta.topic.trim() ? 'Zwei bis vier Ziele zu Thema, Art und Umfang, Lerngruppe und Material' : 'Bitte zuerst ein Thema eintragen'}
+                              title={meta.topic.trim() ? 'Vier Ziele zu Thema, Art und Umfang, Lerngruppe und Material – kommen gleich ins Feld' : 'Bitte zuerst ein Thema eintragen'}
                               onClick={() => void zieleVorschlagen('paket')}
                               data-lernziele-paket
                             >
@@ -971,7 +990,7 @@ export default function TopicStep(): React.JSX.Element {
                       {zielListe.length > 0 && (
                         <Stack gap={4} data-lernziele-vorschlaege>
                           <Text size="xs" c="dimmed">
-                            Antippen übernimmt ein Ziel ins Feld, nochmals antippen nimmt es heraus.
+                            Die Vorschläge stehen im Feld. Antippen nimmt ein Ziel heraus, nochmals antippen wieder hinein.
                           </Text>
                           <LernzielVorschlaege
                             liste={zielListe}

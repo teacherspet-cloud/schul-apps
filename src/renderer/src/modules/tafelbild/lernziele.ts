@@ -53,8 +53,14 @@ const schema = (mitKc: boolean): ReturnType<typeof obj> =>
   )
   })
 
-/** Anfrage: 5–6 Lernziele zum Tafelbild – operatorisiert, gemischt über die Anforderungsbereiche */
-export function lernzielAnfrage(m: TafelbildMeta, material: { name: string; text: string }[], vorhanden: string[] = [], kandidaten: KcKandidat[] = []): StructuredRequest {
+/** Anfrage: `anzahl` Lernziele zum Tafelbild (22.12.2026: 4 je Klick, gleich ins Feld) – operatorisiert, gemischt über die Anforderungsbereiche */
+export function lernzielAnfrage(
+  m: TafelbildMeta,
+  material: { name: string; text: string }[],
+  vorhanden: string[] = [],
+  kandidaten: KcKandidat[] = [],
+  anzahl = 4
+): StructuredRequest {
   const { operatoren, quelle } = lernzielOperatoren(m)
   const profil = lernzielProfil(m)
   const land = stateInfo(m.stateId)
@@ -68,8 +74,8 @@ export function lernzielAnfrage(m: TafelbildMeta, material: { name: string; text
     `OPERATOREN (Liste des Landes${quelle ? `: ${quelle}` : ''}) – nur diese verwenden: ${liste}.`,
     '',
     'REGELN:',
-    '- 5 bis 6 Vorschläge, jeder ein anderes Ziel; zusammen sollen sie das Thema so abdecken, dass die Lehrkraft 2–3 davon wählen kann.',
-    `- Anforderungsbereiche gemischt wie in dieser Lerngruppe üblich: etwa ${profil.afb.I} % AFB I, ${profil.afb.II} % AFB II, ${profil.afb.III} % AFB III – mindestens ein Ziel je Bereich.`,
+    anzahl === 1 ? '- Genau EIN weiteres Ziel, das die schon gewählten sinnvoll ergänzt.' : `- Genau ${anzahl} Ziele, jedes ein anderer Aspekt; zusammen decken sie das Thema der Stunde ab.`,
+    `- Anforderungsbereiche gemischt wie in dieser Lerngruppe üblich: etwa ${profil.afb.I} % AFB I, ${profil.afb.II} % AFB II, ${profil.afb.III} % AFB III${anzahl >= 3 ? ' – mindestens ein Ziel je Bereich' : ''}.`,
     '- Jedes Ziel beobachtbar und am Tafelbild prüfbar: ein Operator, ein konkreter Gegenstand des Themas, wo sinnvoll die Bedingung („anhand …", „mithilfe …"). Nicht „verstehen", „kennen", „sich bewusst werden".',
     '- Genau eine Kompetenz je Ziel, keine Aufzählung mit „und/oder", höchstens 22 Wörter, altersgemäß.',
     '- Die Einleitung „Die Schülerinnen und Schüler …" NICHT schreiben; der Operator steht am Ende im Infinitiv.'
@@ -91,8 +97,8 @@ const normal = (s: string): string => s.toLocaleLowerCase('de').replace(/\s+/g, 
  * Antwort lesen: bereinigt wie im Arbeitsblatt (keine Dubletten, keine Kompetenzformeln), der Operator muss aus der
  * Landesliste stammen (bestimmt den AFB); mit Lehrplan-Einträgen fällt ein Ziel ohne gültigen Beleg weg.
  */
-export function lernzieleAus(d: unknown, operatoren: LernzielOperator[], kandidaten: KcKandidat[] = []): LernzielVorschlag[] {
-  return paketAus((d as { vorschlaege?: unknown })?.vorschlaege, operatoren, kandidaten, bereinigeLernziele)
+export function lernzieleAus(d: unknown, operatoren: LernzielOperator[], kandidaten: KcKandidat[] = [], hoechstens = 8): LernzielVorschlag[] {
+  return paketAus((d as { vorschlaege?: unknown })?.vorschlaege, operatoren, kandidaten, bereinigeLernziele).slice(0, hoechstens)
 }
 
 /** Lernziele im Feld (eins je Zeile) */
