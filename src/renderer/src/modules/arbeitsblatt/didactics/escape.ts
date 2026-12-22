@@ -23,6 +23,7 @@ import { emptyAnswer } from '../model/factory'
 import type { EscapeBlock, EscapeForm, EscapeSetup, EscapeStufe, ScaffoldBlock, SourceMaterial, TextBlock, WorksheetMeta, WsBlock } from '../model/types'
 import { formStufenProbleme, formStufenRegeln, materialText } from './escapeStufenFormen'
 import { anspruchRegeln, buchAbschnitte, escapeMaterialAuftrag, escapeSchuelerSicht, fachBezugMin, fundstellenProbleme, istErarbeitung } from './escapeProbe'
+import { baueMetaSchloss, META_REGEL, META_REGEL_EN, metaHerleitung, metaNoetig, metaText, type MetaSchloss } from './escapeMeta'
 import { alsDu, aufgabe, ohneZeilenNummer, s, sichtbareZahlen, termWert, verraet, zahlenFehlen, zeige, zifferncode, type Gebaut } from './escapeBasis'
 import { ablenkerCode, ablenkerHerleitung, ablenkerHinweis } from './escapeAblenker'
 import { baueKreuzzahl, baueLabyrinth, baueLochschablone, NEU_SCHEMA_FELDER, neuRegeln, type NeuAntwort } from './escapeNeu'
@@ -886,11 +887,11 @@ export function escapeBloecke(
       textlabyrinth: () => baueTextlabyrinth(r as FachRaetselAntwort, nr, rng, en, fach ?? 'englisch', stufe),
       zeitstrahl: () => baueZeitstrahl(r as FachRaetselAntwort, nr, rng, stufe),
       datieren: () => baueDatieren(r as FachRaetselAntwort, nr, stufe),
-      anachronismus: () => baueAnachronismus(r as FachRaetselAntwort, nr, stufe),
+      anachronismus: () => baueAnachronismus(r as FachRaetselAntwort, nr, stufe, rng),
       verfasser: () => baueVerfasser(r as FachRaetselAntwort, nr, rng, stufe),
       urteil: () => baueUrteil(r as FachRaetselAntwort, nr, rng, stufe),
       chiffre: () => baueChiffre(r as FachRaetselAntwort, nr, rng, stufe, Number(meta.grade) || 8),
-      gleichung: () => baueGleichung(r as FachRaetselAntwort, nr, rng),
+      gleichung: () => baueGleichung(r as FachRaetselAntwort, nr, rng, Number(meta.grade) || 9),
       element: () => baueElement(r as FachRaetselAntwort, nr),
       molmasse: () => baueMolmasse(r as FachRaetselAntwort, nr),
       ghs: () => baueGhs(r as FachRaetselAntwort, nr, rng),
@@ -991,11 +992,35 @@ export function escapeBloecke(
     if (ersatz.code) x.g = ersatz
     else probleme.push(`Rätsel ${x.nr} (Geheimschrift): Ohne gültigen Bezug fehlt der Schlüssel – bitte eine schluesselFrage mitliefern.`)
   }
+  // ---- Meta-Schlussschloss (22.12.2026, didactics/escapeMeta.ts): ab Stufe 4 in allen Fächern, in Geschichte auch
+  // darunter, wenn der Schlusscode sonst eine Jahreszahl wäre
+  let schlussSchloss: MetaSchloss | null = null
+  const kettenCodes = gebaut.map((x) => ({ nr: x.nr, code: x.g.code }))
+  if (
+    kettenCodes.every((x) => x.code) &&
+    metaNoetig(
+      stufe,
+      fach === 'geschichte',
+      kettenCodes.map((x) => x.code)
+    )
+  ) {
+    schlussSchloss = baueMetaSchloss(kettenCodes, rng)
+    const letzte = gebaut[gebaut.length - 1]
+    if (schlussSchloss) {
+      letzte.g = {
+        ...letzte.g,
+        code: schlussSchloss.code,
+        herleitung: `${letzte.g.herleitung ? `${letzte.g.herleitung} · ` : ''}${metaHerleitung(schlussSchloss, kettenCodes[kettenCodes.length - 1].code)}`
+      }
+      const alt = en ? 'The code of the last puzzle opens the lock.' : 'Der Code des letzten Rätsels öffnet das Schloss.'
+      einstieg.text = einstieg.text.replace(alt, en ? META_REGEL_EN : setup.einzel ? alsDu(META_REGEL) : META_REGEL)
+    }
+  }
   // ---- Schlusscode nicht ratbar (Probe-Räume 22.12.2026: 1789 und 1949 standen schon im Raum bzw. kamen früher heraus –
   // eine Gruppe probiert sie am Schloss einfach aus, ohne das letzte Rätsel zu lösen)
   if (fach) {
     const letzte = gebaut[gebaut.length - 1]
-    if (letzte && /^\d{3,4}$/.test(letzte.g.code)) {
+    if (letzte && !schlussSchloss && /^\d{3,4}$/.test(letzte.g.code)) {
       const frueher = [
         meta.topic,
         s(meta.learningGoals),
@@ -1055,7 +1080,7 @@ export function escapeBloecke(
       .filter((x) => x.form === 'textlabyrinth')
       .map((x) => quellenZeile((x.r as FachRaetselAntwort).quelle, fach).problem)
       .filter(Boolean)
-    if (fachBezugMin(stufe))
+    if (fachBezugMin(stufe, gebaut.length))
       zusatz.push({
         name: 'Bezüge zwischen Rätseln',
         ok: !fachBezug.probleme.length,
@@ -1082,6 +1107,10 @@ export function escapeBloecke(
     const titel = s(r.titel) || formInfo(form).label
     const bezuegeHier = x.items.filter((it) => it.bezug && it.bezug < nr && it.bezugWerte)
     const fachBezugHier = fachBezug.gueltig.find((b) => b.nach === nr)
+    const nameVon = (k: number): string =>
+      suche
+        ? `„${s(gebaut.find((y) => y.nr === k)?.r.titel) || formInfo(gebaut.find((y) => y.nr === k)?.form ?? form).label}"`
+        : `${en ? 'puzzle' : 'Rätsel'} ${k}`
     // Ab Stufe 4 weniger Anleitung (21.12.2026): nur noch, wie der Code gebildet wird
     const schritte = stufe >= 4 && g.schritte.length > 1 ? [g.schritte[g.schritte.length - 1]] : g.schritte
     const kopf: EscapeBlock = {
@@ -1095,7 +1124,8 @@ export function escapeBloecke(
         fachBezugHier ? s((r as FachRaetselAntwort).bezugHinweis) : '',
         ...(schritte.length === 1 && g.schritte.length > 1
           ? [`**Code:** ${schritte[0].replace(/^der code:\s*/i, '')}`]
-          : schritte.map((t, k) => `**${en ? 'Step' : 'Schritt'} ${k + 1}:** ${t}`))
+          : schritte.map((t, k) => `**${en ? 'Step' : 'Schritt'} ${k + 1}:** ${t}`)),
+        schlussSchloss && schlussSchloss.letzte === nr ? metaText(schlussSchloss, nameVon, en, Boolean(setup.einzel)) : ''
       ]
         .filter(Boolean)
         .join('\n\n'),
@@ -1547,7 +1577,7 @@ function fachBezuegePruefen(
     }
     gueltig.push({ von, nach: x.nr, wert })
   }
-  const noetig = fachBezugMin(stufe)
+  const noetig = fachBezugMin(stufe, gebaut.length)
   if (gueltig.length < noetig)
     probleme.push(`Stufe ${stufe} verlangt ${noetig === 1 ? 'einen Bezug' : `${noetig} Bezüge`} auf frühere Rätsel (gültig: ${gueltig.length}).`)
   else if (stufe >= 5 && !gueltig.some((b) => b.nach >= letzte - 1)) probleme.push('Stufe 5: Einer der Bezüge gehört ins letzte oder vorletzte Rätsel.')

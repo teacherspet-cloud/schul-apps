@@ -201,6 +201,17 @@ export const MOLEKUELE: Molekuel[] = [
   m('asparaginsaeure', 'Asparaginsäure', 'N[C@@H](CC(=O)O)C(=O)O', 'C4H7NO4', 2, 'aminosaeure', ['L-Asparaginsäure']),
   m('glutaminsaeure', 'Glutaminsäure', 'N[C@@H](CCC(=O)O)C(=O)O', 'C5H9NO4', 2, 'aminosaeure', ['L-Glutaminsäure']),
   m('lysin', 'Lysin', 'NCCCC[C@H](N)C(=O)O', 'C6H14N2O2', 2, 'aminosaeure', ['L-Lysin']),
+  // Ergänzt 22.12.2026: alle 20 proteinogenen Aminosäuren (L-Form, Raumangaben nach PubChem; RDKit prüft R/S im Test)
+  m('isoleucin', 'Isoleucin', 'CC[C@H](C)[C@@H](C(=O)O)N', 'C6H13NO2', 2, 'aminosaeure', ['L-Isoleucin']),
+  m('threonin', 'Threonin', 'C[C@H]([C@@H](C(=O)O)N)O', 'C4H9NO3', 2, 'aminosaeure', ['L-Threonin']),
+  m('methionin', 'Methionin', 'CSCC[C@@H](C(=O)O)N', 'C5H11NO2S', 2, 'aminosaeure', ['L-Methionin']),
+  m('prolin', 'Prolin', 'C1C[C@H](NC1)C(=O)O', 'C5H9NO2', 2, 'aminosaeure', ['L-Prolin']),
+  m('tryptophan', 'Tryptophan', 'c1ccc2c(c1)c(c[nH]2)C[C@@H](C(=O)O)N', 'C11H12N2O2', 2, 'aminosaeure', ['L-Tryptophan']),
+  m('tyrosin', 'Tyrosin', 'Oc1ccc(cc1)C[C@@H](C(=O)O)N', 'C9H11NO3', 2, 'aminosaeure', ['L-Tyrosin']),
+  m('histidin', 'Histidin', 'c1c([nH]cn1)C[C@@H](C(=O)O)N', 'C6H9N3O2', 2, 'aminosaeure', ['L-Histidin']),
+  m('arginin', 'Arginin', 'NC(=N)NCCC[C@@H](C(=O)O)N', 'C6H14N4O2', 2, 'aminosaeure', ['L-Arginin']),
+  m('asparagin', 'Asparagin', 'NC(=O)C[C@@H](C(=O)O)N', 'C4H8N2O3', 2, 'aminosaeure', ['L-Asparagin']),
+  m('glutamin', 'Glutamin', 'NC(=O)CC[C@@H](C(=O)O)N', 'C5H10N2O3', 2, 'aminosaeure', ['L-Glutamin']),
   m('glycin-zwitterion', 'Glycin (Zwitterion)', '[NH3+]CC(=O)[O-]', 'C2H5NO2', 2, 'aminosaeure'),
 
   // ---------- Kohlenhydrate
@@ -221,6 +232,12 @@ export const MOLEKUELE: Molekuel[] = [
   m('beta-ribose', 'β-Ribose', 'OC[C@H]1O[C@@H](O)[C@H](O)[C@@H]1O', 'C5H10O5', 2, 'kohlenhydrat', ['β-Ribofuranose']),
   m('desoxyribose-kette', 'Desoxyribose (Kettenform)', 'O=CC[C@H](O)[C@H](O)CO', 'C5H10O4', 2, 'kohlenhydrat', ['2-Desoxyribose']),
   m('beta-desoxyribose', 'β-Desoxyribose', 'OC[C@H]1O[C@@H](O)C[C@@H]1O', 'C5H10O4', 2, 'kohlenhydrat', ['β-2-Desoxyribofuranose']),
+  // Ergänzt 22.12.2026: Triosen, Tetrosen, weitere Pentosen (D-Formen, Kettenform)
+  m('dihydroxyaceton', 'Dihydroxyaceton', 'OCC(=O)CO', 'C3H6O3', 2, 'kohlenhydrat', ['1,3-Dihydroxypropanon', 'Dihydroxypropanon']),
+  m('erythrose-kette', 'Erythrose (Kettenform)', 'O=C[C@H](O)[C@H](O)CO', 'C4H8O4', 2, 'kohlenhydrat', ['D-Erythrose']),
+  m('threose-kette', 'Threose (Kettenform)', 'O=C[C@@H](O)[C@H](O)CO', 'C4H8O4', 2, 'kohlenhydrat', ['D-Threose']),
+  m('xylose-kette', 'Xylose (Kettenform)', 'O=C[C@H](O)[C@@H](O)[C@H](O)CO', 'C5H10O5', 2, 'kohlenhydrat', ['D-Xylose', 'Holzzucker']),
+  m('arabinose-kette', 'Arabinose (Kettenform)', 'O=C[C@@H](O)[C@H](O)[C@H](O)CO', 'C5H10O5', 2, 'kohlenhydrat', ['D-Arabinose']),
   m('saccharose', 'Saccharose', 'OC[C@H]1O[C@@](CO)(O[C@H]2O[C@H](CO)[C@@H](O)[C@H](O)[C@H]2O)[C@@H](O)[C@@H]1O', 'C12H22O11', 2, 'kohlenhydrat', [
     'Haushaltszucker'
   ]),

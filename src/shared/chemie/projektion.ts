@@ -41,7 +41,12 @@ const G: Record<string, Gruppe> = {
   CH2C6H5: { smiles: 'Cc1ccccc1', text: 'CH2C6H5' },
   CH2COOH: { smiles: 'CC(=O)O', text: 'CH2COOH' },
   CH2CH2COOH: { smiles: 'CCC(=O)O', text: 'CH2CH2COOH' },
-  '(CH2)4NH2': { smiles: 'CCCCN', text: '(CH2)4NH2' }
+  '(CH2)4NH2': { smiles: 'CCCCN', text: '(CH2)4NH2' },
+  CH2CH2SCH3: { smiles: 'CCSC', text: 'CH2CH2SCH3' },
+  CH2C6H4OH: { smiles: 'Cc1ccc(O)cc1', text: 'CH2C6H4OH' },
+  CH2CONH2: { smiles: 'CC(N)=O', text: 'CH2CONH2' },
+  CH2CH2CONH2: { smiles: 'CCC(N)=O', text: 'CH2CH2CONH2' },
+  '(CH2)3NHC(NH)NH2': { smiles: 'CCCNC(=N)N', text: '(CH2)3NHC(NH)NH2' }
 }
 export type GruppenName = keyof typeof G
 

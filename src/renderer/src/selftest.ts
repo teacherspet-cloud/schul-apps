@@ -2134,6 +2134,15 @@ export function installSelftest(): void {
   /** Das Arbeitsblatt, wie es gerade im Zustand steht – um Aenderungen nachzuweisen. */
   const worksheetJetzt = (): Worksheet | null => useArbeitsblatt.getState().worksheet
 
+  /** Wie „Kopie anlegen" + öffnen (Wache aufnahme-kopie.mjs, 22.12.2026): neue Dokumentkennung, Bausteine behalten ihre */
+  const alsKopieOeffnen = (): string => {
+    const s = useArbeitsblatt.getState()
+    if (!s.worksheet) return ''
+    const neu = `k${Math.floor(Math.random() * 2 ** 30).toString(36)}`
+    s.openSaved(neu, `${s.docName || 'Blatt'} (Kopie)`, structuredClone(s.worksheet), new Date().toISOString())
+    return neu
+  }
+
   /** Kennung des offenen Dokuments eines Programms (Paket 11: Themenbereich zuordnen) */
   const docIdVon = (modul: string): string =>
     ({
@@ -2241,6 +2250,7 @@ export function installSelftest(): void {
     videoSheet,
     grammarTestSheet,
     audioSheet,
+    alsKopieOeffnen,
     mcSheet,
     mcBlindSheet,
     fillableSheet,

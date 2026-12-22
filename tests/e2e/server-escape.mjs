@@ -244,6 +244,23 @@ try {
       () => false
     )
   pruefe(feld2 && (await s.locator('[data-escape-codefeld="1"]').count()) === 0, 'Eingabefeld wandert zum Rätsel 2')
+  // Nach dem Öffnen rollt die Seite von selbst zum neuen Rätsel (Wunsch der Lehrkraft 22.12.2026)
+  await s.waitForTimeout(1500)
+  const lage2 = await s.evaluate(() => {
+    // Das Blatt steht im iframe: Lage im Fenster = Lage des iframes + Lage darin × Zoom
+    for (const f of document.querySelectorAll('iframe')) {
+      const el = f.contentDocument?.querySelector('[data-escape-nr="2"]')
+      if (!el) continue
+      const rf = f.getBoundingClientRect()
+      const zoom = f.offsetWidth ? rf.width / f.offsetWidth : 1
+      return { oben: Math.round(rf.top + el.getBoundingClientRect().top * zoom), hoehe: window.innerHeight }
+    }
+    return null
+  })
+  pruefe(
+    !!lage2 && lage2.oben >= -5 && lage2.oben < lage2.hoehe * 0.6,
+    `Seite rollt zum Rätsel 2 (Oberkante ${lage2?.oben ?? '–'} px von ${lage2?.hoehe ?? '–'})`
+  )
   // Einreichen vor dem letzten Schloss: das Lösungsblatt (alle Codes!) darf nicht mitkommen
   const abgabe = await sm.request.post(`${A}/s/api/blatt/abgeben`, { headers: KOPF, data: { id: fr.id, antworten: {}, felder: [] }, timeout: 120000 })
   const nachAbgabe = await holeRoh()

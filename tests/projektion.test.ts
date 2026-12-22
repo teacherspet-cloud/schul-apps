@@ -43,6 +43,15 @@ const LEHRBUCH: Record<string, string> = {
   asparaginsaeure: 'S',
   glutaminsaeure: 'S',
   lysin: 'S',
+  methionin: 'S',
+  tyrosin: 'S',
+  asparagin: 'S',
+  glutamin: 'S',
+  arginin: 'S',
+  'erythrose-kette': 'RR',
+  'threose-kette': 'SR',
+  'xylose-kette': 'RSR',
+  'arabinose-kette': 'SRR',
   'l-milchsaeure': 'S',
   'd-milchsaeure': 'R',
   'l-weinsaeure': 'RR',
@@ -58,6 +67,17 @@ const LEHRBUCH: Record<string, string> = {
   'beta-ribose': 'RRSR',
   'beta-desoxyribose': 'RSR'
 }
+
+/** Aminosäuren ohne Fischer-Vorlage (zweites Zentrum, Ring, Heteroaromat): R/S der Liste, sortiert (22.12.2026) */
+const NUR_LISTE: Record<string, string> = { isoleucin: 'SS', threonin: 'RS', prolin: 'S', tryptophan: 'S', histidin: 'S' }
+
+describe('Aminosäuren ohne Fischer-Vorlage', () => {
+  it.each(Object.keys(NUR_LISTE))('%s: L-Form wie im Lehrbuch', (id) => {
+    const liste = molekuelVon(id)
+    expect(liste, id).toBeTruthy()
+    expect([...info(liste!.smiles).cip].sort().join(''), id).toBe(NUR_LISTE[id])
+  })
+})
 
 describe('Fischer-Projektion', () => {
   it.each(Object.keys(FISCHER))('%s: Raumangabe wie im Lehrbuch und wie in der Molekülliste', (id) => {
@@ -131,5 +151,30 @@ describe('Haworth- und Sesselform', () => {
         expect(b.svg, `${id} ${art}`).not.toContain('NaN')
         expect(b.widthMm).toBeGreaterThan(10)
       }
+  })
+})
+
+describe('D/L im Namen unter der Formel (22.12.2026)', () => {
+  it('Zucker D, Aminosäuren L, Ringe mit α-D-, Glycin und Zweifachzucker ohne', async () => {
+    const { dlVon, nameMitDL } = await import('../src/shared/chemie/projektionen')
+    expect(dlVon('glucose-kette')).toBe('D')
+    expect(dlVon('alpha-glucose')).toBe('D')
+    expect(dlVon('beta-desoxyribose')).toBe('D')
+    expect(dlVon('serin')).toBe('L')
+    expect(dlVon('d-alanin')).toBe('D')
+    expect(dlVon('glycin')).toBeNull()
+    expect(dlVon('maltose')).toBeNull()
+    expect(dlVon('ethanol')).toBeNull()
+    expect(nameMitDL('Glucose (Kettenform)', 'D')).toBe('D-Glucose (Kettenform)')
+    expect(nameMitDL('α-Glucose', 'D')).toBe('α-D-Glucose')
+    expect(nameMitDL('L-Serin', 'L')).toBe('L-Serin')
+    expect(nameMitDL('D-Alanin', 'D')).toBe('D-Alanin')
+    expect(nameMitDL('Serin', null)).toBe('Serin')
+  })
+  it('Baustein im Text zeigt den Namen mit D/L', async () => {
+    const { strukturZeichnung } = await import('../src/renderer/src/shared/richtext/struktur')
+    expect(strukturZeichnung({ name: 'Serin', art: 'fischer', mitName: true })?.name).toBe('L-Serin')
+    expect(strukturZeichnung({ name: 'Traubenzucker', art: 'fischer', mitName: true })?.name).toBe('Traubenzucker')
+    expect(strukturZeichnung({ name: 'Ethanol', mitName: true })?.name).toBe('Ethanol')
   })
 })

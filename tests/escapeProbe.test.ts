@@ -61,7 +61,8 @@ describe('Material und Erarbeitung im Auftrag', () => {
     const r = escapeRegeln(meta('erarbeitung'), { ...standardEscape('geschichte'), stufe: 5 }, standardEscape('geschichte').formen, [buch])
     expect(r).toMatch(/BUCHSEITEN/)
     expect(r).toMatch(/ANSPRUCH DER STUFE 5/)
-    expect(r).toMatch(/mindestens 3 verknüpfte/)
+    // Stufe 5 seit 22.12.2026: zwei Schritte je Ziffer (Schwierigkeit über Verkettung und Meta-Schloss)
+    expect(r).toMatch(/mindestens 2 verknüpfte/)
     expect(r).toMatch(/BEZÜGE ZWISCHEN RÄTSELN/)
     expect(r).toMatch(/soziale Medien/)
   })
@@ -176,7 +177,7 @@ describe('Schüler-Probelauf', () => {
     expect(e.befunde.get(1) ?? []).toEqual([])
     const b2 = (e.befunde.get(2) ?? []).join(' ')
     expect(b2).toMatch(/„37" statt „73"/)
-    expect(b2).toMatch(/mindestens 3/)
+    expect(b2).toMatch(/mindestens 2/)
     expect(b2).toMatch(/Ratbar/)
     expect(b2).toMatch(/Vorwissen außerhalb/)
     expect(b2).toMatch(/Bezug/)
@@ -369,5 +370,41 @@ describe('Fachprüfung (21.12.2026)', () => {
     expect(m.ok).toBe(false)
     expect(m.befunde.get(1)?.[0]).toMatch(/Fachfehler \(Fachprüfung\).*4,76/)
     expect(mitFachBefunden(ohne, new Map()).ok).toBe(true)
+  })
+})
+
+describe('Wortlaut-Prüfung „Wer schrieb was?" (22.12.2026)', () => {
+  it('Befund nur, wenn ein Wort den richtigen Verfasser trifft; ab Stufe 3', async () => {
+    const { verfasserWortlautAnfrage, verfasserWortlautBefunde } = await import('../src/renderer/src/modules/arbeitsblatt/didactics/escapeProbe')
+    const sicht = [
+      { nr: 1, titel: 'Zeitstrahl', form: 'zeitstrahl', code: '123', sicht: '…' },
+      { nr: 2, titel: 'Stimmen', form: 'verfasser', code: '5279', sicht: 'Auszug 1 … Kasten: Meister ⟨5⟩ …' }
+    ]
+    const anfrage = verfasserWortlautAnfrage(sicht)
+    expect(anfrage?.user).toMatch(/RÄTSEL 2/)
+    expect(anfrage?.user).not.toMatch(/RÄTSEL 1/)
+    expect(verfasserWortlautAnfrage([sicht[0]])).toBeNull()
+    const antwort = {
+      zuordnungen: [
+        { nr: '2', auszug: '1', ziffer: '5', wort: 'ausbilde' },
+        { nr: '2', auszug: '2', ziffer: '9', wort: 'Reise' },
+        { nr: '2', auszug: '3', ziffer: '', wort: '' }
+      ]
+    }
+    const b = verfasserWortlautBefunde(antwort, sicht, 3).get(2) ?? []
+    expect(b).toHaveLength(1)
+    expect(b[0]).toMatch(/Auszug 1 .*„ausbilde"/)
+    expect(verfasserWortlautBefunde(antwort, sicht, 2).size).toBe(0)
+  })
+})
+
+describe('Probelauf mit Meta-Schloss (22.12.2026)', () => {
+  it('nur das innere Ergebnis genannt → kein Befund; falsches Ergebnis → Befund', async () => {
+    const { escapeProbeBefunde } = await import('../src/renderer/src/modules/arbeitsblatt/didactics/escapeProbe')
+    const sicht = [{ nr: 4, titel: 'Geheim', form: 'chiffre', code: '651473261', sicht: 'Text … Schlussschloss: Euer Ergebnis hier allein …' }]
+    const p = (code: string) => ({ raetsel: [{ nr: '4', code, schritteJeZiffer: '2', raten: '', bezugNoetig: 'nein' }] })
+    expect(escapeProbeBefunde(p('473261'), sicht, 4, false, []).befunde.get(4) ?? []).toEqual([])
+    expect(escapeProbeBefunde(p('651473261'), sicht, 4, false, []).befunde.get(4) ?? []).toEqual([])
+    expect((escapeProbeBefunde(p('473262'), sicht, 4, false, []).befunde.get(4) ?? []).join(' ')).toMatch(/statt/)
   })
 })

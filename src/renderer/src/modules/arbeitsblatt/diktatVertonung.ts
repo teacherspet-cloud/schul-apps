@@ -9,6 +9,8 @@
 import type { DiktatBlock, Worksheet } from './model/types'
 import { sinnabschnitte } from './didactics/diktat'
 import { settingsFuerNiveau } from '@shared/voiceSettings'
+import { aufnahmeKennung } from './aufnahmeName'
+
 
 const ANSAGE: Record<string, string> = { '.': 'Punkt', '?': 'Fragezeichen', '!': 'Ausrufezeichen', ':': 'Doppelpunkt' }
 
@@ -30,7 +32,7 @@ export const tonAktuell = (b: DiktatBlock): boolean => Boolean(b.ton?.url && b.t
  * Alle Diktate eines Blattes vertonen, deren Aufnahme fehlt oder veraltet ist. Wirft nicht: Ohne Sprachdienst bleibt das
  * Diktat ohne Stimme (die Lehrkraft liest vor) – die Rückgabe nennt den Grund.
  */
-export async function diktateVertonen(ws: Worksheet, sheetId: string, stimme: string): Promise<{ ws: Worksheet; vertont: number; fehler?: string }> {
+export async function diktateVertonen(ws: Worksheet, sheetId: string, stimme: string, docId = ''): Promise<{ ws: Worksheet; vertont: number; fehler?: string }> {
   let vertont = 0
   let fehler: string | undefined
   const sheets = await Promise.all(
@@ -41,7 +43,8 @@ export async function diktateVertonen(ws: Worksheet, sheetId: string, stimme: st
           if (b.type !== 'diktat' || !b.text.trim() || tonAktuell(b)) return b
           try {
             const res = await window.api.audio.speak({
-              id: `diktat-${b.id}`,
+              // Eigene Datei je Material (22.12.2026, aufnahmeName.ts) – die Kopie überschreibt nicht das Original
+              id: `diktat-${docId ? aufnahmeKennung(docId, b.id) : b.id}`.slice(0, 76),
               languageCode: 'de',
               turns: diktatZeilen(b).map((text) => ({ voiceId: stimme, text })),
               skript: b.text,

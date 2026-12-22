@@ -46,10 +46,12 @@ const SEITEN = (wurzel) => {
     const mm = seite.getBoundingClientRect().width / 210
     const body = seite.querySelector('.ws-body')
     const b = body.getBoundingClientRect()
-    const fn = [...body.children].find((k) => k.hasAttribute('data-fussnoten-seite'))
+    // Verdichtete Seite (0.4.345): Inhalt und Fußnotenbereich stecken eine Ebene tiefer in `.ws-verdichtet`
+    const kinder = [...body.children].flatMap((k) => (k.matches('.ws-verdichtet') ? [...k.children] : [k]))
+    const fn = kinder.find((k) => k.hasAttribute('data-fussnoten-seite'))
     const grenze = fn ? fn.getBoundingClientRect().top : b.bottom
     let tiefste = -Infinity
-    for (const k of body.children) {
+    for (const k of kinder) {
       if (k === fn || k.matches('.ws-free')) continue
       for (const el of [k, ...k.querySelectorAll('*')]) {
         if (el.closest('.editor-block-toolbar, .editor-ai-revise-slot, [data-seitenrand-ignorieren]')) continue
@@ -164,9 +166,13 @@ try {
   )
   const listeAuf = seiten.map((s, i) => (s.liste ? i : -1)).filter((i) => i >= 0)
   const zifferSeiten = seiten.map((s, i) => (s.ziffern.length ? i : -1)).filter((i) => i >= 0)
+  // Seit 0.4.325 (19.11.2026, Wunsch der Lehrkraft): Worterklärungen unter JEDEM Textstück, je die seiner Zeilen –
+  // also eine Liste auf jeder Seite mit Ziffern, und nur dort
   pruefe(
-    listeAuf.length === 1 && listeAuf[0] === Math.max(...zifferSeiten),
-    `Endnoten: eine Liste am Ende des Materials (Seite ${listeAuf.map((i) => i + 1).join(',')})`
+    listeAuf.length === zifferSeiten.length && listeAuf.every((i, k) => i === zifferSeiten[k]),
+    `Endnoten: Liste unter jedem Textstück mit Ziffern (Listen auf Seite ${listeAuf.map((i) => i + 1).join(',')}, Ziffern auf ${zifferSeiten
+      .map((i) => i + 1)
+      .join(',')})`
   )
   pruefe(zifferSeiten.length >= 2, `Endnoten: hochgestellte Ziffern auf ${zifferSeiten.length} Seiten`)
   await page.screenshot({ path: join(out, '4-endnoten.png') })

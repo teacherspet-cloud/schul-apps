@@ -306,9 +306,9 @@ export function fachRegeln(meta: WorksheetMeta, setup: EscapeSetup, formen: Esca
       ? 'SIGNALWÖRTER: Absolute Wörter (alle, nur, sämtliche, ausschließlich, nie, immer) stehen nicht nur in den Fehlern bzw. falschen Aussagen – verwende sie auch in richtigen oder gar nicht, sonst verraten sich die Fehler ohne Fachwissen.'
       : '',
     escapeMaterialAuftrag(meta, sources, true),
-    fachBezugMin(stufe)
-      ? `BEZÜGE ZWISCHEN RÄTSELN (Pflicht auf dieser Stufe, die App prüft nach): Mindestens ${fachBezugMin(stufe)} Rätsel ${
-          fachBezugMin(stufe) > 1 ? 'brauchen' : 'braucht'
+    fachBezugMin(stufe, formen.length)
+      ? `BEZÜGE ZWISCHEN RÄTSELN (Pflicht auf dieser Stufe, die App prüft nach): Mindestens ${fachBezugMin(stufe, formen.length)} Rätsel ${
+          fachBezugMin(stufe, formen.length) > 1 ? 'brauchen' : 'braucht'
         } ein ERGEBNIS eines FRÜHEREN Rätsels, ohne das es sich nicht lösen lässt${
           stufe >= 5 ? ' – eines davon ist das letzte oder vorletzte Rätsel' : ''
         } (z. B. eine Jahreszahl, die man im Zeitstrahl über die Spuren erschließt, als Ausgangspunkt der Infokarten, eine Person oder ein Begriff aus dem Domino, die eine Aussage im Labyrinth entscheidet, eine Ziffer als Schlüssel der Geheimschrift). Der Wert muss etwas sein, das die Lernenden dort wirklich HERAUSBEKOMMEN (nicht eine Jahreszahl, die nur in der Lösung steht), er steht in keinem anderen Rätsel offen, und das spätere Rätsel braucht ihn wirklich (bei Infokarten: er steht in der rechnung). Dann: bezugVon = Nummer des früheren Rätsels, bezugWert = genau dieser Wert, wie er dort als Lösung herauskommt, bezugHinweis = ein Satz für die Lernenden, WELCHER Wert gemeint ist – ohne ihn zu nennen (z. B. „Nehmt das Jahr des frühesten Ereignisses aus der Chronologie."). Der Wert steht im späteren Rätsel NICHT noch einmal. Sonst bleiben die drei Felder leer.`
@@ -493,7 +493,8 @@ export interface FachRaetselAntwort extends ChemieRaetselAntwort, StrukturRaetse
   widerspruchGrund?: string
   zeittafel?: { ereignis?: string; jahr?: string; rolle?: string; beleg?: string }[]
   datum?: string
-  auszuege?: { text?: string; verfasser?: string; merkmal?: string }[]
+  auszuege?: { text?: string; verfasser?: string; merkmal?: string; merkmal2?: string; zweitkandidat?: string }[]
+  ersatzAblenker?: string[]
   ablenkerVerfasser?: string[]
   urteile?: { text?: string; art?: string; begruendung?: string }[]
   geheimAussagen?: { text?: string; wahr?: string }[]

@@ -22,6 +22,7 @@ import { ladeSchulkalender } from './shared/schulkalenderLaden'
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { aufServer } from './shared/plattform'
+import { neueFassungBeobachten } from './shared/neueFassung'
 
 /*
  * Fehler der Oberfläche ins Protokoll des Rechners (27.09.2026): nur Meldung und Stelle, keine
@@ -43,6 +44,8 @@ if (new URLSearchParams(location.search).has('selftest')) void import('./selftes
 nachladeFehlerAbfangen()
 // Schulkalender des Servers (10.10.2026): Ferien, Feiertage, genaues Schuljahr – für Lehrkräfte und Lernende
 void ladeSchulkalender()
+// Neue Fassung aufgespielt (22.12.2026): offene Tabs am Server zeigen eine Leiste „Neu laden“
+if (aufServer()) neueFassungBeobachten()
 if (aufServer() && window.location.pathname.startsWith('/s/')) {
   void Promise.all([import('./modules/onlinetest/SchuelerBereich'), import('./modules/onlinetest/SchuelerEinstellungen')]).then(
     ([{ default: SchuelerBereich }, { SchuelerRahmen }]) =>

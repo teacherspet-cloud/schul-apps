@@ -19,7 +19,10 @@ import {
   probeAnfrage,
   type FachAntwort,
   type ProbeAntwort,
-  type ProbeErgebnis
+  type ProbeErgebnis,
+  verfasserWortlautAnfrage,
+  verfasserWortlautBefunde,
+  type WortlautAntwort
 } from '../didactics/escapeProbe'
 import { stufeVon } from '../didactics/escapeQualitaet'
 import { escapeFachVon, jahresAngaben, type FachRaetselAntwort } from '../didactics/escapeFach'
@@ -93,7 +96,9 @@ export async function escapeBlattErzeugen(ws: Worksheet, profile: LearnerProfile
     const bezug = bezugRaetsel(g.bloecke)
     // Chemie (21.12.2026): parallel prüft eine Fachlehrkraft (zweite KI) den Raum MIT Lösungen – für jedes Thema
     const chemie = escapeFachVon(ws.meta.subjectId) === 'chemie'
-    const [antwort, fach] = await Promise.all([
+    // „Wer schrieb was?" (22.12.2026): eine zweite KI ordnet nur nach dem Wortlaut zu – gelingt es, verrät ein Wort zu viel
+    const wortlaut = stufe >= 3 ? verfasserWortlautAnfrage(sicht) : null
+    const [antwort, fach, wort] = await Promise.all([
       ai<ProbeAntwort>(probeAnfrage(ws.meta, sicht, ws.sources, bezug)).catch(() => null),
       chemie
         ? ai<FachAntwort>(
@@ -102,10 +107,11 @@ export async function escapeBlattErzeugen(ws: Worksheet, profile: LearnerProfile
               escapeLehrkraftSicht(g.bloecke).filter((r) => r.text)
             )
           ).catch(() => null)
-        : Promise.resolve(null)
+        : Promise.resolve(null),
+      wortlaut ? ai<WortlautAntwort>(wortlaut).catch(() => null) : Promise.resolve(null)
     ])
     if (!antwort) return null
-    const e = escapeProbeBefunde(antwort, sicht, stufe, erarbeitung, bezug)
+    const e = mitFachBefunden(escapeProbeBefunde(antwort, sicht, stufe, erarbeitung, bezug), verfasserWortlautBefunde(wort, sicht, stufe))
     return chemie ? mitFachBefunden(e, fachBefunde(fach, escapeLehrkraftSicht(g.bloecke))) : e
   }
   melde?.(
@@ -163,7 +169,8 @@ export async function escapeBlattErzeugen(ws: Worksheet, profile: LearnerProfile
     entfernt.push(...fehlend.map((nr) => `Rätsel ${nr} (${formen[nr - 1]})${grund(nr)}`))
     setup = { ...setup, formen: bleibt.map((x) => x.f) }
     formen = escapeReihenfolge(setup.formen, ws.meta)
-    d = { ...d, raetsel: bleibt.map((x) => x.r!) }
+    // Bezüge auf die neuen Nummern umschreiben (Probe-Raum Jg. 8, 22.12.2026: nach dem Entfernen zeigten sie auf die alten)
+    d = { ...d, raetsel: bezuegeUmnummern(bleibt.map((x) => ({ r: x.r!, nr: x.nr }))) }
     gebaut = bauen(d)
   }
   // Geschichte (18.12.2026, abgestimmt): Jahreszahlen prüft eine zweite KI-Anfrage; Abweichungen in den Prüfbericht
@@ -383,4 +390,37 @@ export async function escapeRaetselNeu(
     // ohne Ersatz oder mit einem Code, der jetzt ein echter ist: Ablenkerseite fällt weg
     .filter((b) => !(b.type === 'escape' && b.rolle === 'ablenker' && (!b.code || echteCodes.has(b.code.toUpperCase()))))
   return { bloecke, probleme: g.probleme }
+}
+
+/**
+ * Fallen Rätsel weg, rücken die übrigen auf (rein): Bezüge (bezugVon im Fach, bezug an Rechenaufgaben) zeigen danach auf
+ * die neue Nummer; ein Bezug auf ein entferntes Rätsel fällt weg, samt Wert und Hinweis.
+ */
+export function bezuegeUmnummern<T>(liste: { r: T; nr: number }[]): T[] {
+  const neu = new Map(liste.map((x, i) => [x.nr, i + 1]))
+  const um = (v: unknown, hier: number): { wert: string; weg: boolean } => {
+    const alt = Number(String(v ?? '').trim())
+    if (!String(v ?? '').trim() || !Number.isFinite(alt)) return { wert: String(v ?? ''), weg: false }
+    const n = neu.get(alt)
+    return n && n < hier ? { wert: String(n), weg: false } : { wert: '', weg: true }
+  }
+  const tief = (o: unknown, hier: number): unknown => {
+    if (Array.isArray(o)) return o.map((x) => tief(x, hier))
+    if (!o || typeof o !== 'object') return o
+    const aus: Record<string, unknown> = {}
+    for (const [k, v] of Object.entries(o as Record<string, unknown>)) aus[k] = k === 'bezug' ? um(v, hier).wert : tief(v, hier)
+    return aus
+  }
+  return liste.map((x, i) => {
+    const r = tief(x.r, i + 1) as Record<string, unknown>
+    if ('bezugVon' in r) {
+      const b = um(r.bezugVon, i + 1)
+      r.bezugVon = b.wert
+      if (b.weg) {
+        r.bezugWert = ''
+        r.bezugHinweis = ''
+      }
+    }
+    return r as T
+  })
 }

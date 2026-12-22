@@ -48,7 +48,7 @@ const laeuft = (programm) => !nur.length || nur.includes(programm)
 const MESSUNG = `(function (seitenSel, flaecheSel) {
   const seiten = [...document.querySelectorAll(seitenSel)].filter((s) => !s.closest('.ws-measure, .vt-measure, [aria-hidden="true"]') && !s.parentElement.closest(seitenSel) && s.getBoundingClientRect().height > 0)
   const aus = []
-  const AUSNAHMEN = '.editor-block-toolbar, .ws-free, .editor-block-frei, .ws-zeilen-griff, .ws-spalten-griff, .editor-ai-revise-slot, .vt-page-number, .vt-illu, [data-seitenrand-ignorieren]'
+  const AUSNAHMEN = '.editor-block-toolbar, .ws-seitenformat-knopf, .ws-free, .editor-block-frei, .ws-zeilen-griff, .ws-spalten-griff, .editor-ai-revise-slot, .vt-page-number, .vt-illu, [data-seitenrand-ignorieren]'
   seiten.forEach((seite, nr) => {
     const s = seite.getBoundingClientRect()
     const mmPx = s.width / 210

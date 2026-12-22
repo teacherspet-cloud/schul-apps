@@ -137,8 +137,18 @@ export const GESCHICHTE_SCHEMA_FELDER = {
     'datieren: Zeittafel, sonst leer'
   ),
   datum: str('anachronismus: Jahr, aus dem der Bericht angeblich stammt, sonst leer'),
+  ersatzAblenker: arr(
+    str(),
+    'anachronismus ab Stufe 5: 2–3 weitere Ersatzbegriffe, die plausibel klingen, aber zur Zeit des Berichts AUCH nicht passen, sonst leer'
+  ),
   auszuege: arr(
-    obj({ text: str(), verfasser: str('kurze Bezeichnung mit Standort, z. B. „Pariser Handwerker, 1789"'), merkmal: str('woran man es erkennt') }),
+    obj({
+      text: str(),
+      verfasser: str('kurze Bezeichnung mit Standort, z. B. „Pariser Handwerker, 1789"'),
+      merkmal: str('erstes Merkmal: woran man die Gruppe erkennt'),
+      merkmal2: str('zweites Merkmal: was zwischen den beiden ähnlichen Verfassern entscheidet'),
+      zweitkandidat: str('ein anderer Verfasser aus dem Kasten, auf den das erste Merkmal AUCH passt')
+    }),
     'verfasser: 4–5 Quellenauszüge, sonst leer'
   ),
   ablenkerVerfasser: arr(str(), 'verfasser: 1–2 weitere Verfasser ohne Auszug, sonst leer'),
@@ -163,8 +173,16 @@ export function geschichteFormRegeln(stufe: EscapeStufe): Record<string, string>
     }. Alle erwähnten liegen VOR allen noch nicht geschehenen. Keine Jahreszahl der Zeittafel steht in der Quelle. Die App berechnet den Code (frühestes und spätestes mögliches Jahr).`,
     anachronismus: `FORM anachronismus: Ein angeblich zeitgenössischer Bericht (quelle.herkunft = wer berichtet, z. B. „Tagebuch eines Pariser Handwerkers"; datum = das Jahr des Berichts) in 6–9 Zeilen (textzeilen, je Zeile ein Satz). ${
       offen ? 'DREI ODER VIER' : 'GENAU DREI'
-    } Zeilen (verteilt, ohne Muster wie 2-4-6) enthalten je GENAU EINEN Anachronismus: etwas, das es im Jahr des Berichts noch nicht gab oder das noch nicht geschehen war (Gegenstand, Begriff, Institution, Ereignis, Person). fehlerliste: zeile, falsch = der Ausdruck WÖRTLICH wie in der Zeile, richtig = was zur Zeit des Berichts passen würde, erklaerung = kurz für die Lehrkraft, seit = das Jahr, ab dem es das gab (größer als datum). Keine plump modernen Dinge (Handy, Auto, Internet) – die Anachronismen liegen nur wenige Jahre bis Jahrzehnte daneben und verlangen Fachwissen. Alle anderen Zeilen passen genau in die Zeit.`,
-    verfasser: `FORM verfasser (Wer schrieb was?): 4–5 kurze nachempfundene Quellenauszüge (auszuege: text 20–60 Wörter, verfasser, merkmal) zum Thema aus VERSCHIEDENEN Standorten (Stand, Beruf, Partei, Land, Religion, Geschlecht, Alter). Der Verfasser ist NUR aus Perspektive, Interessen, Sprache und Wissen erschließbar – kein Auszug nennt seinen Verfasser oder dessen Berufsbezeichnung wörtlich. Alle verfasser verschieden. Keine Schlüsselwörter, die den Verfasser auf einen Blick verraten (Gebet → Mönch, Tuch aus Flandern → Fernhändler): Man erkennt ihn an Interessen, Haltung und dem, was er weiß oder nicht weiß. Mindestens zwei Verfasser sind sich nah (gleicher Ort oder Stand, aber andere Interessen, z. B. Meister und Geselle), sodass man genau lesen muss. Dazu 1–2 ablenkerVerfasser: Verfasser aus derselben Zeit, die einem echten Verfasser ÄHNELN (nicht ein beliebiger anderer Stand), deren Perspektive aber zu KEINEM Auszug passt. Die App vergibt die Ziffern.`,
+    } Zeilen (verteilt, ohne Muster wie 2-4-6) enthalten je GENAU EINEN Anachronismus: etwas, das es im Jahr des Berichts noch nicht gab oder das noch nicht geschehen war (Gegenstand, Begriff, Institution, Ereignis, Person). fehlerliste: zeile, falsch = der Ausdruck WÖRTLICH wie in der Zeile, richtig = was zur Zeit des Berichts passen würde, erklaerung = kurz für die Lehrkraft, seit = das Jahr, ab dem es das gab (größer als datum). Keine plump modernen Dinge (Handy, Auto, Internet) – die Anachronismen liegen nur wenige Jahre bis Jahrzehnte daneben und verlangen Fachwissen. Alle anderen Zeilen passen genau in die Zeit. KEINE Jahreszahl in einer Zeile liegt nach dem Jahr des Berichts – der Anachronismus steckt im Ausdruck, nicht in einer genannten Zahl (sonst findet man ihn durch bloßen Zahlenvergleich).${
+      stufe >= 5
+        ? ' STUFE 5 – ZWEITER SCHRITT: Zu jeder Fehlerzeile wählen die Lernenden den passenden Ersatz (richtig) aus einem Kasten; die App vergibt die Ziffern. Alle richtig verschieden und kurz (1–4 Wörter). ersatzAblenker = 2–3 weitere Ersatzbegriffe, die plausibel klingen, aber zur Zeit des Berichts AUCH nicht passen (etwas zu spät oder schon überholt) – nur mit Fachwissen auszusortieren.'
+        : ''
+    }`,
+    verfasser: `FORM verfasser (Wer schrieb was?): 4–5 kurze nachempfundene Quellenauszüge (auszuege: text 20–60 Wörter, verfasser, merkmal) zum Thema aus VERSCHIEDENEN Standorten (Stand, Beruf, Partei, Land, Religion, Geschlecht, Alter). Der Verfasser ist NUR aus Perspektive, Interessen, Sprache und Wissen erschließbar – kein Auszug nennt seinen Verfasser oder dessen Berufsbezeichnung wörtlich. Alle verfasser verschieden. Keine Schlüsselwörter, die den Verfasser auf einen Blick verraten (Gebet → Mönch, Tuch aus Flandern → Fernhändler): Man erkennt ihn an Interessen, Haltung und dem, was er weiß oder nicht weiß. Mindestens zwei Verfasser sind sich nah (gleicher Ort oder Stand, aber andere Interessen, z. B. Meister und Geselle), sodass man genau lesen muss. Dazu 1–2 ablenkerVerfasser: Verfasser aus derselben Zeit und demselben Stand oder Ort wie ein echter Verfasser, aber in anderer Lage (z. B. zwei Bauern – einer mit, einer ohne Land; Ratsherr und Kaufmann derselben Stadt), deren Perspektive zu KEINEM Auszug passt – das Wortfeld allein reicht nie zur Zuordnung. Die App vergibt die Ziffern.${
+      stufe >= 3
+        ? ' ZWEI MERKMALE JE AUSZUG: merkmal = woran man die Gruppe erkennt (z. B. „spricht als Handwerker"); merkmal2 = was zwischen zwei ähnlichen Verfassern entscheidet (z. B. „hofft auf eigene Werkstatt → Geselle, nicht Meister"); zweitkandidat = ein ANDERER Verfasser aus dem Kasten (Auszug oder ablenkerVerfasser, wörtlich wie dort), auf den merkmal ebenfalls passt. Erst merkmal2 schließt den zweitkandidaten aus.'
+        : ''
+    }`,
     urteil: `FORM urteil (Sach- oder Werturteil): 5–7 Aussagen (urteile) zum Thema, jeweils art: „sachaussage" = überprüfbare Tatsache (Wer, Was, Wann, Wo), „sachurteil" = begründbare Deutung von Ursachen, Folgen, Zusammenhängen oder Bedeutung aus damaliger Sicht, „werturteil" = Bewertung nach Werten und Normen (gerecht, verwerflich, vorbildlich …), oft aus heutiger Sicht. Mindestens eine sachaussage, zwei sachurteile und zwei werturteile. Signalwörter wie „muss", „darf", „gerecht" stehen NICHT nur in den Werturteilen. Schwierig sind Aussagen, die WIE eine andere Art klingen (ein Sachurteil mit wertendem Wort in der Sache, ein Werturteil im sachlichen Ton). begruendung kurz für die Lehrkraft. Die App vergibt die Ziffern.`,
     chiffre: `FORM chiffre (Caesar-Chiffre mit Fachschlüssel): ${
       stufe >= 3 ? '5–6' : '3–5'
@@ -207,6 +225,27 @@ export function baueDatieren(r: FachRaetselAntwort, nr: number, stufe: EscapeStu
     if (!z.beleg || !norm(text).includes(ohneAuslassung(z.beleg))) probleme.push(`${marke}: Der Beleg zu „${z.ereignis}" steht nicht wörtlich in der Quelle.`)
   const verraten = tafel.find((z) => new RegExp(`(^|\\D)${z.jahr}(\\D|$)`).test(text + ' ' + s(r.quelle?.herkunft)))
   if (verraten) probleme.push(`${marke}: Die Quelle nennt das Jahr ${verraten.jahr} – dann muss man nicht eingrenzen.`)
+  // Probe-Raum Jg. 7 (22.12.2026): Die Belege wiederholten „Dom", „Stapelrecht", „Worringen" aus der Zeittafel – zuordnen
+  // ging per Wortvergleich. Ab Stufe 4 umschreibt die Quelle die Ereignisse (höchstens eines darf ein Wort teilen).
+  if (stufe >= 4) {
+    const lang = (x: string): string[] =>
+      norm(x)
+        .replace(/[^\p{L}\s]/gu, ' ')
+        .split(/\s+/)
+        .filter((w) => w.length >= 6)
+        .map((w) => w.slice(0, 6))
+    const thema = new Set(lang(text).filter((w, i, l) => l.indexOf(w) !== l.lastIndexOf(w)))
+    const gleich = [...erwaehnt, ...nochnicht].filter((z) => {
+      const beleg = new Set(lang(z.beleg))
+      return lang(z.ereignis).some((x) => beleg.has(x) && !thema.has(x))
+    })
+    if (gleich.length >= 2)
+      probleme.push(
+        `${marke}: Die Belege wiederholen Stichwörter der Zeittafel (${gleich
+          .map((z) => `„${z.ereignis}"`)
+          .join(', ')}) – die Quelle soll die Ereignisse umschreiben, sodass man sie erst mit Wissen zuordnet.`
+      )
+  }
   if (probleme.length) return leer(probleme)
   const frueh = Math.max(...erwaehnt.map((z) => z.jahr!))
   const spaet = Math.min(...nochnicht.map((z) => z.jahr!))
@@ -253,7 +292,7 @@ export function baueDatieren(r: FachRaetselAntwort, nr: number, stufe: EscapeStu
 
 // ---------- Anachronismus finden ----------
 
-export function baueAnachronismus(r: FachRaetselAntwort, nr: number, stufe: EscapeStufe): Gebaut {
+export function baueAnachronismus(r: FachRaetselAntwort, nr: number, stufe: EscapeStufe, rng: Rng = Math.random): Gebaut {
   const marke = `Rätsel ${nr} (Anachronismus finden)`
   const zeilen = (r.textzeilen ?? []).map((z) => s(z).replace(/^\s*(zeile\s*)?\d+[.:)]\s*/i, '')).filter(Boolean)
   const datum = jahrVon(s(r.datum))
@@ -271,6 +310,13 @@ export function baueAnachronismus(r: FachRaetselAntwort, nr: number, stufe: Esca
   if (offen ? fehler.length < 3 || fehler.length > 4 : fehler.length !== 3)
     probleme.push(`${marke}: ${offen ? 'Drei oder vier' : 'Genau drei'} Anachronismen nötig (geliefert: ${fehler.length}).`)
   if (new Set(fehler.map((f) => f.zeile)).size < fehler.length) probleme.push(`${marke}: Zwei Anachronismen stehen in derselben Zeile.`)
+  // Probe-Raum Jg. 7 (22.12.2026): „des Schwarzen Todes von 1349" in einem Bericht von 1335 – per Zahlenvergleich lösbar
+  if (datum !== null)
+    zeilen.forEach((z, i) => {
+      const spaeter = (z.match(/\b\d{3,4}\b/g) ?? []).map(Number).filter((j) => j > datum && j <= 2100)
+      if (spaeter.length)
+        probleme.push(`${marke}: Zeile ${i + 1} nennt das Jahr ${spaeter[0]} (nach ${datum}) – der Anachronismus darf nicht durch eine Jahreszahl auffallen.`)
+    })
   fehler.forEach((f, i) => {
     if (!Number.isInteger(f.zeile) || f.zeile < 1 || f.zeile > zeilen.length)
       return void probleme.push(`${marke}: Anachronismus ${i + 1} nennt die Zeile „${f.zeile}", die es nicht gibt.`)
@@ -286,9 +332,27 @@ export function baueAnachronismus(r: FachRaetselAntwort, nr: number, stufe: Esca
     )
     if (muster) probleme.push(muster)
   }
+  /*
+   * STUFE 5 – ZWEITER SCHRITT (22.12.2026, abgestimmt „zweistufige Formen"): Zu jeder Fehlerzeile wählen die Lernenden den
+   * zeitgemäßen Ersatz aus einem Kasten mit 2–3 Ablenkern, die ebenfalls nicht in die Zeit passen. Code = Ziffern der
+   * Ersatzbegriffe in Zeilenfolge: finden UND wissen, was damals galt. (Ein Lexikon mit Jahren – erster Versuch – verriet
+   * die Anachronismen ohne Fachwissen.)
+   */
+  const zweistufig = stufe >= 5
+  const ablenker = (r.ersatzAblenker ?? []).map(s).filter(Boolean)
+  if (zweistufig && !probleme.length) {
+    if (new Set(fehler.map((f) => norm(f.richtig))).size < fehler.length)
+      probleme.push(`${marke}: Zwei Ersatzbegriffe sind gleich – die Zuordnung wäre nicht eindeutig.`)
+    if (ablenker.length < 2) probleme.push(`${marke}: Stufe 5 braucht 2–3 ersatzAblenker (geliefert: ${ablenker.length}).`)
+    for (const a of ablenker)
+      if (fehler.some((f) => norm(f.richtig) === norm(a))) probleme.push(`${marke}: Der Ablenker „${a}" ist zugleich ein richtiger Ersatz.`)
+  }
   if (probleme.length) return leer(probleme)
   const sortiert = [...fehler].sort((a, b) => a.zeile - b.zeile)
-  const code = sortiert.map((f) => f.zeile).join('')
+  const kastenListe = zweistufig ? [...sortiert.map((f) => f.richtig), ...ablenker.slice(0, 3)] : []
+  const ziffern = zweistufig ? verschiedeneZiffern(kastenListe.length, rng) : []
+  const kasten = kastenListe.map((k, i) => `${k} ⟨${ziffern[i]}⟩`).sort((a, b) => a.localeCompare(b, 'de'))
+  const code = zweistufig ? ziffern.slice(0, sortiert.length).join('') : sortiert.map((f) => f.zeile).join('')
   const wer = s(r.quelle?.herkunft)
   const text = zeilen.map((z, i) => `**Zeile ${i + 1}:** ${z}`).join('\n\n')
   const kopf = `Dieser Bericht${wer ? ` (${wer})` : ''} soll aus dem Jahr ${datum} stammen.`
@@ -297,10 +361,16 @@ export function baueAnachronismus(r: FachRaetselAntwort, nr: number, stufe: Esca
       aufgabe(
         `${kopf} ${
           offen ? 'Einige Zeilen' : 'In drei Zeilen'
-        } verrät ihn ein Anachronismus: etwas, das es damals noch nicht gab oder das noch nicht geschehen war. Notiert die Nummern dieser Zeilen (kleinste zuerst) und schreibt dazu, was zur Zeit des Berichts gepasst hätte.\n\n${text}`,
+        } verrät ihn ein Anachronismus: etwas, das es damals noch nicht gab oder das noch nicht geschehen war. ${
+          zweistufig
+            ? 'Findet diese Zeilen und wählt zu jeder aus dem Kasten, was zur Zeit des Berichts gepasst hätte – nicht alles im Kasten passt.'
+            : 'Notiert die Nummern dieser Zeilen (kleinste zuerst) und schreibt dazu, was zur Zeit des Berichts gepasst hätte.'
+        }\n\n${text}`,
         {
           ...emptyAnswer('gapText'),
-          gapText: offen
+          gapText: zweistufig
+            ? sortiert.map((f, i) => `Zeile [[${f.zeile}]]: passend wäre [[${f.richtig}]] – Ziffer [[${ziffern[i]}]]`).join('\n')
+            : offen
             ? `Anachronismen in den Zeilen: [[${sortiert.map((f) => f.zeile).join(', ')}]]\nPassend wäre: [[${sortiert.map((f) => f.richtig).join('; ')}]]`
             : `Anachronismen in den Zeilen: ${sortiert.map((f) => `[[${f.zeile}]]`).join(' ')}\n${sortiert
                 .map((f, i) => `Passend wäre ${i + 1}: [[${f.richtig}]]`)
@@ -311,11 +381,14 @@ export function baueAnachronismus(r: FachRaetselAntwort, nr: number, stufe: Esca
       )
     ],
     code,
-    herleitung: sortiert.map((f) => `Zeile ${f.zeile}: „${f.falsch}" erst ab ${f.seit}`).join(' · '),
+    herleitung: sortiert.map((f, i) => `Zeile ${f.zeile}: „${f.falsch}" erst ab ${f.seit}${zweistufig ? ` → ${f.richtig} ⟨${ziffern[i]}⟩` : ''}`).join(' · '),
+    ...(zweistufig ? { kasten } : {}),
     schritte: [
       `Lest den Bericht Zeile für Zeile. Er soll aus dem Jahr ${datum} stammen.`,
       'Fragt bei jeder Zeile: Gab es das damals schon? War das schon geschehen?',
-      'Die Nummern der verräterischen Zeilen, von der kleinsten zur größten, ergeben euren Code.'
+      zweistufig
+        ? 'Die Ziffern hinter den passenden Ersatzbegriffen, in der Reihenfolge der Zeilen (kleinste Zeile zuerst), ergeben euren Code.'
+        : 'Die Nummern der verräterischen Zeilen, von der kleinsten zur größten, ergeben euren Code.'
     ],
     probleme
   }
@@ -334,7 +407,15 @@ const stamm = (t: string): Set<string> =>
 
 export function baueVerfasser(r: FachRaetselAntwort, nr: number, rng: Rng, stufe: EscapeStufe): Gebaut {
   const marke = `Rätsel ${nr} (Wer schrieb was?)`
-  const auszuege = (r.auszuege ?? []).map((a) => ({ text: s(a.text), verfasser: s(a.verfasser), merkmal: s(a.merkmal) })).filter((a) => a.text && a.verfasser)
+  const auszuege = (r.auszuege ?? [])
+    .map((a) => ({
+      text: s(a.text),
+      verfasser: s(a.verfasser),
+      merkmal: s(a.merkmal),
+      merkmal2: s((a as { merkmal2?: string }).merkmal2),
+      zweitkandidat: s((a as { zweitkandidat?: string }).zweitkandidat)
+    }))
+    .filter((a) => a.text && a.verfasser)
   const probleme: string[] = []
   if (auszuege.length < 4 || auszuege.length > 5) probleme.push(`${marke}: 4 oder 5 Auszüge nötig (geliefert: ${auszuege.length}).`)
   if (new Set(auszuege.map((a) => norm(a.verfasser))).size < auszuege.length) probleme.push(`${marke}: Zwei Auszüge haben denselben Verfasser.`)
@@ -351,6 +432,43 @@ export function baueVerfasser(r: FachRaetselAntwort, nr: number, rng: Rng, stufe
         break
       }
     }
+  /*
+   * ZWEI MERKMALE JE AUSZUG (22.12.2026, Probe-Raum Jg. 7: „ausbilde", „Reise", „Hof nicht frei verlassen" verrieten die
+   * Zuordnung sofort): Ab Stufe 3 nennt die KI je Auszug ein zweites Merkmal und einen anderen Verfasser aus dem Kasten,
+   * auf den das erste Merkmal ebenfalls passt – erst das zweite entscheidet.
+   */
+  if (stufe >= 3 && !probleme.length) {
+    // Abgleich tolerant (Probe-Raum Jg. 8, 22.12.2026: „…, 1791" an einem Namen ohne Jahr ließ das Rätsel ausfallen)
+    const kurz = (x: string): string =>
+      norm(x)
+        .replace(/\([^)]*\)/g, ' ')
+        .replace(/,?\s*\d{3,4}\s*$/, '')
+        .replace(/[^\p{L}\d\s]/gu, ' ')
+        .replace(/\s+/g, ' ')
+        .trim()
+    const kastenKurz = [...auszuege.map((a) => kurz(a.verfasser)), ...ablenker.map(kurz)]
+    const imKasten = (x: string): string | undefined => {
+      const k = kurz(x)
+      return k.length < 4 ? undefined : kastenKurz.find((n) => n === k || (n.length >= 6 && k.length >= 6 && (n.includes(k) || k.includes(n))))
+    }
+    for (const [i, a] of auszuege.entries()) {
+      if (!a.merkmal || !a.merkmal2 || norm(a.merkmal) === norm(a.merkmal2)) {
+        probleme.push(`${marke}: Auszug ${i + 1} braucht zwei verschiedene Merkmale (merkmal, merkmal2).`)
+        break
+      }
+      const treffer = imKasten(a.zweitkandidat)
+      if (!treffer || treffer === kurz(a.verfasser)) {
+        probleme.push(
+          `${marke}: Auszug ${
+            i + 1
+          } braucht als zweitkandidat einen ANDEREN Verfasser aus dem Kasten (wörtlich), auf den das erste Merkmal auch passt (geliefert: „${
+            a.zweitkandidat
+          }").`
+        )
+        break
+      }
+    }
+  }
   if (probleme.length) return leer(probleme)
   const alle = [...auszuege.map((a) => a.verfasser), ...ablenker]
   const ziffern = verschiedeneZiffern(alle.length, rng)
@@ -365,7 +483,14 @@ export function baueVerfasser(r: FachRaetselAntwort, nr: number, rng: Rng, stufe
           .map((a, i) => `**Auszug ${i + 1}:** „${a.text}"`)
           .join('\n\n')}\n\n*Alle Auszüge sind nachempfunden – für dieses Material verfasst, keine historischen Dokumente.*`,
         { ...emptyAnswer('gapText'), gapText: auszuege.map((_, i) => `Auszug ${i + 1}: [[${ziffern[i]}]]`).join('   ') },
-        auszuege.map((a, i) => `Auszug ${i + 1}: ${a.verfasser} ⟨${ziffern[i]}⟩ – ${a.merkmal}`).join('\n'),
+        auszuege
+          .map(
+            (a, i) =>
+              `Auszug ${i + 1}: ${a.verfasser} ⟨${ziffern[i]}⟩ – ${a.merkmal}${a.merkmal2 ? `; entscheidend: ${a.merkmal2}` : ''}${
+                a.zweitkandidat ? ` (nicht ${a.zweitkandidat})` : ''
+              }`
+          )
+          .join('\n'),
         'ordne'
       )
     ],

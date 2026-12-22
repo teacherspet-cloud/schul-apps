@@ -6,6 +6,7 @@
  * InChIKey) und die Fischer-Formen gegen die R/S-Angaben aus dem Lehrbuch.
  */
 import {
+  dlZeile,
   CYCLOHEXAN_RING,
   fischerSvg,
   gespiegelt,
@@ -34,7 +35,11 @@ export const ZUCKER = {
   mannose: { oben: 'CHO', zeilen: [OH_L, OH_L, OH_R, OH_R], unten: 'CH2OH' },
   fructose: { oben: 'CH2OH', zeilen: ['keto', OH_L, OH_R, OH_R], unten: 'CH2OH' },
   ribose: { oben: 'CHO', zeilen: [OH_R, OH_R, OH_R], unten: 'CH2OH' },
-  desoxyribose: { oben: 'CHO', zeilen: [HH, OH_R, OH_R], unten: 'CH2OH' }
+  desoxyribose: { oben: 'CHO', zeilen: [HH, OH_R, OH_R], unten: 'CH2OH' },
+  erythrose: { oben: 'CHO', zeilen: [OH_R, OH_R], unten: 'CH2OH' },
+  threose: { oben: 'CHO', zeilen: [OH_L, OH_R], unten: 'CH2OH' },
+  xylose: { oben: 'CHO', zeilen: [OH_R, OH_L, OH_R], unten: 'CH2OH' },
+  arabinose: { oben: 'CHO', zeilen: [OH_L, OH_R, OH_R], unten: 'CH2OH' }
 } satisfies Record<string, FischerVorlage>
 
 const aminosaeure = (rest: FischerVorlage['unten']): FischerVorlage => ({ oben: 'COOH', zeilen: [{ l: 'NH2', r: 'H' }], unten: rest })
@@ -49,6 +54,10 @@ export const FISCHER: Record<string, FischerVorlage> = {
   'fructose-kette': ZUCKER.fructose,
   'ribose-kette': ZUCKER.ribose,
   'desoxyribose-kette': ZUCKER.desoxyribose,
+  'erythrose-kette': ZUCKER.erythrose,
+  'threose-kette': ZUCKER.threose,
+  'xylose-kette': ZUCKER.xylose,
+  'arabinose-kette': ZUCKER.arabinose,
   glycin: { oben: 'COOH', zeilen: [{ l: 'NH2', r: 'H' }], unten: 'H' },
   alanin: aminosaeure('CH3'),
   'd-alanin': gespiegelt(aminosaeure('CH3')),
@@ -60,6 +69,11 @@ export const FISCHER: Record<string, FischerVorlage> = {
   asparaginsaeure: aminosaeure('CH2COOH'),
   glutaminsaeure: aminosaeure('CH2CH2COOH'),
   lysin: aminosaeure('(CH2)4NH2'),
+  methionin: aminosaeure('CH2CH2SCH3'),
+  tyrosin: aminosaeure('CH2C6H4OH'),
+  asparagin: aminosaeure('CH2CONH2'),
+  glutamin: aminosaeure('CH2CH2CONH2'),
+  arginin: aminosaeure('(CH2)3NHC(NH)NH2'),
   'l-milchsaeure': { oben: 'COOH', zeilen: [OH_L], unten: 'CH3' },
   'd-milchsaeure': { oben: 'COOH', zeilen: [OH_R], unten: 'CH3' },
   // L-(+)-Weinsäure = (2R,3R): unteres OH links (L), oberes rechts
@@ -113,6 +127,29 @@ const RING: Record<string, () => ReturnType<typeof ringAusFischer>> = {
   'beta-ribose': () => ringAusFischer(ZUCKER.ribose, 'beta'),
   'beta-desoxyribose': () => ringAusFischer(ZUCKER.desoxyribose, 'beta'),
   cyclohexan: () => CYCLOHEXAN_RING
+}
+
+/**
+ * D oder L eines Zuckers bzw. einer Aminosäure (22.12.2026, Wunsch der Lehrkraft: im Namen unter der Formel, auf Schüler-
+ * und Lösungsblatt gleich). Maßgeblich ist die Fischer-Vorlage: Gruppe in der entscheidenden Zeile rechts = D, links = L.
+ * Ringformen (α-/β-…) gehören zum Zucker ihrer Kettenform. Glycin (kein Stereozentrum) und Zweifachzucker: keine Angabe.
+ */
+export function dlVon(id: string): 'D' | 'L' | null {
+  if (id === 'glycin' || id === 'glycin-zwitterion') return null
+  const basis = FISCHER[id] ?? FISCHER[`${id.replace(/^(alpha|beta)-/, '')}-kette`]
+  if (!basis) return null
+  const n = dlZeile(basis)
+  const z = n >= 0 ? basis.zeilen[n] : 'keto'
+  if (z === 'keto') return null
+  return z.r !== 'H' ? 'D' : 'L'
+}
+
+/** Name mit D-/L- davor (α-D-Glucose, L-Serin); steht schon eine Raumangabe darin, bleibt er */
+export function nameMitDL(name: string, dl: 'D' | 'L' | null): string {
+  // Alltagsnamen (Traubenzucker, Fruchtzucker) ohne Raumangabe – „D-Traubenzucker“ sagt niemand
+  if (!dl || /zucker$/i.test(name.trim()) || /(^|[-\s(])[DL]-/.test(name) || /\([RS]\)/.test(name)) return name
+  const ab = /^([αβ]-)/.exec(name)
+  return ab ? `${ab[1]}${dl}-${name.slice(ab[1].length)}` : `${dl}-${name}`
 }
 
 export type ProjektionsArt = 'fischer' | 'haworth' | 'sessel'

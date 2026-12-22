@@ -14,7 +14,7 @@ import { baueTextlabyrinth, fachRegeln, verteiltGeschichte, type FachRaetselAntw
 import { baueVerteilt } from '../src/renderer/src/modules/arbeitsblatt/didactics/escapeGezeichnet'
 import { escapeBloecke, escapeFormPasst, standardEscape } from '../src/renderer/src/modules/arbeitsblatt/didactics/escape'
 import { createRng } from '../src/renderer/src/modules/vokabeltest/model/random'
-import type { WorksheetMeta } from '../src/renderer/src/modules/arbeitsblatt/model/types'
+import type { EscapeBlock, WorksheetMeta } from '../src/renderer/src/modules/arbeitsblatt/model/types'
 
 const meta = {
   subjectId: 'geschichte',
@@ -69,6 +69,9 @@ describe('Quelle datieren', () => {
     expect(p(TAFEL.map((z) => (z.rolle === 'nochnicht' ? { ...z, jahr: '1830' } : z)))).toMatch(/liegt nicht vor/)
     // Stufe 4: mindestens drei bekannte und zwei noch nicht geschehene Ereignisse
     expect(p(TAFEL, QUELLE, 4)).toMatch(/drei Ereignisse/)
+    // Ab Stufe 4 (22.12.2026): Belege wiederholen „Zollverein", „Eisenbahn …" aus der Zeittafel → Befund
+    expect(p(TAFEL, QUELLE, 4)).toMatch(/wiederholen Stichwörter.*Zollverein/)
+    expect(p(TAFEL, QUELLE, 3)).not.toMatch(/wiederholen Stichwörter/)
   })
 })
 
@@ -102,14 +105,54 @@ describe('Anachronismus finden', () => {
     expect(JSON.stringify(g.bloecke)).not.toMatch(/drei Zeilen/)
     expect(baueAnachronismus(A({ textzeilen: zeilen, datum: '1789', fehlerliste: vier }), 1, 3).code).toBe('')
   })
+  it('Stufe 5: Ersatz aus dem Kasten mit Ablenkern, Code in Zeilenfolge (22.12.2026)', () => {
+    const r = A({ textzeilen: zeilen, datum: '1789', fehlerliste: fehler, ersatzAblenker: ['Franc', 'Rundfunk'] })
+    const g = baueAnachronismus(r, 1, 5, createRng(3))
+    expect(g.probleme).toEqual([])
+    expect(g.kasten).toHaveLength(5)
+    const ziffer = (w: string): string => /⟨(\d)⟩/.exec(g.kasten!.find((k) => k.startsWith(w))!)![1]
+    // Zeile 2 Brief, Zeile 4 Livre, Zeile 7 Ça ira
+    expect(g.code).toBe(ziffer('Brief') + ziffer('Livre') + ziffer('Ça ira'))
+    expect(JSON.stringify(g.bloecke)).toMatch(/nicht alles im Kasten passt/)
+    expect(baueAnachronismus({ ...r, ersatzAblenker: ['Franc'] }, 1, 5).probleme.join(' ')).toMatch(/2–3 ersatzAblenker/)
+    expect(baueAnachronismus({ ...r, ersatzAblenker: ['Franc', 'Brief'] }, 1, 5).probleme.join(' ')).toMatch(/zugleich ein richtiger Ersatz/)
+  })
+  it('Jahreszahl nach dem Bericht in einer Zeile → Befund (22.12.2026)', () => {
+    const z = zeilen.map((x, i) => (i === 4 ? 'Der König ist seit 1791 in Versailles.' : x))
+    expect(baueAnachronismus(A({ textzeilen: z, datum: '1789', fehlerliste: fehler }), 1, 3).probleme.join(' ')).toMatch(/Zeile 5 nennt das Jahr 1791/)
+  })
 })
 
 describe('Wer schrieb was?', () => {
   const auszuege = [
-    { text: 'Unsere Felder geben kaum genug, und doch fordert der Herr den Zehnten.', verfasser: 'Bäuerin aus der Normandie', merkmal: 'Abgaben' },
-    { text: 'Gott hat die Ordnung der Stände gewollt; wer sie stürzt, versündigt sich.', verfasser: 'Bischof von Lyon', merkmal: 'Gottesordnung' },
-    { text: 'Meine Werkstatt steht still, das Brot kostet einen halben Tageslohn.', verfasser: 'Pariser Schuhmacher', merkmal: 'Brotpreis' },
-    { text: 'Ich habe die Rechte meiner Familie seit Jahrhunderten geerbt.', verfasser: 'Adliger Gutsherr', merkmal: 'Erbe' }
+    {
+      text: 'Unsere Felder geben kaum genug, und doch fordert der Herr den Zehnten.',
+      verfasser: 'Bäuerin aus der Normandie',
+      merkmal: 'Abgaben',
+      merkmal2: 'eigene Felder',
+      zweitkandidat: 'Pariser Schuhmacher'
+    },
+    {
+      text: 'Gott hat die Ordnung der Stände gewollt; wer sie stürzt, versündigt sich.',
+      verfasser: 'Bischof von Lyon',
+      merkmal: 'Ständeordnung verteidigt',
+      merkmal2: 'religiöse Begründung',
+      zweitkandidat: 'Adliger Gutsherr'
+    },
+    {
+      text: 'Meine Werkstatt steht still, das Brot kostet einen halben Tageslohn.',
+      verfasser: 'Pariser Schuhmacher',
+      merkmal: 'Not',
+      merkmal2: 'Werkstatt in der Stadt',
+      zweitkandidat: 'Bäuerin aus der Normandie'
+    },
+    {
+      text: 'Ich habe die Rechte meiner Familie seit Jahrhunderten geerbt.',
+      verfasser: 'Adliger Gutsherr',
+      merkmal: 'Privilegien',
+      merkmal2: 'Erbe der Familie',
+      zweitkandidat: 'Bischof von Lyon'
+    }
   ]
   it('verschiedene Ziffern, Kasten mit Ablenker, Code in Auszugsreihenfolge', () => {
     const g = baueVerfasser(A({ auszuege, ablenkerVerfasser: ['Englischer Kaufmann'] }), 3, createRng(4), 3)
@@ -124,6 +167,21 @@ describe('Wer schrieb was?', () => {
     const verraten = auszuege.map((a, i) => (i === 2 ? { ...a, text: 'Als Schuhmacher in Paris verdiene ich nichts mehr.' } : a))
     expect(baueVerfasser(A({ auszuege: verraten, ablenkerVerfasser: ['Kaufmann'] }), 3, createRng(4), 3).probleme.join(' ')).toMatch(/nennt seinen Verfasser/)
     expect(baueVerfasser(A({ auszuege, ablenkerVerfasser: [] }), 3, createRng(4), 3).probleme.join(' ')).toMatch(/weiterer Verfasser/)
+  })
+  it('ab Stufe 3 zwei Merkmale und ein Zweitkandidat aus dem Kasten (22.12.2026)', () => {
+    const ohne = auszuege.map((a, i) => (i === 1 ? { ...a, merkmal2: '' } : a))
+    expect(baueVerfasser(A({ auszuege: ohne, ablenkerVerfasser: ['Englischer Kaufmann'] }), 3, createRng(4), 3).probleme.join(' ')).toMatch(
+      /zwei verschiedene Merkmale/
+    )
+    const fremd = auszuege.map((a, i) => (i === 0 ? { ...a, zweitkandidat: 'Kardinal in Rom' } : a))
+    expect(baueVerfasser(A({ auszuege: fremd, ablenkerVerfasser: ['Englischer Kaufmann'] }), 3, createRng(4), 3).probleme.join(' ')).toMatch(/zweitkandidat/)
+    // Stufe 2: ohne diese Angaben gültig
+    const schlicht = auszuege.map(({ text, verfasser, merkmal }) => ({ text, verfasser, merkmal }))
+    expect(baueVerfasser(A({ auszuege: schlicht, ablenkerVerfasser: ['Englischer Kaufmann'] }), 3, createRng(4), 2).probleme).toEqual([])
+    // Lösung nennt das entscheidende Merkmal
+    expect(JSON.stringify(baueVerfasser(A({ auszuege, ablenkerVerfasser: ['Englischer Kaufmann'] }), 3, createRng(4), 3).bloecke)).toMatch(
+      /entscheidend: Werkstatt in der Stadt/
+    )
   })
 })
 
@@ -318,12 +376,18 @@ describe('Raum als Ganzes', () => {
       vorkenntnisse: '',
       raetsel: [textfehler, verteilt('1787 + 2', ['1787 scheiterte die Versammlung.', 'Zwei Jahre danach fiel der Beschluss.', 'Er betraf Vorrechte.'])]
     }
-    expect(escapeBloecke(m, setup, leitjahr as never, 3).probleme.join(' ')).toMatch(/Schlusscode 1789 steht schon im Raum/)
-    const anders = {
-      ...leitjahr,
-      raetsel: [textfehler, verteilt('1791 + 2', ['1791 kam die Verfassung.', 'Zwei Jahre danach fiel der Beschluss.', 'Er betraf den König.'])]
-    }
-    expect(escapeBloecke(m, setup, anders as never, 3).probleme.join(' ')).not.toMatch(/Schlusscode/)
+    // Seit 22.12.2026 („nie ein Jahr als Schlusscode"): Das Meta-Schloss hängt eine Ziffer des früheren Codes davor –
+    // das Leitjahr allein öffnet das Schloss nicht mehr
+    const e = escapeBloecke(m, setup, leitjahr as never, 3)
+    expect(e.probleme.join(' ')).not.toMatch(/Schlusscode/)
+    const r = e.bloecke.filter((b) => b.type === 'escape' && b.rolle === 'raetsel') as EscapeBlock[]
+    expect(r[1].code).toMatch(/^\d1789$/)
+    expect(r[0].code).toContain(r[1].code![0])
+    expect(r[1].text).toMatch(/Schlussschloss:.*Ziffer des Codes von Rätsel 1/)
+    expect(r[1].herleitung).toMatch(/Schlussschloss: Rätsel 1/)
+    const start = e.bloecke[0] as EscapeBlock
+    expect(start.text).toMatch(/Notiert jeden Code/)
+    expect(start.text).not.toMatch(/Der Code des letzten Rätsels öffnet das Schloss/)
   })
   it('Geheimschrift: Schlüssel aus dem Fehlertext; trägt der Bezug nicht, gilt die Schlüsselfrage', () => {
     const setup = { ...standardEscape('geschichte'), formen: ['textfehler', 'chiffre'] as never, stufe: 3 as const }

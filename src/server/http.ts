@@ -479,6 +479,11 @@ export function starteServer(opts: ServerOptionen): Promise<Server> {
         // Aufspiel-Sperre (25.10.2026, aktivitaet.ts): nur aus dem Container heraus – arbeitet gerade jemand?
         ...(vonInnen(req.socket.remoteAddress) ? { aktiv: aktivitaet.bild(auftragsRegister.laufende()) } : {})
       })
+    // Fassung (22.12.2026): Offene Tabs der Web-App fragen nach, ob inzwischen eine neue Fassung läuft – nur die Nummer
+    if (req.method === 'GET' && req.url === '/fassung' && !host.includes('gywemaviation')) {
+      res.setHeader('Cache-Control', 'no-store')
+      return json(res, 200, { fassung: typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : '' })
+    }
     // Nie über die Adresse von Gywem Aviation – und nur unter den eigenen Adressen
     if (host.includes('gywemaviation') || (hosts.size && !hosts.has(host)))
       return void res.writeHead(404, { 'content-type': 'text/plain' }).end('Nicht gefunden.')
@@ -1063,3 +1068,5 @@ export function starteServer(opts: ServerOptionen): Promise<Server> {
     server.listen(opts.port, '0.0.0.0', () => ok(server))
   })
 }
+
+declare const __APP_VERSION__: string

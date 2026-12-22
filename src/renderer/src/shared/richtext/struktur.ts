@@ -7,7 +7,7 @@
  * und „kreis" (Aromatenring mit Kreis statt Doppelbindungen).
  */
 import { molekuelZuName } from '../../../../shared/chemie/molekuele'
-import { stoffSvg, type DarstellungsArt } from '../../../../shared/chemie/projektionen'
+import { dlVon, nameMitDL, stoffSvg, type DarstellungsArt } from '../../../../shared/chemie/projektionen'
 import type { StrukturBild } from '../../../../shared/chemie/struktur'
 
 export const DARSTELLUNGEN: DarstellungsArt[] = ['valenz', 'skelett', 'fischer', 'haworth', 'sessel']
@@ -40,7 +40,8 @@ export function strukturZeichnung(m: StrukturMarke, maxBreiteMm = 70): (Struktur
   if (!mol || !bild) return null
   // Der gewählte Name bleibt (Milchsäure statt 2-Hydroxypropansäure) – in der Schreibweise der Liste
   const gewaehlt = [mol.name, ...(mol.auch ?? [])].find((n) => n.toLowerCase() === m.name.trim().toLowerCase())
-  return { svg: bild.svg, widthMm: bild.widthMm, heightMm: bild.heightMm, name: gewaehlt ?? mol.name }
+  // Zucker und Aminosäuren mit D-/L- im Namen (22.12.2026): α-D-Glucose, L-Serin – auf Schüler- und Lösungsblatt gleich
+  return { svg: bild.svg, widthMm: bild.widthMm, heightMm: bild.heightMm, name: nameMitDL(gewaehlt ?? mol.name, dlVon(mol.id)) }
 }
 
 export const strukturDataUrl = (svg: string): string => `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`

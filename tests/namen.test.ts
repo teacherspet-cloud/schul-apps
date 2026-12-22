@@ -35,7 +35,14 @@ const NUR_TRIVIAL = new Set([
   'mannose-kette',
   'fructose-kette',
   'ribose-kette',
-  'desoxyribose-kette'
+  'desoxyribose-kette',
+  // ergänzt 22.12.2026
+  'isoleucin',
+  'threonin',
+  'erythrose-kette',
+  'threose-kette',
+  'xylose-kette',
+  'arabinose-kette'
 ])
 
 describe('Namensgeber an der Molekülliste', () => {
@@ -60,6 +67,8 @@ describe('Namensgeber an der Molekülliste', () => {
     expect(name('glucose-kette')).toBe('2,3,4,5,6-Pentahydroxyhexanal')
     expect(name('fructose-kette')).toBe('1,3,4,5,6-Pentahydroxyhexan-2-on')
     expect(name('linolsaeure')).toBe('Octadeca-9,12-diensäure')
+    expect(name('isoleucin')).toBe('2-Amino-3-methylpentansäure')
+    expect(name('xylose-kette')).toBe('2,3,4,5-Tetrahydroxypentanal')
   })
 
   it('außerhalb: Aromaten, Ringe mit O, Amide, Ionen', () => {

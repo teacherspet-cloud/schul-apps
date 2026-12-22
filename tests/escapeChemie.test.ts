@@ -9,7 +9,7 @@ import {
   escapeRegeln,
   standardEscape
 } from '../src/renderer/src/modules/arbeitsblatt/didactics/escape'
-import { baueElement, baueGhs, baueGleichung, baueMolmasse, merkmale } from '../src/renderer/src/modules/arbeitsblatt/didactics/escapeChemie'
+import { baueElement, baueGhs, baueGleichung, baueMolmasse, merkmale, schulSchreibweise } from '../src/renderer/src/modules/arbeitsblatt/didactics/escapeChemie'
 import { escapeFreigabeAus } from '../src/shared/escapeDigital'
 import { createRng } from '../src/renderer/src/modules/vokabeltest/model/random'
 import type { EscapeBlock, WorksheetMeta } from '../src/renderer/src/modules/arbeitsblatt/model/types'
@@ -106,6 +106,17 @@ describe('Chemie-Rätsel', () => {
     expect(gap.match(/\$\\boxed\{\\ce\{[^}]+\}\}\$/g)).toHaveLength(3)
     expect(gap).not.toContain('**')
     expect(g.code).not.toMatch(/^(\d)\1\1$/)
+  })
+  it('Schwefel und Phosphor bis Klasse 10 einatomig (S statt S8, P statt P4)', () => {
+    expect(schulSchreibweise('S8 + O2 -> SO2', 9)).toBe('S + O2 -> SO2')
+    expect(schulSchreibweise('Fe + S8 -> FeS', 8)).toBe('Fe + S -> FeS')
+    expect(schulSchreibweise('P4 + O2 -> P4O10', 10)).toBe('P + O2 -> P4O10')
+    // Oberstufe: wie geliefert
+    expect(schulSchreibweise('S8 + O2 -> SO2', 11)).toBe('S8 + O2 -> SO2')
+    const g = baueGleichung({ gleichungen: [{ reaktion: 'S8 + O2 -> SO2' }, { reaktion: 'Mg + O2 -> MgO' }, { reaktion: 'H2 + O2 -> H2O' }] }, 1, rng, 9)
+    const text = JSON.stringify(g)
+    expect(text).not.toMatch(/S8|S_8|S_\{8\}/)
+    expect(g.probleme.filter((p) => /Koeffizient/.test(p))).toEqual([])
   })
   it('Gleichungen: bereits ausgeglichene und nicht eindeutige werden abgelehnt', () => {
     const g = baueGleichung({ gleichungen: [{ reaktion: 'C + O2 -> CO2' }, { reaktion: 'H2 + O2 -> H2O + H2O2' }, { reaktion: 'Mg + O2 -> MgO' }] }, 2, rng)

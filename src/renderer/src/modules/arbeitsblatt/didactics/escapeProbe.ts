@@ -336,7 +336,12 @@ export function probeAnfrage(
 }
 
 /** Mindestzahl verknüpfter Denkschritte je Ziffer (abgestimmt: ≥ 2 ab Stufe 3, ≥ 3 auf Stufe 5) */
-export const MIN_SCHRITTE: Record<EscapeStufe, number> = { 1: 1, 2: 1, 3: 2, 4: 2, 5: 3 }
+/*
+ * Denkschritte je Ziffer. Stufe 5 seit 22.12.2026 zwei statt drei (abgestimmt „Schwelle senken"): drei verknüpfte Schritte
+ * je Ziffer wirkten in den Probe-Räumen konstruiert. Die Schwierigkeit von Stufe 5 tragen jetzt die Verkettung der Rätsel
+ * (jedes nutzt ein Ergebnis eines früheren), zweistufige Formen und das Meta-Schlussschloss.
+ */
+export const MIN_SCHRITTE: Record<EscapeStufe, number> = { 1: 1, 2: 1, 3: 2, 4: 2, 5: 2 }
 
 const zahl = (x: unknown): number => {
   const m = /\d+(?:[.,]\d+)?/.exec(s(x))
@@ -376,8 +381,11 @@ export function escapeProbeBefunde(
       continue
     }
     const pc = codeNorm(s(p.code))
+    // Meta-Schloss (22.12.2026): Nennt die Testgruppe nur das Ergebnis des letzten Rätsels (ohne die Ziffern davor), ist das
+    // Rätsel gelöst – den Schlusscode setzt die App selbst zusammen und prüft ihn
+    const nurInnen = /(Schlussschloss|Final lock):/.test(r.sicht) && pc.length >= 2 && pc.length < codeNorm(r.code).length && codeNorm(r.code).endsWith(pc)
     if (!pc || pc.includes('?')) dazu(befunde, r.nr, 'Die Testgruppe kam zu keinem Code – Aufgabe unklar oder nicht lösbar.')
-    else if (pc !== codeNorm(r.code))
+    else if (pc !== codeNorm(r.code) && !nurInnen)
       dazu(befunde, r.nr, `Die Testgruppe kam auf „${s(p.code)}" statt „${r.code}" – prüfen, ob die Aufgabe eindeutig und fehlerfrei ist.`)
     const je = zahl(p.schritteJeZiffer)
     if (Number.isFinite(je) && je < MIN_SCHRITTE[stufe])
@@ -431,8 +439,11 @@ export function anspruchRegeln(stufe: EscapeStufe, fach: boolean): string {
     .join('\n')
 }
 
-/** Wie viele Rätsel auf ein früheres Bezug nehmen müssen (Fächer außer Mathematik; Mathematik: escapeQualitaet) */
-export const fachBezugMin = (stufe: EscapeStufe): number => (stufe >= 5 ? 2 : stufe >= 3 ? 1 : 0)
+/**
+ * Wie viele Rätsel auf ein früheres Bezug nehmen müssen (Fächer außer Mathematik; Mathematik: escapeQualitaet).
+ * Stufe 5 seit 22.12.2026 „Rätsel verketten": in größeren Räumen mehr Glieder (5 Rätsel → 3 Bezüge), höchstens 3.
+ */
+export const fachBezugMin = (stufe: EscapeStufe, anzahl = 0): number => (stufe >= 5 ? Math.min(3, Math.max(2, anzahl - 2)) : stufe >= 3 ? 1 : 0)
 
 // ---------- Fachprüfung Chemie (21.12.2026) ----------
 
@@ -539,4 +550,60 @@ export function mitFachBefunden(e: ProbeErgebnis, fach: Map<number, string[]>): 
   for (const [nr, l] of fach) befunde.set(nr, [...(befunde.get(nr) ?? []), ...l])
   const zeilen = [...fach.entries()].map(([nr, l]) => `Rätsel ${nr}: ${l.join(' ')}`)
   return { ...e, befunde, ok: false, text: `${e.text} · ${zeilen.join(' · ')}` }
+}
+
+/*
+ * WORTLAUT-PRÜFUNG „WER SCHRIEB WAS?" (22.12.2026, abgestimmt): Eine zweite KI ordnet die Auszüge zu, ohne nachzudenken –
+ * nur nach auffälligen Einzelwörtern. Trifft sie so den richtigen Verfasser, verrät ein Wort die Zuordnung: Befund für die
+ * Nachbesserung (der Auszug wird neu angefordert). Gilt ab Stufe 3; auf Stufe 1–2 sind Schlüsselwörter angemessen.
+ */
+const WORTLAUT_SCHEMA = obj({
+  zuordnungen: arr(
+    obj({
+      nr: str('Nummer des Rätsels'),
+      auszug: str('Nummer des Auszugs'),
+      ziffer: str('Ziffer des Verfassers aus dem Kasten, oder leer, wenn kein einzelnes Wort ihn verrät'),
+      wort: str('das verräterische Wort, wörtlich')
+    })
+  )
+})
+export interface WortlautAntwort {
+  zuordnungen?: { nr?: string; auszug?: string; ziffer?: string; wort?: string }[]
+}
+
+/** Anfrage nur für Rätsel der Form „verfasser"; null, wenn es keins gibt */
+export function verfasserWortlautAnfrage(sicht: ProbeRaetsel[]): { system: string; user: string; schemaName: string; schema: typeof WORTLAUT_SCHEMA } | null {
+  const raetsel = sicht.filter((r) => r.form === 'verfasser')
+  if (!raetsel.length) return null
+  return {
+    system: [
+      'Du bist eine Schülerin, die NICHT nachdenkt und keine Quellenkritik betreibt. Du ordnest Quellenauszüge ihren Verfassern zu – AUSSCHLIESSLICH über ein einzelnes auffälliges Wort, das auf einen Verfasser im Kasten zeigt (Beruf, Ort, Gegenstand, Fachwort).',
+      'Gibt es in einem Auszug kein solches Wort, oder passt das Wort auf mehrere Verfasser im Kasten, lass ziffer leer. Rate nie über Haltung, Interessen oder Stil.',
+      'Liefere für JEDEN Auszug eine Zeile; wort = das Wort wörtlich aus dem Auszug.'
+    ].join(' '),
+    user: raetsel.map((r) => `=== RÄTSEL ${r.nr}: ${r.titel} ===\n${r.sicht}`).join('\n\n'),
+    schemaName: 'escape_wortlaut',
+    schema: WORTLAUT_SCHEMA
+  }
+}
+
+/** Befunde: Auszüge, die die Wortlaut-KI ohne Nachdenken richtig zuordnet (Code-Ziffer an derselben Stelle) */
+export function verfasserWortlautBefunde(d: WortlautAntwort | null, sicht: ProbeRaetsel[], stufe: EscapeStufe): Map<number, string[]> {
+  const aus = new Map<number, string[]>()
+  if (!d || stufe < 3) return aus
+  for (const r of sicht.filter((x) => x.form === 'verfasser')) {
+    for (const z of d.zuordnungen ?? []) {
+      if (zahl(z.nr) !== r.nr) continue
+      const i = zahl(z.auszug) - 1
+      const ziffer = s(z.ziffer).replace(/\D/g, '')
+      if (!ziffer || !Number.isInteger(i) || i < 0 || r.code[i] !== ziffer) continue
+      aus.set(r.nr, [
+        ...(aus.get(r.nr) ?? []),
+        `Ratbar über ein Wort: Auszug ${i + 1} lässt sich allein am Wort „${s(
+          z.wort
+        )}" zuordnen – Auszug umschreiben, sodass erst Haltung und Interessen entscheiden.`
+      ])
+    }
+  }
+  return aus
 }

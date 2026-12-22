@@ -46,6 +46,7 @@ import type { AblageZiel } from '@shared/types'
 import { anzeigeOrt } from '@shared/schulmaterial'
 import type { AudioBlock, Sheet, Worksheet } from '../model/types'
 import { useArbeitsblatt } from '../store'
+import { aufnahmeKennung } from '../aufnahmeName'
 import { akzentName, akzentVon, HERKUNFT, herkunftVon, sichtbareStimmen, stimmenName, vorhandeneAkzente, vorhandeneHerkunft } from '../../../shared/voiceFilter'
 import type { Herkunft } from '../../../shared/voiceFilter'
 import { settingsFuerNiveau } from '@shared/voiceSettings'
@@ -252,7 +253,7 @@ export function AudioPanel({
     if (!file) return
     setBusy(block.id)
     try {
-      const res = await importiereHoerdatei(block.id, file)
+      const res = await importiereHoerdatei(aufnahmeKennung(useArbeitsblatt.getState().docId, block.id), file)
       setBlock(block.id, (b) => {
         b.audio = { dataUrl: res.dataUrl, fileName: res.fileName, ...(res.seconds > 0 ? { sekunden: res.seconds } : {}) }
         b.origin = 'archiv'
@@ -340,7 +341,8 @@ export function AudioPanel({
     setBusy(block.id)
     try {
       const res = await window.api.audio.speak({
-        id: block.id,
+        // Eigene Datei je Material (22.12.2026): eine Kopie überschreibt nie die Aufnahme des Originals
+        id: aufnahmeKennung(useArbeitsblatt.getState().docId, block.id),
         languageCode: language,
         turns: turns.map((t) =>
           istGeraeuschName(t.name) ? { voiceId: 'geraeusch', text: t.text, geraeusch: true } : { voiceId: voiceFor(block, t.name), text: t.text }

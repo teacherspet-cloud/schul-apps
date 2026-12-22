@@ -1167,7 +1167,10 @@ function AusfuellenInnen({
   useEffect(() => {
     const stufe = d.escape?.stufe ?? 0
     if (gerollt.current || !gemessen || stufe < 2 || d.escape?.fertig) return
-    const ziel = document.querySelector<HTMLElement>(`[data-escape-nr="${stufe}"]`)
+    // Das Blatt steht im iframe (22.12.2026, Browsertest server-escape): dort suchen – im äußeren Dokument gab es das Ziel nie.
+    // scrollIntoView rollt auch die umgebende Seite (gleicher Ursprung), bei jedem Zoom.
+    const sel = `[data-escape-nr="${stufe}"]`
+    const ziel = iframe.current?.contentDocument?.querySelector<HTMLElement>(sel) ?? document.querySelector<HTMLElement>(sel)
     if (!ziel) return
     gerollt.current = true
     window.setTimeout(() => ziel.scrollIntoView({ behavior: 'smooth', block: 'start' }), 150)

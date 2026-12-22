@@ -158,7 +158,7 @@ for (const s of schreibSeiten) {
  */
 await page.evaluate(() => window.__selftest.wsGeteilteAufgabe(0))
 await page.waitForTimeout(2500)
-const hinweis = await page.evaluate(() => document.querySelector('.ws-page:not(.ws-measure *) .ws-task-continued')?.textContent?.trim() ?? '')
+const hinweis = await page.evaluate(() => document.querySelector('.ws-page:not(.ws-measure *) .ws-task-continued')?.textContent?.replace(/\u00ad/g, '').trim() ?? '')
 console.log(`Fortsetzungshinweis: „${hinweis}"`)
 if (hinweis !== 'Task 1 (continued)') problems.push(`Der Fortsetzungshinweis lautet „${hinweis}" statt „Task 1 (continued)"`)
 

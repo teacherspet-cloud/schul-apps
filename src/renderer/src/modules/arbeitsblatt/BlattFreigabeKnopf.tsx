@@ -291,7 +291,7 @@ export function BlattFreigabeDialog({
       let quelle = ws
       if (sheet.blocks.some((b) => b.type === 'diktat' && !tonAktuell(b))) {
         const stimme = useAppSettings.getState().settings.audio.voices.de ?? ''
-        const t = await diktateVertonen(ws, sheet.id, stimme)
+        const t = await diktateVertonen(ws, sheet.id, stimme, useArbeitsblatt.getState().docId)
         quelle = t.ws
         if (t.fehler) notifyInfo(`Das Diktat ist ohne Vorlesestimme freigegeben (${t.fehler}). Du kannst es selbst vorlesen.`)
         // Nur die Aufnahme übernehmen – sonst nichts am gespeicherten Blatt ändern

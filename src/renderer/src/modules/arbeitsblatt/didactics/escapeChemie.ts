@@ -51,7 +51,7 @@ export const CHEMIE_FORM_REGELN: Record<
   verteilt:
     'FORM verteilt: 3–4 Infokarten (infokarten): Jede Karte trägt eine andere Angabe – Messwert, Formel, Steckbrief eines Elements, Beobachtung –, und nur alle zusammen lösen die Frage (frage). rechnung = die Chemie-Rechnung, die das Ergebnis liefert (ganze Zahl 10–9999), z. B. „88 : M(CO2)" oder „Z(Na) + Z(Cl)". Jede Zahl der Rechnung und jeder Stoff bzw. jedes Element der Rechnung steht auf einer Karte (als Formel, Symbol oder Name); Atommassen stehen NICHT auf den Karten (das Periodensystem liegt bereit).',
   gleichung:
-    'FORM gleichung: 3–4 Reaktionen (gleichungen), die zum Thema passen und chemisch korrekt sind (gesichertes Schulbuchwissen, reale Reaktionen). Je Reaktion: reaktion = das Reaktionsschema OHNE Koeffizienten mit Summenformeln, Pfeil „->" und „ + " mit Leerzeichen (nur das FORMAT: „A + B2 -> AB" mit echten Formeln), keine Ladungen, keine Zustandsangaben; beschreibung = die Wortgleichung oder der Zusammenhang, ohne Punkt am Ende. Wähle Reaktionen, die GENAU zu diesem Thema und diesen Lernzielen gehören, und nicht die immer gleichen Standardbeispiele (Knallgas, Magnesiumoxid, Methan), wenn das Thema andere hergibt. Jede Reaktion muss sich eindeutig ausgleichen lassen (eine einzige Reaktion, keine zwei vermischt) und mindestens ein Koeffizient muss größer als 1 sein; kein Koeffizient über 9. Die App gleicht selbst aus, markiert den Stoff für den Code und setzt die Lücken.',
+    'FORM gleichung: 3–4 Reaktionen (gleichungen), die zum Thema passen und chemisch korrekt sind (gesichertes Schulbuchwissen, reale Reaktionen). Je Reaktion: reaktion = das Reaktionsschema OHNE Koeffizienten mit Summenformeln, Pfeil „->" und „ + " mit Leerzeichen (nur das FORMAT: „A + B2 -> AB" mit echten Formeln), keine Ladungen, keine Zustandsangaben; beschreibung = die Wortgleichung oder der Zusammenhang, ohne Punkt am Ende. Wähle Reaktionen, die GENAU zu diesem Thema und diesen Lernzielen gehören, und nicht die immer gleichen Standardbeispiele (Knallgas, Magnesiumoxid, Methan), wenn das Thema andere hergibt. Jede Reaktion muss sich eindeutig ausgleichen lassen (eine einzige Reaktion, keine zwei vermischt) und mindestens ein Koeffizient muss größer als 1 sein; kein Koeffizient über 9. Bis Klasse 10 Schwefel als S und Phosphor als P (nicht S8/P4), erst ab Klasse 11 S8/P4. Die App gleicht selbst aus, markiert den Stoff für den Code und setzt die Lücken.',
   element:
     'FORM element: 3–4 Element-Steckbriefe (elemente). Je Steckbrief: hinweis = 2–3 Merkmale, die GENAU EIN Element festlegen, in Schulsprache und mit Fachbegriffen der Klasse (z. B. „Ich stehe in der 3. Periode und in der VII. Hauptgruppe. Als Gas bin ich gelbgrün und giftig."), ohne Namen und ohne Symbol des Elements; symbol = das Elementsymbol der Lösung. Verwende für die Merkmale diese Schreibweisen, damit die App sie prüfen kann: „n. Periode", „n. Hauptgruppe" (I–VIII oder 1–8) bzw. „Gruppe n", „Ordnungszahl n", „n Protonen", „n Elektronen", „n Außenelektronen", „n Elektronenschalen", „Edelgas", „Alkalimetall", „Erdalkalimetall", „Halogen". Verschiedene Elemente; nur Elemente, die die Klasse kennt (meist Hauptgruppen, Ordnungszahl bis 56). Die Ordnungszahlen bilden den Code – die App setzt ihn zusammen.',
   molmasse:
@@ -101,10 +101,20 @@ export interface ChemieRaetselAntwort {
 
 // ---------- Gleichungen ausgleichen ----------
 
+/**
+ * Schreibweise der Sekundarstufe I (22.12.2026, Wunsch der Lehrkraft): Bis Klasse 10 stehen Schwefel und Phosphor wie im
+ * Schulbuch einatomig (S, P) – mit S8 bekam eine Jg.-9-Gleichung den ungewohnten Koeffizienten 8. Ab Klasse 11 bleibt
+ * S8/P4, wie die KI es liefert. Nur ganze Stoffe werden ersetzt (nicht „SO2“, „P4O10“).
+ */
+export function schulSchreibweise(reaktion: string, klasse: number): string {
+  if (klasse > 10) return reaktion
+  return reaktion.replace(/(^|[\s+>])(\d*)(S8|P4)(?=\s|$)/g, (_, vor: string, k: string, stoff: string) => `${vor}${k}${stoff[0]}`)
+}
+
 /** Reaktionsgleichungen: die App gleicht aus; der Koeffizient vor dem markierten Stoff ist je Gleichung eine Ziffer */
-export function baueGleichung(r: ChemieRaetselAntwort, nr: number, rng: Rng): Gebaut {
+export function baueGleichung(r: ChemieRaetselAntwort, nr: number, rng: Rng, klasse = 9): Gebaut {
   const marke = `Rätsel ${nr} (Gleichungen ausgleichen)`
-  const roh = (r.gleichungen ?? []).filter((g) => s(g.reaktion))
+  const roh = (r.gleichungen ?? []).filter((g) => s(g.reaktion)).map((g) => ({ ...g, reaktion: schulSchreibweise(s(g.reaktion), klasse) }))
   const probleme: string[] = []
   if (roh.length < 3 || roh.length > 4) probleme.push(`${marke}: 3–4 Reaktionen nötig (geliefert: ${roh.length}).`)
   const fertig: { stoffe: string[]; links: number; k: number[]; markiert: number; beschreibung: string }[] = []
