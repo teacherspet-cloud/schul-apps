@@ -426,7 +426,7 @@ export function EscapeLegeflaeche(p: { id: string; nr: number; legen: EscapeLege
           {p.legen.art === 'domino' && 'kette' in lage && <Domino legen={p.legen} lage={lage.kette} setLage={(kette) => setLage({ kette })} />}
           {p.legen.art === 'trio' && 'zu' in lage && <Trio legen={p.legen} zu={lage.zu} setZu={(zu) => setLage({ zu })} />}
           <Group gap="xs">
-            <Text size="sm">{p.legen.art === 'domino' ? 'Buchstaben in eurer Reihenfolge:' : 'Ziffern der Graphen in der Reihenfolge der Terme:'}</Text>
+            <Text size="sm">{p.legen.art === 'domino' ? 'Zeichen in eurer Reihenfolge:' : 'Ziffern der Graphen in der Reihenfolge der Terme:'}</Text>
             <Badge size="lg" variant="light" style={{ letterSpacing: 3 }} data-escape-abgelesen>
               {abgelesen || '–'}
             </Badge>

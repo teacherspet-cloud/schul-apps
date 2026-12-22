@@ -194,12 +194,15 @@ describe('Escape Room Englisch: ganzer Raum', () => {
     const mat = g.bloecke.find((b) => b.type === 'escape' && b.rolle === 'material' && b.material?.art === 'labyrinth') as EscapeBlock
     expect(mat.material?.art === 'labyrinth' && mat.material.tueren).toEqual({ wahr: 'true', falsch: 'false' })
     expect(g.bloecke.some((b) => b.type === 'text' && b.body === LESETEXT)).toBe(true)
+    // 22.12.2026: der Lesetext steht VOR den Feldern, nicht erst danach (sonst Blättern zwischen Text und Karten)
+    const iText = g.bloecke.findIndex((b) => b.type === 'text' && b.body === LESETEXT)
+    expect(iText).toBeLessThan(g.bloecke.indexOf(mat))
   })
   it('Prüfbericht ohne Rechenregeln, mit Stufe des Fachs', () => {
     const ein = g.bloecke[0] as EscapeBlock
     const namen = ein.bericht!.pruefungen.map((p) => p.name)
     expect(namen.join(' ')).not.toMatch(/Anteil|Umkehr|Kompetenz/)
-    expect(namen.some((n) => /Stufe 3 \(Leseverstehen\)/.test(n))).toBe(true)
+    expect(namen.some((n) => /Schwierigkeit 3 von 5: mittel \(Schwerpunkt Leseverstehen\)/.test(n))).toBe(true)
     expect(ein.steckbrief?.ziel).toMatch(/Leseverstehen/)
   })
   it('Jg. 6: Schritte Deutsch, Labyrinth-Türen true/false', () => {

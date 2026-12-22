@@ -39,6 +39,7 @@ import {
   istExpThema,
   istFunktionsThema,
   KOMPETENZEN,
+  schwierigkeitMitSchwerpunkt,
   stufenName,
   stufenPruefung,
   stufeVon,
@@ -795,7 +796,7 @@ export function escapeBloecke(
       vorkenntnisse: s(d.vorkenntnisse),
       ziel: `${
         meta.sheetType === 'wiederholung' ? 'Wiederholung' : meta.sheetType === 'erarbeitung' ? 'Erarbeitung (neues Thema)' : 'Festigung'
-      } · Stufe ${stufe} (${fach ? fachStufenName(fach, stufe) : stufenName(stufe)})`
+      } · Schwierigkeit ${stufe} von 5: ${schwierigkeitMitSchwerpunkt(stufe, fach ? fachStufenName(fach, stufe) : stufenName(stufe))}`
     }
   }
   if (!einstieg.text) probleme.push('Die Einstiegsgeschichte fehlt.')
@@ -1053,7 +1054,12 @@ export function escapeBloecke(
     }
     const schloss: EscapeBlock = { id: newId(), type: 'escape', rolle: 'schloss', title: '', text: '' }
     const material: EscapeBlock[] = g.material ? [{ id: newId(), type: 'escape', rolle: 'material', title: titel, text: '', form, material: g.material }] : []
-    gruppen.push([kopf, ...material, ...g.bloecke, ...(hilfen.items.length ? [hilfen] : []), schloss])
+    // Labyrinth am Text (22.12.2026, Befund der Lehrkraft „man muss immer auf eine andere Karte springen"): der Lesetext
+    // steht VOR den Feldern – sonst kam er erst nach allen Karten (meist auf der Folgeseite) und man blätterte für jede
+    // Aussage zwischen Text und Feldern hin und her
+    const vorn: WsBlock[] = form === 'textlabyrinth' ? g.bloecke.filter((x) => x.type === 'text') : []
+    const danach = g.bloecke.filter((x) => !vorn.includes(x))
+    gruppen.push([kopf, ...vorn, ...material, ...danach, ...(hilfen.items.length ? [hilfen] : []), schloss])
   }
   // Suchmodus: Ablenkerseiten mit typischen Fehlcodes, gemischt zwischen die Rätsel (nicht vor das Starträtsel)
   if (suche && setup.ablenker !== false) {

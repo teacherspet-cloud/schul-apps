@@ -14,9 +14,9 @@ import {
   baueKreuzzahl,
   baueLabyrinth,
   baueLochschablone,
+  kreuzAnordnung,
   kreuzGitter,
-  kreuzKette,
-  kreuzLage,
+  zahlenMuster,
   labyrinthAlleWege
 } from '../src/renderer/src/modules/arbeitsblatt/didactics/escapeNeu'
 import {
@@ -276,12 +276,24 @@ describe('Neue Formen', () => {
     const falsch = baueLabyrinth({ ...labyrinth, aussagen: labyrinth.aussagen!.map((a, i) => (i === 2 ? { ...a, wahr: 'falsch' } : a)) }, 4, createRng(5))
     expect(falsch.probleme.join()).toMatch(/nachgerechnet aber wahr/)
   })
-  it('Kreuzzahl: Kette verkettet Ende und Anfang, Gitter widerspruchsfrei, Code aus markierten Feldern', () => {
+  it('Kreuzzahl: echtes Kreuzgitter (Kreuzung an jeder gleichen Ziffer), widerspruchsfrei, Code aus markierten Feldern', () => {
     const zahlen = ['1250', '0640', '6561', '1024', '4096', '6250', '5120', '2048', '8192', '2187', '7290', '3125']
-    const kette = kreuzKette(zahlen)
-    expect(kette.length).toBeGreaterThanOrEqual(4)
-    for (let i = 1; i < kette.length; i++) expect(zahlen[kette[i]][0]).toBe(zahlen[kette[i - 1]].slice(-1))
-    expect(kreuzGitter(kreuzLage(kette.map((i) => zahlen[i])))).not.toBeNull()
+    const lage = kreuzAnordnung(zahlen, createRng(3))
+    expect(lage.length).toBeGreaterThanOrEqual(5)
+    const gitter = kreuzGitter(lage)
+    expect(gitter).not.toBeNull()
+    // Waagerecht und senkrecht wechseln sich ab, jede Zahl höchstens einmal
+    expect(new Set(lage.map((e) => e.zahl)).size).toBe(lage.length)
+    expect(lage.some((e) => e.richtung === 'senkrecht')).toBe(true)
+    // Kein Eintrag berührt einen parallelen seitlich: jedes Kästchen gehört höchstens einem waagerechten und einem senkrechten
+    const zelle = (e: (typeof lage)[0], k: number): string => (e.richtung === 'waagerecht' ? `${e.r},${e.c + k}` : `${e.r + k},${e.c}`)
+    const belegt = new Map<string, number>()
+    for (const e of lage) for (let k = 0; k < e.zahl.length; k++) belegt.set(zelle(e, k), (belegt.get(zelle(e, k)) ?? 0) + 1)
+    expect([...belegt.values()].every((n) => n <= 2)).toBe(true)
+    // Mindestens eine Kreuzung mitten in einem Eintrag (keine Treppe mehr)
+    expect(lage.some((e) => [...Array(e.zahl.length).keys()].slice(1, -1).some((k) => belegt.get(zelle(e, k)) === 2))).toBe(true)
+    // Nummern wie im Kreuzworträtsel (Startkästchen in Lesereihenfolge)
+    expect(lage.map((e) => e.nr)).toEqual([...lage.map((e) => e.nr!)].sort((a, b) => a - b))
     const r: EscapeRaetselAntwort = {
       ...leer,
       form: 'kreuzzahl',
@@ -306,6 +318,25 @@ describe('Neue Formen', () => {
     const markiert = m.zellen.filter((z) => z.markiert).sort((a, b) => a.r - b.r || a.c - b.c)
     expect(markiert.map((z) => z.ziffer).join('')).toBe(g.code)
     expect(g.code).toMatch(/^[1-9]\d\d$/)
+  })
+  it('Kreuzzahl: Zahlenmuster werden erkannt und aussortiert (Befund Reaktionskinetik 22.12.2026: 123 → 345 → 567 …)', () => {
+    for (const z of ['123', '345', '4321', '2468', '1111', '9753']) expect(zahlenMuster(z)).toBe(true)
+    for (const z of ['128', '846', '1024', '6561', '463', '2187']) expect(zahlenMuster(z)).toBe(false)
+    // Aufgaben wie im Raum der Lehrkraft (Ergebnisse 123, 345, 567, 789, 912, 234) plus sechs unauffällige
+    const werte = ['211 - 88', '528 - 183', '842 - 275', '1127 - 338', '1583 - 671', '391 - 157', '3^8', '2^10', '4^6', '2^11', '3^7', '5^5']
+    const r: EscapeRaetselAntwort = {
+      ...leer,
+      form: 'kreuzzahl',
+      kreuzaufgaben: werte.map((rechnung) => ({ text: `Berechnet ${rechnung}.`, rechnung, art: 'wert', bezug: '' }))
+    }
+    const g = baueKreuzzahl(r, 2, createRng(4))
+    expect(g.probleme).toEqual([])
+    const m = g.material as Extract<NonNullable<typeof g.material>, { art: 'kreuzzahl' }>
+    const eingetragen = new Set(g.genutzt.map((i) => i))
+    // Keine der Musterzahlen 123, 345, 567, 789, 234 im Gitter (genug andere da) – 912 ist kein Muster
+    expect([0, 1, 2, 3, 5].some((i) => eingetragen.has(i))).toBe(false)
+    expect(m.eintraege.length).toBeGreaterThanOrEqual(4)
+    expect(zahlenMuster(g.code)).toBe(false)
   })
   it('Lochschablone: Löcher zeilenweise = Lösungswort, Zahlen in den Löchern = richtige Ergebnisse', () => {
     const r: EscapeRaetselAntwort = {
@@ -578,7 +609,7 @@ describe('Ablenkerseiten im Suchmodus (18.12.2026)', () => {
     const blatt = buildWorksheetHtml(ws, new Map(), { sheetIds: [ws.sheets[0].id], includeKey: false }, null, '')
     const loesung = buildWorksheetHtml(ws, new Map(), { sheetIds: [ws.sheets[0].id], includeKey: false, keyOnly: true }, null, '')
     expect(blatt).toContain(`data-escape-ablenker="${ablenker[0].code}"`)
-    expect(blatt).toContain('ws-escape-sackgasse')
+    expect(blatt).toContain('ws-escape-notizbox')
     // Schülerblatt verrät nicht, welche Seite ein Ablenker ist (kein Wort „Ablenker" im Kopf)
     expect(blatt).not.toContain('Ablenkerseite')
     expect(loesung).toContain('data-escape-ablenker-zeile')

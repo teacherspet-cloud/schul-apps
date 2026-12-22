@@ -4740,8 +4740,9 @@ html[data-griff-zug] * {
   font-weight: 700;
 }
 
-/* Escape Room: Ablenkerseite im Suchmodus (18.12.2026) */
-.ws-escape-sackgasse {
+/* Escape Room: Ablenkerseite im Suchmodus (18.12.2026) – eigene Klasse seit 22.12.2026: vorher hieß sie wie die Sackgasse
+   im Labyrinth, deren Karten dadurch Rand und Abstand der großen Box bekamen und über die Nachbarfelder ragten */
+.ws-escape-notizbox {
   margin-top: 6mm;
   padding: 6mm 7mm;
   border: 1.2mm solid #c0392b;
@@ -4749,8 +4750,8 @@ html[data-griff-zug] * {
   background: #fdf1ef;
   font-size: 1.1em;
 }
-.ws-escape-sackgasse,
-.ws-escape-sackgasse * {
+.ws-escape-notizbox,
+.ws-escape-notizbox * {
   font-style: normal;
 }
 .ws-escape-ablenker-zeile td {

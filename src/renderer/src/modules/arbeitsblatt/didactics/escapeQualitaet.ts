@@ -75,6 +75,15 @@ const REGELN: Record<EscapeStufe, { maxWert: number; minUmkehr: number; minBezug
 }
 export const stufeVon = (x: unknown): EscapeStufe => ([1, 2, 3, 4, 5].includes(Number(x)) ? (Number(x) as EscapeStufe) : 3)
 export const stufenName = (x: unknown): string => ESCAPE_STUFEN.find((s) => s.wert === stufeVon(x))!.name
+/**
+ * Schwierigkeit in Alltagssprache (22.12.2026, Befund der Lehrkraft: die Stufennamen „Anwendung", „Formelsprache" …
+ * klangen nicht nach leicht oder schwer und waren je Fach verschieden). Der Fachname bleibt als Schwerpunkt dahinter.
+ */
+export const SCHWIERIGKEIT: Record<EscapeStufe, string> = { 1: 'sehr leicht', 2: 'leicht', 3: 'mittel', 4: 'schwer', 5: 'sehr schwer' }
+export const schwierigkeitName = (x: unknown): string => SCHWIERIGKEIT[stufeVon(x)]
+/** „mittel (Schwerpunkt Formelsprache)" */
+export const schwierigkeitMitSchwerpunkt = (x: unknown, schwerpunkt: string): string =>
+  `${schwierigkeitName(x)}${schwerpunkt ? ` (Schwerpunkt ${schwerpunkt})` : ''}`
 
 /** Kompetenzmodell (Referenzthema exponentielles Wachstum; für andere Themen nur grob genutzt) */
 export const KOMPETENZEN: Record<string, string> = {

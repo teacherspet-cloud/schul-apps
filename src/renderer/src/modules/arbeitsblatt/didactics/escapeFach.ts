@@ -24,6 +24,7 @@ import { formStufenRegeln } from './escapeStufenFormen'
 import { aufgabe, formelKlartext, ohneZeilenNummer, s, zifferncode, type Gebaut } from './escapeBasis'
 import { ausgangRegel, labyrinthVerdrahten } from './escapeNeu'
 import { rechne } from './escapeRechnen'
+import { schwierigkeitMitSchwerpunkt } from './escapeQualitaet'
 import { CHEMIE_FORM_REGELN, CHEMIE_RECHNER, CHEMIE_REGEL, CHEMIE_SCHEMA_FELDER, type ChemieRaetselAntwort } from './escapeChemie'
 import { newId } from '../../vokabeltest/model/random'
 
@@ -84,7 +85,7 @@ export const FACH_FORM_INFO: Record<EscapeFach, Partial<Record<EscapeForm, { lab
     element: { label: 'Element-Steckbriefe', beschreibung: '„Wer bin ich?" – Elemente im Periodensystem finden; die Ordnungszahlen ergeben den Code.' },
     gleichung: {
       label: 'Gleichungen ausgleichen',
-      beschreibung: 'Reaktionsgleichungen ausgleichen; die Zahlen vor den fett gedruckten Stoffen ergeben den Code.'
+      beschreibung: 'Reaktionsgleichungen ausgleichen; die Zahlen vor den eingerahmten Stoffen ergeben den Code.'
     },
     molmasse: { label: 'Molare Masse', beschreibung: 'Molare Masse, Stoffmenge oder Masse berechnen (ab Stöchiometrie); die Ergebnisse ergeben den Code.' },
     ghs: { label: 'Gefahrenpiktogramme', beschreibung: 'Gefahren den neun GHS-Piktogrammen zuordnen; die Nummern der Piktogramme ergeben den Code.' },
@@ -843,7 +844,7 @@ export function fachBericht(
       ...zusatz,
       ...(fach === 'geschichte' ? [{ name: 'Quellen gekennzeichnet', ok: quellen.kennzeichnung, art: 'hart' as const, text: quellen.text }] : []),
       {
-        name: `Stufe ${stufe} (${fachStufenName(fach, stufe)})`,
+        name: `Schwierigkeit ${stufe} von 5: ${schwierigkeitMitSchwerpunkt(stufe, fachStufenName(fach, stufe))}`,
         ok: true,
         art: 'heuristisch' as const,
         text: `${FACH_STUFEN[fach].find((x) => x.wert === stufe)?.prompt ?? ''} Ob die Rätsel diese Denkleistung verlangen, bitte beim Durchsehen prüfen.`

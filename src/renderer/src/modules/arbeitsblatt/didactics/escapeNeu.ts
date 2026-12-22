@@ -25,7 +25,7 @@ const REGELN_EXP = {
   labyrinth:
     'FORM labyrinth (Labyrinth): GENAU 5 Aussagen (aussagen) zum Thema, jede eine Station auf dem Weg. Jede Aussage: text (kurz, eine mathematische Behauptung, die man prüfen muss – z. B. „Bei einer Abnahme um 20 % je Jahr ist der Faktor 0,8." oder „500 · 1,1² = 600"), wahr ("wahr" oder "falsch"), dazu – wenn die Aussage etwas ausrechnet – rechnung (der Ausdruck, z. B. „500 · 1,1^2") und behauptet (der in der Aussage behauptete Wert, z. B. „600"), sonst beide leer. Die rechnung berechnet GENAU die Größe, über die die Aussage etwas behauptet. Mindestens DREI Aussagen haben eine Rechnung. Mindestens zwei Aussagen sind wahr und mindestens zwei falsch; falsche Aussagen enthalten einen TYPISCHEN Fehler (falscher Faktor, linear statt exponentiell, falscher Exponent) und sind nicht offensichtlich. Dazu GENAU 4 weitere Aussagen (taeuschAussagen: text, wahr) zum selben Thema für die Täuschfelder – genauso plausibel und prüfbar, mit typischen Fehlern. Die App baut den Weg, die Täuschfelder und die Türen.',
   kreuzzahl:
-    'FORM kreuzzahl (Kreuzzahlrätsel): GENAU 12 kurze Rechenaufgaben (kreuzaufgaben), jede mit text (mit allen nötigen Zahlen), rechnung (ein Ausdruck) und art. Alle Ergebnisse sind GANZE Zahlen mit 3 oder 4 Ziffern, alle verschieden, und ihre Endziffern sind möglichst bunt gemischt (nicht alle auf 0). Die App wählt daraus die Aufgaben, deren Ergebnisse sich zu einem Kreuzzahlgitter verketten lassen.',
+    'FORM kreuzzahl (Kreuzzahlrätsel): GENAU 12 kurze Rechenaufgaben (kreuzaufgaben), jede mit text (mit allen nötigen Zahlen), rechnung (ein Ausdruck) und art. Alle Ergebnisse sind GANZE Zahlen mit 3 oder 4 Ziffern (gern überwiegend 4), alle verschieden, mit bunt gemischten Ziffern – keine Zahlenmuster wie 123, 345, 1111 oder 2468 und keine Folge, aus der man die nächste Zahl erraten kann. Die Aufgaben sind verschieden gebaut (nicht zwölfmal dieselbe Formel mit anderen Zahlen). Die App ordnet die Ergebnisse zu einem Kreuzzahlgitter, in dem sie sich an gleichen Ziffern kreuzen.',
   lochschablone:
     'FORM lochschablone (Lochschablone): 6–8 kurze Rechenaufgaben (kurzaufgaben); loesungswort bleibt leer – die App legt die Ziffern des Codes unter die Löcher. Jede Aufgabe jede mit text (mit allen nötigen Zahlen), rechnung, art und einer TYPISCHEN fehlrechnung. Alle richtigen Ergebnisse sind GANZE Zahlen, verschieden, höchstens fünfstellig; Fehlergebnisse unterscheiden sich von allen richtigen. Die App baut Zahlenfeld, Schablone und Codefeld.'
 } as const
@@ -35,7 +35,7 @@ const REGELN_ALLG = {
   labyrinth:
     'FORM labyrinth (Labyrinth): GENAU 5 Aussagen (aussagen) zum THEMA, jede eine Station auf dem Weg. Jede Aussage: text (kurz, eine mathematische Behauptung, die man prüfen muss), wahr ("wahr" oder "falsch"), dazu – wenn die Aussage etwas ausrechnet – rechnung (der Ausdruck für GENAU die Größe, über die die Aussage etwas behauptet – z. B. bei „Die Hypotenuse ist 13 cm lang" die Rechnung „√(5^2 + 12^2)", nicht „5^2 + 12^2") und behauptet (der in der Aussage behauptete Wert, z. B. „13"), sonst beide leer. Mindestens DREI Aussagen haben eine Rechnung. Mindestens zwei Aussagen sind wahr und mindestens zwei falsch; falsche Aussagen enthalten einen TYPISCHEN Fehler des Themas und sind nicht offensichtlich. Dazu GENAU 4 weitere Aussagen (taeuschAussagen: text, wahr) zum selben Thema für die Täuschfelder – genauso plausibel und prüfbar, mit typischen Fehlern. Die App baut den Weg, die Täuschfelder und die Türen.',
   kreuzzahl:
-    'FORM kreuzzahl (Kreuzzahlrätsel): GENAU 12 kurze Aufgaben zum THEMA (kreuzaufgaben – nicht bloß Grundrechenarten, wenn das Thema etwas anderes ist), jede mit text (mit allen nötigen Zahlen, ohne die Rechnung selbst), rechnung (ein Ausdruck) und art. Alle Ergebnisse sind GANZE Zahlen mit 3 oder 4 Ziffern, alle verschieden, und ihre Endziffern sind möglichst bunt gemischt (nicht alle auf 0). Die App wählt daraus die Aufgaben, deren Ergebnisse sich zu einem Kreuzzahlgitter verketten lassen.',
+    'FORM kreuzzahl (Kreuzzahlrätsel): GENAU 12 kurze Aufgaben zum THEMA (kreuzaufgaben – nicht bloß Grundrechenarten, wenn das Thema etwas anderes ist), jede mit text (mit allen nötigen Zahlen, ohne die Rechnung selbst), rechnung (ein Ausdruck) und art. Alle Ergebnisse sind GANZE Zahlen mit 3 oder 4 Ziffern (gern überwiegend 4), alle verschieden, mit bunt gemischten Ziffern – keine Zahlenmuster wie 123, 345, 1111 oder 2468 und keine Folge, aus der man die nächste Zahl erraten kann. Die Aufgaben sind verschieden gebaut (nicht zwölfmal dieselbe Formel mit anderen Zahlen). Die App ordnet die Ergebnisse zu einem Kreuzzahlgitter, in dem sie sich an gleichen Ziffern kreuzen.',
   lochschablone:
     'FORM lochschablone (Lochschablone): 6–8 kurze Aufgaben zum THEMA (kurzaufgaben); loesungswort bleibt leer – die App legt die Ziffern des Codes unter die Löcher. Jede Aufgabe jede mit text (mit allen nötigen Zahlen, ohne die Rechnung selbst), rechnung, art und einer TYPISCHEN fehlrechnung. Alle richtigen Ergebnisse sind GANZE Zahlen, verschieden, höchstens fünfstellig; Fehlergebnisse unterscheiden sich von allen richtigen. Die App baut Zahlenfeld, Schablone und Codefeld.'
 } as const
@@ -300,36 +300,21 @@ export interface KreuzEintrag {
   richtung: 'waagerecht' | 'senkrecht'
   r: number
   c: number
+  /** Nummer im Gitter (wie im Kreuzworträtsel: Startkästchen in Lesereihenfolge; waagerecht und senkrecht können sie teilen) */
+  nr?: number
 }
+
+const zelleVon = (e: KreuzEintrag, k: number): string => (e.richtung === 'waagerecht' ? `${e.r},${e.c + k}` : `${e.r + k},${e.c}`)
 
 /**
- * Treppenkette: Eintrag i+1 beginnt an der letzten Ziffer von Eintrag i, abwechselnd waagerecht (nach rechts) und senkrecht
- * (nach unten). Gesucht wird die längste Kette (höchstens 6) aus den Ergebnissen; jede Zahl nur einmal.
+ * Zahlenmuster, die man ohne Rechnen errät (22.12.2026, Befund der Lehrkraft: Kette 123 → 345 → 567 → 789 → 912 → 234):
+ * gleiche Ziffern (1111), Ziffernfolgen im Abstand 1 oder 2 (123, 4321, 2468)
  */
-export function kreuzKette(zahlen: string[], hoechstens = 6): number[] {
-  let beste: number[] = []
-  const gehe = (kette: number[]): void => {
-    if (kette.length > beste.length) beste = [...kette]
-    if (kette.length >= hoechstens) return
-    const letzte = zahlen[kette[kette.length - 1]]
-    for (let i = 0; i < zahlen.length; i++) if (!kette.includes(i) && zahlen[i][0] === letzte[letzte.length - 1]) gehe([...kette, i])
-  }
-  for (let i = 0; i < zahlen.length; i++) gehe([i])
-  return beste
-}
-
-/** Lage der Einträge im Gitter (Treppe von links oben nach rechts unten) */
-export function kreuzLage(kette: string[]): KreuzEintrag[] {
-  const aus: KreuzEintrag[] = []
-  let r = 0
-  let c = 0
-  kette.forEach((zahl, i) => {
-    const richtung = i % 2 === 0 ? 'waagerecht' : 'senkrecht'
-    aus.push({ zahl, richtung, r, c })
-    if (richtung === 'waagerecht') c += zahl.length - 1
-    else r += zahl.length - 1
-  })
-  return aus
+export function zahlenMuster(z: string): boolean {
+  if (z.length < 3) return false
+  const d = [...z].map(Number)
+  const schritte = d.slice(1).map((x, i) => x - d[i])
+  return schritte.every((x) => x === schritte[0]) && Math.abs(schritte[0]) <= 2
 }
 
 /** Gitter aus den Einträgen; null, wenn sich zwei Einträge in einer Zelle widersprechen */
@@ -337,12 +322,104 @@ export function kreuzGitter(lage: KreuzEintrag[]): Map<string, string> | null {
   const zellen = new Map<string, string>()
   for (const e of lage)
     for (let k = 0; k < e.zahl.length; k++) {
-      const key = e.richtung === 'waagerecht' ? `${e.r},${e.c + k}` : `${e.r + k},${e.c}`
+      const key = zelleVon(e, k)
       const alt = zellen.get(key)
       if (alt !== undefined && alt !== e.zahl[k]) return null
       zellen.set(key, e.zahl[k])
     }
   return zellen
+}
+
+/**
+ * Echtes Kreuzzahlgitter (22.12.2026, ersetzt die Treppe „Ende = Anfang"): Einträge kreuzen sich an JEDER gleichen Ziffer,
+ * abwechselnd waagerecht und senkrecht, ohne dass sich Einträge seitlich berühren oder verlängern (wie im
+ * Kreuzworträtsel). Viele Zufallsversuche, gewertet nach Zahl der Einträge, Kreuzungen und kompakter Fläche.
+ */
+export function kreuzAnordnung(zahlen: string[], rng: Rng, ziel = 6, versuche = 400): KreuzEintrag[] {
+  const passt = (lage: KreuzEintrag[], zellen: Map<string, { ziffer: string; w: boolean; s: boolean }>, e: KreuzEintrag): number => {
+    const w = e.richtung === 'waagerecht'
+    const vor = w ? `${e.r},${e.c - 1}` : `${e.r - 1},${e.c}`
+    const nach = w ? `${e.r},${e.c + e.zahl.length}` : `${e.r + e.zahl.length},${e.c}`
+    if (zellen.has(vor) || zellen.has(nach)) return -1
+    let kreuz = 0
+    for (let k = 0; k < e.zahl.length; k++) {
+      const key = zelleVon(e, k)
+      const z = zellen.get(key)
+      const [r, c] = key.split(',').map(Number)
+      if (z) {
+        if (z.ziffer !== e.zahl[k] || (w ? z.w : z.s)) return -1
+        kreuz++
+      } else {
+        const seiten = w ? [`${r - 1},${c}`, `${r + 1},${c}`] : [`${r},${c - 1}`, `${r},${c + 1}`]
+        if (seiten.some((x) => zellen.has(x))) return -1
+      }
+    }
+    void lage
+    return kreuz
+  }
+  const setze = (zellen: Map<string, { ziffer: string; w: boolean; s: boolean }>, e: KreuzEintrag): void => {
+    for (let k = 0; k < e.zahl.length; k++) {
+      const key = zelleVon(e, k)
+      const z = zellen.get(key) ?? { ziffer: e.zahl[k], w: false, s: false }
+      if (e.richtung === 'waagerecht') z.w = true
+      else z.s = true
+      zellen.set(key, z)
+    }
+  }
+  let beste: { lage: KreuzEintrag[]; wert: number } = { lage: [], wert: -Infinity }
+  for (let v = 0; v < versuche; v++) {
+    const reihe = shuffle(
+      zahlen.map((_, i) => i),
+      rng
+    )
+    const lage: KreuzEintrag[] = [{ zahl: zahlen[reihe[0]], richtung: 'waagerecht', r: 0, c: 0 }]
+    const zellen = new Map<string, { ziffer: string; w: boolean; s: boolean }>()
+    setze(zellen, lage[0])
+    let kreuzungen = 0
+    for (const i of reihe.slice(1)) {
+      if (lage.length >= ziel) break
+      const zahl = zahlen[i]
+      const moeglich: { e: KreuzEintrag; k: number }[] = []
+      for (const [key, z] of zellen) {
+        if (z.w && z.s) continue
+        const [r, c] = key.split(',').map(Number)
+        const richtung = z.w ? 'senkrecht' : 'waagerecht'
+        for (let k = 0; k < zahl.length; k++) {
+          if (zahl[k] !== z.ziffer) continue
+          const e: KreuzEintrag = richtung === 'waagerecht' ? { zahl, richtung, r, c: c - k } : { zahl, richtung, r: r - k, c }
+          const n = passt(lage, zellen, e)
+          if (n > 0) moeglich.push({ e, k: n })
+        }
+      }
+      if (!moeglich.length) continue
+      const wahl = moeglich[Math.floor(rng() * moeglich.length)]
+      lage.push(wahl.e)
+      setze(zellen, wahl.e)
+      kreuzungen += wahl.k
+    }
+    const rs = [...zellen.keys()].map((k) => Number(k.split(',')[0]))
+    const cs = [...zellen.keys()].map((k) => Number(k.split(',')[1]))
+    const flaeche = (Math.max(...rs) - Math.min(...rs) + 1) * (Math.max(...cs) - Math.min(...cs) + 1)
+    // Mindestens eine Kreuzung mitten in einem Eintrag – sonst sähe es wieder wie eine Treppe aus
+    const mitte = lage.some((e) =>
+      [...Array(e.zahl.length).keys()].slice(1, -1).some((k) => {
+        const z = zellen.get(zelleVon(e, k))
+        return z?.w && z?.s
+      })
+    )
+    const wert = lage.length * 100 + kreuzungen * 12 + (mitte ? 40 : 0) - flaeche * 0.8
+    if (wert > beste.wert) beste = { lage, wert }
+  }
+  // Auf 0,0 schieben und nummerieren (Startkästchen in Lesereihenfolge)
+  const r0 = Math.min(...beste.lage.flatMap((e) => [...Array(e.zahl.length).keys()].map((k) => Number(zelleVon(e, k).split(',')[0]))))
+  const c0 = Math.min(...beste.lage.flatMap((e) => [...Array(e.zahl.length).keys()].map((k) => Number(zelleVon(e, k).split(',')[1]))))
+  const lage = beste.lage.map((e) => ({ ...e, r: e.r - r0, c: e.c - c0 }))
+  const starts = [...new Set(lage.map((e) => `${e.r},${e.c}`))].sort((a, b) => {
+    const [ar, ac] = a.split(',').map(Number)
+    const [br, bc] = b.split(',').map(Number)
+    return ar - br || ac - bc
+  })
+  return lage.map((e) => ({ ...e, nr: starts.indexOf(`${e.r},${e.c}`) + 1 })).sort((a, b) => a.nr - b.nr || (a.richtung === 'waagerecht' ? -1 : 1))
 }
 
 export function baueKreuzzahl(r: EscapeRaetselAntwort & NeuAntwort, nr: number, rng: Rng): Gebaut & { genutzt: number[] } {
@@ -351,54 +428,72 @@ export function baueKreuzzahl(r: EscapeRaetselAntwort & NeuAntwort, nr: number, 
   const pool = (r.kreuzaufgaben ?? []).map((k, i) => ({ i, text: s(k.text), rechnung: s(k.rechnung), wert: glatt(rechne(s(k.rechnung))) }))
   const brauchbar = pool.filter((k) => k.text && k.wert !== null && ganz(k.wert) && k.wert >= 100 && k.wert <= 9999)
   const eindeutig = brauchbar.filter((k, i) => brauchbar.findIndex((x) => x.wert === k.wert) === i)
-  if (eindeutig.length < 6)
-    return { ...leer([`${marke}: Zu wenige brauchbare Aufgaben mit drei- oder vierstelligem, ganzem Ergebnis (${eindeutig.length}, nötig 12).`]), genutzt: [] }
-  const zahlen = eindeutig.map((k) => String(k.wert))
-  const kette = kreuzKette(zahlen)
-  if (kette.length < 3)
+  // Zahlenmuster (123, 1111, 2468) kommen nicht ins Gitter; sind es so viele, dass keine sechs übrig bleiben, wird das
+  // Rätsel nachgebessert (Befund 22.12.2026: alle zwölf Ergebnisse waren Zählfolgen 123, 234, 345 … – erratbar)
+  const ohneMuster = eindeutig.filter((k) => !zahlenMuster(String(k.wert)))
+  if (eindeutig.length >= 6 && ohneMuster.length < 6)
     return {
       ...leer([
-        `${marke}: Die Ergebnisse lassen sich nicht zu einem Gitter verketten (Endziffer eines Ergebnisses = Anfangsziffer eines anderen; gefunden: ${kette.length} von mindestens 3). Ergebnisse mit bunter gemischten Anfangs- und Endziffern wählen.`
+        `${marke}: Die Ergebnisse folgen Zahlenmustern (${eindeutig
+          .filter((k) => zahlenMuster(String(k.wert)))
+          .map((k) => k.wert)
+          .join(', ')}) – man kann sie ohne Rechnen erraten. Neue Aufgaben mit unregelmäßigen Ergebnissen wählen.`
       ]),
       genutzt: []
     }
-  const lage = kreuzLage(kette.map((i) => zahlen[i]))
+  const auswahl = ohneMuster
+  if (auswahl.length < 6)
+    return { ...leer([`${marke}: Zu wenige brauchbare Aufgaben mit drei- oder vierstelligem, ganzem Ergebnis (${auswahl.length}, nötig 12).`]), genutzt: [] }
+  const zahlen = auswahl.map((k) => String(k.wert))
+  const lage = kreuzAnordnung(zahlen, rng)
+  if (lage.length < 4)
+    return {
+      ...leer([
+        `${marke}: Die Ergebnisse lassen sich nicht zu einem Gitter kreuzen (gefunden: ${lage.length} von mindestens 4 Einträgen). Ergebnisse mit bunter gemischten Ziffern wählen.`
+      ]),
+      genutzt: []
+    }
   const gitter = kreuzGitter(lage)
   if (!gitter) return { ...leer([`${marke}: Gitter widersprüchlich.`]), genutzt: [] }
-  // Kreuzungen (Zellen in zwei Einträgen) sind die Selbstkontrolle; der Code nimmt drei andere Zellen, erste Ziffer ≠ 0
+  // Kreuzungen (Zellen in zwei Einträgen) sind die Selbstkontrolle; der Code nimmt drei andere Zellen aus drei
+  // verschiedenen Einträgen (eine falsche Aufgabe verdirbt dann genau eine Ziffer), erste Ziffer ≠ 0
   const zaehl = new Map<string, number>()
-  for (const e of lage)
-    for (let k = 0; k < e.zahl.length; k++) {
-      const key = e.richtung === 'waagerecht' ? `${e.r},${e.c + k}` : `${e.r + k},${e.c}`
+  const eintragVon = new Map<string, number>()
+  lage.forEach((e, i) =>
+    [...Array(e.zahl.length).keys()].forEach((k) => {
+      const key = zelleVon(e, k)
       zaehl.set(key, (zaehl.get(key) ?? 0) + 1)
-    }
+      eintragVon.set(key, i)
+    })
+  )
   const frei = [...gitter.keys()].filter((k) => zaehl.get(k) === 1)
   const ordnung = (k: string): number => {
     const [a, b] = k.split(',').map(Number)
     return a * 100 + b
   }
   let markiert: string[] = []
-  for (let v = 0; v < 50; v++) {
-    markiert = shuffle(frei, rng)
-      .slice(0, 3)
-      .sort((a, b) => ordnung(a) - ordnung(b))
-    if (markiert.length === 3 && gitter.get(markiert[0]) !== '0') break
+  for (let v = 0; v < 200; v++) {
+    const wahl: string[] = []
+    for (const k of shuffle(frei, rng)) if (wahl.length < 3 && !wahl.some((x) => eintragVon.get(x) === eintragVon.get(k))) wahl.push(k)
+    markiert = wahl.sort((a, b) => ordnung(a) - ordnung(b))
+    const code = markiert.map((k) => gitter.get(k)).join('')
+    if (markiert.length === 3 && code[0] !== '0' && !zahlenMuster(code)) break
   }
   if (markiert.length < 3 || gitter.get(markiert[0]) === '0') return { ...leer([`${marke}: Zu wenige freie Felder für den Code.`]), genutzt: [] }
   const code = markiert.map((k) => gitter.get(k)).join('')
   const zeilen = Math.max(...[...gitter.keys()].map((k) => Number(k.split(',')[0]))) + 1
   const spalten = Math.max(...[...gitter.keys()].map((k) => Number(k.split(',')[1]))) + 1
-  const genutzt = kette.map((i) => eindeutig[i])
+  const genutzt = lage.map((e) => auswahl[zahlen.indexOf(e.zahl)])
   const material: EscapeMaterial = {
     art: 'kreuzzahl',
     zeilen,
     spalten,
     zellen: [...gitter.entries()].map(([k, ziffer]) => {
       const [rr, cc] = k.split(',').map(Number)
-      const start = lage.findIndex((e) => e.r === rr && e.c === cc)
-      return { r: rr, c: cc, ziffer, ...(start >= 0 ? { nr: start + 1 } : {}), ...(markiert.includes(k) ? { markiert: true } : {}) }
+      const start = lage.find((e) => e.r === rr && e.c === cc)
+      return { r: rr, c: cc, ziffer, ...(start ? { nr: start.nr } : {}), ...(markiert.includes(k) ? { markiert: true } : {}) }
     }),
-    eintraege: lage.map((e, i) => ({ nr: i + 1, richtung: e.richtung, text: genutzt[i].text }))
+    eintraege: lage.map((e, i) => ({ nr: e.nr ?? i + 1, richtung: e.richtung, text: genutzt[i].text }))
   }
   return {
     bloecke: [
@@ -406,18 +501,18 @@ export function baueKreuzzahl(r: EscapeRaetselAntwort & NeuAntwort, nr: number, 
         'Berechnet die Aufgaben und tragt die Ergebnisse ins Gitter ein – eine Ziffer je Kästchen.',
         {
           ...emptyAnswer('gapText'),
-          gapText: lage.map((e, i) => `${i + 1} (${e.richtung}): ${zeige(genutzt[i].text)} = [[${deZahl(Number(e.zahl))}]]`).join('\n')
+          gapText: lage.map((e, i) => `${e.nr} (${e.richtung}): ${zeige(genutzt[i].text)} = [[${deZahl(Number(e.zahl))}]]`).join('\n')
         },
-        lage.map((e, i) => `${i + 1}: ${genutzt[i].rechnung} = ${e.zahl}`).join('\n'),
+        lage.map((e, i) => `${e.nr} ${e.richtung}: ${genutzt[i].rechnung} = ${e.zahl}`).join('\n'),
         'berechne'
       )
     ],
     material,
     code,
-    herleitung: `Kette ${lage.map((e) => e.zahl).join(' → ')}; markierte Felder: ${code}`,
+    herleitung: `Gitter ${lage.map((e) => `${e.nr}${e.richtung === 'waagerecht' ? 'w' : 's'} ${e.zahl}`).join(' · ')}; markierte Felder: ${code}`,
     schritte: [
-      'Berechnet die Aufgaben 1, 2, 3 … und tragt die Ergebnisse ins Gitter ein (waagerecht nach rechts, senkrecht nach unten).',
-      'Jeder Eintrag beginnt im letzten Kästchen des vorigen – passt eine Ziffer dort nicht, steckt in einer der beiden Aufgaben ein Fehler.',
+      'Berechnet die Aufgaben und tragt die Ergebnisse ins Gitter ein (waagerecht nach rechts, senkrecht nach unten, beginnend beim Kästchen mit der Nummer).',
+      'Wo sich zwei Einträge kreuzen, steht dieselbe Ziffer – passt sie nicht, steckt in einer der beiden Aufgaben ein Fehler.',
       'Die Ziffern in den grau markierten Kästchen ergeben von oben nach unten (in einer Zeile von links nach rechts) den Code.'
     ],
     probleme,

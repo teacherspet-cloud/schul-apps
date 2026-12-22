@@ -17,7 +17,7 @@ const pruefe = (ok, text) => {
   console.log(`${ok ? '  ok  ' : '  !!  '} ${text}`)
 }
 const KOPF = { 'x-schulapps-token': 'server' }
-const KLASSE = `10e${Date.now() % 1000}`
+const KLASSE = `${process.env.ESCAPE_JAHRGANG ?? 10}e${Date.now() % 1000}`
 const ws = JSON.parse(readFileSync(process.env.ESCAPE_BLATT ?? '', 'utf8'))
 // Suchmodus: Blattreihenfolge ist gemischt – die Kette folgt kettenNr
 const codes = ws.sheets[0].blocks

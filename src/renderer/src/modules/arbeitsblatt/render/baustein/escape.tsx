@@ -412,7 +412,7 @@ export function EscapeView({ block, placed }: { block: EscapeBlock; placed?: Pla
         />
         {key && <span className="ws-escape-nr">Ablenker</span>}
       </div>,
-      <div key="sackgasse" className="ws-escape-sackgasse" data-unit>
+      <div key="sackgasse" className="ws-escape-notizbox" data-unit>
         <RichText value={block.text} editable={schreiben} placeholder="Hinweis auf den Fehler …" onChange={set((d, v) => (d.text = v))} />
       </div>
     )

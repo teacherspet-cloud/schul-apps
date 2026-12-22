@@ -647,10 +647,17 @@ function EscapeCodeFeld(p: {
   gesperrt: boolean
 }): React.JSX.Element {
   const { lage } = p
-  const hoehe = Math.max(30, lage.h)
+  // Deckt die gedruckten Kästchen ganz ab (22.12.2026, Befund der Lehrkraft „Kästen übereinander": die Ränder der Kästchen
+  // schauten über dem Feld heraus, „Öffnen" ragte rechts aus dem Rahmen) – Feld etwas größer als die Kästchen,
+  // Knopf links daneben im Rahmen
+  const rand = 4
+  const hoehe = Math.max(30, lage.h) + 2 * rand
   return (
-    <div style={{ position: 'absolute', left: lage.x, top: lage.y + lage.h / 2 - hoehe / 2, zIndex: 6, pointerEvents: 'auto' }} data-escape-codefeld={lage.nr}>
-      <Group gap={6} wrap="nowrap" align="center">
+    <div
+      style={{ position: 'absolute', left: lage.x - rand, top: lage.y + lage.h / 2 - hoehe / 2, zIndex: 6, pointerEvents: 'auto' }}
+      data-escape-codefeld={lage.nr}
+    >
+      <div style={{ position: 'relative' }}>
         <input
           value={p.code}
           onChange={(e) => p.setCode(e.currentTarget.value.toUpperCase().replace(/\s+/g, '').slice(0, 12))}
@@ -663,7 +670,7 @@ function EscapeCodeFeld(p: {
           autoCapitalize="characters"
           spellCheck={false}
           style={{
-            width: Math.max(lage.w, 90),
+            width: Math.max(lage.w + 2 * rand, 90),
             height: hoehe,
             fontSize: 20,
             fontWeight: 700,
@@ -680,12 +687,24 @@ function EscapeCodeFeld(p: {
           }}
           data-escape-codeeingabe
         />
-        <Button size="compact-sm" disabled={!p.code.trim() || p.gesperrt} onClick={p.pruefen} data-escape-codefeld-oeffnen>
+        <Button
+          size="compact-sm"
+          disabled={!p.code.trim() || p.gesperrt}
+          onClick={p.pruefen}
+          style={{ position: 'absolute', right: 'calc(100% + 6px)', top: '50%', transform: 'translateY(-50%)' }}
+          data-escape-codefeld-oeffnen
+        >
           Öffnen
         </Button>
-      </Group>
+      </div>
       {p.meldung && (
-        <Text size="xs" c={p.meldung.farbe} mt={2} style={{ background: '#fff', maxWidth: 360 }} data-escape-codefeld-meldung>
+        <Text
+          size="xs"
+          c={p.meldung.farbe}
+          mt={2}
+          style={{ background: '#fff', maxWidth: 360, position: 'absolute', right: 0, whiteSpace: 'normal', width: 'max-content' }}
+          data-escape-codefeld-meldung
+        >
           {p.meldung.text}
         </Text>
       )}

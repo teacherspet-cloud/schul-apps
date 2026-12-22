@@ -32,6 +32,7 @@ import { shuffle, type Rng } from '../../vokabeltest/model/random'
 import { emptyAnswer } from '../model/factory'
 import type { EscapeMaterial } from '../model/types'
 import { aufgabe, formelKlartext, s, type Gebaut } from './escapeBasis'
+import { zahlenMuster } from './escapeNeu'
 import { rechne } from './escapeRechnen'
 
 const leer = (probleme: string[]): Gebaut => ({ bloecke: [], code: '', herleitung: '', schritte: [], probleme })
@@ -44,7 +45,7 @@ export const CHEMIE_FORM_REGELN: Record<
   string
 > = {
   kreuzzahl:
-    'FORM kreuzzahl: GENAU 12 kurze Aufgaben (kreuzaufgaben) zum Thema, je text (kurz, nennt Stoff, Element oder gegebene Zahlen, nie das Ergebnis) und rechnung (Chemie-Rechnung, siehe CHEMIE-RECHNUNGEN). Alle Ergebnisse sind ganze Zahlen von 100 bis 9999, verschieden, mit bunt gemischten Anfangs- und Endziffern – die App verkettet sie zu einem Gitter (Endziffer eines Ergebnisses = Anfangsziffer eines anderen). Geeignet: Teilchen- bzw. molare Massen größerer Moleküle („M(C6H12O6)"), Vielfache („3 · M(H2SO4)"), Massen aus Stoffmengen („4 · M(CaCO3)"), Protonenzahlen mehrerer Atome („10 · Z(Hg) + Z(Mg)"). Nie zwei Größen miteinander multiplizieren (kein „Z(Mo) · Z(S)"). bezug bleibt leer.',
+    'FORM kreuzzahl: GENAU 12 kurze Aufgaben (kreuzaufgaben) zum Thema, je text (kurz, nennt Stoff, Element oder gegebene Zahlen, nie das Ergebnis) und rechnung (Chemie-Rechnung, siehe CHEMIE-RECHNUNGEN). Alle Ergebnisse sind ganze Zahlen von 100 bis 9999 (gern überwiegend vierstellig), verschieden, mit bunt gemischten Ziffern – keine Zahlenmuster wie 123, 345 oder 1111 und keine Folge, aus der man die nächste Zahl erraten kann; die App ordnet sie zu einem Gitter, in dem sie sich an gleichen Ziffern kreuzen. Die Aufgaben sind verschieden gebaut (verschiedene Größen und Rechenwege, nicht zwölfmal dieselbe Formel). Geeignet: Teilchen- bzw. molare Massen größerer Moleküle („M(C6H12O6)"), Vielfache („3 · M(H2SO4)"), Massen aus Stoffmengen („4 · M(CaCO3)"), Protonenzahlen mehrerer Atome („10 · Z(Hg) + Z(Mg)"). Nie zwei Größen miteinander multiplizieren (kein „Z(Mo) · Z(S)"). bezug bleibt leer.',
   lochschablone:
     'FORM lochschablone: 6–8 kurze Aufgaben (kurzaufgaben); loesungswort bleibt leer – die App legt die Ziffern des Codes unter die Löcher. Jede Aufgabe: je text (kurz, ohne Ergebnis), rechnung (Chemie-Rechnung) und fehlrechnung = ein TYPISCHER Denkfehler als Chemie-Rechnung, der ein anderes Ergebnis ergibt (z. B. Index übersehen: „M(HO)" statt „M(H2O)", Ordnungszahl mit Massenzahl verwechselt). Alle richtigen Ergebnisse sind ganze, verschiedene, positive Zahlen bis 99999. Die App baut Zahlenfeld, Schablone und Codefeld.',
   verteilt:
@@ -123,12 +124,20 @@ export function baueGleichung(r: ChemieRaetselAntwort, nr: number, rng: Rng): Ge
     fertig.push({ stoffe, links: l.edukte.length, k: a.koeffizienten, markiert, beschreibung: s(g.beschreibung) })
   })
   if (probleme.length) return leer(probleme)
+  // Kein erratbarer Code wie 222 oder 123 (22.12.2026, Befund Reaktionskinetik: 2 H2O2, 2 CO2, 2 C2H4 → 222) –
+  // andere Stoffe mit Koeffizient > 1 markieren, solange es welche gibt
+  for (let v = 0; v < 60 && zahlenMuster(fertig.map((g) => String(g.k[g.markiert])).join('')); v++) {
+    const g = fertig[Math.floor(rng() * fertig.length)]
+    const kandidaten = g.k.map((k, j) => (k > 1 ? j : -1)).filter((j) => j >= 0)
+    g.markiert = kandidaten[Math.floor(rng() * kandidaten.length)]
+  }
   const seite = (g: (typeof fertig)[number], mitLoesung: boolean, von: number, bis: number): string =>
     g.stoffe
       .slice(von, bis)
       .map((st, j) => {
         const idx = von + j
-        const formel = idx === g.markiert ? `**${ce(st)}**` : ce(st)
+        // Eingerahmt statt fett (22.12.2026): „**" um eine Formel blieb als Sternchen stehen – Fettdruck wirkt in $…$ nicht
+        const formel = idx === g.markiert ? ce(st).replace(/^\$(.*)\$$/, '$\\boxed{$1}$') : ce(st)
         return `${mitLoesung ? `[[${g.k[idx]}]]` : ''} ${formel}`.trim()
       })
       .join(' + ')
@@ -148,7 +157,7 @@ export function baueGleichung(r: ChemieRaetselAntwort, nr: number, rng: Rng): Ge
         'gleiche aus'
       ),
       aufgabe(
-        'Die Zahl vor dem fett gedruckten Stoff jeder Gleichung ist eine Ziffer eures Codes (Gleichung 1 zuerst).',
+        'Die Zahl vor dem eingerahmten Stoff jeder Gleichung ist eine Ziffer eures Codes (Gleichung 1 zuerst).',
         { ...emptyAnswer('gapText'), gapText: `Code: ${fertig.map((g) => `[[${g.k[g.markiert]}]]`).join(' ')}` },
         `Code: ${code}`,
         'ergänze'
@@ -159,7 +168,7 @@ export function baueGleichung(r: ChemieRaetselAntwort, nr: number, rng: Rng): Ge
     schritte: [
       'Zählt für jede Gleichung die Atome jeder Sorte links und rechts.',
       'Setzt Zahlen vor die Stoffe, bis links und rechts gleich viele Atome jeder Sorte stehen (bei Ionen auch gleich viele Ladungen). Die Formeln selbst dürft ihr nicht verändern.',
-      'Die Zahlen vor den fett gedruckten Stoffen ergeben der Reihe nach euren Code.'
+      'Die Zahlen vor den eingerahmten Stoffen ergeben der Reihe nach euren Code.'
     ],
     probleme
   }

@@ -85,7 +85,27 @@ function materialSicht(b: EscapeBlock): string[] {
         `Situationen: ${m.situationen.map((x) => `${x.marke}: ${x.text}`).join(' · ')}`
       ]
     case 'kreuzzahl':
-      return ['Kreuzzahlrätsel:', ...m.eintraege.map((e) => `- ${e.nr} ${e.richtung}: ${e.text}`), 'Die markierten Felder ergeben den Code.']
+      // Gitter beschreiben (22.12.2026): vorher fehlten Lage und Markierung – die Testgruppe meldete „Gitter fehlt"
+      return [
+        `Kreuzzahlgitter (${m.zeilen} Zeilen × ${m.spalten} Spalten; nur die genannten Kästchen gibt es):`,
+        ...m.eintraege.map((e) => {
+          const start = m.zellen.find((z) => z.nr === e.nr)
+          const laenge = m.zellen.filter((z) =>
+            start ? (e.richtung === 'waagerecht' ? z.r === start.r && z.c >= start.c : z.c === start.c && z.r >= start.r) : false
+          )
+          const n = start
+            ? laenge
+                .sort((a, b) => a.r - b.r || a.c - b.c)
+                .reduce((acc, z, i) => (e.richtung === 'waagerecht' ? (z.c === start.c + i ? acc + 1 : acc) : z.r === start.r + i ? acc + 1 : acc), 0)
+            : 0
+          return `- ${e.nr} ${e.richtung} (beginnt in Zeile ${(start?.r ?? 0) + 1}, Spalte ${(start?.c ?? 0) + 1}, ${n} Kästchen): ${e.text}`
+        }),
+        `Grau markierte Kästchen (von oben nach unten, in einer Zeile von links nach rechts = Code): ${m.zellen
+          .filter((z) => z.markiert)
+          .sort((a, b) => a.r - b.r || a.c - b.c)
+          .map((z) => `Zeile ${z.r + 1}, Spalte ${z.c + 1}`)
+          .join('; ')}`
+      ]
     case 'lochschablone':
       return [
         `Zahlenfeld (${m.groesse} × ${m.groesse}, zeilenweise): ${m.zahlen.join(', ')}`,

@@ -1,7 +1,9 @@
 import { Chip, Group, Paper, SegmentedControl, Select, Stack, Switch, Text, Textarea, TextInput } from '@mantine/core'
 import { NurExperte } from '../../../shared/components/NurExperte'
 import { ESCAPE_FORMEN, escapeDauer, escapeFormPasst, escapeReihenfolge } from '../didactics/escape'
-import { ESCAPE_STUFEN, stufeVon } from '../didactics/escapeQualitaet'
+import { ESCAPE_STUFEN, SCHWIERIGKEIT, stufeVon } from '../didactics/escapeQualitaet'
+
+const gross = (t: string): string => t.charAt(0).toUpperCase() + t.slice(1)
 import { escapeFachVon, FACH_FORM_INFO, FACH_FORMEN, FACH_STUFEN } from '../didactics/escapeFach'
 import type { EscapeForm, EscapeSetup, EscapeStufe, WorksheetMeta } from '../model/types'
 
@@ -124,14 +126,18 @@ export default function EscapeKarte({
           <Chip.Group value={String(stufeVon(setup.stufe))} onChange={(v) => set({ stufe: Number(v) as EscapeStufe })}>
             <Group gap={6} wrap="wrap" data-escape-stufe>
               {stufen.map((x) => (
-                <Chip key={x.wert} value={String(x.wert)} size="sm" title={x.beschreibung}>
-                  {x.wert} {x.name}
+                <Chip key={x.wert} value={String(x.wert)} size="sm" title={`Schwerpunkt ${x.name}: ${x.beschreibung}`}>
+                  {gross(SCHWIERIGKEIT[x.wert])}
                 </Chip>
               ))}
             </Group>
           </Chip.Group>
           <Text size="xs" c="dimmed" mt={4}>
-            {stufen.find((x) => x.wert === stufeVon(setup.stufe))?.beschreibung} Die Klassenstufe bestimmt den Stoff, die Schwierigkeit die Denkleistung.
+            {(() => {
+              const st = stufen.find((x) => x.wert === stufeVon(setup.stufe))
+              return st ? `Schwerpunkt ${st.name}: ${st.beschreibung}` : ''
+            })()}{' '}
+            Die Klassenstufe bestimmt den Stoff, die Schwierigkeit die Denkleistung.
           </Text>
         </div>
         <Group grow align="start">

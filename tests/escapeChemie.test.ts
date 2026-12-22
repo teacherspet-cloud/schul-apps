@@ -274,7 +274,7 @@ describe('Escape Room Chemie: Einbindung', () => {
     expect(kette.map((x) => x.code)[1]).toBe('17106')
     expect(g.bloecke.some((b) => b.type === 'escape' && b.rolle === 'material' && b.material?.art === 'piktogramme')).toBe(true)
     const ein = g.bloecke[0] as EscapeBlock
-    expect(ein.bericht!.pruefungen.map((p) => p.name).join(' ')).toMatch(/Stufe 3 \(Formelsprache\)/)
+    expect(ein.bericht!.pruefungen.map((p) => p.name).join(' ')).toMatch(/Schwierigkeit 3 von 5: mittel \(Schwerpunkt Formelsprache\)/)
   })
   it('Freigabe-Daten behalten das Fach Chemie (Hinweise am Schloss als Chemielehrkraft)', () => {
     const roh = { raetsel: [{ titel: 'x', code: '123', tipps: [] }], fach: 'chemie' }
