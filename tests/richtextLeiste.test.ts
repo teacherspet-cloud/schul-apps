@@ -192,3 +192,18 @@ describe('Strukturformel: gewählter Name', () => {
     expect(strukturZeichnung({ name: 'Ethanol', mitName: true })?.name).toBe('Ethanol')
   })
 })
+
+describe('Strukturformel: Fischer, Haworth, Sessel, Kreis (22.12.2026)', () => {
+  it('liest die Zusätze und zeichnet nur, was es für den Stoff gibt', async () => {
+    const { strukturMarkenLesen, strukturZeichnung } = await import('../src/renderer/src/shared/richtext/struktur')
+    const [a, b, c] = strukturMarkenLesen('[[struktur:Glucose (Kettenform)|fischer]] [[struktur:Benzol|skelett|kreis]] [[struktur:Ethanol|haworth|name]]')
+    expect(a.art).toBe('fischer')
+    expect(b.kreis).toBe(true)
+    expect(strukturZeichnung(a)!.svg).toContain('CHO')
+    expect(strukturZeichnung(b)!.svg).toContain('<circle')
+    // Ethanol hat keine Haworth-Form: Valenzstrichformel statt Fehler
+    expect(strukturZeichnung(c)!.svg).toContain('<svg')
+    // Zuckerring ohne Zusatz: Haworth
+    expect(strukturZeichnung({ name: 'β-Glucose', mitName: false })!.svg).toContain('CH')
+  })
+})

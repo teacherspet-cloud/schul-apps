@@ -255,6 +255,51 @@ export function paarRichtungen(bindungen: number[], p: number): number[] {
   return luecken.flatMap((l) => Array.from({ length: l.n }, (_, k) => l.von + (l.groesse * (k + 1)) / (l.n + 1)))
 }
 
+/**
+ * Ringe in der Valenzstrichformel (22.12.2026, abgestimmt „eigene Ringform"): schwere Atome aus der RDKit-Lage
+ * (regelmäßige Vielecke), die H-Atome neu gesetzt – gleichmäßig in die Lücken zwischen den übrigen Bindungen, also
+ * am Ring-CH2 gefächert nach außen, am Ring-CH genau nach außen. Kürzere H-Bindung, damit der Ring nicht zuwächst.
+ */
+export function ringLage(g: StrukturGeo): StrukturGeo {
+  if (!g.r.length) return g
+  const schwer = (i: number): boolean => g.a[i][0] !== 'H'
+  const bindungen = g.b.filter(([x, y]) => schwer(x) && schwer(y))
+  const laenge = bindungen.length ? bindungen.reduce((s2, [x, y]) => s2 + Math.hypot(g.a[x][1] - g.a[y][1], g.a[x][2] - g.a[y][2]), 0) / bindungen.length : 1
+  const f = 1 / (laenge || 1)
+  const a = g.a.map((x) => [x[0], x[1] * f, x[2] * f, x[3], x[4], ...(x[5] !== undefined ? [x[5]] : [])] as GeoAtom)
+  for (let i = 0; i < a.length; i++) {
+    if (!schwer(i)) continue
+    const nb = nachbarn(g, i)
+    const hs = nb.filter((k) => !schwer(k))
+    if (!hs.length) continue
+    const belegt = nb.filter(schwer).map((k) => Math.atan2(a[k][2] - a[i][2], a[k][1] - a[i][1]))
+    const imRing = g.r.some((r) => r.includes(i))
+    let w: number[]
+    if (imRing && belegt.length >= 2) {
+      // Ringatom: nach außen (Gegenrichtung der Ringbindungen), zwei H um ±35° gefächert
+      const aussen = Math.atan2(-belegt.reduce((s2, x) => s2 + Math.sin(x), 0), -belegt.reduce((s2, x) => s2 + Math.cos(x), 0))
+      w = hs.length === 1 ? [aussen] : [aussen - 0.61, aussen + 0.61, aussen].slice(0, hs.length)
+    } else w = paarRichtungen(belegt.length ? belegt : [Math.PI], hs.length)
+    hs.forEach((h, k) => {
+      const lh = 0.85
+      a[h] = [a[h][0], r2(a[i][1] + Math.cos(w[k]) * lh), r2(a[i][2] + Math.sin(w[k]) * lh), a[h][3], a[h][4]]
+    })
+  }
+  return { ...g, a }
+}
+
+/** Sechsringe mit abwechselnden Bindungen (Benzol, Naphthalin …): Kreis statt Doppelbindungen möglich */
+export function aromatenRinge(g: StrukturGeo): number[][] {
+  const ord = (x: number, y: number): number => g.b.find(([p, q]) => (p === x && q === y) || (p === y && q === x))?.[2] ?? 0
+  return g.r.filter((ring) => {
+    if (ring.length !== 6 || !ring.every((i) => g.a[i][0] === 'C' || g.a[i][0] === 'N')) return false
+    const os = ring.map((x, k) => ord(x, ring[(k + 1) % 6]))
+    if (os.some((o) => o !== 1 && o !== 2)) return false
+    // jedes Ringatom hat genau eine Doppelbindung
+    return ring.every((i) => g.b.filter(([p, q, o]) => (p === i || q === i) && o === 2).length === 1)
+  })
+}
+
 export type StrukturArt = 'valenz' | 'skelett'
 export interface StrukturBild {
   svg: string
@@ -273,6 +318,8 @@ export interface StrukturOptionen {
   paare?: boolean
   /** Atome rot hervorheben (Lösungsblatt der Fehlersuche) */
   rot?: number[]
+  /** Aromaten mit Kreis im Ring statt abwechselnder Doppelbindungen (abgestimmt: wählbar, Vorgabe Kekulé) */
+  kreis?: boolean
 }
 
 const FARBE: Record<string, string> = { O: '#c62828', N: '#1f4e9c', Cl: '#2e7d32', F: '#2e7d32', Br: '#8d3b1c', I: '#6a1b9a', S: '#b08900', P: '#d35400' }
@@ -309,7 +356,7 @@ export function ausrichten(g: StrukturGeo): StrukturGeo {
 
 /** Zeichnung als SVG (mm). Valenzstrichformel: übergib die Lage mit expliziten H. */
 export function strukturSvg(geo: StrukturGeo, o: StrukturOptionen): StrukturBild {
-  const g = (o.art === 'valenz' && rasterLage(geo)) || ausrichten(geo)
+  const g = (o.art === 'valenz' && rasterLage(geo)) || ausrichten(o.art === 'valenz' ? ringLage(geo) : geo)
   const L = o.bindungMm ?? (o.art === 'valenz' ? 7 : 6)
   const fs = L * (o.art === 'valenz' ? 0.46 : 0.5)
   const paare = o.paare ?? o.art === 'valenz'
@@ -350,7 +397,17 @@ export function strukturSvg(geo: StrukturGeo, o: StrukturOptionen): StrukturBild
     if (!ring) return null
     return [ring.reduce((s, k) => s + xs[k], 0) / ring.length, ring.reduce((s, k) => s + ys[k], 0) / ring.length]
   }
-  for (const [a, b, ord, keil] of g.b) {
+  // Kreis im Aromatenring: dessen Bindungen einfach zeichnen
+  const kreisRinge = o.kreis ? aromatenRinge(g) : []
+  const imKreis = (a: number, b: number): boolean => kreisRinge.some((r) => r.includes(a) && r.includes(b) && Math.abs(r.indexOf(a) - r.indexOf(b)) % 4 === 1)
+  for (const r of kreisRinge) {
+    const cx = r.reduce((s2, k) => s2 + xs[k], 0) / r.length
+    const cy = r.reduce((s2, k) => s2 + ys[k], 0) / r.length
+    const innen = Math.hypot((xs[r[0]] + xs[r[1]]) / 2 - cx, (ys[r[0]] + ys[r[1]]) / 2 - cy)
+    teile.push(`<circle cx="${r2(cx)}" cy="${r2(cy)}" r="${r2(innen * 0.62)}" fill="none" stroke="${SCHWARZ}" stroke-width="${r2(L * 0.075)}"/>`)
+  }
+  for (const [a, b, ordRoh, keil] of g.b) {
+    const ord = imKreis(a, b) ? 1 : ordRoh
     const dx = xs[b] - xs[a]
     const dy = ys[b] - ys[a]
     const len = Math.hypot(dx, dy) || 1

@@ -1180,7 +1180,12 @@ export type EscapeMaterial =
   /** Chemie: die neun GHS-Piktogramme mit den Nummern dieses Rätsels (shared/chemie/ghs.ts) */
   | { art: 'piktogramme'; tafeln: { ghs: string; nr: string }[] }
   /** Chemie: nummerierte Strukturformeln (Zeichnung shared/chemie/struktur.ts); `rot` = Fehleratome (nur im Lösungsteil rot) */
-  | { art: 'strukturen'; darstellung: 'valenz' | 'skelett'; karten: { nr: string; geo: StrukturGeo; name?: string; rot?: number[] }[] }
+  | {
+      art: 'strukturen'
+      /** projektion: Fischer/Haworth je Karte (bild), 22.12.2026 */
+      darstellung: 'valenz' | 'skelett' | 'projektion'
+      karten: { nr: string; geo: StrukturGeo; name?: string; rot?: number[]; bild?: { id: string; art: 'fischer' | 'haworth' | 'sessel' } }[]
+    }
   | {
       art: 'trio'
       fenster: EscapeFenster

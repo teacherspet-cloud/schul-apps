@@ -219,7 +219,9 @@ function materialEinheiten(m: EscapeMaterial, key: boolean): React.JSX.Element[]
       <div key="strukturen" className="ws-escape-ausmal" data-unit>
         <Bild
           z={strukturKartenZeichnung(m, key)}
-          alt={`${m.karten.length} nummerierte ${m.darstellung === 'valenz' ? 'Valenzstrichformeln' : 'Skelettformeln'}`}
+          alt={`${m.karten.length} nummerierte ${
+            m.darstellung === 'valenz' ? 'Valenzstrichformeln' : m.darstellung === 'skelett' ? 'Skelettformeln' : 'Fischer- und Haworth-Formeln'
+          }`}
         />
       </div>
     ]

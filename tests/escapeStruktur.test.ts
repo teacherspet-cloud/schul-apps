@@ -58,6 +58,13 @@ describe('Strukturformeln zuordnen', () => {
             { name: 'Falschol', smiles: 'CCCC(C)(C)O', formel: 'C5H12O' },
             { name: 'Kaputtol', smiles: 'C(C(' }
           ]
+        },
+        {
+          form: 'strukturname',
+          molekuele: [
+            { name: '3-Methyl-2-butanol', smiles: 'CC(C)C(C)O', formel: 'C5H12O' },
+            { name: 'Pentan-2-ol', smiles: 'CCCC(C)(C)O', formel: 'C6H14O' }
+          ]
         }
       ]
     }
@@ -68,6 +75,19 @@ describe('Strukturformeln zuordnen', () => {
     const schlecht = baueStrukturName(d.raetsel[1], 2, createRng(2), 3)
     expect(schlecht.probleme.join(' ')).toMatch(/ergeben C6H14O, nicht C5H12O/)
     expect(schlecht.probleme.join(' ')).toMatch(/keine gültige Struktur/)
+    // Namensgeber: alte Schreibweise gilt und wird aktuell angezeigt, falscher Name wird mit dem richtigen abgelehnt
+    const namen = baueStrukturName(d.raetsel[2], 3, createRng(2), 3)
+    expect(namen.probleme.join(' ')).toMatch(/„Pentan-2-ol" passt nicht zur Struktur .* „2-Methylpentan-2-ol"/)
+    expect(namen.probleme.join(' ')).not.toMatch(/3-Methyl-2-butanol/)
+    const anzeige = baueStrukturName(
+      { molekuele: [{ name: '3-Methyl-2-butanol', smiles: 'CC(C)C(C)O', formel: 'C5H12O' }, { name: 'Ethanol' }, { name: 'Methanol' }] },
+      4,
+      createRng(2),
+      3
+    )
+    expect(anzeige.probleme).toEqual([])
+    expect(JSON.stringify(anzeige.bloecke)).toContain('3-Methylbutan-2-ol')
+    expect(JSON.stringify(anzeige.bloecke)).not.toContain('3-Methyl-2-butanol')
   }, 60000)
 })
 
@@ -149,5 +169,32 @@ describe('Strukturformeln im ganzen Escape Room', () => {
       .join('\n')
     expect(sicht).toMatch(/Valenzstrichformeln/)
     expect(sicht).toMatch(/Bindungen C1–C2/)
+  })
+})
+
+describe('Strukturformeln zuordnen mit Fischer/Haworth (22.12.2026)', () => {
+  it('Zucker ab Stufe 3: Haworth-Karten, α/β-Partner als Ablenker; Lösung markiert D/L nur in Fischer', () => {
+    const g = baueStrukturName({ molekuele: [{ name: 'α-Glucose' }, { name: 'β-Galactose' }, { name: 'β-Fructose' }] }, 1, createRng(4), 4)
+    expect(g.probleme).toEqual([])
+    const m = g.material as Extract<EscapeMaterial, { art: 'strukturen' }>
+    expect(m.darstellung).toBe('projektion')
+    expect(m.karten.every((k) => k.bild)).toBe(true)
+    const ids = m.karten.map((k) => k.bild!.id)
+    expect(ids).toContain('beta-glucose')
+    const svg = strukturKartenZeichnung(m, false).svg
+    expect(svg).not.toContain('NaN')
+  })
+
+  it('Aminosäuren als Fischer, D-Alanin als naheliegender Ablenker', () => {
+    const g = baueStrukturName({ molekuele: [{ name: 'Alanin' }, { name: 'Serin' }, { name: 'Valin' }] }, 1, createRng(2), 4)
+    const m = g.material as Extract<EscapeMaterial, { art: 'strukturen' }>
+    expect(m.karten.every((k) => k.bild?.art === 'fischer')).toBe(true)
+    expect(m.karten.map((k) => k.bild!.id)).toContain('d-alanin')
+    expect(strukturKartenZeichnung(m, true).svg).toContain('#c62828')
+  })
+
+  it('Stufe 2 bleibt bei Valenzstrichformeln', () => {
+    const g = baueStrukturName({ molekuele: [{ name: 'Alanin' }, { name: 'Serin' }, { name: 'Glycin' }] }, 1, createRng(2), 2)
+    expect((g.material as Extract<EscapeMaterial, { art: 'strukturen' }>).darstellung).not.toBe('projektion')
   })
 })

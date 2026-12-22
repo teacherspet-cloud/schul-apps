@@ -149,9 +149,13 @@ export const MOLEKUELE: Molekuel[] = [
   m('bernsteinsaeure', 'Butandisäure', 'OC(=O)CCC(=O)O', 'C4H6O4', 2, 'carbonsaeure', ['Bernsteinsäure']),
   m('adipinsaeure', 'Hexandisäure', 'OC(=O)CCCCC(=O)O', 'C6H10O4', 2, 'carbonsaeure', ['Adipinsäure']),
   m('milchsaeure', '2-Hydroxypropansäure', 'CC(O)C(=O)O', 'C3H6O3', 1, 'carbonsaeure', ['Milchsäure']),
+  m('l-milchsaeure', 'L-Milchsäure', 'C[C@H](O)C(=O)O', 'C3H6O3', 2, 'carbonsaeure', ['(S)-2-Hydroxypropansäure', 'L-(+)-Milchsäure']),
+  m('d-milchsaeure', 'D-Milchsäure', 'C[C@@H](O)C(=O)O', 'C3H6O3', 2, 'carbonsaeure', ['(R)-2-Hydroxypropansäure', 'D-(−)-Milchsäure']),
   m('brenztraubensaeure', '2-Oxopropansäure', 'CC(=O)C(=O)O', 'C3H4O3', 2, 'carbonsaeure', ['Brenztraubensäure']),
   m('aepfelsaeure', '2-Hydroxybutandisäure', 'OC(=O)CC(O)C(=O)O', 'C4H6O5', 2, 'carbonsaeure', ['Äpfelsäure']),
   m('weinsaeure', '2,3-Dihydroxybutandisäure', 'OC(=O)C(O)C(O)C(=O)O', 'C4H6O6', 2, 'carbonsaeure', ['Weinsäure']),
+  m('l-weinsaeure', 'L-Weinsäure', 'O=C(O)[C@H](O)[C@@H](O)C(=O)O', 'C4H6O6', 2, 'carbonsaeure', ['(2R,3R)-2,3-Dihydroxybutandisäure', 'L-(+)-Weinsäure']),
+  m('meso-weinsaeure', 'meso-Weinsäure', 'O=C(O)[C@@H](O)[C@@H](O)C(=O)O', 'C4H6O6', 2, 'carbonsaeure', ['(2R,3S)-2,3-Dihydroxybutandisäure']),
   m('zitronensaeure', '2-Hydroxypropan-1,2,3-tricarbonsäure', 'OC(=O)CC(O)(CC(=O)O)C(=O)O', 'C6H8O7', 1, 'carbonsaeure', ['Citronensäure', 'Zitronensäure']),
   m('acrylsaeure', 'Propensäure', 'C=CC(=O)O', 'C3H4O2', 2, 'carbonsaeure', ['Acrylsäure']),
   m('chloressigsaeure', 'Chlorethansäure', 'OC(=O)CCl', 'C2H3ClO2', 2, 'carbonsaeure', ['Chloressigsäure']),
@@ -187,28 +191,46 @@ export const MOLEKUELE: Molekuel[] = [
 
   // ---------- Aminosäuren
   m('glycin', 'Glycin', 'NCC(=O)O', 'C2H5NO2', 2, 'aminosaeure', ['Aminoethansäure']),
-  m('alanin', 'Alanin', 'CC(N)C(=O)O', 'C3H7NO2', 2, 'aminosaeure', ['2-Aminopropansäure']),
-  m('serin', 'Serin', 'NC(CO)C(=O)O', 'C3H7NO3', 2, 'aminosaeure'),
-  m('cystein', 'Cystein', 'NC(CS)C(=O)O', 'C3H7NO2S', 2, 'aminosaeure'),
-  m('valin', 'Valin', 'CC(C)C(N)C(=O)O', 'C5H11NO2', 2, 'aminosaeure'),
-  m('leucin', 'Leucin', 'CC(C)CC(N)C(=O)O', 'C6H13NO2', 2, 'aminosaeure'),
-  m('phenylalanin', 'Phenylalanin', 'NC(Cc1ccccc1)C(=O)O', 'C9H11NO2', 2, 'aminosaeure'),
-  m('asparaginsaeure', 'Asparaginsäure', 'NC(CC(=O)O)C(=O)O', 'C4H7NO4', 2, 'aminosaeure'),
-  m('glutaminsaeure', 'Glutaminsäure', 'NC(CCC(=O)O)C(=O)O', 'C5H9NO4', 2, 'aminosaeure'),
-  m('lysin', 'Lysin', 'NCCCCC(N)C(=O)O', 'C6H14N2O2', 2, 'aminosaeure'),
+  m('alanin', 'Alanin', 'C[C@H](N)C(=O)O', 'C3H7NO2', 2, 'aminosaeure', ['L-Alanin', '2-Aminopropansäure']),
+  m('d-alanin', 'D-Alanin', 'C[C@@H](N)C(=O)O', 'C3H7NO2', 2, 'aminosaeure'),
+  m('serin', 'Serin', 'N[C@@H](CO)C(=O)O', 'C3H7NO3', 2, 'aminosaeure', ['L-Serin']),
+  m('cystein', 'Cystein', 'N[C@@H](CS)C(=O)O', 'C3H7NO2S', 2, 'aminosaeure', ['L-Cystein']),
+  m('valin', 'Valin', 'CC(C)[C@H](N)C(=O)O', 'C5H11NO2', 2, 'aminosaeure', ['L-Valin']),
+  m('leucin', 'Leucin', 'CC(C)C[C@H](N)C(=O)O', 'C6H13NO2', 2, 'aminosaeure', ['L-Leucin']),
+  m('phenylalanin', 'Phenylalanin', 'N[C@@H](Cc1ccccc1)C(=O)O', 'C9H11NO2', 2, 'aminosaeure', ['L-Phenylalanin']),
+  m('asparaginsaeure', 'Asparaginsäure', 'N[C@@H](CC(=O)O)C(=O)O', 'C4H7NO4', 2, 'aminosaeure', ['L-Asparaginsäure']),
+  m('glutaminsaeure', 'Glutaminsäure', 'N[C@@H](CCC(=O)O)C(=O)O', 'C5H9NO4', 2, 'aminosaeure', ['L-Glutaminsäure']),
+  m('lysin', 'Lysin', 'NCCCC[C@H](N)C(=O)O', 'C6H14N2O2', 2, 'aminosaeure', ['L-Lysin']),
   m('glycin-zwitterion', 'Glycin (Zwitterion)', '[NH3+]CC(=O)[O-]', 'C2H5NO2', 2, 'aminosaeure'),
 
   // ---------- Kohlenhydrate
   m('glucose-kette', 'Glucose (Kettenform)', 'OC[C@@H](O)[C@@H](O)[C@H](O)[C@@H](O)C=O', 'C6H12O6', 1, 'kohlenhydrat', ['Traubenzucker']),
   m('alpha-glucose', 'α-Glucose', 'OC[C@H]1O[C@H](O)[C@H](O)[C@@H](O)[C@@H]1O', 'C6H12O6', 2, 'kohlenhydrat'),
   m('beta-glucose', 'β-Glucose', 'OC[C@H]1O[C@@H](O)[C@H](O)[C@@H](O)[C@@H]1O', 'C6H12O6', 2, 'kohlenhydrat'),
+  m('d-glycerinaldehyd', 'D-Glycerinaldehyd', 'O=C[C@H](O)CO', 'C3H6O3', 2, 'kohlenhydrat', ['(R)-2,3-Dihydroxypropanal', 'D-Glyceraldehyd']),
+  m('l-glycerinaldehyd', 'L-Glycerinaldehyd', 'O=C[C@@H](O)CO', 'C3H6O3', 2, 'kohlenhydrat', ['(S)-2,3-Dihydroxypropanal', 'L-Glyceraldehyd']),
+  m('galactose-kette', 'Galactose (Kettenform)', 'O=C[C@H](O)[C@@H](O)[C@@H](O)[C@H](O)CO', 'C6H12O6', 2, 'kohlenhydrat', ['Galaktose']),
+  m('alpha-galactose', 'α-Galactose', 'OC[C@H]1O[C@H](O)[C@H](O)[C@@H](O)[C@H]1O', 'C6H12O6', 2, 'kohlenhydrat'),
+  m('beta-galactose', 'β-Galactose', 'OC[C@H]1O[C@@H](O)[C@H](O)[C@@H](O)[C@H]1O', 'C6H12O6', 2, 'kohlenhydrat'),
+  m('mannose-kette', 'Mannose (Kettenform)', 'O=C[C@@H](O)[C@@H](O)[C@H](O)[C@H](O)CO', 'C6H12O6', 2, 'kohlenhydrat'),
   m('fructose-kette', 'Fructose (Kettenform)', 'OC[C@@H](O)[C@@H](O)[C@H](O)C(=O)CO', 'C6H12O6', 1, 'kohlenhydrat', ['Fruchtzucker']),
+  m('alpha-fructose', 'α-Fructose', 'OC[C@H]1O[C@@](O)(CO)[C@@H](O)[C@@H]1O', 'C6H12O6', 2, 'kohlenhydrat', ['α-Fructofuranose']),
+  m('beta-fructose', 'β-Fructose', 'OC[C@H]1O[C@](O)(CO)[C@@H](O)[C@@H]1O', 'C6H12O6', 2, 'kohlenhydrat', ['β-Fructofuranose']),
   m('ribose-kette', 'Ribose (Kettenform)', 'OC[C@@H](O)[C@@H](O)[C@@H](O)C=O', 'C5H10O5', 2, 'kohlenhydrat'),
+  m('alpha-ribose', 'α-Ribose', 'OC[C@H]1O[C@H](O)[C@H](O)[C@@H]1O', 'C5H10O5', 2, 'kohlenhydrat', ['α-Ribofuranose']),
+  m('beta-ribose', 'β-Ribose', 'OC[C@H]1O[C@@H](O)[C@H](O)[C@@H]1O', 'C5H10O5', 2, 'kohlenhydrat', ['β-Ribofuranose']),
+  m('desoxyribose-kette', 'Desoxyribose (Kettenform)', 'O=CC[C@H](O)[C@H](O)CO', 'C5H10O4', 2, 'kohlenhydrat', ['2-Desoxyribose']),
+  m('beta-desoxyribose', 'β-Desoxyribose', 'OC[C@H]1O[C@@H](O)C[C@@H]1O', 'C5H10O4', 2, 'kohlenhydrat', ['β-2-Desoxyribofuranose']),
   m('saccharose', 'Saccharose', 'OC[C@H]1O[C@@](CO)(O[C@H]2O[C@H](CO)[C@@H](O)[C@H](O)[C@H]2O)[C@@H](O)[C@@H]1O', 'C12H22O11', 2, 'kohlenhydrat', [
     'Haushaltszucker'
   ]),
   m('maltose', 'Maltose', 'OC[C@H]1O[C@H](O[C@H]2[C@H](O)[C@@H](O)[C@H](O)O[C@@H]2CO)[C@H](O)[C@@H](O)[C@@H]1O', 'C12H22O11', 2, 'kohlenhydrat', [
     'Malzzucker'
+  ]),
+
+  m('lactose', 'Lactose', 'OC[C@H]1O[C@@H](O[C@H]2[C@H](O)[C@@H](O)[C@H](O)O[C@@H]2CO)[C@H](O)[C@@H](O)[C@H]1O', 'C12H22O11', 2, 'kohlenhydrat', [
+    'Milchzucker',
+    'Laktose'
   ]),
 
   // ---------- Aromaten

@@ -47,6 +47,7 @@ import {
 } from './bearbeiten'
 import { texToSvg } from './math'
 import { strukturDataUrl, strukturMarkenLesen, strukturZeichnung } from './struktur'
+import { hatAromat, projektionenVon, type DarstellungsArt } from '../../../../shared/chemie/projektionen'
 import { MOLEKUELE, molekuelZuName } from '../../../../shared/chemie/molekuele'
 
 /** Namen für die Stoffsuche (systematisch und Trivialnamen) */
@@ -93,7 +94,7 @@ export function RichEditor({
   const [status, setStatus] = useState<Status>({})
   const [formel, setFormel] = useState<{ el: HTMLElement; tex: string; display: boolean } | null>(null)
   // Strukturformel (22.12.2026): Stoff aus der geprüften Liste, Darstellung, Name darunter; el = vorhandener Block
-  const [struktur, setStruktur] = useState<{ el?: HTMLElement; name: string; art: 'valenz' | 'skelett'; mitName: boolean } | null>(null)
+  const [struktur, setStruktur] = useState<{ el?: HTMLElement; name: string; art: DarstellungsArt; mitName: boolean; kreis?: boolean } | null>(null)
   // Offenes Auswahlfeld der Leiste – schließt nach der Wahl
   const [offen, setOffen] = useState<'farbe' | 'marker' | 'zeichen' | null>(null)
 
@@ -267,7 +268,9 @@ export function RichEditor({
     if (!struktur) return
     const mol = molekuelZuName(struktur.name)
     if (!mol) return
-    const roh = `[[struktur:${mol.name}${struktur.art === 'skelett' ? '|skelett' : ''}${struktur.mitName ? '|name' : ''}]]`
+    // Darstellung nur, wenn es sie für den Stoff gibt (Fischer/Haworth/Sessel); Kreis nur bei Aromaten
+    const art = struktur.art === 'valenz' || (struktur.art !== 'skelett' && !projektionenVon(mol.id).includes(struktur.art)) ? '' : `|${struktur.art}`
+    const roh = `[[struktur:${mol.name}${art}${struktur.kreis && hatAromat(mol.id) ? '|kreis' : ''}${struktur.mitName ? '|name' : ''}]]`
     const hilfe = document.createElement('div')
     hilfe.innerHTML = strukturBlockHtml(roh)
     const neu = hilfe.firstElementChild as HTMLElement
@@ -381,7 +384,7 @@ export function RichEditor({
           const f = (e.target as HTMLElement).closest<HTMLElement>('.rt-ed-formel')
           if (f && feld.current?.contains(f) && f.dataset.roh) {
             const m = strukturMarkenLesen(f.dataset.roh)[0]
-            if (m) setStruktur({ el: f, name: m.name, art: m.art === 'skelett' ? 'skelett' : 'valenz', mitName: m.mitName })
+            if (m) setStruktur({ el: f, name: m.name, art: m.art ?? 'valenz', mitName: m.mitName, kreis: m.kreis })
           } else if (f && feld.current?.contains(f)) setFormel({ el: f, tex: f.dataset.tex ?? '', display: Boolean(f.dataset.display) })
         }}
         onInput={() => platziere()}
@@ -552,7 +555,9 @@ export function RichEditor({
                 style={{ flex: 1 }}
               />
               {(() => {
-                const z = molekuelZuName(struktur.name) ? strukturZeichnung({ name: struktur.name, art: struktur.art, mitName: false }, 60) : null
+                const z = molekuelZuName(struktur.name)
+                  ? strukturZeichnung({ name: struktur.name, art: struktur.art, mitName: false, kreis: struktur.kreis }, 60)
+                  : null
                 return z ? (
                   <img
                     className="rt-leiste-formel-vorschau"
@@ -564,15 +569,35 @@ export function RichEditor({
                 ) : null
               })()}
               <Group gap={6} mt={4}>
-                <SegmentedControl
-                  size="xs"
-                  value={struktur.art}
-                  onChange={(art) => setStruktur({ ...struktur, art: art as 'valenz' | 'skelett' })}
-                  data={[
-                    { value: 'valenz', label: 'Valenzstrichformel' },
-                    { value: 'skelett', label: 'Skelettformel' }
-                  ]}
-                />
+                {(() => {
+                  // Fischer/Haworth/Sessel nur für Stoffe mit geprüfter Vorlage (22.12.2026)
+                  const mol = molekuelZuName(struktur.name)
+                  const extra = mol ? projektionenVon(mol.id) : []
+                  const NAMEN: Record<string, string> = { fischer: 'Fischer', haworth: 'Haworth', sessel: 'Sessel' }
+                  const wert = struktur.art === 'valenz' || struktur.art === 'skelett' || extra.includes(struktur.art) ? struktur.art : 'valenz'
+                  return (
+                    <>
+                      <SegmentedControl
+                        size="xs"
+                        value={wert}
+                        onChange={(art) => setStruktur({ ...struktur, art: art as DarstellungsArt })}
+                        data={[
+                          { value: 'valenz', label: 'Valenzstrichformel' },
+                          { value: 'skelett', label: 'Skelettformel' },
+                          ...extra.map((a) => ({ value: a, label: NAMEN[a] }))
+                        ]}
+                      />
+                      {mol && hatAromat(mol.id) && (
+                        <Checkbox
+                          size="xs"
+                          label="Kreis im Ring"
+                          checked={!!struktur.kreis}
+                          onChange={(e) => setStruktur({ ...struktur, kreis: e.currentTarget.checked })}
+                        />
+                      )}
+                    </>
+                  )
+                })()}
                 <Checkbox
                   size="xs"
                   label="Name darunter"

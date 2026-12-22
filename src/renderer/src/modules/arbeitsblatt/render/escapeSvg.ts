@@ -7,6 +7,7 @@
  */
 import { termWert } from '../didactics/escapeBasis'
 import { strukturSvg } from '@shared/chemie/struktur'
+import { stoffSvg } from '@shared/chemie/projektionen'
 import type { EscapeFenster, EscapeMaterial } from '../model/types'
 import { line, num, round, svgWrap, text } from './gridSvg'
 
@@ -196,7 +197,15 @@ export function strukturKartenZeichnung(m: Extract<EscapeMaterial, { art: 'struk
   const zelle = 58
   const innen = zelle - 6
   const bilder = m.karten.map((k) =>
-    strukturSvg(k.geo, { art: m.darstellung, maxBreiteMm: innen, maxHoeheMm: 40, ...(loesung && k.rot ? { rot: k.rot } : {}) })
+    k.bild
+      ? stoffSvg(k.bild.id, k.bild.art, { maxBreiteMm: innen, maxHoeheMm: 40, loesung }) ??
+        strukturSvg(k.geo, { art: 'skelett', maxBreiteMm: innen, maxHoeheMm: 40 })
+      : strukturSvg(k.geo, {
+          art: m.darstellung === 'valenz' ? 'valenz' : 'skelett',
+          maxBreiteMm: innen,
+          maxHoeheMm: 40,
+          ...(loesung && k.rot ? { rot: k.rot } : {})
+        })
   )
   const reihen = Math.ceil(m.karten.length / spalten)
   const mitName = m.karten.some((k) => k.name)

@@ -12,6 +12,8 @@
 import { arr, obj, str } from '../../../shared/aiSchema'
 import { MOLEKUELE, molekuelZuName, type Molekuel } from '../../../../../shared/chemie/molekuele'
 import { geometrieVon } from '../../../../../shared/chemie/molekuelGeometrie'
+import { namePruefen } from '../../../../../shared/chemie/namen'
+import { projektionenVon } from '../../../../../shared/chemie/projektionen'
 import { SMILES_HOECHSTENS, zaehle, type SmilesErgebnis } from '../../../../../shared/chemie/smiles'
 import { fehlerEinbauen, summenformel, valenzFehler, type StrukturArt, type StrukturGeo } from '../../../../../shared/chemie/struktur'
 import { shuffle, type Rng } from '../../vokabeltest/model/random'
@@ -66,14 +68,14 @@ export function molekuelListeText(): string {
  */
 export function strukturformelRegel(subjectId: string): string {
   if (subjectId !== 'chemie' && subjectId !== 'biologie') return ''
-  return `- Strukturformeln (Valenzstrich- oder Skelettformel) NIE als Bild anfordern, sondern als eigene Zeile [[struktur:Name]] – die App zeichnet das geprüfte Molekül. Zusätze mit |: „skelett" (Skelettformel, Oberstufe), „name" (Name unter der Formel; weglassen, wenn die Lernenden den Stoff bestimmen sollen). Mehrere Formeln nebeneinander: mehrere Marken in derselben Zeile. Nur in Arbeitsanweisungen, Materialtexten und Lösungen – nie in Lückentexten oder Tabellenzellen. Nur diese Stoffe (Name genau so): ${molekuelListeText()}. Andere Stoffe nur als Summenformel $\\ce{…}$ oder im Text.`
+  return `- Strukturformeln (Valenzstrich- oder Skelettformel) NIE als Bild anfordern, sondern als eigene Zeile [[struktur:Name]] – die App zeichnet das geprüfte Molekül. Zusätze mit |: „skelett" (Skelettformel, Oberstufe), „fischer" (Fischer-Projektion – nur Zucker in Kettenform, Glycerinaldehyd, Aminosäuren, Milch- und Weinsäure), „haworth" (Haworth-Ring – nur α-/β-Zucker, Maltose, Lactose, Saccharose), „sessel" (Sesselform – nur Cyclohexan und α-/β-Glucose bzw. -Galactose), „kreis" (Benzolring mit Kreis statt Doppelbindungen), „name" (Name unter der Formel; weglassen, wenn die Lernenden den Stoff bestimmen sollen). Zuckerringe erscheinen ohne Zusatz automatisch als Haworth. Für D/L- oder α/β-Vergleiche die passenden Formen der Liste nehmen (z. B. [[struktur:α-Glucose|haworth]] [[struktur:β-Glucose|haworth]]). Mehrere Formeln nebeneinander: mehrere Marken in derselben Zeile. Nur in Arbeitsanweisungen, Materialtexten und Lösungen – nie in Lückentexten oder Tabellenzellen. Nur diese Stoffe (Name genau so): ${molekuelListeText()}. Andere Stoffe nur als Summenformel $\\ce{…}$ oder im Text.`
 }
 
 export const STRUKTUR_FORM_REGELN = {
   strukturname: () =>
-    `FORM strukturname: 3–5 Stoffe (molekuele) zum Thema, je name = der Name, wie ihn die Klasse kennt. Nimm sie möglichst aus dieser geprüften Liste (Name genau so): ${molekuelListeText()}. Nur wenn ein Stoff des Themas dort fehlt: smiles = die SMILES-Zeichenkette und formel = die Summenformel (die App prüft beides). Verschiedene Stoffe, gern aus einer Stoffklasse oder Isomere, damit genaues Hinsehen nötig ist. Die App zeichnet die Strukturformeln, mischt Ablenker dazu und nummeriert alles.`,
+    `FORM strukturname: 3–5 Stoffe (molekuele) zum Thema, je name = der Name, wie ihn die Klasse kennt. Nimm sie möglichst aus dieser geprüften Liste (Name genau so): ${molekuelListeText()}. Nur wenn ein Stoff des Themas dort fehlt: smiles = die SMILES-Zeichenkette, formel = die Summenformel und name = der systematische Name nach IUPAC (die App prüft alle drei; Trivialnamen gelten nur für Stoffe der Liste). Verschiedene Stoffe, gern aus einer Stoffklasse oder Isomere, damit genaues Hinsehen nötig ist. Zucker und Aminosäuren zeichnet die App ab mittlerer Schwierigkeit als Fischer- bzw. Haworth-Formel; dann eignen sich D/L- und α/β-Paare (z. B. α-Glucose, β-Glucose, β-Galactose). Die App zeichnet die Strukturformeln, mischt Ablenker dazu und nummeriert alles.`,
   strukturfehler: () =>
-    `FORM strukturfehler: 6 kleine Moleküle (molekuele, höchstens 8 Atome außer H) zum Thema, je name. Nimm sie aus dieser geprüften Liste (Name genau so): ${molekuelListeText()}. Nur wenn ein Stoff des Themas dort fehlt: smiles und formel. Die App zeichnet Valenzstrichformeln und baut in drei davon einen Fehler ein (Bindigkeit, Elektronenpaare).`
+    `FORM strukturfehler: 6 kleine Moleküle (molekuele, höchstens 8 Atome außer H) zum Thema, je name. Nimm sie aus dieser geprüften Liste (Name genau so): ${molekuelListeText()}. Nur wenn ein Stoff des Themas dort fehlt: smiles, formel und name = systematischer Name nach IUPAC (die App prüft alle drei). Die App zeichnet Valenzstrichformeln und baut in drei davon einen Fehler ein (Bindigkeit, Elektronenpaare).`
 }
 
 export const STRUKTUR_SCHEMA_FELDER = {
@@ -162,7 +164,16 @@ function stoffeAufloesen(r: StrukturRaetselAntwort, marke: string): { stoffe: St
     const g = GEPRUEFT.get(`${smiles}|${s(roh.formel)}`)
     if (!g) probleme.push(`${marke}: Die Struktur von „${name}" ließ sich nicht prüfen – nimm einen Stoff der Liste.`)
     else if (g.fehler) probleme.push(`${marke}, „${name}": ${g.fehler}`)
-    else stoffe.push({ name, formel: summenformel(g.geo!.s), geo: g.geo! })
+    else {
+      // Name gegen die Struktur prüfen (namen.ts); angezeigt wird die aktuelle Schreibweise
+      const n = namePruefen(name, g.geo!.s)
+      if (n.ok) stoffe.push({ name: n.anzeige, formel: summenformel(g.geo!.s), geo: g.geo! })
+      else if (n.grund === 'falsch')
+        probleme.push(
+          `${marke}: „${name}" passt nicht zur Struktur ${smiles} – systematisch heißt sie „${n.richtig}". Nimm diesen Namen (und passe die Aufgabe an) oder einen Stoff der Liste.`
+        )
+      else probleme.push(`${marke}: Den Namen von „${name}" kann die App nicht sicher prüfen – nimm einen Stoff der Liste.`)
+    }
   }
   const namen = stoffe.map((x) => x.name.toLowerCase())
   if (new Set(namen).size < namen.length) probleme.push(`${marke}: Ein Stoff kommt doppelt vor.`)
@@ -180,8 +191,14 @@ export function baueStrukturName(r: StrukturRaetselAntwort, nr: number, rng: Rng
   const { stoffe, probleme } = stoffeAufloesen(r, marke)
   if (stoffe.length < 3 || stoffe.length > 5) probleme.push(`${marke}: 3–5 Stoffe nötig (geliefert: ${stoffe.length}).`)
   if (probleme.length) return leer(probleme)
-  // Darstellung: bis Stufe 3 Valenzstrichformel (wenn alle klein genug), danach Skelettformel
-  const art: StrukturArt = stufe <= 3 && stoffe.every((x) => x.geo.v && schwer(x.geo.s) <= 10) ? 'valenz' : 'skelett'
+  // Darstellung: Zucker und Aminosäuren ab Stufe 3 als Fischer/Haworth (22.12.2026, abgestimmt – α/β und D/L als
+  // Ablenker); sonst bis Stufe 3 Valenzstrichformel (wenn alle klein genug), danach Skelettformel
+  const bildArt = (id: string): 'fischer' | 'haworth' | null => {
+    const p = projektionenVon(id)
+    return p.includes('haworth') ? 'haworth' : p.includes('fischer') ? 'fischer' : null
+  }
+  const projektion = stufe >= 3 && stoffe.every((x) => x.liste && bildArt(x.liste.id))
+  const art: StrukturArt = !projektion && stufe <= 3 && stoffe.every((x) => x.geo.v && schwer(x.geo.s) <= 10) ? 'valenz' : 'skelett'
   // Ablenker aus der Liste: ab Stufe 4 zuerst Isomere, sonst dieselbe Stoffklasse, dann ähnliche Größe
   const gesucht = new Set(stoffe.map((x) => x.liste?.id).filter(Boolean))
   const formeln = new Set(stoffe.map((x) => zaehle(x.formel)))
@@ -191,6 +208,7 @@ export function baueStrukturName(r: StrukturRaetselAntwort, nr: number, rng: Rng
   const kandidaten = shuffle(
     MOLEKUELE.filter((m) => !gesucht.has(m.id) && (!sekI || m.stufe === 1)).filter((m) => {
       const g = geometrieVon(m.id)
+      if (projektion) return g && bildArt(m.id) && !gesucht.has(m.id)
       return g && (art === 'skelett' || (g.v && schwer(g.s) <= 10)) && !stoffe.some((x) => JSON.stringify(x.geo.s) === JSON.stringify(g.s))
     }),
     rng
@@ -204,7 +222,10 @@ export function baueStrukturName(r: StrukturRaetselAntwort, nr: number, rng: Rng
     return w
   }
   const ablenker = kandidaten.sort((a, b) => wert(b) - wert(a)).slice(0, 9 - stoffe.length)
-  const karten = [...stoffe.map((x) => ({ name: x.name, geo: x.geo })), ...ablenker.map((m) => ({ name: m.name, geo: geometrieVon(m.id)! }))]
+  const karten = [
+    ...stoffe.map((x) => ({ name: x.name, geo: x.geo, id: x.liste?.id })),
+    ...ablenker.map((m) => ({ name: m.name, geo: geometrieVon(m.id)!, id: m.id as string | undefined }))
+  ]
   // Nummern 1–9 verteilt; Code ohne Zahlenmuster
   let nummern: number[] = []
   let code = ''
@@ -218,12 +239,18 @@ export function baueStrukturName(r: StrukturRaetselAntwort, nr: number, rng: Rng
   }
   const material: EscapeMaterial = {
     art: 'strukturen',
-    darstellung: art,
-    karten: karten.map((k, i) => ({ nr: String(nummern[i]), geo: art === 'valenz' ? k.geo.v! : k.geo.s })).sort((a, b) => Number(a.nr) - Number(b.nr))
+    darstellung: projektion ? 'projektion' : art,
+    karten: karten
+      .map((k, i) => ({
+        nr: String(nummern[i]),
+        geo: art === 'valenz' ? k.geo.v! : k.geo.s,
+        ...(projektion && k.id ? { bild: { id: k.id, art: bildArt(k.id)! } } : {})
+      }))
+      .sort((a, b) => Number(a.nr) - Number(b.nr))
   }
   // Stufe 5: nur systematische Namen; sonst mit dem bekannten Trivialnamen
   const zeigeName = (x: Stoff): string => (stufe >= 5 || !x.liste?.auch?.length ? x.name : `${x.name} (${x.liste.auch[0]})`)
-  const darstellungWort = art === 'valenz' ? 'Valenzstrichformeln' : 'Skelettformeln'
+  const darstellungWort = projektion ? 'Formeln' : art === 'valenz' ? 'Valenzstrichformeln' : 'Skelettformeln'
   return {
     bloecke: [
       aufgabe(
@@ -239,13 +266,19 @@ export function baueStrukturName(r: StrukturRaetselAntwort, nr: number, rng: Rng
     material,
     code,
     herleitung: stoffe.map((x, i) => `${x.name} = ${nummern[i]}`).join(' · '),
-    schritte: [
-      art === 'valenz'
-        ? 'Zählt in jeder Formel die C-Atome und sucht die funktionelle Gruppe (–OH, C=O, –COOH …).'
-        : 'In der Skelettformel ist jede Ecke und jedes Linienende ein C-Atom; die H-Atome am C sind weggelassen.',
-      'Leitet aus dem Namen ab: Stammname = Zahl der C-Atome, Endung = Stoffklasse, Ziffern = Lage der Gruppe.',
-      'Achtung: Manche Formeln haben dieselbe Summenformel (Isomere) – vergleicht die Lage der Gruppen genau.'
-    ],
+    schritte: projektion
+      ? [
+          'Fischer-Projektion: Vergleicht Zeile für Zeile, ob die OH- bzw. NH2-Gruppe links oder rechts steht.',
+          'D oder L entscheidet das unterste Stereozentrum: Gruppe rechts = D, links = L. Haworth: rechts in Fischer = unten im Ring.',
+          'α oder β: Steht die OH-Gruppe am C1 (bei Fructose am C2) auf der Gegenseite der CH2OH-Gruppe, ist es α, auf derselben Seite β.'
+        ]
+      : [
+          art === 'valenz'
+            ? 'Zählt in jeder Formel die C-Atome und sucht die funktionelle Gruppe (–OH, C=O, –COOH …).'
+            : 'In der Skelettformel ist jede Ecke und jedes Linienende ein C-Atom; die H-Atome am C sind weggelassen.',
+          'Leitet aus dem Namen ab: Stammname = Zahl der C-Atome, Endung = Stoffklasse, Ziffern = Lage der Gruppe.',
+          'Achtung: Manche Formeln haben dieselbe Summenformel (Isomere) – vergleicht die Lage der Gruppen genau.'
+        ],
     probleme
   }
 }

@@ -12,6 +12,7 @@
  * bleibt, steht rot im Prüfbericht und als Warnung am Rätsel.
  */
 import { strukturText } from '@shared/chemie/struktur'
+import { projektionText } from '@shared/chemie/projektionen'
 import { arr, enumOf, obj, str } from '../../../shared/aiSchema'
 import type { EscapeBlock, EscapeStufe, SourceMaterial, TaskBlock, WorksheetMeta, WsBlock } from '../model/types'
 import { formelKlartext, s } from './escapeBasis'
@@ -122,9 +123,14 @@ function materialSicht(b: EscapeBlock): string[] {
       // Die Probe-KI sieht keine Bilder: je Formel Atome, Bindungen und freie Elektronenpaare, wie gezeichnet
       return [
         `${
-          m.darstellung === 'valenz' ? 'Valenzstrichformeln' : 'Skelettformeln'
+          m.darstellung === 'valenz' ? 'Valenzstrichformeln' : m.darstellung === 'skelett' ? 'Skelettformeln' : 'Fischer- und Haworth-Formeln'
         } (je Formel: Atome mit Nummer, Bindungen, freie Elektronenpaare wie gezeichnet):`,
-        ...m.karten.map((k) => `Nr. ${k.nr}${k.name ? ` (${k.name})` : ''}: ${strukturText(k.geo, m.darstellung)}`)
+        ...m.karten.map(
+          (k) =>
+            `Nr. ${k.nr}${k.name ? ` (${k.name})` : ''}: ${
+              k.bild ? projektionText(k.bild.id, k.bild.art) : strukturText(k.geo, m.darstellung === 'valenz' ? 'valenz' : 'skelett')
+            }`
+        )
       ]
     default:
       return []
