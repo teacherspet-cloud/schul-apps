@@ -100,25 +100,36 @@ export interface BBlockTeam {
   symbol: string
 }
 
+/**
+ * Bildszene eines Beamer-Bausteins (Spiele-Grafik, abgestimmt 18.11.2026; shared/klassenspiel/szenen.ts): Ort/Welt als
+ * Bildname-Teil und die eigenen Figuren der Kinder – je Team eine Liste (Koop: eine Liste), ohne Namen.
+ */
+export interface SzeneInfo {
+  ort: string
+  figuren: string[][]
+  ende: boolean
+  sieg: boolean
+}
+
 /** Bausteine des Beamers – nie Fragen, Lösungen oder Einzelergebnisse mit Namen (außer Top 3 am Ende) */
 export type BBlock =
   | { typ: 'kopf'; titel: string; untertitel?: string; level?: { nr: number; von: number } }
-  | { typ: 'berg'; lager: number; von: number; anteil: number; quote: number | null; zielQuote: number; namen: string[]; titel?: string; hinweis?: string }
+  | { typ: 'berg'; lager: number; von: number; anteil: number; quote: number | null; zielQuote: number; namen: string[]; titel?: string; hinweis?: string; szene?: SzeneInfo }
   | BBlockBoss
-  | { typ: 'bahnen'; teams: (BBlockTeam & { wert: number; ziel: number; n: number })[]; seil: boolean; zielText?: string }
+  | { typ: 'bahnen'; teams: (BBlockTeam & { wert: number; ziel: number; n: number })[]; seil: boolean; zielText?: string; szene?: SzeneInfo }
   | { typ: 'teams'; teams: (BBlockTeam & { mitglieder: string[] })[] }
   | { typ: 'ticker'; eintraege: { text: string; ton: 'gut' | 'info' | 'warn' }[] }
   | { typ: 'zahlen'; eintraege: { titel: string; wert: string }[] }
-  | { typ: 'podest'; titel: string; plaetze: { name: string; wert: string }[] }
+  | { typ: 'podest'; titel: string; plaetze: { name: string; wert: string }[]; szene?: SzeneInfo }
   | { typ: 'text'; text: string; gross?: boolean; ton?: 'gut' | 'info' | 'warn' }
   /** Gebietseroberung: Felder (Sterne 1–3, Team oder frei) und Stand je Team (je Mitglied) */
-  | { typ: 'karte'; spalten: number; felder: { sterne: number; team: number | null; neu?: boolean }[]; teams: (BBlockTeam & { wert: number; text?: string })[] }
+  | { typ: 'karte'; spalten: number; felder: { sterne: number; team: number | null; neu?: boolean }[]; teams: (BBlockTeam & { wert: number; text?: string })[]; szene?: SzeneInfo }
   /** Klasse gegen Rekord: jetzt gegen bisher */
-  | { typ: 'rekord'; jetzt: number; bisher: number | null; richtig: number; quote: number | null; texte?: { jetzt: string; bisher: string; keiner: string; formel: string; sorgfalt: string } }
+  | { typ: 'rekord'; jetzt: number; bisher: number | null; richtig: number; quote: number | null; texte?: { jetzt: string; bisher: string; keiner: string; formel: string; sorgfalt: string }; szene?: SzeneInfo }
   /** Wett-Quiz: Treffsicherheit der Klasse je Einsatz (ohne Namen) */
-  | { typ: 'treffsicherheit'; stufen: { einsatz: number; anzahl: number; richtig: number; name?: string; text?: string }[]; titel?: string; erklaerung?: string }
+  | { typ: 'treffsicherheit'; stufen: { einsatz: number; anzahl: number; richtig: number; name?: string; text?: string }[]; titel?: string; erklaerung?: string; szene?: SzeneInfo }
   /** Turnier: Runde und Fortschritt der Tische (ohne Namen – die Tische sind nach Stärke gebildet) */
-  | { typ: 'tische'; runde: number; von: number; tische: { name: string; fertig: number; gesamt: number; text?: string }[]; titel?: string }
+  | { typ: 'tische'; runde: number; von: number; tische: { name: string; fertig: number; gesamt: number; text?: string }[]; titel?: string; szene?: SzeneInfo }
 
 /**
  * Boss-Arena (17.11.2026): Klasse (eigene Figuren, ohne Namen) gegen ein Monster. `ereignisse` sind die letzten Vorgänge

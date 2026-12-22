@@ -46,6 +46,7 @@ import { ausruestungStufe, figurenFuer } from '../shared/klassenspiel/bossBestan
 import { leiterVon } from '../shared/klassenspiel/leiter'
 import { BOSS_ROLLEN, istBossRolle, kleinsteRolle, rollenGrenze, rollenZahlen } from '../shared/klassenspiel/bossRollen'
 import { figurZuteilen } from '../shared/klassenspiel/spiele/boss'
+import { szenenSchmuck } from '../shared/klassenspiel/szenen'
 import { kursFuerLernende } from '../shared/freigabePlan'
 import { GRAM_PRAEFIX } from '../shared/testAbschnitte'
 import { nachSpielfehler } from '../shared/vokabelSpiele'
@@ -260,11 +261,11 @@ function ohneZeitdruck(nutzerId: string): boolean {
 // ---------------------------------------------------------------- Boss-Kampf: eigene Figuren
 
 /**
- * Figur einer Person im Boss-Kampf (17.11.2026): gewünscht (Wartebereich) → zuletzt gewählt (gemerkt) → beim Start bzw.
+ * Figur einer Person (Boss-Kampf 17.11.2026, seit der Spiele-Grafik 22.12.2026 in allen Klassenspielen – eine Figur im
+ * Konto für alle Spiele): gewünscht (Wartebereich) → zuletzt gewählt (gemerkt) → beim Start bzw.
  * später Dazukommend zufällig. Die Ausrüstungsstufe kommt aus den gewonnenen Boss-Kämpfen (nur Schülerkonten).
  */
 function figurSetzen(r: Raum, n: NutzerInfo, wunsch?: string): boolean {
-  if (r.einst.spiel !== 'boss') return false
   const z = r.zustand
   // Mit Rollen: nur Figuren der eigenen Rolle (Tanks/Heiler eigene, Angreifer die übrigen)
   const erlaubt = new Set(figurenFuer(r.jahrgang, r.einst.bossRollen ? z.rollen?.[n.id] ?? null : null).map((f) => f.id))
@@ -506,7 +507,7 @@ function lernSicht(r: Raum, wer: string, jetzt: number) {
     team: team ? { name: kt(r.sprache, 'team', team.name), farbe: team.farbe, symbol: team.symbol, mitglieder: team.mitglieder.map((id) => r.namen.get(id) ?? '') } : null,
     ...(bloecke ? { bloecke } : {}),
     // Boss-Kampf: Figurenwahl im Wartebereich, danach Zusatz für die Effekte am Gerät (eigene Figur, Schlag, Abwehr)
-    ...(boss && (r.phase === 'lobby' || r.phase === 'teams')
+    ...(r.phase === 'lobby' || r.phase === 'teams'
       ? {
           figurWahl: {
             // Mit Rollen erst die Rolle, dann die passenden Figuren
@@ -518,6 +519,8 @@ function lernSicht(r: Raum, wer: string, jetzt: number) {
     // Boss-Kampf mit Rollen: Wahl im Wartebereich (Anzahl je Rolle, Obergrenze), danach die eigene Rolle
     ...(boss && r.einst.bossRollen ? { rollenWahl: { ...rollenStand(r), gewaehlt: z.rollen?.[wer] ?? null, offen: r.phase === 'lobby' || r.phase === 'teams' } } : {}),
     ...((r.phase === 'spiel' || r.phase === 'ende') && p && regeln.geraetExtra ? { extra: regeln.geraetExtra(z, wer, jetzt) } : {}),
+    // Eigene Figur am Gerät in allen Spielen (der Boss-Kampf bringt sie in `extra` mit)
+    ...((r.phase === 'spiel' || r.phase === 'ende') && z.figuren?.[wer] ? { figur: z.figuren[wer].figur } : {}),
     ...(r.phase === 'ende' && r.ergebnis
       ? {
           ergebnis: {
@@ -544,7 +547,7 @@ function lehrSicht(r: Raum, jetzt: number) {
   const bloecke: BBlock[] =
     r.phase === 'spiel' || r.phase === 'ende'
       ? [
-          ...regeln.beamer(z, jetzt),
+          ...szenenSchmuck(z, regeln.beamer(z, jetzt)),
           ...(z.ticker.length ? [{ typ: 'ticker' as const, eintraege: z.ticker.slice(-4).map(({ text, ton }) => ({ text, ton })) }] : [])
         ]
       : []
@@ -569,8 +572,8 @@ function lehrSicht(r: Raum, jetzt: number) {
     kurs: lernendeVon(vokZeile(r.kurs)!).length,
     teams: z.teams.map((t) => ({ name: kt(r.sprache, 'team', t.name), farbe: t.farbe, symbol: t.symbol, mitglieder: t.mitglieder.map((id) => r.namen.get(id) ?? '') })),
     losenSeit: r.losenSeit,
-    // Boss-Kampf: gewählte Figuren im Wartebereich (ohne Namen)
-    ...(r.einst.spiel === 'boss' && (r.phase === 'lobby' || r.phase === 'teams')
+    // Gewählte Figuren im Wartebereich (ohne Namen) – in allen Klassenspielen
+    ...(r.phase === 'lobby' || r.phase === 'teams'
       ? { figuren: Object.keys(z.personen).flatMap((id) => (z.figuren?.[id] ? [z.figuren[id].figur] : [])) }
       : {}),
     // Mit Rollen: Übersicht je Rolle mit Vornamen – nur im Wartebereich (abgestimmt 17.11.2026)
@@ -706,14 +709,15 @@ function starten(r: Raum, jetzt: number): string | null {
   // „Klasse gegen den Rekord" (und die Anzeige der anderen Spiele) kennt den bisherigen Bestwert
   const rek = rekordLesen(r.kurs, r.einst.spiel)
   z.rekordBisher = rek ? { wert: rek.wert, text: rek.text } : null
-  // Boss-Kampf: wer keine Figur gewählt hat, bekommt eine zufällige (mit der eigenen Ausrüstungsstufe); ohne Rolle → kleinste
-  if (r.einst.spiel === 'boss')
-    for (const id of Object.keys(z.personen)) {
+  // Wer keine Figur gewählt hat, bekommt eine zufällige (Boss-Kampf mit der eigenen Ausrüstungsstufe; ohne Rolle → kleinste)
+  for (const id of Object.keys(z.personen)) {
+    if (r.einst.spiel === 'boss') {
       rolleZuteilen(r, id)
       figurZuteilen(z, id)
       const n = r.nutzer.get(id)
       if (n && z.figuren?.[id]) z.figuren[id].stufe = ausruestungStufe(bossDatenVon(n).siege)
-    }
+    } else figurZuteilen(z, id)
+  }
   KLASSEN_REGELN[r.einst.spiel]!.start(z, jetzt)
   r.phase = 'spiel'
   r.aktiv = jetzt

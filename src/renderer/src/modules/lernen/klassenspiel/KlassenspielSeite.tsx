@@ -11,7 +11,7 @@ import { liveSenden, useLiveSicht } from '../../../shared/liveSicht'
 import { senden } from '../../onlinetest/serverApi'
 import { Bloecke, SPIEL_OHNE_MARKIEREN } from '../mehrspieler/Bloecke'
 import { kt } from '@shared/klassenspiel/texte'
-import { figurBild } from './bossBilder'
+import { figurBild, type FigurPose } from './bossBilder'
 
 interface Sicht {
   code: string
@@ -39,7 +39,9 @@ interface Sicht {
   bloecke?: Block[]
   /** Boss-Kampf mit Rollen: Anzahl je Rolle, Obergrenze, eigene Wahl */
   rollenWahl?: { zahlen: Record<'tank' | 'heiler' | 'angreifer', number>; grenze: number; gewaehlt: 'tank' | 'heiler' | 'angreifer' | null; offen: boolean }
-  /** Boss-Kampf: Figurenwahl im Wartebereich */
+  /** Eigene Figur im laufenden Spiel (alle Klassenspiele; der Boss-Kampf bringt sie in `extra`) */
+  figur?: string
+  /** Figurenwahl im Wartebereich (alle Klassenspiele, eine Figur im Konto) */
   figurWahl?: { figuren: string[]; gewaehlt: string | null }
   /** Boss-Kampf: eigene Figur und Nummern für die Effekte (Schlag auf die Klasse, eigene Rückmeldung, Abwehr, Krit) */
   extra?: { rolle?: 'tank' | 'heiler' | 'angreifer'; wirkung?: { nr: number; art: 'schild' | 'heilung' | 'schaden'; wert: number } | null; figur?: string | null; schlag?: { nr: number; schaden: number }; rueck?: { nr: number; richtig: boolean } | null; abwehr?: number; krit?: number } | null
@@ -181,7 +183,35 @@ function WirkungAnimation({ s }: { s: Sicht }): React.JSX.Element | null {
   )
 }
 
-/** Figurenwahl im Wartebereich (Boss-Kampf, 17.11.2026): Mehrfachwahl erlaubt, vorne unterscheidet ein Farbring */
+/** Pose der eigenen Figur am Gerät je Spiel (Spiele-Grafik 22.12.2026) */
+const SPIEL_POSE: Record<string, FigurPose> = { expedition: 'klettern', rennen: 'laufen', puzzle: 'laufen', turnier: 'laufen', gebiet: 'laufen' }
+
+/**
+ * Eigene Figur am Gerät (alle Klassenspiele außer dem Boss-Kampf, der eigene Effekte hat): in der Pose des Spiels, mit
+ * einem kleinen Hüpfer nach jeder Antwort (neue Aufgabe) – am Ende jubelt sie bei Sieg.
+ */
+function EigeneFigur({ s, figur }: { s: Sicht; figur: string }): React.JSX.Element {
+  const zwei = (s.bloecke ?? []).some((b) => (b as { typ?: string }).typ === 'seil')
+  const pose: FigurPose = s.phase === 'ende' ? (s.ergebnis?.sieg || s.ergebnis?.eigen?.gewonnen ? 'jubeln' : 'ruhe') : zwei ? 'ziehen' : SPIEL_POSE[s.spiel] ?? 'jubeln'
+  return (
+    <Group gap="xs" wrap="nowrap" data-klasse-eigene-figur={figur} data-klasse-figur-pose={pose}>
+      <img
+        key={s.aufgabeNr ?? 0}
+        src={figurBild(figur, pose)}
+        alt=""
+        aria-hidden
+        className="ks-huepfer"
+        style={{ height: 56, width: 'auto' }}
+      />
+      <Text size="sm" c="dimmed">
+        {kt(s.sprache, 'uiDuBist')}
+      </Text>
+      <style>{`@keyframes ks-hupf{0%{transform:translateY(0)}35%{transform:translateY(-10px)}70%{transform:translateY(0)}100%{transform:translateY(0)}}.ks-huepfer{animation:ks-hupf .45s ease-out}@media (prefers-reduced-motion: reduce){.ks-huepfer{animation:none}}`}</style>
+    </Group>
+  )
+}
+
+/** Figurenwahl im Wartebereich (Boss-Kampf, 17.11.2026; seit 22.12.2026 in allen Klassenspielen): Mehrfachwahl erlaubt, vorne unterscheidet ein Farbring */
 function FigurWahl({ s, waehlen }: { s: Sicht; waehlen: (f: string) => void }): React.JSX.Element {
   const w = s.figurWahl!
   return (
@@ -403,6 +433,7 @@ export function KlassenspielSeite({ code }: { code: string }): React.JSX.Element
                   {s.team.symbol} {s.team.name}
                 </Badge>
               )}
+              {!s.extra?.figur && s.figur && <EigeneFigur s={s} figur={s.figur} />}
               {s.extra?.figur && (
                 <Group gap="xs" wrap="nowrap" data-klasse-eigene-figur={s.extra.figur}>
                   <img src={figurBild(s.extra.figur)} alt="" aria-hidden style={{ height: 44, width: 'auto' }} />

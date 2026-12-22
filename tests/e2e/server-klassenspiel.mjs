@@ -257,6 +257,19 @@ try {
   const zu = await api(Mia).get(`/s/api/klassenspiel/zustand?code=${code}`)
   pruefe(zu.status === 404, `Nach dem Schließen ist das Spiel weg (${zu.status})`)
 
+  // Beamer der Lehrkraft für ein laufendes Spiel: Startfenster → „Zum laufenden Spiel"
+  const zumBeamer = async () => {
+    await p.goto(A)
+    await p.waitForTimeout(2000)
+    await p.locator('.app-leiste [aria-label="Meine Klassen"]').click()
+    await p.locator(`[data-klasse="${K}"]`).first().click()
+    await p.locator('[data-fach-leiste] [data-fach="Englisch"]').click()
+    await p.locator('[data-klassenspiel-knopf]').click()
+    await p.locator('[data-klassenspiel-zurueck]').click()
+  }
+  // Spiele-Grafik (22.12.2026): Szene je Spiel am Beamer mit den Figuren der Kinder
+  const SZENE = { expedition: 'berg', rennen: 'bahnen', turnier: 'tische', wette: 'treffsicherheit', rekord: 'rekord', gebiet: 'karte', puzzle: 'bahnen' }
+
   // ---------- Expedition und Boss über die Schnittstelle (adaptiv, Level, fest)
   for (const [spiel, schwierigkeit] of [
     ['expedition', 'level'],
@@ -297,7 +310,20 @@ try {
       const typ = { gebiet: 'karte', wette: 'treffsicherheit', turnier: 'tische', rekord: 'rekord' }[spiel]
       pruefe(sicht?.bloecke?.some((b) => b.typ === typ), `${spiel}: Beamer zeigt „${typ}"`)
     }
+    if (SZENE[spiel] && sicht?.phase === 'spiel') {
+      const blk = sicht.bloecke.find((x) => x.typ === SZENE[spiel])
+      const figuren = (blk?.szene?.figuren ?? []).flat().length
+      pruefe(Boolean(blk?.szene?.ort) && (spiel === 'turnier' || figuren === 4), `${spiel}: Szene „${blk?.szene?.ort}" mit ${figuren} Figuren`)
+      await zumBeamer()
+      pruefe(await da(p.locator(spiel === 'rekord' ? '[data-beamer-figurenreihe]' : '[data-beamer-szene]').first()), `${spiel}: Beamer zeigt die Bildszene`)
+      await p.waitForTimeout(1200)
+      await p.screenshot({ path: join(out, `szene-${spiel}.png`) })
+    }
     const e = await api(lk).post(`/server/klassenspiel/${n.code}/steuern`, { aktion: 'ende' })
+    if (SZENE[spiel] && spiel !== 'turnier') {
+      await p.waitForTimeout(1500)
+      await p.screenshot({ path: join(out, `szene-${spiel}-ende.png`) })
+    }
     if (spiel === 'wette') {
       const m = (await api(Mia).get(`/s/api/klassenspiel/zustand?code=${n.code}`)).sicht
       pruefe(/Bet \d/.test(m?.ergebnis?.eigenText ?? ''), `Wett-Quiz: private Rückmeldung „${(m?.ergebnis?.eigenText ?? '').slice(0, 70)}"`)
@@ -317,15 +343,7 @@ try {
     await mp.locator('[data-mehr-knopf="sterne"]').nth(2).click()
     pruefe(await da(mp.locator('[data-mehr-frage]')), 'Gebiet: danach kommt die Frage')
     for (let i = 0; i < 6; i++) for (const c of [Ben, Lea, Noah]) await antwortApi(c, n.code, i)
-    await p.locator('[data-klassenspiel-schliessen]').isVisible().catch(() => false)
-    // Beamer der Lehrkraft für dieses Spiel: Startfenster → „Zum laufenden Spiel"
-    await p.goto(A)
-    await p.waitForTimeout(2000)
-    await p.locator('.app-leiste [aria-label="Meine Klassen"]').click()
-    await p.locator(`[data-klasse="${K}"]`).first().click()
-    await p.locator('[data-fach-leiste] [data-fach="Englisch"]').click()
-    await p.locator('[data-klassenspiel-knopf]').click()
-    await p.locator('[data-klassenspiel-zurueck]').click()
+    await zumBeamer()
     pruefe(await da(p.locator('[data-beamer-karte]')), 'Beamer zeigt die Karte (über „Zum laufenden Spiel")')
     await p.waitForTimeout(800)
     await p.screenshot({ path: join(out, '12-beamer-gebiet.png') })

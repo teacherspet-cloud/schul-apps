@@ -7,6 +7,7 @@ import { Badge, Group, Paper, Progress, SimpleGrid, Stack, Text } from '@mantine
 import type { BBlock } from '@shared/klassenspiel/kern'
 import { kt, zahl2 } from '@shared/klassenspiel/texte'
 import { BossArena } from './BossArena'
+import { BahnSzene, ExpeditionSzene, FigurenReihe, KartenSzene, reqBild, SeilSzene, SzenenRahmen, hatSzene } from './BeamerSzenen'
 
 const TON: Record<string, string> = { gut: 'teal', info: 'blue', warn: 'orange' }
 
@@ -164,6 +165,9 @@ function Rekord({ b, sprache }: { b: Extract<BBlock, { typ: 'rekord' }>; sprache
   const tx = b.texte
   return (
     <Paper radius="lg" p="lg" withBorder data-beamer-rekord={b.jetzt}>
+      {b.szene && reqBild('pokal') && (
+        <img src={reqBild('pokal')} alt="" aria-hidden style={{ float: 'right', height: 'min(14vh, 130px)', width: 'auto', marginLeft: 16, filter: b.bisher !== null && b.jetzt > b.bisher ? 'drop-shadow(0 0 18px #facc15)' : 'grayscale(.35)' }} />
+      )}
       <Stack gap="lg">
         <div>
           <Group justify="space-between">
@@ -271,7 +275,11 @@ export function Podest({ plaetze, titel }: { plaetze: { name: string; wert: stri
   const ordnung = [1, 0, 2].filter((i) => plaetze[i])
   const hoehe = [150, 110, 80]
   return (
-    <Stack gap={4} align="center" data-beamer-podest={plaetze.length}>
+    <Stack gap={4} align="center" data-beamer-podest={plaetze.length} style={{ position: 'relative', isolation: 'isolate' }}>
+      {reqBild('konfetti') && (
+        <img src={reqBild('konfetti')} alt="" aria-hidden style={{ position: 'absolute', top: 0, left: '50%', transform: 'translateX(-50%)', width: 'min(100%, 640px)', opacity: 0.3, zIndex: -1, pointerEvents: 'none' }} />
+      )}
+      {reqBild('pokal') && <img src={reqBild('pokal')} alt="" aria-hidden style={{ height: 'min(12vh, 110px)', width: 'auto' }} />}
       <Text fw={800} size="lg" c="dimmed">
         {titel}
       </Text>
@@ -308,11 +316,11 @@ export function BeamerBloecke({ bloecke, sprache = 'de' }: { bloecke: BBlock[]; 
               </Text>
             )
           case 'berg':
-            return <Berg key={i} b={b} />
+            return hatSzene(b.szene) ? <ExpeditionSzene key={i} b={b} /> : <Berg key={i} b={b} />
           case 'boss':
             return <BossArena key={i} b={b} />
           case 'bahnen':
-            return <Bahnen key={i} b={b} />
+            return hatSzene(b.szene) ? b.seil && b.teams.length === 2 ? <SeilSzene key={i} b={b} /> : <BahnSzene key={i} b={b} /> : <Bahnen key={i} b={b} />
           case 'teams':
             return <TeamKarten key={i} teams={b.teams} />
           case 'ticker':
@@ -343,13 +351,33 @@ export function BeamerBloecke({ bloecke, sprache = 'de' }: { bloecke: BBlock[]; 
           case 'podest':
             return <Podest key={i} titel={b.titel} plaetze={b.plaetze} />
           case 'karte':
-            return <Karte key={i} b={b} />
+            return hatSzene(b.szene) ? <KartenSzene key={i} b={b} /> : <Karte key={i} b={b} />
           case 'rekord':
-            return <Rekord key={i} b={b} sprache={sprache} />
+            return (
+              <Stack key={i} gap="xs">
+                <Rekord b={b} sprache={sprache} />
+                {b.szene && <FigurenReihe figuren={b.szene.figuren[0] ?? []} pose={b.bisher !== null && b.jetzt > b.bisher ? 'jubeln' : 'laufen'} />}
+              </Stack>
+            )
           case 'treffsicherheit':
-            return <Treffsicherheit key={i} b={b} />
+            return b.szene ? (
+              <SzenenRahmen key={i} ort={b.szene.ort}>
+                <Stack gap="xs">
+                  <FigurenReihe figuren={b.szene.figuren[0] ?? []} pose={b.szene.ende ? 'jubeln' : 'ruhe'} />
+                  <Treffsicherheit b={b} />
+                </Stack>
+              </SzenenRahmen>
+            ) : (
+              <Treffsicherheit key={i} b={b} />
+            )
           case 'tische':
-            return <Tische key={i} b={b} />
+            return b.szene ? (
+              <SzenenRahmen key={i} ort={b.szene.ort}>
+                <Tische b={b} />
+              </SzenenRahmen>
+            ) : (
+              <Tische key={i} b={b} />
+            )
           case 'text':
             return (
               <Text key={i} fw={b.gross ? 900 : 600} size={b.gross ? '2rem' : 'lg'} c={b.ton ? TON[b.ton] : undefined} ta="center">

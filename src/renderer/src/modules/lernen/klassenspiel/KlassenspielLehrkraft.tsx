@@ -794,7 +794,7 @@ export function Beamer({ code, adresse, schliessen }: { code: string; adresse: s
                   ))}
                 </SimpleGrid>
               )}
-              {s.spiel === 'boss' && (s.figuren?.length ?? 0) > 0 && (
+              {(s.figuren?.length ?? 0) > 0 && (
                 <Group gap={4} justify="center" align="flex-end" data-klassenspiel-figuren={s.figuren!.length}>
                   {s.figuren!.map((f, i) => (
                     <img key={i} src={figurBild(f)} alt="" aria-hidden style={{ height: 'min(16vh, 150px)', width: 'auto' }} />
