@@ -45,6 +45,7 @@ import { istAdmin, nurAdmin } from './services/rolle'
 import { ABLAGEN, type DokumentEingabe } from './services/storage/dokumente'
 import { inDenKorb, korbEndgueltig, korbLeeren, korbListe, korbWiederherstellen } from './services/storage/papierkorb'
 import { existsSync, readFileSync, writeFileSync } from 'fs'
+import { smilesListePruefen } from './services/chemie/rdkit'
 import { basename, join } from 'path'
 import {
   AI_PROVIDERS,
@@ -336,6 +337,8 @@ export function registriereKanaele(handle: Handle, u: Umgebung): void {
   )
 
   handle('ai:status', () => aiStatus())
+  // Strukturformeln (22.12.2026): KI-Stoffe außerhalb der Molekülliste mit RDKit prüfen – hier, nicht in der Oberfläche (CSP)
+  handle('chemie:smiles-pruefen', (liste: unknown) => smilesListePruefen(liste))
   const PING: StructuredRequest = {
     system: 'Antworte nur mit dem verlangten JSON.',
     user: 'Gib ok=true zurück.',

@@ -121,7 +121,7 @@ export function lueckeRichtig(eintrag: string, loesung: string): boolean {
 // ---------------------------------------------------------------- Schlüssel aus der Erwartung (ältere Freigaben)
 
 /** Lücken „[[…]]" wie im Blatt (render/Answers.tsx: gapRenderText) */
-export const lueckenLoesungen = (text: string): string[] => [...text.matchAll(/\[\[(.+?)\]\]/g)].map((m) => m[1].trim())
+export const lueckenLoesungen = (text: string): string[] => [...text.matchAll(/\[\[(?!struktur:)(.+?)\]\]/g)].map((m) => m[1].trim())
 
 /**
  * Schlüssel aus dem Text der Erwartung (generation/describe.ts) – für Freigaben, die vor dem 08.10.2026 ohne

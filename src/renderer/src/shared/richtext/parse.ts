@@ -10,6 +10,8 @@
  * Dieselbe Struktur speist Editor, Druck und Word-Export.
  */
 
+import { STRUKTUR_ZEILE, strukturMarkenLesen, type StrukturMarke } from './struktur'
+
 export type Inline = ({ t: 'text'; text: string } & Auszeichnung) | { t: 'math'; tex: string }
 
 export type Ausrichtung = 'center' | 'right' | 'justify'
@@ -18,6 +20,8 @@ export type RichBlock =
   | { t: 'para'; inlines: Inline[]; align?: Ausrichtung }
   | { t: 'list'; ordered: boolean; items: Inline[][]; /** erste Nummer nummerierter Listen */ start?: number }
   | { t: 'math'; tex: string }
+  /** eigene Zeile mit Strukturformel-Marken [[struktur:Name|…]] (22.12.2026, richtext/struktur.ts); `roh` = die Zeile */
+  | { t: 'struktur'; marken: StrukturMarke[]; roh: string }
 
 const LIST_ITEM = /^\s*[-•*]\s+(.*)$/
 const ORDERED_ITEM = /^\s*(\d+)[.)]\s+(.*)$/
@@ -42,6 +46,11 @@ export function parseRichText(source: string): RichBlock[] {
 
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i]
+    if (STRUKTUR_ZEILE.test(line)) {
+      flushPara()
+      blocks.push({ t: 'struktur', marken: strukturMarkenLesen(line), roh: line.trim() })
+      continue
+    }
     const display = DISPLAY_MATH.exec(line)
     if (display) {
       flushPara()
@@ -369,6 +378,8 @@ export function plainText(source: string): string {
     .map((b) =>
       b.t === 'math'
         ? b.tex
+        : b.t === 'struktur'
+        ? b.marken.map((m) => `[Strukturformel: ${m.name}]`).join(' ')
         : b.t === 'para'
           ? b.inlines.map((i) => (i.t === 'math' ? i.tex : i.text)).join('')
           : b.items.map((it) => `- ${it.map((i) => (i.t === 'math' ? i.tex : i.text)).join('')}`).join('\n')

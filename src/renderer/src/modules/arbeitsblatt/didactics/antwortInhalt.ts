@@ -17,7 +17,7 @@ const voll = (s: unknown): boolean => String(s ?? '').trim().length > 0
 const anzahl = (xs: readonly unknown[] | undefined): number => (xs ?? []).filter(voll).length
 
 /** Wie viele Lücken ([[Lösung]]) ein Lückentext hat */
-export const lueckenZahl = (s: string): number => (String(s ?? '').match(/\[\[[^\]]*\S[^\]]*\]\]/g) ?? []).length
+export const lueckenZahl = (s: string): number => (String(s ?? '').match(/\[\[(?!struktur:)[^\]]*\S[^\]]*\]\]/g) ?? []).length
 
 const FORMAT_NAME: Partial<Record<Answer['kind'], string>> = {
   gapText: 'Lückentext',

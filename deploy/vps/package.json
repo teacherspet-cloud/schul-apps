@@ -4,6 +4,7 @@
   "description": "Laufzeit des Schul-Apps-Servers (alles andere steckt gebündelt in server/start.mjs)",
   "type": "module",
   "dependencies": {
+    "@rdkit/rdkit": "2026.9.3",
     "playwright-core": "1.63.0"
   }
 }

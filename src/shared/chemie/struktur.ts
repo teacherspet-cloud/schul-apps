@@ -117,21 +117,31 @@ export function rasterLage(g: StrukturGeo): StrukturGeo | null {
   const stapel = [0]
   while (stapel.length) for (const n of nachbarn(g, stapel.pop()!)) if (!gesehen.has(n)) gesehen.add(n), stapel.push(n)
   if (gesehen.size !== g.a.length) return null
-  // längste Kette der schweren Atome (zweimal Breitensuche)
-  const weit = (start: number): { ende: number; weg: number[] } => {
+  // längste Kette der schweren Atome über alle Paare; bei gleicher Länge die mit den meisten C-Atomen
+  // (Propanon: C–C–C waagerecht, =O nach oben), Heteroatom ans rechte Ende (Ethanol: H3C–CH2–OH)
+  const wege = (start: number): Map<number, number> => {
     const vor = new Map<number, number>([[start, -1]])
     const q = [start]
-    let ende = start
     while (q.length) {
       const x = q.shift()!
-      ende = x
       for (const n of nachbarn(g, x)) if (g.a[n][0] !== 'H' && !vor.has(n)) vor.set(n, x), q.push(n)
     }
-    const weg: number[] = []
-    for (let x = ende; x !== -1; x = vor.get(x)!) weg.push(x)
-    return { ende, weg }
+    return vor
   }
-  const kette = weit(weit(schwer[0]).ende).weg
+  const cZahl = (w: number[]): number => w.filter((i) => g.a[i][0] === 'C').length
+  const mehrfach = (w: number[]): number =>
+    w.slice(1).filter((x, k) => g.b.some(([p, q, o]) => o > 1 && ((p === x && q === w[k]) || (q === x && p === w[k])))).length
+  let kette: number[] = [schwer[0]]
+  for (const st of schwer) {
+    const vor = wege(st)
+    for (const ende of vor.keys()) {
+      const w: number[] = []
+      for (let x = ende; x !== -1; x = vor.get(x)!) w.push(x)
+      const besser = w.length - kette.length || cZahl(w) - cZahl(kette) || mehrfach(kette) - mehrfach(w) // Doppelbindungen lieber als Ast (C=O nach oben, –OH waagerecht)
+      if (besser > 0) kette = w
+    }
+  }
+  if (g.a[kette[0]][0] !== 'C' && g.a[kette[kette.length - 1]][0] === 'C') kette.reverse()
   // linear gebundene Atome (Dreifachbindung oder zwei Doppelbindungen) brauchen gegenüberliegende Nachbarn
   const linear = (i: number): boolean => {
     const os = g.b.filter(([x, y]) => x === i || y === i).map((b) => b[2])

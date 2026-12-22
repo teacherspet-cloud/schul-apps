@@ -2,6 +2,7 @@ import { AlignmentType, IParagraphOptions, Paragraph, ParagraphChild, ShadingTyp
 import type { Ausrichtung } from './parse'
 import { imageRun, RunOptions } from '../export/docxKit'
 import { texToSvg } from './math'
+import { strukturZeichnung, type StrukturMarke } from './struktur'
 import { Inline, parseRichText } from './parse'
 
 /** Wandelt eine SVG-Formel in ein PNG (data:-URL) um; in Tests durch eine Attrappe ersetzbar. */
@@ -75,6 +76,24 @@ async function mathImage(tex: string, display: boolean, opts: RichDocxOptions): 
   return imageRun(png, w, h)
 }
 
+/** Strukturformeln als Bilder nebeneinander (Name dahinter, wenn gewünscht) */
+async function strukturRuns(marken: StrukturMarke[], opts: RichDocxOptions, maxMm: number): Promise<ParagraphChild[]> {
+  const out: ParagraphChild[] = []
+  const pxMm = 96 / 25.4
+  for (const [i, m] of marken.entries()) {
+    if (i > 0) out.push(new TextRun({ text: '      ', size: opts.size }))
+    const z = strukturZeichnung(m, maxMm)
+    if (!z) {
+      out.push(new TextRun({ text: `[Strukturformel „${m.name}" nicht in der Molekülliste]`, size: opts.size, color: 'C62828' }))
+      continue
+    }
+    const png = await opts.raster(z.svg, z.widthMm * pxMm * 3, z.heightMm * pxMm * 3)
+    out.push(imageRun(png, z.widthMm * pxMm, z.heightMm * pxMm))
+    if (m.mitName) out.push(new TextRun({ text: ` ${z.name}`, size: opts.size }))
+  }
+  return out
+}
+
 /** Formatierten Text in Word-Absätze umsetzen (Formeln als Bilder). */
 export async function richTextToParagraphs(source: string, opts: RichDocxOptions): Promise<Paragraph[]> {
   const out: Paragraph[] = []
@@ -90,6 +109,8 @@ export async function richTextToParagraphs(source: string, opts: RichDocxOptions
       )
     } else if (b.t === 'math') {
       out.push(new Paragraph({ alignment: AlignmentType.CENTER, spacing: { before: 60, after: 100 }, children: [await mathImage(b.tex, true, opts)] }))
+    } else if (b.t === 'struktur') {
+      out.push(new Paragraph({ alignment: AlignmentType.CENTER, spacing: { before: 60, after: 100 }, children: await strukturRuns(b.marken, opts, 70) }))
     } else {
       for (let k = 0; k < b.items.length; k++) {
         out.push(
@@ -115,6 +136,7 @@ export async function richTextRuns(source: string, opts: RichDocxOptions): Promi
     if (k > 0) out.push(new TextRun({ text: ' ', size: opts.size, break: 1 }))
     if (b.t === 'para') out.push(...(await inlineRuns(b.inlines, opts)))
     else if (b.t === 'math') out.push(await mathImage(b.tex, true, opts))
+    else if (b.t === 'struktur') out.push(...(await strukturRuns(b.marken, opts, 40)))
     else for (const it of b.items) out.push(new TextRun({ text: '• ', size: opts.size }), ...(await inlineRuns(it, opts)))
   }
   return out

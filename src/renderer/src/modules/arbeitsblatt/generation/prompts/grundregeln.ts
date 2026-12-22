@@ -1,4 +1,5 @@
 import { spanischeZeichenRegel } from '@shared/feedbackRegeln'
+import { strukturformelRegel } from '../../didactics/escapeStruktur'
 import { aufgabenSpanne } from '../../didactics/anzahlSpanne'
 import { versuchRegeln } from '../../didactics/protokoll'
 import { LUECKEN_REGELN_DE } from '@shared/luecken'
@@ -118,6 +119,7 @@ export function systemPrompt(meta: WorksheetMeta, profile: LearnerProfile): stri
     '- Lückentexte: jede Lücke als [[Lösung]].',
     LUECKEN_REGELN_DE,
     spanischeZeichenRegel(meta.subjectId),
+    strukturformelRegel(meta.subjectId),
     '',
     'BILDER (Baustein „image“):',
     '- Nur, wo ein Bild dem Lernen dient: Foto eines Objekts/Phänomens, Schema oder Diagramm, Karte, Versuchsaufbau, Bewegungsablauf, Kunstwerk, Bildquelle.',

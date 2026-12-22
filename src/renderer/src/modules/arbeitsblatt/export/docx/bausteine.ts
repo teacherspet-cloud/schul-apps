@@ -221,7 +221,7 @@ export async function blockInhalt(ctx: Ctx, block: WsBlock, numbers: Map<string,
        * Lücken aus dem Textauswahl-Menü: Linie bzw. im Lösungsteil die Lösung.
        */
       const anm = anmerkungenVon(block)
-      const luecken = (t: string): string => t.replace(/\[\[(.+?)\]\]/g, (_, w: string) => (ctx.key ? `**${w}**` : '__________'))
+      const luecken = (t: string): string => t.replace(/\[\[(?!struktur:)(.+?)\]\]/g, (_, w: string) => (ctx.key ? `**${w}**` : '__________'))
       /*
        * Blattoptionen „Fußnoten" (01.10.2026): Die Ziffer im Text wird eine ECHTE Word-Fußnote mit
        * eigenem Zeichen (je Material ab 1), Word setzt sie unten auf die Seite des Worts. Frei
@@ -900,7 +900,7 @@ export async function answerContent(ctx: Ctx, a: Answer, indent: number): Promis
       for (const st of lueckenStuecke(a.gapText)) {
         const text = st.art === 'absatz' ? st.text.replace(/\s*\n\s*/g, ' ') : st.text
         const punkt = st.art === 'punkt' && /^\s*[-•*]\s+/.test(text)
-        const parts = (punkt ? text.replace(/^\s*[-•*]\s+/, '') : text).split(/\[\[(.+?)\]\]/)
+        const parts = (punkt ? text.replace(/^\s*[-•*]\s+/, '') : text).split(/\[\[(?!struktur:)(.+?)\]\]/)
         const children: ParagraphChild[] = []
         for (let i = 0; i < parts.length; i++) {
           if (i % 2 === 1) children.push(key ? luecheMitLoesung(parts[i]) : run('________________'))

@@ -107,10 +107,10 @@ export function optionalesInLoesung(vor: string, loesung: string, nach: string):
 /** Lückentext mit [[Lösung]]-Markierungen: doppelte Wörter an jeder Lücke aus der Lösung nehmen */
 export function lueckentextOhneDoppelte(text: string): string {
   const s = String(text ?? '')
-  return s.replace(/\[\[([^\]]+)\]\]/g, (ganz, loesung: string, pos: number) => {
-    const vor = s.slice(Math.max(0, pos - 60), pos).replace(/\[\[[^\]]*\]\]/g, ' ')
+  return s.replace(/\[\[(?!struktur:)([^\]]+)\]\]/g, (ganz, loesung: string, pos: number) => {
+    const vor = s.slice(Math.max(0, pos - 60), pos).replace(/\[\[(?!struktur:)[^\]]*\]\]/g, ' ')
     const ende = pos + ganz.length
-    const nach = s.slice(ende, ende + 60).replace(/\[\[[^\]]*\]\]/g, ' ')
+    const nach = s.slice(ende, ende + 60).replace(/\[\[(?!struktur:)[^\]]*\]\]/g, ' ')
     const r = ohneDoppelte(vor, loesung, nach)
     return r.loesung && r.loesung !== loesung.trim() ? `[[${r.loesung}]]` : ganz
   })

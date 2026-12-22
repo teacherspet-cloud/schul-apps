@@ -10,7 +10,7 @@
  * Formelfeld dürfen ihn nehmen, die Markierung wird gemerkt und danach zurückgesetzt. Gespeichert wird erst beim
  * Verlassen von Feld und Leiste (wie vorher beim Textfeld), Escape verwirft.
  */
-import { ActionIcon, Button, Checkbox, Group, Popover, TextInput, Tooltip, UnstyledButton } from '@mantine/core'
+import { ActionIcon, Autocomplete, Button, Checkbox, Group, Popover, SegmentedControl, TextInput, Tooltip, UnstyledButton } from '@mantine/core'
 import {
   IconAlignCenter,
   IconAlignJustified,
@@ -18,6 +18,7 @@ import {
   IconAlignRight,
   IconBold,
   IconClearFormatting,
+  IconHexagon,
   IconHighlight,
   IconItalic,
   IconList,
@@ -32,8 +33,24 @@ import {
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { ohneTrennung } from '../silbentrennung'
-import { FARBE_AUTOMATISCH, formelHtml, GROESSEN, htmlZuMarkup, MARKERFARBEN, markupZuHtml, SCHRIFTEN, SONDERZEICHEN, TEXTFARBEN } from './bearbeiten'
+import {
+  FARBE_AUTOMATISCH,
+  formelHtml,
+  GROESSEN,
+  htmlZuMarkup,
+  MARKERFARBEN,
+  markupZuHtml,
+  SCHRIFTEN,
+  SONDERZEICHEN,
+  strukturBlockHtml,
+  TEXTFARBEN
+} from './bearbeiten'
 import { texToSvg } from './math'
+import { strukturDataUrl, strukturMarkenLesen, strukturZeichnung } from './struktur'
+import { MOLEKUELE, molekuelZuName } from '../../../../shared/chemie/molekuele'
+
+/** Namen für die Stoffsuche (systematisch und Trivialnamen) */
+const MOLEKUEL_NAMEN = [...new Set(MOLEKUELE.flatMap((m) => [m.name, ...(m.auch ?? [])]))]
 import './richtext.css'
 
 const STATUS = [
@@ -75,6 +92,8 @@ export function RichEditor({
   const [lage, setLage] = useState<{ top: number; left: number; unten: boolean } | null>(null)
   const [status, setStatus] = useState<Status>({})
   const [formel, setFormel] = useState<{ el: HTMLElement; tex: string; display: boolean } | null>(null)
+  // Strukturformel (22.12.2026): Stoff aus der geprüften Liste, Darstellung, Name darunter; el = vorhandener Block
+  const [struktur, setStruktur] = useState<{ el?: HTMLElement; name: string; art: 'valenz' | 'skelett'; mitName: boolean } | null>(null)
   // Offenes Auswahlfeld der Leiste – schließt nach der Wahl
   const [offen, setOffen] = useState<'farbe' | 'marker' | 'zeichen' | null>(null)
 
@@ -236,6 +255,38 @@ export function RichEditor({
     setFormel({ el, tex: markiert, display: false })
   }
 
+  const strukturEinfuegen = (): void => {
+    zurueck()
+    const sel = window.getSelection()
+    if (sel?.rangeCount && feld.current?.contains(sel.getRangeAt(0).startContainer)) markierung.current = sel.getRangeAt(0).cloneRange()
+    setFormel(null)
+    setStruktur({ name: '', art: 'valenz', mitName: false })
+  }
+
+  const strukturUebernehmen = (): void => {
+    if (!struktur) return
+    const mol = molekuelZuName(struktur.name)
+    if (!mol) return
+    const roh = `[[struktur:${mol.name}${struktur.art === 'skelett' ? '|skelett' : ''}${struktur.mitName ? '|name' : ''}]]`
+    const hilfe = document.createElement('div')
+    hilfe.innerHTML = strukturBlockHtml(roh)
+    const neu = hilfe.firstElementChild as HTMLElement
+    if (struktur.el) struktur.el.replaceWith(neu)
+    else {
+      const r = markierung.current
+      if (r && feld.current?.contains(r.startContainer)) {
+        // hinter den Absatz der Schreibmarke (eigene Zeile)
+        let absatz: Node | null = r.startContainer
+        while (absatz && absatz.parentNode !== feld.current) absatz = absatz.parentNode
+        if (absatz) absatz.parentNode!.insertBefore(neu, absatz.nextSibling)
+        else feld.current.appendChild(neu)
+      } else feld.current?.appendChild(neu)
+    }
+    setStruktur(null)
+    zurueck()
+    platziere()
+  }
+
   const formelUebernehmen = (): void => {
     if (!formel) return
     const { el, tex, display } = formel
@@ -328,7 +379,10 @@ export function RichEditor({
         onDrop={(e) => e.preventDefault()}
         onClick={(e) => {
           const f = (e.target as HTMLElement).closest<HTMLElement>('.rt-ed-formel')
-          if (f && feld.current?.contains(f)) setFormel({ el: f, tex: f.dataset.tex ?? '', display: Boolean(f.dataset.display) })
+          if (f && feld.current?.contains(f) && f.dataset.roh) {
+            const m = strukturMarkenLesen(f.dataset.roh)[0]
+            if (m) setStruktur({ el: f, name: m.name, art: m.art === 'skelett' ? 'skelett' : 'valenz', mitName: m.mitName })
+          } else if (f && feld.current?.contains(f)) setFormel({ el: f, tex: f.dataset.tex ?? '', display: Boolean(f.dataset.display) })
         }}
         onInput={() => platziere()}
       />
@@ -442,6 +496,7 @@ export function RichEditor({
             {knopf('Hochgestellt', <IconSuperscript size={15} />, () => befehl('superscript'), status.superscript)}
             {knopf('Tiefgestellt', <IconSubscript size={15} />, () => befehl('subscript'), status.subscript)}
             {knopf('Formel einfügen (LaTeX)', <IconMathFunction size={15} />, formelEinfuegen)}
+            {knopf('Strukturformel einfügen (Chemie)', <IconHexagon size={15} />, strukturEinfuegen)}
             <Popover withinPortal={false} position="bottom-start" shadow="md" opened={offen === 'zeichen'} onChange={(o) => setOffen(o ? 'zeichen' : null)}>
               <Popover.Target>
                 <ActionIcon
@@ -475,6 +530,75 @@ export function RichEditor({
               befehl('hiliteColor', 'transparent')
             })}
           </Group>
+          {struktur && (
+            <div className="rt-leiste-formel">
+              <Autocomplete
+                size="xs"
+                autoFocus
+                label="Stoff (geprüfte Molekülliste)"
+                placeholder="z. B. Ethanol, Essigsäure, Glucose"
+                data={MOLEKUEL_NAMEN}
+                limit={12}
+                value={struktur.name}
+                onChange={(name) => setStruktur({ ...struktur, name })}
+                onKeyDown={(e) => {
+                  if (e.key === 'Escape') {
+                    e.preventDefault()
+                    e.stopPropagation()
+                    setStruktur(null)
+                    zurueck()
+                  }
+                }}
+                style={{ flex: 1 }}
+              />
+              {(() => {
+                const z = molekuelZuName(struktur.name) ? strukturZeichnung({ name: struktur.name, art: struktur.art, mitName: false }, 60) : null
+                return z ? (
+                  <img
+                    className="rt-leiste-formel-vorschau"
+                    src={strukturDataUrl(z.svg)}
+                    alt={`Vorschau der Strukturformel ${struktur.name}`}
+                    style={{ maxHeight: 120 }}
+                  />
+                ) : null
+              })()}
+              <Group gap={6} mt={4}>
+                <SegmentedControl
+                  size="xs"
+                  value={struktur.art}
+                  onChange={(art) => setStruktur({ ...struktur, art: art as 'valenz' | 'skelett' })}
+                  data={[
+                    { value: 'valenz', label: 'Valenzstrichformel' },
+                    { value: 'skelett', label: 'Skelettformel' }
+                  ]}
+                />
+                <Checkbox
+                  size="xs"
+                  label="Name darunter"
+                  checked={struktur.mitName}
+                  onChange={(e) => setStruktur({ ...struktur, mitName: e.currentTarget.checked })}
+                />
+                <Button size="compact-xs" disabled={!molekuelZuName(struktur.name)} onMouseDown={(e) => e.preventDefault()} onClick={strukturUebernehmen}>
+                  Übernehmen
+                </Button>
+                {struktur.el && (
+                  <Button
+                    size="compact-xs"
+                    variant="subtle"
+                    color="red"
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={() => {
+                      struktur.el?.remove()
+                      setStruktur(null)
+                      zurueck()
+                    }}
+                  >
+                    Entfernen
+                  </Button>
+                )}
+              </Group>
+            </div>
+          )}
           {formel && (
             <div className="rt-leiste-formel">
               <TextInput

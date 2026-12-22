@@ -93,7 +93,7 @@ const zeilenStil = (mm: number | undefined): React.CSSProperties | undefined => 
 /** Lückentext: [[Lösung]] wird im Schülerblatt zur Lücke. */
 export function gapTextParts(source: string): { text: string; answers: string[] } {
   const answers: string[] = []
-  const text = source.replace(/\[\[(.+?)\]\]/g, (_m, a: string) => {
+  const text = source.replace(/\[\[(?!struktur:)(.+?)\]\]/g, (_m, a: string) => {
     answers.push(a.trim())
     return `⟦${answers.length - 1}⟧`
   })
@@ -108,7 +108,7 @@ export function gapTextParts(source: string): { text: string; answers: string[] 
  */
 export function gapRenderText(showAnswers: boolean): (t: string) => React.ReactNode {
   return (t: string) =>
-    t.split(/\[\[(.+?)\]\]/).map((piece, i) =>
+    t.split(/\[\[(?!struktur:)(.+?)\]\]/).map((piece, i) =>
       i % 2 === 1 ? (
         <span key={i} className={`ws-gap ${showAnswers ? 'ws-gap-key' : ''}`}>
           {showAnswers ? piece : ' '}

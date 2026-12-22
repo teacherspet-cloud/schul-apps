@@ -8,6 +8,7 @@
  */
 import { DESIGN_FONTS } from '@shared/design'
 import { texToSvg } from './math'
+import { strukturDataUrl, strukturMarkenLesen, strukturZeichnung } from './struktur'
 import { AUSRICHTUNG_KUERZEL, parseRichText, schreibeLaeufe, type Ausrichtung, type Auszeichnung, type Inline } from './parse'
 
 /** Schriftgrößen der Leiste als Faktor der umgebenden Schrift */
@@ -94,6 +95,18 @@ export const SONDERZEICHEN = [
 
 const esc = (s: string): string => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
 
+/** Strukturformel-Zeile im Bearbeitungsfeld: nicht bearbeitbar, die Zeile bleibt als Text im Attribut erhalten */
+export function strukturBlockHtml(roh: string): string {
+  return `<div class="rt-ed-formel rt-ed-block rt-struktur" contenteditable="false" data-roh="${esc(roh)}">${strukturMarkenLesen(roh)
+    .map((m) => {
+      const z = strukturZeichnung(m, 70)
+      return z
+        ? `<img src="${strukturDataUrl(z.svg)}" style="width:${z.widthMm}mm;height:${z.heightMm}mm" alt="" />`
+        : `<span class="rt-struktur-fehlt">${esc(m.name)}</span>`
+    })
+    .join('')}</div>`
+}
+
 export function formelHtml(tex: string, display = false): string {
   const svg = tex.trim() ? texToSvg(tex, display).svg : '<span class="rt-ed-formel-leer">Formel</span>'
   return `<${display ? 'div' : 'span'} class="rt-ed-formel${display ? ' rt-ed-block' : ''}" contenteditable="false" data-tex="${esc(tex)}"${
@@ -135,6 +148,8 @@ export function markupZuHtml(value: string): string {
   return bloecke
     .map((b) => {
       if (b.t === 'math') return formelHtml(b.tex, true)
+      // Strukturformeln: nicht bearbeitbar, die Zeile bleibt als Text im Attribut erhalten
+      if (b.t === 'struktur') return strukturBlockHtml(b.roh)
       if (b.t === 'list') {
         const tag = b.ordered ? 'ol' : 'ul'
         return `<${tag}${b.ordered && b.start && b.start !== 1 ? ` start="${b.start}"` : ''}>${b.items
@@ -158,7 +173,7 @@ export interface Knoten {
 }
 
 type Lauf = { text: string; f: Auszeichnung } | { tex: string }
-type Absatz = { art: 'p' | 'ul' | 'ol'; align?: Ausrichtung; start?: number; laeufe: Lauf[] } | { art: 'formel'; tex: string }
+type Absatz = { art: 'p' | 'ul' | 'ol'; align?: Ausrichtung; start?: number; laeufe: Lauf[] } | { art: 'formel'; tex: string } | { art: 'roh'; text: string }
 
 const BLOCK = new Set(['DIV', 'P', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'BLOCKQUOTE', 'PRE', 'SECTION', 'ARTICLE'])
 
@@ -278,6 +293,11 @@ export function htmlZuMarkup(wurzel: Knoten): string {
     if (k.nodeType !== 1) return
     const tag = k.nodeName.toUpperCase()
     const klasse = k.getAttribute?.('class') ?? ''
+    if (/\brt-ed-formel\b/.test(klasse) && k.getAttribute?.('data-roh')) {
+      aktuell = null
+      absaetze.push({ art: 'roh', text: k.getAttribute('data-roh') ?? '' })
+      return
+    }
     if (/\brt-ed-formel\b/.test(klasse)) {
       const tex = (k.getAttribute?.('data-tex') ?? '').trim()
       if (!tex) return
@@ -349,6 +369,11 @@ export function htmlZuMarkup(wurzel: Knoten): string {
   for (const a of absaetze) {
     if (a.art === 'formel') {
       teile.push(`${teile.length ? '\n\n' : ''}$$${a.tex}$$`)
+      vorher = 'formel'
+      continue
+    }
+    if (a.art === 'roh') {
+      teile.push(`${teile.length ? '\n\n' : ''}${a.text}`)
       vorher = 'formel'
       continue
     }

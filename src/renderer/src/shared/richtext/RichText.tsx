@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react'
 import { RichEditor } from './RichEditor'
 import { texToSvg } from './math'
+import { strukturDataUrl, strukturZeichnung, type StrukturMarke } from './struktur'
 import { Inline, parseRichText, type Auszeichnung, type Ausrichtung } from './parse'
 import { DESIGN_FONTS } from '@shared/design'
 
@@ -75,6 +76,8 @@ export function RichTextView({
         {blocks.map((b, k) =>
           b.t === 'math' ? (
             <span key={k} className="rt-math" dangerouslySetInnerHTML={{ __html: texToSvg(b.tex).svg }} />
+          ) : b.t === 'struktur' ? (
+            <StrukturZeile key={k} marken={b.marken} klein />
           ) : b.t === 'para' ? (
             <span key={k}>
               {k > 0 && ' '}
@@ -97,6 +100,7 @@ export function RichTextView({
     <div className={`rt ${className ?? ''}`}>
       {blocks.map((b, k) => {
         if (b.t === 'math') return <div key={k} className="rt-math-display" dangerouslySetInnerHTML={{ __html: texToSvg(b.tex, true).svg }} />
+        if (b.t === 'struktur') return <StrukturZeile key={k} marken={b.marken} />
         if (b.t === 'list') {
           const Tag = b.ordered ? 'ol' : 'ul'
           return (
@@ -192,5 +196,33 @@ export function RichText({
         <span className="rt-placeholder">{placeholder}</span>
       )}
     </div>
+  )
+}
+
+/** Strukturformeln einer Zeile nebeneinander (richtext/struktur.ts); unbekannte Stoffe als Hinweis */
+function StrukturZeile({ marken, klein }: { marken: StrukturMarke[]; klein?: boolean }): React.JSX.Element {
+  const Tag = klein ? 'span' : 'div'
+  return (
+    <Tag className={`rt-struktur${klein ? ' rt-struktur-klein' : ''}`}>
+      {marken.map((m, i) => {
+        const z = strukturZeichnung(m, klein ? 40 : 70)
+        if (!z)
+          return (
+            <span key={i} className="rt-struktur-fehlt">
+              Strukturformel „{m.name}“ nicht in der Molekülliste
+            </span>
+          )
+        return (
+          <span key={i} className="rt-struktur-bild">
+            <img
+              src={strukturDataUrl(z.svg)}
+              alt={`Strukturformel ${m.mitName ? z.name : ''}`.trim()}
+              style={{ width: `${z.widthMm}mm`, height: `${z.heightMm}mm` }}
+            />
+            {m.mitName && <span className="rt-struktur-name">{z.name}</span>}
+          </span>
+        )
+      })}
+    </Tag>
   )
 }

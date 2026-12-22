@@ -3,7 +3,8 @@ import { describe, expect, it } from 'vitest'
 import initRDKit from '@rdkit/rdkit'
 import { escapeBloecke, escapeFormPasst, escapeKette, standardEscape } from '../src/renderer/src/modules/arbeitsblatt/didactics/escape'
 import { escapeSchuelerSicht } from '../src/renderer/src/modules/arbeitsblatt/didactics/escapeProbe'
-import { baueStrukturFehler, baueStrukturName, strukturenVorbereiten, type RdKitLike } from '../src/renderer/src/modules/arbeitsblatt/didactics/escapeStruktur'
+import { baueStrukturFehler, baueStrukturName, strukturenVorbereiten } from '../src/renderer/src/modules/arbeitsblatt/didactics/escapeStruktur'
+import { smilesPruefenMit, type RdKitLike } from '../src/shared/chemie/smiles'
 import { strukturKartenZeichnung } from '../src/renderer/src/modules/arbeitsblatt/render/escapeSvg'
 import { createRng } from '../src/renderer/src/modules/vokabeltest/model/random'
 import type { EscapeMaterial, WorksheetMeta } from '../src/renderer/src/modules/arbeitsblatt/model/types'
@@ -60,7 +61,7 @@ describe('Strukturformeln zuordnen', () => {
         }
       ]
     }
-    await strukturenVorbereiten(d, async () => rd)
+    await strukturenVorbereiten(d, async (liste) => liste.map((m) => smilesPruefenMit(rd, m.smiles, m.formel)))
     const gut = baueStrukturName(d.raetsel[0], 1, createRng(2), 3)
     expect(gut.probleme).toEqual([])
     expect((gut.material as Strukturen).karten.some((k) => summenformel(k.geo) === 'C5H12O')).toBe(true)

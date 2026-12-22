@@ -151,3 +151,36 @@ describe('Anzeige und Word', () => {
     expect(xml).toContain('<w:vertAlign w:val="subscript"/>')
   })
 })
+
+describe('Strukturformeln im Text (22.12.2026)', () => {
+  const quelle = 'Benenne die Stoffe.\n\n[[struktur:Ethanol]] [[struktur:Essigsäure|skelett|name]]\n\nWeiter im Text.'
+  it('eigene Zeile wird zum Strukturblock, Zusätze gelesen', () => {
+    const b = parseRichText(quelle)
+    expect(b.map((x) => x.t)).toEqual(['para', 'struktur', 'para'])
+    const s = b[1] as Extract<(typeof b)[number], { t: 'struktur' }>
+    expect(s.marken).toEqual([
+      { name: 'Ethanol', mitName: false },
+      { name: 'Essigsäure', art: 'skelett', mitName: true }
+    ])
+    expect(plainText(quelle)).toContain('[Strukturformel: Ethanol] [Strukturformel: Essigsäure]')
+    // mitten im Satz bleibt die Marke Text (keine Verwechslung mit Lücken oder Abschnitten)
+    expect(parseRichText('Das ist [[struktur:Ethanol]] hier.').map((x) => x.t)).toEqual(['para'])
+  })
+  it('Bearbeitungsfeld: hin und zurück unverändert', () => {
+    expect(zurueck(quelle)).toBe(quelle)
+  })
+  it('Anzeige zeichnet die Formeln, unbekannte Stoffe als Hinweis', () => {
+    const html = renderToStaticMarkup(createElement(RichTextView, { value: `${quelle}\n\n[[struktur:Phantasol]]` }))
+    expect((html.match(/<img[^>]+data:image\/svg\+xml/g) ?? []).length).toBe(2)
+    expect(html).toContain('Ethansäure')
+    expect(html).toContain('Strukturformel „Phantasol“ nicht in der Molekülliste')
+  })
+  it('Word: Formeln als Bilder', async () => {
+    const absaetze = await richTextToParagraphs(quelle, { size: 22, raster: async () => 'data:image/png;base64,iVBORw0KGgo=' })
+    const doc = new Document({ sections: [{ children: absaetze }] })
+    const zip = await JSZip.loadAsync(await Packer.toBuffer(doc))
+    const xml = await zip.file('word/document.xml')!.async('string')
+    expect((xml.match(/<w:drawing>/g) ?? []).length).toBe(2)
+    expect(xml).toContain('Ethansäure')
+  })
+})

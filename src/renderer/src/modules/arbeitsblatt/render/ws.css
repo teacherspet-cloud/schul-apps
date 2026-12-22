@@ -408,6 +408,41 @@
   text-align: center;
   margin: 0.3em 0;
 }
+/* Strukturformeln (22.12.2026, richtext/struktur.ts) – auch im Druck: Formeln nebeneinander, Name darunter */
+.rt-struktur {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: flex-end;
+  gap: 4mm 8mm;
+  margin: 2mm 0 3mm;
+  break-inside: avoid;
+}
+.rt-struktur-klein {
+  display: inline-flex;
+  margin: 0 1mm;
+  gap: 2mm;
+  vertical-align: middle;
+}
+.rt-struktur-bild {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+}
+.rt-struktur-bild img {
+  display: block;
+}
+.rt-struktur-name {
+  font-size: 0.9em;
+  margin-top: 1mm;
+}
+.rt-struktur-fehlt {
+  color: #c62828;
+  font-size: 0.9em;
+  border: 0.3mm dashed #c62828;
+  padding: 1mm 2mm;
+  border-radius: 2mm;
+}
 
 .ws-goals {
   border: 0.3mm solid var(--ws-accent);

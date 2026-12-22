@@ -48,6 +48,8 @@ export const ERLAUBTE_KANAELE: readonly string[] = [
   'settings:get',
   'secrets:has',
   'ai:status',
+  // Strukturformeln prüfen (22.12.2026): reine Rechnung mit RDKit, liest und speichert nichts
+  'chemie:smiles-pruefen',
   'ai:models',
   /*
    * Nur lesend: Ist das Abo-Programm am PC angemeldet? Die iPad-App mit „Abo über den PC"

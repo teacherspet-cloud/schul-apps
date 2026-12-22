@@ -1587,7 +1587,7 @@ async function escapeHinweisProbe(geladen?: Worksheet): Promise<{ nr: number; ti
       wo = plainText(a.items[anzeige[0]]).trim().slice(0, 80)
       gesamt = anzeige.length
     } else {
-      const werte = [...(a.gapText ?? '').matchAll(/\[\[([^\]]+)\]\]/g)].map((m) => m[1])
+      const werte = [...(a.gapText ?? '').matchAll(/\[\[(?!struktur:)([^\]]+)\]\]/g)].map((m) => m[1])
       if (!werte.length) continue
       richtig = werte[0]
       falsch = verfaelscht(richtig)

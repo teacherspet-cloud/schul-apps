@@ -46,7 +46,8 @@ export default defineConfig({
   },
   ssr: {
     noExternal: true,
-    external: ['playwright-core']
+    // RDKit (22.12.2026) liest RDKit_minimal.wasm neben seinem Skript – deshalb aus node_modules, nicht gebündelt
+    external: ['playwright-core', '@rdkit/rdkit']
   },
   build: {
     ssr: r('src/server/start.ts'),

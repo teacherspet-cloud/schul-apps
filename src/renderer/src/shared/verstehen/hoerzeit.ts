@@ -224,7 +224,7 @@ function itemTexte(answer: Answer, stamm: string, loesung: string): ItemText[] {
       // Je Lücke die Lösung, dazu der Satz um sie herum
       const saetze = answer.gapText.split(/(?<=[.!?])\s+/)
       const out: ItemText[] = []
-      for (const satz of saetze) for (const m of satz.matchAll(/\[\[([^\]]+)\]\]/g)) out.push({ label: `${out.length + 1}`, antwort: m[1], stamm: satz })
+      for (const satz of saetze) for (const m of satz.matchAll(/\[\[(?!struktur:)([^\]]+)\]\]/g)) out.push({ label: `${out.length + 1}`, antwort: m[1], stamm: satz })
       return out
     }
     case 'matching':

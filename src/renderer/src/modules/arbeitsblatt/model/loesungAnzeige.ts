@@ -52,7 +52,7 @@ export function feldLoesungText(a: Answer | undefined): string {
   if (!a) return ''
   switch (a.kind) {
     case 'gapText':
-      return [...(a.gapText ?? '').matchAll(/\[\[(.+?)\]\]/g)].map((m) => m[1]).join(' ')
+      return [...(a.gapText ?? '').matchAll(/\[\[(?!struktur:)(.+?)\]\]/g)].map((m) => m[1]).join(' ')
     case 'multipleChoice':
       return (a.correct ?? []).map((i) => a.options?.[i] ?? '').join(' ')
     case 'tableFill':
@@ -71,7 +71,7 @@ export function feldLoesungText(a: Answer | undefined): string {
 /** Was im Antwortfeld schon zu sehen ist – Wörter und Werte, die ein Lösungstext nur wiederholen würde */
 function sichtbareWerte(a: Answer | undefined, out: string[]): void {
   if (!a) return
-  for (const m of (a.gapText ?? '').matchAll(/\[\[(.+?)\]\]/g)) out.push(...m[1].split(/\s*[/|]\s*/))
+  for (const m of (a.gapText ?? '').matchAll(/\[\[(?!struktur:)(.+?)\]\]/g)) out.push(...m[1].split(/\s*[/|]\s*/))
   for (const r of a.solutionRows ?? []) out.push(...r)
   // Vorgegebene Zellen (Kairo: „30° N") stehen ebenfalls sichtbar in der Tabelle
   if (a.kind === 'tableFill') for (const r of a.rows ?? []) out.push(...r)

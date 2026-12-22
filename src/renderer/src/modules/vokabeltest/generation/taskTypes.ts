@@ -1710,7 +1710,7 @@ export function parseGapText(data: any, vocab: VocabEntry[], rng: Rng): TextPart
   const text: string = data.text ?? ''
   const gaps = new Map<string, string>((data.gaps ?? []).map((g: any) => [g.vocabId, g.answer]))
   const parts: TextPart[] = []
-  const re = /\[\[([^\]]+)\]\]/g
+  const re = /\[\[(?!struktur:)([^\]]+)\]\]/g
   let last = 0
   for (let m = re.exec(text); m; m = re.exec(text)) {
     if (m.index > last) parts.push({ type: 'text', text: text.slice(last, m.index) })

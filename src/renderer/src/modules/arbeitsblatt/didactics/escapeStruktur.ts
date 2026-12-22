@@ -12,7 +12,8 @@
 import { arr, obj, str } from '../../../shared/aiSchema'
 import { MOLEKUELE, molekuelZuName, type Molekuel } from '../../../../../shared/chemie/molekuele'
 import { geometrieVon } from '../../../../../shared/chemie/molekuelGeometrie'
-import { fehlerEinbauen, geoAusRdkit, summenformel, valenzFehler, type StrukturArt, type StrukturGeo } from '../../../../../shared/chemie/struktur'
+import { SMILES_HOECHSTENS, zaehle, type SmilesErgebnis } from '../../../../../shared/chemie/smiles'
+import { fehlerEinbauen, summenformel, valenzFehler, type StrukturArt, type StrukturGeo } from '../../../../../shared/chemie/struktur'
 import { shuffle, type Rng } from '../../vokabeltest/model/random'
 import { emptyAnswer } from '../model/factory'
 import type { EscapeMaterial } from '../model/types'
@@ -59,6 +60,15 @@ export function molekuelListeText(): string {
   return [...je].map(([k, n]) => `${KLASSEN[k] ?? k}: ${n.join(', ')}`).join('; ')
 }
 
+/**
+ * Strukturformeln auf Arbeitsblättern (22.12.2026, richtext/struktur.ts): die KI setzt eine Marke in eine eigene Zeile,
+ * die App zeichnet das geprüfte Molekül – nie ein Bild aus der Bild-KI (die erfindet Bindungen).
+ */
+export function strukturformelRegel(subjectId: string): string {
+  if (subjectId !== 'chemie' && subjectId !== 'biologie') return ''
+  return `- Strukturformeln (Valenzstrich- oder Skelettformel) NIE als Bild anfordern, sondern als eigene Zeile [[struktur:Name]] – die App zeichnet das geprüfte Molekül. Zusätze mit |: „skelett" (Skelettformel, Oberstufe), „name" (Name unter der Formel; weglassen, wenn die Lernenden den Stoff bestimmen sollen). Mehrere Formeln nebeneinander: mehrere Marken in derselben Zeile. Nur in Arbeitsanweisungen, Materialtexten und Lösungen – nie in Lückentexten oder Tabellenzellen. Nur diese Stoffe (Name genau so): ${molekuelListeText()}. Andere Stoffe nur als Summenformel $\\ce{…}$ oder im Text.`
+}
+
 export const STRUKTUR_FORM_REGELN = {
   strukturname: () =>
     `FORM strukturname: 3–5 Stoffe (molekuele) zum Thema, je name = der Name, wie ihn die Klasse kennt. Nimm sie möglichst aus dieser geprüften Liste (Name genau so): ${molekuelListeText()}. Nur wenn ein Stoff des Themas dort fehlt: smiles = die SMILES-Zeichenkette und formel = die Summenformel (die App prüft beides). Verschiedene Stoffe, gern aus einer Stoffklasse oder Isomere, damit genaues Hinsehen nötig ist. Die App zeichnet die Strukturformeln, mischt Ablenker dazu und nummeriert alles.`,
@@ -83,96 +93,44 @@ export interface StrukturRaetselAntwort {
 
 // ---------- Stoffe außerhalb der Liste: RDKit prüft und rechnet die Lage ----------
 
-type Geprueft = { geo?: { s: StrukturGeo; v?: StrukturGeo }; fehler?: string }
+type Geprueft = SmilesErgebnis
 /** Ergebnisse je SMILES (das Bauen ist synchron; strukturenVorbereiten füllt diesen Speicher vorher) */
 const GEPRUEFT = new Map<string, Geprueft>()
 
-interface RdMol {
-  is_valid(): boolean
-  get_molblock(): string
-  get_json(): string
-  add_hs(): string
-  set_new_coords(b?: boolean): boolean
-  normalize_depiction(): number
-  straighten_depiction(): void
-  delete(): void
-}
-export interface RdKitLike {
-  get_mol(smiles: string): RdMol | null
+export type SmilesPruefer = (liste: { smiles: string; formel: string }[]) => Promise<SmilesErgebnis[] | null>
+
+/** Prüfung im Hauptprozess bzw. auf dem Server (main/services/chemie/rdkit.ts) – die Oberfläche lädt kein WebAssembly */
+const amHintergrund: SmilesPruefer = async (liste) => {
+  const api = (globalThis as { window?: { api?: { chemie?: { smilesPruefen?: SmilesPruefer } } } }).window?.api
+  return api?.chemie?.smilesPruefen ? api.chemie.smilesPruefen(liste) : null
 }
 
-let rdkit: Promise<RdKitLike> | null = null
-/** RDKit nur bei Bedarf (WASM ≈ 6 MB, eingebettet – lädt auch aus file:// in der Exe) */
-async function rdkitLaden(): Promise<RdKitLike> {
-  rdkit ??= (async () => {
-    const [{ default: init }, { default: wasm }] = await Promise.all([import('@rdkit/rdkit'), import('@rdkit/rdkit/RDKit_minimal.wasm?inline')])
-    const wasmBinary = await (await fetch(wasm)).arrayBuffer()
-    return (await (init as unknown as (o: object) => Promise<RdKitLike>)({ wasmBinary })) as RdKitLike
-  })()
-  return rdkit
-}
-
-const zaehle = (f: string): string =>
-  JSON.stringify(
-    Object.entries(
-      [...f.matchAll(/([A-Z][a-z]?)(\d*)/g)].reduce<Record<string, number>>((z, [, e, n]) => ((z[e] = (z[e] ?? 0) + (n ? Number(n) : 1)), z), {})
-    ).sort()
-  )
-
-function lage(mol: RdMol): void {
-  for (const f of [() => mol.set_new_coords(true), () => mol.normalize_depiction(), () => mol.straighten_depiction()])
-    try {
-      f()
-    } catch {
-      // Lage davor bleibt
-    }
-}
-
-/** SMILES mit RDKit prüfen und zeichnen (ohne RDKit-Aufruf, wenn schon geprüft) */
-export function smilesPruefen(rd: RdKitLike, smiles: string, formel: string): Geprueft {
-  const schluessel = `${smiles}|${formel}`
-  const da = GEPRUEFT.get(schluessel)
-  if (da) return da
-  let aus: Geprueft
-  const mol = rd.get_mol(smiles)
-  if (!mol || !mol.is_valid()) aus = { fehler: `Die SMILES „${smiles}" sind keine gültige Struktur.` }
-  else {
-    lage(mol)
-    const sGeo = geoAusRdkit(mol.get_molblock(), mol.get_json())
-    const ist = summenformel(sGeo)
-    if (formel && zaehle(ist) !== zaehle(formel.replace(/\s/g, ''))) aus = { fehler: `Die SMILES „${smiles}" ergeben ${ist}, nicht ${formel}.` }
-    else {
-      let v: StrukturGeo | undefined
-      if (sGeo.a.length <= 20) {
-        const mitH = rd.get_mol(mol.add_hs())
-        if (mitH?.is_valid()) {
-          lage(mitH)
-          v = geoAusRdkit(mitH.get_molblock(), mitH.get_json())
-          if (valenzFehler(v).length) v = undefined
-          mitH.delete()
-        }
-      }
-      aus = { geo: { s: sGeo, ...(v ? { v } : {}) } }
-    }
-    mol.delete()
-  }
-  GEPRUEFT.set(schluessel, aus)
-  return aus
-}
-
-/** Vor dem Bauen: Stoffe außerhalb der Liste mit RDKit prüfen (lädt RDKit nur, wenn es solche Stoffe gibt) */
+/**
+ * Vor dem Bauen: Stoffe außerhalb der Liste prüfen lassen. Ohne Prüfung (iPad, Fehler) bleiben sie ungeprüft
+ * und werden beim Bauen abgelehnt – dann gelten nur die Stoffe der Molekülliste.
+ */
 export async function strukturenVorbereiten(
   d: { raetsel?: (StrukturRaetselAntwort & { form?: string })[] },
-  laden: () => Promise<RdKitLike> = rdkitLaden
+  pruefen: SmilesPruefer = amHintergrund
 ): Promise<void> {
-  const offen = (d.raetsel ?? [])
-    .filter((r) => r.form === 'strukturname' || r.form === 'strukturfehler')
-    .flatMap((r) => r.molekuele ?? [])
-    .filter((m) => !molekuelZuName(s(m.name)) && s(m.smiles) && !GEPRUEFT.has(`${s(m.smiles)}|${s(m.formel)}`))
+  const offen = [
+    ...new Map(
+      (d.raetsel ?? [])
+        .filter((r) => r.form === 'strukturname' || r.form === 'strukturfehler')
+        .flatMap((r) => r.molekuele ?? [])
+        .filter((m) => !molekuelZuName(s(m.name)) && s(m.smiles))
+        .map((m) => ({ smiles: s(m.smiles), formel: s(m.formel) }))
+        .filter((m) => !GEPRUEFT.has(`${m.smiles}|${m.formel}`))
+        .map((m) => [`${m.smiles}|${m.formel}`, m] as const)
+    ).values()
+  ].slice(0, SMILES_HOECHSTENS)
   if (!offen.length) return
-  const rd = await laden().catch(() => null)
-  if (!rd) return
-  for (const m of offen) smilesPruefen(rd, s(m.smiles), s(m.formel))
+  const ergebnisse = await pruefen(offen).catch(() => null)
+  if (!ergebnisse) return
+  offen.forEach((m, i) => {
+    const e = ergebnisse[i]
+    if (e && (e.geo || e.fehler)) GEPRUEFT.set(`${m.smiles}|${m.formel}`, e)
+  })
 }
 
 // ---------- Stoffe auflösen ----------

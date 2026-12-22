@@ -41,7 +41,7 @@ const GRUENDE: Partial<Record<Answer['kind'], string>> = {
 export function lueckenTeile(gapText: string): ({ text: string } | { luecke: string[] })[] {
   const teile: ({ text: string } | { luecke: string[] })[] = []
   let rest = gapText
-  const re = /\[\[(.+?)\]\]/
+  const re = /\[\[(?!struktur:)(.+?)\]\]/
   for (let m = re.exec(rest); m; m = re.exec(rest)) {
     if (m.index) teile.push({ text: rest.slice(0, m.index) })
     teile.push({

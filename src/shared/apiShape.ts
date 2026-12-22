@@ -10,6 +10,7 @@
  * WELCHE Aufrufe aus dem Netz überhaupt erlaubt sind, steht NICHT hier, sondern im Server
  * (main/services/lanServer.ts). Diese Datei beschreibt nur, was es gibt.
  */
+import type { SmilesErgebnis } from './chemie/smiles'
 import type { Bildstufe, MedienBild, MedienKandidat, MedienSicht, MedienTon, Stimmen, Stimmlage, TonArt } from './medienbank'
 import type { MedienAnfrage, MehrdeutigFilter, MehrdeutigZeile, SinnAngabe, SinnStandEintrag, SinnZuordnung, Wortart } from './medienBedeutung'
 import type { TonPruefung } from './tonPruefung'
@@ -301,6 +302,10 @@ export function buildApi(call: Call, extras: ApiExtras) {
       rueckfrage: () => call<void>('fenster:rueckfrage'),
       /** Die Lehrkraft will weiterarbeiten: Das Fenster bleibt offen */
       bleiben: () => call<void>('fenster:bleiben')
+    },
+    /** Strukturformeln (22.12.2026): Stoffe außerhalb der Molekülliste mit RDKit prüfen – null = keine Prüfung möglich */
+    chemie: {
+      smilesPruefen: (liste: { smiles: string; formel: string }[]) => call<SmilesErgebnis[] | null>('chemie:smiles-pruefen', liste)
     },
     ai: {
       status: () => call<AiStatus>('ai:status'),

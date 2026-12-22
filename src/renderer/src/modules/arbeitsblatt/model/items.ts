@@ -13,7 +13,7 @@
 import type { Answer, TaskBlock } from './types'
 
 /** Lücken eines Lückentextes: jede [[Lösung]] ist ein Item. */
-const gaps = (text: string): number => (text.match(/\[\[[^\]]*\]\]/g) ?? []).length
+const gaps = (text: string): number => (text.match(/\[\[(?!struktur:)[^\]]*\]\]/g) ?? []).length
 
 /** Leere Zellen einer Tabelle: jede ist auszufüllen und zählt einzeln. */
 const emptyCells = (rows: string[][]): number => rows.reduce((n, row) => n + row.filter((c) => !c.trim()).length, 0)

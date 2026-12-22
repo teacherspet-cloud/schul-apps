@@ -39,7 +39,9 @@ const ERSATZ: [RegExp, string][] = [
 /** Ganze Module des Hauptprozesses, die es auf dem iPad in anderer Fassung gibt */
 const TAUSCH: Record<string, string> = {
   [posix(r('src/main/services/ai/cli.ts'))]: r('src/mobil/stubs/cli.ts'),
-  [posix(r('src/main/services/ai/setup.ts'))]: r('src/mobil/stubs/setup.ts')
+  [posix(r('src/main/services/ai/setup.ts'))]: r('src/mobil/stubs/setup.ts'),
+  // RDKit (22.12.2026): kein WebAssembly im WKWebView – auf dem iPad gelten nur die Stoffe der Molekülliste
+  [posix(r('src/main/services/chemie/rdkit.ts'))]: r('src/mobil/stubs/rdkit.ts')
 }
 
 function modulTausch(): Plugin {
