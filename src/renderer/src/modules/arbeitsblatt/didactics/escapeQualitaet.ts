@@ -524,6 +524,12 @@ const FORM_MINUTEN: Record<EscapeForm, number> = {
   textfehler: 9,
   textlabyrinth: 12,
   zeitstrahl: 8,
+  // Geschichte, Quellenarbeit (22.12.2026)
+  datieren: 12,
+  anachronismus: 9,
+  verfasser: 10,
+  urteil: 9,
+  chiffre: 11,
   // Chemie (18.12.2026): mit Periodensystem nachschlagen bzw. rechnen
   gleichung: 10,
   element: 8,

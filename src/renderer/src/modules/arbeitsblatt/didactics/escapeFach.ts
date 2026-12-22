@@ -28,6 +28,7 @@ import { schwierigkeitMitSchwerpunkt } from './escapeQualitaet'
 import { CHEMIE_FORM_REGELN, CHEMIE_RECHNER, CHEMIE_REGEL, CHEMIE_SCHEMA_FELDER, type ChemieRaetselAntwort } from './escapeChemie'
 import { STRUKTUR_FORM_REGELN, STRUKTUR_SCHEMA_FELDER, type StrukturRaetselAntwort } from './escapeStruktur'
 import { newId } from '../../vokabeltest/model/random'
+import { GESCHICHTE_SCHEMA_FELDER, geschichteFormRegeln, geschichteJahresAngaben, fehlerzeilenMuster, signalwortVerrat, zahlenImText } from './escapeGeschichte'
 
 export type EscapeFach = 'englisch' | 'geschichte' | 'chemie'
 
@@ -39,7 +40,8 @@ export const FACH_NAME: Record<EscapeFach, string> = { englisch: 'Englisch', ges
 /** Formen je Fach (abgestimmt: je vier) */
 export const FACH_FORMEN: Record<EscapeFach, EscapeForm[]> = {
   englisch: ['grammatik', 'zuordnung', 'textfehler', 'textlabyrinth'],
-  geschichte: ['zeitstrahl', 'textlabyrinth', 'textfehler', 'verteilt'],
+  // 22.12.2026: fünf Formen der Quellenarbeit dazu (escapeGeschichte.ts)
+  geschichte: ['zeitstrahl', 'textlabyrinth', 'textfehler', 'verteilt', 'datieren', 'anachronismus', 'verfasser', 'urteil', 'chiffre'],
   // Chemie (18.12.2026): vier eigene Formen + die passenden aus Englisch/Geschichte
   chemie: [
     'element',
@@ -93,6 +95,27 @@ export const FACH_FORM_INFO: Record<EscapeFach, Partial<Record<EscapeForm, { lab
     verteilt: {
       label: 'Verteilte Quellen',
       beschreibung: 'Jede Person hat eine andere Quelle oder Perspektive; die Jahreszahl als Antwort ergibt sich nur durch Austausch.'
+    },
+    datieren: {
+      label: 'Quelle datieren',
+      beschreibung:
+        'Was kennt die Quelle schon, was noch nicht? Mit der Zeittafel grenzen die Gruppen ein, wann sie entstand; frühestes und spätestes Jahr ergeben den Code.'
+    },
+    anachronismus: {
+      label: 'Anachronismus finden',
+      beschreibung: 'Ein angeblich zeitgenössischer Bericht verrät sich durch Dinge, die es damals noch nicht gab; die Zeilennummern ergeben den Code.'
+    },
+    verfasser: {
+      label: 'Wer schrieb was?',
+      beschreibung: 'Quellenauszüge ihren Verfassern zuordnen – nur über Standort und Perspektive; die Ziffern der Verfasser ergeben den Code.'
+    },
+    urteil: {
+      label: 'Sach- oder Werturteil',
+      beschreibung: 'Aussagen als Sachaussage, Sachurteil oder Werturteil einordnen (besonders ab Stufe 4); die Ziffern ergeben den Code.'
+    },
+    chiffre: {
+      label: 'Geheimschrift (Caesar)',
+      beschreibung: 'Aussagen mit dem Caesar-Verfahren verschlüsselt; der Schlüssel ist eine Fachfrage oder ein früheres Ergebnis. Wahr/falsch ergibt den Code.'
     }
   },
   chemie: {
@@ -210,7 +233,7 @@ export const allesEnglisch = (meta: Pick<WorksheetMeta, 'subjectId' | 'grade'>):
 
 // ---------- KI-Auftrag ----------
 
-function formRegelnFach(fach: EscapeFach): Partial<Record<EscapeForm, string>> {
+function formRegelnFach(fach: EscapeFach, stufe: EscapeStufe = 3): Partial<Record<EscapeForm, string>> {
   if (fach === 'chemie')
     return { ...CHEMIE_FORM_REGELN, strukturname: STRUKTUR_FORM_REGELN.strukturname(), strukturfehler: STRUKTUR_FORM_REGELN.strukturfehler() }
   const sprache = fach === 'englisch' ? 'auf Englisch' : 'auf Deutsch'
@@ -221,13 +244,29 @@ function formRegelnFach(fach: EscapeFach): Partial<Record<EscapeForm, string>> {
     textfehler:
       fach === 'englisch'
         ? 'FORM textfehler: Ein kurzer englischer Text (Brief, E-Mail, Blogeintrag) zur Geschichte in 6–9 Zeilen (textzeilen, je Zeile ein Satz oder Satzteil). GENAU DREI Zeilen enthalten je GENAU EINEN Fehler aus Grammatik oder Wortschatz, den die Klasse kennt (fehlerliste: zeile = Nummer ab 1, falsch = der fehlerhafte Ausdruck WÖRTLICH wie in der Zeile, richtig = die Berichtigung, erklaerung = kurz auf Deutsch für die Lehrkraft). Die drei Fehlerzeilen sind verschieden; alle anderen Zeilen sind fehlerfrei.'
-        : 'FORM textfehler: Ein kurzer Darstellungstext (Verfassertext eines Schulbuchs) zum Thema in 6–9 Zeilen (textzeilen, je Zeile ein Satz). GENAU DREI Zeilen enthalten je GENAU EINEN sachlichen Fehler: falsches Datum, falsche Person, falscher Ort, falsche Ursache/Folge oder ein ANACHRONISMUS (etwas, das es damals noch nicht gab). fehlerliste: zeile = Nummer ab 1, falsch = der fehlerhafte Ausdruck WÖRTLICH wie in der Zeile, richtig = die Berichtigung, erklaerung = kurze Begründung für die Lehrkraft. Die drei Fehlerzeilen sind verschieden; alle anderen Zeilen sind sachlich richtig und gesichertes Schulbuchwissen.',
+        : `FORM textfehler: Ein kurzer Darstellungstext (Verfassertext eines Schulbuchs) zum Thema in 6–9 Zeilen (textzeilen, je Zeile ein Satz). ${
+            stufe >= 4 ? 'DREI ODER VIER' : 'GENAU DREI'
+          } Zeilen${
+            fach === 'geschichte' && stufe >= 3 ? ' (verteilt, ohne Muster wie 2-4-6 oder nur gerade Zeilen)' : ''
+          } enthalten je GENAU EINEN sachlichen Fehler: falsches Datum, falsche Person, falscher Ort, falsche Ursache/Folge oder ein ANACHRONISMUS (etwas, das es damals noch nicht gab). fehlerliste: zeile = Nummer ab 1, falsch = der fehlerhafte Ausdruck WÖRTLICH wie in der Zeile, richtig = die Berichtigung, erklaerung = kurze Begründung für die Lehrkraft. Die Fehlerzeilen sind verschieden; alle anderen Zeilen sind sachlich richtig und gesichertes Schulbuchwissen.`,
     textlabyrinth:
       fach === 'englisch'
         ? 'FORM textlabyrinth: Ein englischer Lesetext (quelle.text, 120–220 Wörter, passend zur Klasse; quelle.art = „lesetext") und GENAU 5 Aussagen (aussagen) auf Englisch. Jede Aussage: text, wahr („wahr" = true, „falsch" = false) und beleg = der Ausschnitt des Lesetexts, an dem man es entscheidet, WÖRTLICH aus dem Text kopiert (5–15 Wörter). Mindestens zwei wahre und zwei falsche Aussagen; falsche Aussagen widersprechen dem Text klar (kein „not given"). Dazu GENAU 4 weitere Aussagen auf Englisch (taeuschAussagen: text, wahr) zum selben Text für die Täuschfelder, ebenso am Text entscheidbar. Die App baut daraus das Labyrinth.'
         : 'FORM textlabyrinth: Eine Quelle (quelle) zum Thema: text (120–220 Wörter), art („echt" = Auszug aus einer bekannten, belegten historischen Quelle – dann herkunft mit Verfasser, Jahr, Gattung und Fundstelle; „nachempfunden" = für dieses Material verfasst, an Quellen angelehnt – dann herkunft = wem sie nachempfunden ist, z. B. „Brief eines Bauern, um 1525"). Erfinde NIE Zitate realer Personen als echt. Dazu GENAU 5 Aussagen (aussagen): text, wahr („wahr" = durch die Quelle belegt, „falsch" = durch die Quelle widerlegt) und beleg = die Stelle der Quelle, WÖRTLICH kopiert (5–15 Wörter). Mindestens zwei belegte und zwei widerlegte Aussagen; keine Aussage, die nur mit Vorwissen entscheidbar ist. Dazu GENAU 4 weitere Aussagen (taeuschAussagen: text, wahr) zur selben Quelle für die Täuschfelder, ebenso an der Quelle entscheidbar.',
     zeitstrahl: `FORM zeitstrahl: 5–7 Ereignisse (ereignisse); loesungswort bleibt leer – die App vergibt je Ereignis eine Ziffer. Jedes Ereignis: text (kurz, ohne Jahreszahl und ohne Datum – die Lernenden sollen ordnen, nicht ablesen) und jahr (die gesicherte Jahreszahl, v. Chr. als negative Zahl). Alle Jahre verschieden, möglichst mindestens zwei Jahre auseinander; nur gesichertes Schulbuchwissen. Die App ordnet und setzt die Ziffern.`,
-    verteilt: `FORM verteilt: 3–4 Infokarten (infokarten) ${sprache}: Jede Karte ist ein kurzer Quellenauszug oder eine Perspektive (mit Angabe, von wem – nachempfundene Quellen mit „(nachempfunden)" kennzeichnen). Gesucht ist die JAHRESZAHL eines Ereignisses (frage: „In welchem Jahr …?"), die auf KEINER Karte steht, sondern sich nur durch Verknüpfen der Karten ergibt – historisches Denken, kein Rechenrätsel: Eine Karte nennt ein Ereignis mit Jahreszahl, eine andere sagt, dass das gesuchte Ereignis daraus folgte und wie viele Jahre später (oder früher) es geschah, die übrigen grenzen ein, welches Ereignis gemeint ist (Personen, Orte, Ursachen, Folgen). rechnung: genau EINE Jahreszahl plus oder minus eine Anzahl Jahre (z. B. „1923 + 1"). VERBOTEN: Summen von Zeitabständen, mehrere Rechenschritte, künstliche „Prüfzahlen", Artikelnummern oder Mengen als Rechenzahlen. Alle Angaben müssen historisch stimmen.`
+    verteilt:
+      fach === 'geschichte' && stufe >= 3
+        ? `FORM verteilt: 3–4 Infokarten (infokarten) ${sprache}: Jede Karte ist ein kurzer Quellenauszug oder eine Perspektive (mit Angabe, von wem – nachempfundene Quellen mit „(nachempfunden)" kennzeichnen). Gesucht ist die JAHRESZAHL eines Ereignisses (frage: „In welchem Jahr …?"), die auf KEINER Karte steht. Sie ergibt sich nur in ZWEI verknüpften Schritten über VERSCHIEDENE Karten: Karte A nennt ein Ereignis mit Jahr, Karte B ein Folgeereignis „x Jahre später", Karte C das gesuchte Ereignis „y Jahre danach" (rechnung z. B. „1878 + 5 + 8"). Jede Zahl der rechnung steht auf einer ANDEREN Karte, jede Karte wird gebraucht. VERBOTEN: Uhrzeiten, Temperaturen, Seitenzahlen, Prüfzahlen, Artikelnummern. Das gesuchte Jahr ist KEIN Leitdatum des Themas (nicht 1789 bei der Französischen Revolution, nicht 1949 bei der Gründung der beiden deutschen Staaten) und steht nirgends sonst im Raum – sonst probiert man es am Schloss einfach aus.${
+            stufe >= 4
+              ? ' WIDERSPRÜCHLICHE KARTEN (Pflicht): Eine weitere Karte nennt für einen der Schritte eine ANDERE Zahl aus einer weniger glaubwürdigen Quelle (späte Erinnerung, Gerücht, Propaganda, Werbeschrift) und sagt, von wem sie stammt – ohne ihre Schwäche zu benennen (nicht „späte Erinnerung" oder „Gerücht" als Etikett, sondern Angaben zu Verfasser, Zeitpunkt und Absicht, aus denen man es erschließt). widerspruchKarte = ihre Nummer (ab 1), widerspruchRechnung = die Rechnung, die man mit ihr bekäme (anderes Jahr), widerspruchGrund = warum die andere Angabe glaubwürdiger ist (für die Lehrkraft).'
+              : ''
+          } Alle Angaben müssen historisch stimmen.`
+        : `FORM verteilt: 3–4 Infokarten (infokarten) ${sprache}: Jede Karte ist ein kurzer Quellenauszug oder eine Perspektive (mit Angabe, von wem – nachempfundene Quellen mit „(nachempfunden)" kennzeichnen). Gesucht ist die JAHRESZAHL eines Ereignisses (frage: „In welchem Jahr …?"), die auf KEINER Karte steht, sondern sich nur durch Verknüpfen der Karten ergibt – historisches Denken, kein Rechenrätsel: Eine Karte nennt ein Ereignis mit Jahreszahl, eine andere sagt, dass das gesuchte Ereignis daraus folgte und wie viele Jahre später (oder früher) es geschah, die übrigen grenzen ein, welches Ereignis gemeint ist (Personen, Orte, Ursachen, Folgen). rechnung: genau EINE Jahreszahl plus oder minus eine Anzahl Jahre (z. B. „1923 + 1"). VERBOTEN: Summen von Zeitabständen, mehrere Rechenschritte, künstliche „Prüfzahlen", Uhrzeiten, Artikelnummern oder Mengen als Rechenzahlen.${
+            fach === 'geschichte'
+              ? ' Das gesuchte Jahr ist kein Leitdatum des Themas und steht nirgends sonst im Raum – sonst probiert man es am Schloss einfach aus.'
+              : ''
+          } Alle Angaben müssen historisch stimmen.`,
+    ...(fach === 'geschichte' ? geschichteFormRegeln(stufe) : {})
   }
 }
 
@@ -237,7 +276,7 @@ function formRegelnFach(fach: EscapeFach): Partial<Record<EscapeForm, string>> {
  * Jahr erschließen (nachlesen oder rechnen), mit den anderen verknüpfen, einordnen – statt aus dem Gedächtnis.
  */
 const ZEITSTRAHL_SPUR =
-  'ZEITSTRAHL AB STUFE 4: Jedes Ereignis bekommt eine spur – wie man sein Jahr erschließt, OHNE es zu nennen: entweder die Fundstelle (z. B. „Das Jahr steht in VT3.") oder ein Bezug auf ein ANDERES Ereignis der Liste (z. B. „vier Jahre nach dem Ende des Ersten Weltkriegs", „im Jahr vor der Ruhrbesetzung"). Mindestens ZWEI Spuren sind solche Bezüge; kein Bezug nennt eine Jahreszahl.'
+  'ZEITSTRAHL AB STUFE 4: Die Jahre werden erschlossen, nicht gewusst (Probe-Räume 22.12.2026: Ketten ohne festes Jahr ließen sich nur mit Vorwissen ordnen). GENAU EIN Ereignis (bei 7–8 Ereignissen höchstens zwei) ist der ANKER: anker = „ja", spur leer – die App druckt sein Jahr auf die Karte (bei Erarbeitung darf die spur stattdessen die Fundstelle nennen, z. B. „Das Jahr steht in VT3."). Jedes andere Ereignis: anker = „nein", spurVon = die Nummer (ab 1, in deiner Liste) des Ereignisses, auf das sich seine spur bezieht, und spur = Abstand in Jahren mit Richtung, z. B. „fünf Jahre nach dem Sozialistengesetz", „im Jahr vor der Ruhrbesetzung". Der Abstand stimmt genau (die App rechnet nach), keine spur nennt eine Jahreszahl, und über die Spuren hängt JEDES Ereignis am Anker – keine getrennten Ketten, keine Bezüge auf Ereignisse außerhalb der Liste (wie „nach dem Ende des Zweiten Weltkriegs").'
 
 export function fachRegeln(meta: WorksheetMeta, setup: EscapeSetup, formen: EscapeForm[], fach: EscapeFach, sources?: SourceMaterial[]): string {
   const stufe = (setup.stufe ?? 3) as EscapeStufe
@@ -245,7 +284,7 @@ export function fachRegeln(meta: WorksheetMeta, setup: EscapeSetup, formen: Esca
   const du = Boolean(setup.einzel)
   const en = allesEnglisch(meta)
   const suche = setup.ausgabe === 'suche'
-  const regeln = formRegelnFach(fach)
+  const regeln = formRegelnFach(fach, stufe)
   const anrede = du ? '„du"' : '„ihr"'
   return [
     `Erstelle einen ESCAPE ROOM (Breakout) für das Fach ${FACH_NAME[fach]}${du ? ' für EINZELARBEIT' : ' für Gruppenarbeit'}: ${
@@ -262,13 +301,17 @@ export function fachRegeln(meta: WorksheetMeta, setup: EscapeSetup, formen: Esca
     anspruchRegeln(stufe, true),
     stufe >= 4 && formen.includes('zeitstrahl') ? ZEITSTRAHL_SPUR : '',
     formStufenRegeln(stufe, formen, fach),
+    // Probe-Räume 22.12.2026: „sämtliche", „ausschließlich", „alle" standen nur in den Fehlern
+    fach !== 'englisch' && stufe >= 3 && formen.some((f) => f === 'textfehler' || f === 'textlabyrinth')
+      ? 'SIGNALWÖRTER: Absolute Wörter (alle, nur, sämtliche, ausschließlich, nie, immer) stehen nicht nur in den Fehlern bzw. falschen Aussagen – verwende sie auch in richtigen oder gar nicht, sonst verraten sich die Fehler ohne Fachwissen.'
+      : '',
     escapeMaterialAuftrag(meta, sources, true),
     fachBezugMin(stufe)
       ? `BEZÜGE ZWISCHEN RÄTSELN (Pflicht auf dieser Stufe, die App prüft nach): Mindestens ${fachBezugMin(stufe)} Rätsel ${
           fachBezugMin(stufe) > 1 ? 'brauchen' : 'braucht'
         } ein ERGEBNIS eines FRÜHEREN Rätsels, ohne das es sich nicht lösen lässt${
           stufe >= 5 ? ' – eines davon ist das letzte oder vorletzte Rätsel' : ''
-        } (z. B. eine Jahreszahl aus dem Zeitstrahl als Ausgangspunkt der Infokarten, eine Person oder ein Begriff aus dem Domino, die eine Aussage im Labyrinth entscheidet). Dann: bezugVon = Nummer des früheren Rätsels, bezugWert = genau dieser Wert, wie er dort als Lösung herauskommt, bezugHinweis = ein Satz für die Lernenden, WELCHER Wert gemeint ist – ohne ihn zu nennen (z. B. „Nehmt das Jahr des frühesten Ereignisses aus der Chronologie."). Der Wert steht im späteren Rätsel NICHT noch einmal. Sonst bleiben die drei Felder leer.`
+        } (z. B. eine Jahreszahl, die man im Zeitstrahl über die Spuren erschließt, als Ausgangspunkt der Infokarten, eine Person oder ein Begriff aus dem Domino, die eine Aussage im Labyrinth entscheidet, eine Ziffer als Schlüssel der Geheimschrift). Der Wert muss etwas sein, das die Lernenden dort wirklich HERAUSBEKOMMEN (nicht eine Jahreszahl, die nur in der Lösung steht), er steht in keinem anderen Rätsel offen, und das spätere Rätsel braucht ihn wirklich (bei Infokarten: er steht in der rechnung). Dann: bezugVon = Nummer des früheren Rätsels, bezugWert = genau dieser Wert, wie er dort als Lösung herauskommt, bezugHinweis = ein Satz für die Lernenden, WELCHER Wert gemeint ist – ohne ihn zu nennen (z. B. „Nehmt das Jahr des frühesten Ereignisses aus der Chronologie."). Der Wert steht im späteren Rätsel NICHT noch einmal. Sonst bleiben die drei Felder leer.`
       : '',
     fach === 'englisch'
       ? `SPRACHE: Rätselinhalte (Sätze, Texte, Aussagen, Paare) auf Englisch. ${
@@ -305,7 +348,19 @@ export function fachRegeln(meta: WorksheetMeta, setup: EscapeSetup, formen: Esca
 
 /** Felder eines Rätsels (Englisch/Geschichte); Chemie bekommt zusätzlich CHEMIE_SCHEMA_FELDER */
 const RAETSEL_FELDER = {
-  form: enumOf(['grammatik', 'zuordnung', 'textfehler', 'textlabyrinth', 'zeitstrahl', 'verteilt']),
+  form: enumOf([
+    'grammatik',
+    'zuordnung',
+    'textfehler',
+    'textlabyrinth',
+    'zeitstrahl',
+    'verteilt',
+    'datieren',
+    'anachronismus',
+    'verfasser',
+    'urteil',
+    'chiffre'
+  ]),
   titel: str(),
   einleitung: str(),
   tipp1: str(),
@@ -330,8 +385,14 @@ const RAETSEL_FELDER = {
   ),
   textzeilen: arr(str(), 'textfehler: Zeilen des Textes, sonst leer'),
   fehlerliste: arr(
-    obj({ zeile: str('Nummer ab 1'), falsch: str('fehlerhafter Ausdruck wörtlich'), richtig: str(), erklaerung: str() }),
-    'textfehler: genau drei Fehler, sonst leer'
+    obj({
+      zeile: str('Nummer ab 1'),
+      falsch: str('fehlerhafter Ausdruck wörtlich'),
+      richtig: str(),
+      erklaerung: str(),
+      seit: str('nur anachronismus: Jahr, ab dem es das gab, sonst leer')
+    }),
+    'textfehler/anachronismus: die Fehler, sonst leer'
   ),
   quelle: obj({ text: str('textlabyrinth: Lese- bzw. Quellentext, sonst leer'), art: enumOf(['lesetext', 'echt', 'nachempfunden', '']), herkunft: str() }),
   aussagen: arr(
@@ -353,13 +414,19 @@ const RAETSEL_FELDER = {
     obj({
       text: str('ohne Jahreszahl'),
       jahr: str('Jahreszahl, v. Chr. negativ'),
-      spur: str('ab Stufe 4: wie man das Jahr erschließt, ohne es zu nennen (Fundstelle oder Bezug auf ein anderes Ereignis), sonst leer')
+      spur: str('ab Stufe 4: Abstand und Richtung zu einem anderen Ereignis (oder Fundstelle), ohne Jahreszahl; beim Anker leer'),
+      spurVon: str('ab Stufe 4: Nummer (ab 1) des Ereignisses, auf das sich die spur bezieht; beim Anker leer'),
+      anker: enumOf(['ja', 'nein'])
     }),
     'zeitstrahl: Ereignisse, sonst leer'
   ),
   infokarten: arr(str(), 'verteilt: 3–4 Karten, sonst leer'),
   frage: str('verteilt: Frage, sonst leer'),
   rechnung: str('verteilt: Rechnung mit den Zahlen der Karten, sonst leer'),
+  widerspruchKarte: str('verteilt Geschichte ab Stufe 4: Nummer (ab 1) der weniger glaubwürdigen Karte, sonst leer'),
+  widerspruchRechnung: str('verteilt Geschichte ab Stufe 4: Rechnung mit ihrer Angabe (anderes Jahr), sonst leer'),
+  widerspruchGrund: str('verteilt Geschichte ab Stufe 4: warum die andere Angabe glaubwürdiger ist, sonst leer'),
+  ...GESCHICHTE_SCHEMA_FELDER,
   // 21.12.2026: Erarbeitung (Fundstellen, Infotext) und Bezüge auf frühere Rätsel auch außerhalb der Mathematik
   fundstellen: arr(str('Kennung der Buchseite (z. B. VT3) oder „Material"'), 'nur bei Erarbeitung: je Ereignis/Zeile/Paar die Fundstelle, sonst leer'),
   infotext: str('nur bei Erarbeitung: kurzer Sachtext mit allem, was nicht auf den Buchseiten steht, sonst leer'),
@@ -412,15 +479,26 @@ export interface FachRaetselAntwort extends ChemieRaetselAntwort, StrukturRaetse
   ablenker?: string[]
   paare?: { frage?: string; antwort?: string; rechnung?: string; wert?: string }[]
   textzeilen?: string[]
-  fehlerliste?: { zeile?: string; falsch?: string; richtig?: string; erklaerung?: string }[]
+  fehlerliste?: { zeile?: string; falsch?: string; richtig?: string; erklaerung?: string; seit?: string }[]
   quelle?: { text?: string; art?: string; herkunft?: string }
   aussagen?: { text?: string; wahr?: string; beleg?: string; rechnung?: string; behauptet?: string; beleg2?: string }[]
   ablenkerKarten?: { links?: string; rechts?: string }[]
   taeuschAussagen?: { text?: string; wahr?: string }[]
-  ereignisse?: { text?: string; jahr?: string; spur?: string }[]
+  ereignisse?: { text?: string; jahr?: string; spur?: string; spurVon?: string; anker?: string }[]
   infokarten?: string[]
   frage?: string
   rechnung?: string
+  widerspruchKarte?: string
+  widerspruchRechnung?: string
+  widerspruchGrund?: string
+  zeittafel?: { ereignis?: string; jahr?: string; rolle?: string; beleg?: string }[]
+  datum?: string
+  auszuege?: { text?: string; verfasser?: string; merkmal?: string }[]
+  ablenkerVerfasser?: string[]
+  urteile?: { text?: string; art?: string; begruendung?: string }[]
+  geheimAussagen?: { text?: string; wahr?: string }[]
+  schluesselFrage?: string
+  schluessel?: string
   fundstellen?: string[]
   infotext?: string
   bezugVon?: string
@@ -469,6 +547,8 @@ const T = (en: boolean) =>
             'Write down the line numbers of the mistakes and correct them.',
             'The three line numbers, from the smallest to the largest, are your code.'
           ],
+          schrittOffen: 'The numbers of the lines with mistakes, from the smallest to the largest, are your code.',
+          schritt1Offen: 'Read the text line by line and check every line.',
           zeile: 'Line',
           luecke: 'Mistakes in lines',
           berichtigung: 'Correction'
@@ -512,6 +592,8 @@ const T = (en: boolean) =>
             'Notiert die Nummern der Fehlerzeilen und berichtigt die Fehler.',
             'Die drei Zeilennummern, von der kleinsten zur größten, ergeben euren Code.'
           ],
+          schrittOffen: 'Die Nummern der Fehlerzeilen, von der kleinsten zur größten, ergeben euren Code.',
+          schritt1Offen: 'Lest den Text Zeile für Zeile und prüft jede Aussage.',
           zeile: 'Zeile',
           luecke: 'Fehler in den Zeilen',
           berichtigung: 'Berichtigung'
@@ -628,7 +710,10 @@ export function baueTextfehler(r: FachRaetselAntwort, nr: number, en: boolean, f
   const fehler = (r.fehlerliste ?? []).map((f) => ({ zeile: Number(s(f.zeile)), falsch: s(f.falsch), richtig: s(f.richtig), erklaerung: s(f.erklaerung) }))
   const probleme: string[] = []
   if (zeilen.length < 6 || zeilen.length > 9) probleme.push(`${marke}: 6 bis 9 Zeilen nötig (geliefert: ${zeilen.length}).`)
-  if (fehler.length !== 3) probleme.push(`${marke}: Genau drei Fehler nötig (geliefert: ${fehler.length}).`)
+  // Ab Stufe 4 (weniger Vorgaben, 22.12.2026): drei oder vier Fehler – die Anzahl verrät weder Text noch Lückenfeld
+  const offen = stufe >= 4
+  if (offen ? fehler.length < 3 || fehler.length > 4 : fehler.length !== 3)
+    probleme.push(`${marke}: ${offen ? 'Drei oder vier' : 'Genau drei'} Fehler nötig (geliefert: ${fehler.length}).`)
   if (new Set(fehler.map((f) => f.zeile)).size < fehler.length) probleme.push(`${marke}: Zwei Fehler stehen in derselben Zeile.`)
   fehler.forEach((f, i) => {
     if (!Number.isInteger(f.zeile) || f.zeile < 1 || f.zeile > zeilen.length)
@@ -637,6 +722,20 @@ export function baueTextfehler(r: FachRaetselAntwort, nr: number, en: boolean, f
       probleme.push(`${marke}: Der Fehler „${f.falsch}" steht nicht wörtlich in Zeile ${f.zeile} („${zeilen[f.zeile - 1]}").`)
     if (!f.richtig || textNormal(f.richtig) === textNormal(f.falsch)) probleme.push(`${marke}: Die Berichtigung zu „${f.falsch}" fehlt oder ist dieselbe.`)
   })
+  if (!probleme.length && fach !== 'englisch' && stufe >= 3) {
+    const fz = new Set(fehler.map((f) => f.zeile))
+    const verrat = signalwortVerrat(
+      zeilen.filter((_, i) => !fz.has(i + 1)),
+      zeilen.filter((_, i) => fz.has(i + 1)),
+      marke
+    )
+    if (verrat) probleme.push(verrat)
+    const muster = fehlerzeilenMuster(
+      fehler.map((f) => f.zeile),
+      marke
+    )
+    if (muster) probleme.push(muster)
+  }
   if (probleme.length) return leer(probleme)
   const sortiert = [...fehler].sort((a, b) => a.zeile - b.zeile)
   const code = sortiert.map((f) => f.zeile).join('')
@@ -645,12 +744,14 @@ export function baueTextfehler(r: FachRaetselAntwort, nr: number, en: boolean, f
     bloecke: [
       aufgabe(
         // Ab Stufe 4 (weniger Anleitung, 21.12.2026): kein „in drei Zeilen" – wie viele Fehler es sind, verrät nur die Länge des Codes
-        `${stufe >= 4 ? t.aOffen : t.a}\n\n${text}`,
+        `${offen ? t.aOffen : t.a}\n\n${text}`,
         {
           ...emptyAnswer('gapText'),
-          gapText: `${t.luecke}: ${sortiert.map((f) => `[[${f.zeile}]]`).join(' ')}\n${sortiert
-            .map((f, i) => `${t.berichtigung} ${i + 1}: [[${f.richtig}]]`)
-            .join('\n')}`
+          gapText: offen
+            ? `${t.luecke}: [[${sortiert.map((f) => f.zeile).join(', ')}]]\n${t.berichtigung}: [[${sortiert.map((f) => f.richtig).join('; ')}]]`
+            : `${t.luecke}: ${sortiert.map((f) => `[[${f.zeile}]]`).join(' ')}\n${sortiert
+                .map((f, i) => `${t.berichtigung} ${i + 1}: [[${f.richtig}]]`)
+                .join('\n')}`
         },
         sortiert.map((f) => `${t.zeile} ${f.zeile}: ${f.falsch} → ${f.richtig} (${f.erklaerung})`).join('\n'),
         'finde'
@@ -658,7 +759,8 @@ export function baueTextfehler(r: FachRaetselAntwort, nr: number, en: boolean, f
     ],
     code,
     herleitung: sortiert.map((f) => `Zeile ${f.zeile}: „${f.falsch}" → „${f.richtig}" – ${f.erklaerung}`).join(' · '),
-    schritte: t.schritte,
+    // Ab Stufe 4 steht nur der letzte Schritt im Rätselkopf – er nannte „Die drei Zeilennummern" (Probe-Raum Jg. 9)
+    schritte: offen ? [t.schritt1Offen, t.schritte[1], t.schrittOffen] : t.schritte,
     probleme
   }
 }
@@ -678,7 +780,7 @@ export function quellenZeile(q: FachRaetselAntwort['quelle'], fach: EscapeFach):
 }
 
 /** Labyrinth am Text: Aussagen wahr/falsch bzw. belegt/widerlegt, Beleg wörtlich im Text; Türen tragen die Ziffern */
-export function baueTextlabyrinth(r: FachRaetselAntwort, nr: number, rng: Rng, en: boolean, fach: EscapeFach): Gebaut {
+export function baueTextlabyrinth(r: FachRaetselAntwort, nr: number, rng: Rng, en: boolean, fach: EscapeFach, stufe: EscapeStufe = 3): Gebaut {
   const t = T(en).labyrinth
   const marke = `Rätsel ${nr} (${fach === 'englisch' ? 'Leseverstehen-Labyrinth' : fach === 'chemie' ? 'Labyrinth am Sachtext' : 'Quellen-Labyrinth'})`
   const text = s(r.quelle?.text)
@@ -705,6 +807,14 @@ export function baueTextlabyrinth(r: FachRaetselAntwort, nr: number, rng: Rng, e
     probleme.push(`${marke}: Mindestens zwei ${fach === 'geschichte' ? 'belegte und zwei widerlegte' : 'wahre und zwei falsche'} Aussagen nötig.`)
   const kopf = quellenZeile(r.quelle, fach)
   if (kopf.problem) probleme.push(`${marke}: ${kopf.problem}`)
+  if (!probleme.length && fach !== 'englisch' && stufe >= 3) {
+    const verrat = signalwortVerrat(
+      aussagen.filter((a) => a.wahr).map((a) => a.text),
+      aussagen.filter((a) => !a.wahr).map((a) => a.text),
+      marke
+    )
+    if (verrat) probleme.push(verrat)
+  }
   if (probleme.length) return leer(probleme)
   const wahrWort = fach === 'geschichte' ? 'belegt' : t.wahr
   const falschWort = fach === 'geschichte' ? 'widerlegt' : t.falsch
@@ -792,20 +902,66 @@ export function baueZeitstrahl(r: FachRaetselAntwort, nr: number, rng: Rng, stuf
   // Ab Stufe 3 (starke Ablenker, 21.12.2026): weit auseinanderliegende bekannte Ereignisse ordnet man ohne Nachdenken
   if (stufe >= 3 && !sortiert.some((e, i) => i > 0 && e.jahr! - sortiert[i - 1].jahr! <= 3))
     return leer([`${marke}: Ab Stufe 3 liegen mindestens zwei Ereignisse höchstens drei Jahre auseinander – sonst ist die Reihenfolge zu leicht zu erraten.`])
-  // Ab Stufe 4: Spur zum Jahr auf jeder Karte, mindestens zwei Bezüge, nirgends eine Jahreszahl der Ereignisse
+  // Ab Stufe 4: Spur zum Jahr auf jeder Karte. Seit 22.12.2026 mit ANKER (ein Jahr steht offen auf der Karte) und
+  // geprüfter Kette: jede Spur nennt den richtigen Abstand zu einem Ereignis der Liste, alle hängen am Anker
+  // (Probe-Raum Jg. 9: zwei getrennte Ketten ohne festes Jahr – „Erschließt das Jahr" war ohne Vorwissen unmöglich).
   const mitSpur = stufe >= 4
+  const jahrText = (j: number): string => (j < 0 ? `${-j} v. Chr.` : String(j))
+  const anker = new Set<(typeof ereignisse)[number]>()
   if (mitSpur) {
-    const ohneSpur = ereignisse.filter((e) => !e.spur)
+    const roh = r.ereignisse ?? []
+    const fundstelle = (t: string): boolean => /steht in|nachles|fundstelle|(?<![\p{L}])(VT|M|Q|D)\s?\d/iu.test(t)
+    ereignisse.forEach((e, i) => {
+      if (s(roh[i]?.anker) === 'ja' || (!s(roh[i]?.spurVon) && fundstelle(e.spur))) anker.add(e)
+    })
+    if (!anker.size)
+      return leer([`${marke}: Ab Stufe 4 braucht die Kette einen Anker – ein Ereignis, dessen Jahr auf der Karte steht (anker „ja") oder nachzulesen ist.`])
+    if (anker.size > Math.max(1, Math.floor(ereignisse.length / 3)))
+      return leer([`${marke}: Zu viele Anker (${anker.size}) – dann muss man kaum noch etwas erschließen.`])
+    const ohneSpur = ereignisse.filter((e) => !anker.has(e) && !e.spur)
     if (ohneSpur.length) return leer([`${marke}: Ab Stufe 4 braucht jedes Ereignis eine Spur zum Jahr (fehlt bei „${ohneSpur[0].text}").`])
     const jahrInSpur = ereignisse.find((e) => ereignisse.some((x) => new RegExp(`(^|\\D)${Math.abs(x.jahr!)}(\\D|$)`).test(e.spur)))
     if (jahrInSpur) return leer([`${marke}: Die Spur „${jahrInSpur.spur}" nennt eine Jahreszahl – sie soll zum Jahr hinführen, nicht es verraten.`])
-    const bezuege = ereignisse.filter((e) => /\b(nach|vor|später|früher|davor|danach|after|before|later|earlier)\b/i.test(e.spur)).length
-    if (bezuege < 2) return leer([`${marke}: Ab Stufe 4 verweisen mindestens zwei Spuren auf ein anderes Ereignis („… Jahre nach …").`])
+    const von = ereignisse.map((_, i) => Number(s(roh[i]?.spurVon).replace(/\D/g, '')) - 1)
+    for (const [i, e] of ereignisse.entries()) {
+      if (anker.has(e)) continue
+      const v = von[i]
+      if (!(v >= 0 && v < ereignisse.length) || v === i)
+        return leer([`${marke}: Die Spur „${e.spur}" zeigt auf kein anderes Ereignis der Liste (spurVon „${s(roh[i]?.spurVon)}").`])
+      const abstand = Math.abs(e.jahr! - ereignisse[v].jahr!)
+      const nennt =
+        zahlenImText(e.spur).includes(abstand) || (abstand === 1 && /folgejahr|vorjahr|folgenden jahr|jahr (danach|darauf|davor|zuvor|nach|vor)/i.test(e.spur))
+      if (!nennt)
+        return leer([
+          `${marke}: Die Spur „${e.spur}" passt nicht – zwischen „${e.text}" (${jahrText(e.jahr!)}) und „${ereignisse[v].text}" (${jahrText(
+            ereignisse[v].jahr!
+          )}) liegen ${abstand} Jahre.`
+        ])
+      const spaeter = e.jahr! > ereignisse[v].jahr!
+      const richtung = spaeter
+        ? /(?<![\p{L}])(nach|später|danach|darauf|folgt|folgte|folgend\p{L}*)(?![\p{L}])/iu
+        : /(?<![\p{L}])(vor|früher|davor|zuvor|vorher)(?![\p{L}])/iu
+      if (!richtung.test(e.spur))
+        return leer([`${marke}: Die Spur „${e.spur}" nennt die falsche Richtung – das Ereignis liegt ${spaeter ? 'danach' : 'davor'}.`])
+    }
+    const erreicht = new Set(ereignisse.map((e, i) => (anker.has(e) ? i : -1)).filter((i) => i >= 0))
+    for (let runde = 0; runde < ereignisse.length; runde++) ereignisse.forEach((_, i) => erreicht.has(von[i]) && erreicht.add(i))
+    if (erreicht.size < ereignisse.length)
+      return leer([
+        `${marke}: Nicht alle Ereignisse hängen über ihre Spuren am Anker (${ereignisse
+          .filter((_, i) => !erreicht.has(i))
+          .map((e) => `„${e.text}"`)
+          .join(', ')}) – ohne Vorwissen ließe sich ihr Jahr nicht erschließen.`
+      ])
   }
-  // Zahlencode statt Lösungswort (21.12.2026)
-  const wort = zifferncode(sortiert.length, rng)
-  const jahrText = (j: number): string => (j < 0 ? `${-j} v. Chr.` : String(j))
-  const items = sortiert.map((e, i) => `**${wort[i]}**  ${e.text}${mitSpur ? ` – *Spur:* ${e.spur}` : ''}`)
+  // Zahlencode statt Lösungswort (21.12.2026); verschiedene Ziffern, damit kein Vertauschen unbemerkt bleibt (22.12.2026)
+  const wort = zifferncode(sortiert.length, rng, true)
+  const items = sortiert.map(
+    (e, i) =>
+      `**${wort[i]}**  ${e.text}${
+        !mitSpur ? '' : anker.has(e) ? (e.spur ? ` – *Spur:* ${e.spur}` : ` – *Jahr:* ${jahrText(e.jahr!)}`) : ` – *Spur:* ${e.spur}`
+      }`
+  )
   const anzeige = shuffle(
     items.map((_, i) => i),
     rng
@@ -824,6 +980,8 @@ export function baueZeitstrahl(r: FachRaetselAntwort, nr: number, rng: Rng, stuf
     ],
     code: wort.join(''),
     herleitung: sortiert.map((e, i) => `${wort[i]} = ${jahrText(e.jahr!)}`).join(' < '),
+    // Die Jahre bekommt man nur über die Spuren heraus – ohne Spuren zählt allein der Code (Bezugsprüfung 22.12.2026)
+    ergebnisse: mitSpur ? [wort.join(''), ...sortiert.map((e) => jahrText(e.jahr!))] : [wort.join('')],
     schritte: [
       'Lest alle Ereigniskarten. Überlegt, was ihr über die Zeit wisst: Was musste vorher geschehen, was folgte daraus?',
       'Ordnet die Ereignisse vom frühesten zum spätesten.',
@@ -835,6 +993,8 @@ export function baueZeitstrahl(r: FachRaetselAntwort, nr: number, rng: Rng, stuf
 
 /** Jahreszahlen eines Rätsels (für die zweite KI-Prüfung) */
 export function jahresAngaben(r: FachRaetselAntwort): { text: string; jahr: string }[] {
+  const neu = geschichteJahresAngaben(r)
+  if (neu.length) return neu
   if (s(r.form) === 'zeitstrahl') return (r.ereignisse ?? []).map((e) => ({ text: s(e.text), jahr: s(e.jahr) }))
   // Verteilte Quellen: die gesuchte Jahreszahl (Antwort auf die Frage) wird mitgeprüft
   if (s(r.form) === 'verteilt' && s(r.frage) && s(r.rechnung)) {
@@ -848,21 +1008,82 @@ export function jahresAngaben(r: FachRaetselAntwort): { text: string; jahr: stri
  * Verteilte Quellen in Geschichte (Praxislauf 18.12.2026: die KI baute „Archivprüfzahlen" aus Artikelnummern und
  * Summen von Zeitabständen): Antwort ist eine Jahreszahl, die auf keiner Karte steht, aus höchstens einem Rechenschritt.
  */
-export function verteiltGeschichte(g: Gebaut, r: FachRaetselAntwort, nr: number): Gebaut {
+export function verteiltGeschichte(g: Gebaut, r: FachRaetselAntwort, nr: number, stufe: EscapeStufe = 2, bezugWerte: number[] = []): Gebaut {
   const marke = `Rätsel ${nr} (Verteilte Quellen)`
   const rechnung = s(r.rechnung)
   const wert = rechne(rechnung)
   const probleme = [...g.probleme]
+  const karten = (r.infokarten ?? []).map(s).filter(Boolean)
   const schritte = (rechnung.replace(/^\s*-/, '').match(/[+\-−–·*:/]/g) ?? []).length
-  if (schritte > 1)
-    probleme.push(`${marke}: Die Rechnung „${rechnung}" hat ${schritte} Rechenschritte – gesucht ist eine Jahreszahl aus einer Angabe plus/minus Jahre.`)
+  // Ab Stufe 3 zwei verknüpfte Schritte über verschiedene Karten (Probe-Räume 22.12.2026: „1922 + 1" war in Sekunden gelöst)
+  const zwei = stufe >= 3
+  if (schritte > (zwei ? 2 : 1))
+    probleme.push(
+      `${marke}: Die Rechnung „${rechnung}" hat ${schritte} Rechenschritte – gesucht ist eine Jahreszahl aus einer Angabe plus/minus ${
+        zwei ? 'zwei Abständen' : 'Jahre'
+      }.`
+    )
+  if (zwei && schritte < 2)
+    probleme.push(
+      `${marke}: Ab Stufe 3 hat die Rechnung zwei Schritte (Jahr ± Abstand ± Abstand, jede Zahl von einer anderen Karte) – „${rechnung}" hat ${schritte}.`
+    )
+  const trivia = karten.findIndex((k) => /\d{1,2}([.:]\d{2})?\s*Uhr\b|°|\bGrad\b|\bSeite\s*\d|\bNr\.\s*\d|\bZimmer\s*\d/i.test(k))
+  if (trivia >= 0)
+    probleme.push(
+      `${marke}: Karte ${String.fromCharCode(
+        65 + trivia
+      )} trägt eine Angabe ohne historischen Bezug (Uhrzeit, Temperatur, Seite …) – solche Ablenker erkennt man sofort. Ablenker sind Jahre oder Angaben zu verwandten Ereignissen.`
+    )
+  const wid = Number(s(r.widerspruchKarte).replace(/\D/g, '')) - 1
+  const rechenZahlen = (t: string): number[] => (t.match(/\d+/g) ?? []).map(Number)
+  if (zwei && karten.length) {
+    const zahlen = rechenZahlen(rechnung).filter((z) => !bezugWerte.includes(z))
+    const genutzt = new Set(zahlen.map((z) => karten.findIndex((k, i) => i !== wid && zahlenImText(k).includes(z))).filter((i) => i >= 0))
+    if (zahlen.length >= 2 && genutzt.size < 2)
+      probleme.push(`${marke}: Die Zahlen der Rechnung stehen alle auf einer Karte – ab Stufe 3 braucht man dafür mindestens zwei Karten.`)
+    const ungenutzt = karten.map((_, i) => i).filter((i) => !genutzt.has(i) && i !== wid)
+    if (ungenutzt.length > 1)
+      probleme.push(
+        `${marke}: Die Karten ${ungenutzt
+          .map((i) => String.fromCharCode(65 + i))
+          .join(', ')} tragen nichts zur Antwort bei – jede Karte soll gebraucht werden (höchstens eine grenzt nur das Ereignis ein).`
+      )
+  }
+  // Widersprüchliche Karten (abgestimmt 22.12.2026, ab Stufe 4): Welche Angabe gilt, entscheidet der Quellenwert
+  let widerspruch: { karte: number; jahr: number } | null = null
+  if (stufe >= 4) {
+    const wr = s(r.widerspruchRechnung)
+    const ww = rechne(wr)
+    if (!(wid >= 0 && wid < karten.length))
+      probleme.push(`${marke}: Ab Stufe 4 widersprechen sich zwei Karten – widerspruchKarte (Nummer der weniger glaubwürdigen Karte) fehlt.`)
+    else if (ww === null || !Number.isInteger(ww) || ww === wert || ww < 300 || ww > 2100)
+      probleme.push(`${marke}: Die widersprüchliche Karte muss zu einem ANDEREN Jahr führen (widerspruchRechnung „${wr}").`)
+    else {
+      const neu = rechenZahlen(wr).filter((z) => !rechenZahlen(rechnung).includes(z))
+      if (!neu.some((z) => zahlenImText(karten[wid]).includes(z)))
+        probleme.push(`${marke}: Karte ${String.fromCharCode(65 + wid)} nennt die abweichende Angabe aus „${wr}" nicht.`)
+      else widerspruch = { karte: wid, jahr: ww }
+    }
+  }
   if (wert !== null && (wert < 300 || wert > 2100))
     probleme.push(`${marke}: Das Ergebnis ${wert} ist keine Jahreszahl – gesucht ist das Jahr eines Ereignisses.`)
   if (!/(in )?welche[mns]? jahr|\bwann\b|(in )?(which|what) year|\bwhen\b/i.test(s(r.frage)))
     probleme.push(`${marke}: Die Frage fragt nicht nach einem Jahr („In welchem Jahr …?").`)
   if (wert !== null && (r.infokarten ?? []).some((k) => new RegExp(`(^|\\D)${wert}(\\D|$)`).test(s(k))))
     probleme.push(`${marke}: Die gesuchte Jahreszahl ${wert} steht schon auf einer Karte – sie soll sich erst aus den Karten ergeben.`)
-  return { ...g, probleme }
+  if (!widerspruch) return { ...g, probleme }
+  const buchstabe = String.fromCharCode(65 + widerspruch.karte)
+  const bloecke = g.bloecke.map((b) =>
+    b.type === 'task' && b.answer.kind === 'gapText'
+      ? {
+          ...b,
+          instruction: `${b.instruction}\n\n**Achtung:** Zwei Karten widersprechen sich. Entscheidet, welcher Angabe ihr eher traut – wer berichtet, wie nah am Geschehen, mit welcher Absicht?`,
+          answer: { ...b.answer, gapText: `${b.answer.gapText}\nWeniger glaubwürdig ist Karte [[${buchstabe}]], weil [[${s(r.widerspruchGrund) || '…'}]]` },
+          solution: `${b.solution}\nKarte ${buchstabe} ist weniger glaubwürdig: ${s(r.widerspruchGrund)} (mit ihr käme ${widerspruch.jahr} heraus).`
+        }
+      : b
+  )
+  return { ...g, bloecke, herleitung: `${g.herleitung} · Karte ${buchstabe} weniger glaubwürdig (führte zu ${widerspruch.jahr})`, probleme }
 }
 
 /** Prüfbericht für Englisch/Geschichte (ohne Rechenregeln der Mathematik) */

@@ -166,7 +166,11 @@ export function formStufenRegeln(stufe: EscapeStufe, formen: string[], fach: Esc
     )
   if (formen.includes('verteilt'))
     r.push(
-      `FORM verteilt (Stufe ${stufe}): Eine Karte trägt zusätzlich eine passende Zahlenangabe, die man NICHT braucht (z. B. Temperatur, Uhrzeit, ein anderes Jahr) – die Gruppe muss entscheiden, was zählt.${
+      `FORM verteilt (Stufe ${stufe}): ${
+        fach === 'geschichte'
+          ? 'Die Zahlenangabe, die man NICHT braucht, ist die der widersprüchlichen Karte (siehe FORM verteilt) – keine Uhrzeiten, Temperaturen oder Seitenzahlen; die Gruppe muss nach dem Quellenwert entscheiden, was zählt.'
+          : 'Eine Karte trägt zusätzlich eine passende Zahlenangabe, die man NICHT braucht (z. B. Temperatur, Uhrzeit, ein anderes Jahr) – die Gruppe muss entscheiden, was zählt.'
+      }${
         stufe >= 5
           ? fach === 'geschichte'
             ? ' Die Karten nennen mindestens zwei Jahreszahlen; welche der Ausgangspunkt ist, ergibt sich erst aus dem Zusammenhang. Das gesuchte Jahr steht weder auf einer Karte noch im Material oder auf den Buchseiten.'

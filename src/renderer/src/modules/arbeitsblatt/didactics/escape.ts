@@ -60,6 +60,7 @@ import {
   type GezeichnetAntwort
 } from './escapeGezeichnet'
 import { deZahl, ganz, rechne, stimmt } from './escapeRechnen'
+import { baueAnachronismus, baueChiffre, baueDatieren, baueUrteil, baueVerfasser } from './escapeGeschichte'
 import {
   allesEnglisch,
   baueGrammatik,
@@ -170,6 +171,12 @@ export const ESCAPE_FORMEN: { value: EscapeForm; label: string; beschreibung: st
     beschreibung: 'Ereignisse chronologisch ordnen; die Ziffern in dieser Reihenfolge ergeben den Code.',
     code: 'zahl'
   },
+  // Geschichte, Quellenarbeit (22.12.2026) – escapeGeschichte.ts
+  { value: 'datieren', label: 'Quelle datieren', beschreibung: 'Mit einer Zeittafel eingrenzen, wann eine Quelle entstand.', code: 'zahl' },
+  { value: 'anachronismus', label: 'Anachronismus finden', beschreibung: 'Ein Bericht verrät sich durch Dinge, die es damals noch nicht gab.', code: 'zahl' },
+  { value: 'verfasser', label: 'Wer schrieb was?', beschreibung: 'Quellenauszüge ihren Verfassern zuordnen.', code: 'zahl' },
+  { value: 'urteil', label: 'Sach- oder Werturteil', beschreibung: 'Aussagen als Sachaussage, Sach- oder Werturteil einordnen.', code: 'zahl' },
+  { value: 'chiffre', label: 'Geheimschrift (Caesar)', beschreibung: 'Verschlüsselte Aussagen mit Fachschlüssel entschlüsseln und prüfen.', code: 'zahl' },
   // Chemie (18.12.2026) – escapeChemie.ts
   {
     value: 'gleichung',
@@ -202,6 +209,11 @@ const NUR_FACH: EscapeForm[] = [
   'textfehler',
   'textlabyrinth',
   'zeitstrahl',
+  'datieren',
+  'anachronismus',
+  'verfasser',
+  'urteil',
+  'chiffre',
   'gleichung',
   'element',
   'molmasse',
@@ -855,7 +867,13 @@ export function escapeBloecke(
       punkte: () => bauePunkte(r, nr, rng),
       verteilt: () =>
         fach === 'geschichte'
-          ? verteiltGeschichte(baueVerteilt(r, nr, Boolean(setup.einzel), bezugZahl(r as FachRaetselAntwort)), r as FachRaetselAntwort, nr)
+          ? verteiltGeschichte(
+              baueVerteilt(r, nr, Boolean(setup.einzel), bezugZahl(r as FachRaetselAntwort)),
+              r as FachRaetselAntwort,
+              nr,
+              stufe,
+              bezugZahl(r as FachRaetselAntwort)
+            )
           : fach === 'chemie'
           ? chemieVerteilt(r, nr, Boolean(setup.einzel))
           : baueVerteilt(r, nr, Boolean(setup.einzel)),
@@ -865,8 +883,13 @@ export function escapeBloecke(
       grammatik: () => baueGrammatik(r as FachRaetselAntwort, nr, rng, en),
       zuordnung: () => baueZuordnung(r as FachRaetselAntwort, nr, rng, en),
       textfehler: () => baueTextfehler(r as FachRaetselAntwort, nr, en, fach ?? 'englisch', stufe),
-      textlabyrinth: () => baueTextlabyrinth(r as FachRaetselAntwort, nr, rng, en, fach ?? 'englisch'),
+      textlabyrinth: () => baueTextlabyrinth(r as FachRaetselAntwort, nr, rng, en, fach ?? 'englisch', stufe),
       zeitstrahl: () => baueZeitstrahl(r as FachRaetselAntwort, nr, rng, stufe),
+      datieren: () => baueDatieren(r as FachRaetselAntwort, nr, stufe),
+      anachronismus: () => baueAnachronismus(r as FachRaetselAntwort, nr, stufe),
+      verfasser: () => baueVerfasser(r as FachRaetselAntwort, nr, rng, stufe),
+      urteil: () => baueUrteil(r as FachRaetselAntwort, nr, rng, stufe),
+      chiffre: () => baueChiffre(r as FachRaetselAntwort, nr, rng, stufe, Number(meta.grade) || 8),
       gleichung: () => baueGleichung(r as FachRaetselAntwort, nr, rng),
       element: () => baueElement(r as FachRaetselAntwort, nr),
       molmasse: () => baueMolmasse(r as FachRaetselAntwort, nr),
@@ -957,8 +980,34 @@ export function escapeBloecke(
   }
   probleme.push(...wiederholungen(alleItems, stufe))
   // ---- Fächer: Bezüge auf frühere Rätsel (21.12.2026, abgestimmt „Rätsel verknüpfen" auch außerhalb der Mathematik)
-  const fachBezug = fach ? fachBezuegePruefen(gebaut, stufe) : { gueltig: [], probleme: [] }
+  const fachBezug = fach ? fachBezuegePruefen(gebaut, stufe, einstieg.text) : { gueltig: [], probleme: [] }
   probleme.push(...fachBezug.probleme)
+  // Geheimschrift ohne gültigen Bezug: sonst stünde „Holt euch den Schlüssel aus dem früheren Rätsel" ohne Hinweis da
+  // (Probe-Raum Jg. 7, 22.12.2026) – dann die Schlüsselfrage, die die KI als Ersatz mitliefert
+  for (const x of gebaut) {
+    const r = x.r as FachRaetselAntwort
+    if (x.form !== 'chiffre' || !s(r.bezugVon) || fachBezug.gueltig.some((b) => b.nach === x.nr)) continue
+    const ersatz = baueChiffre({ ...r, bezugVon: '', bezugWert: '', bezugHinweis: '' }, x.nr, rng, stufe, Number(meta.grade) || 8)
+    if (ersatz.code) x.g = ersatz
+    else probleme.push(`Rätsel ${x.nr} (Geheimschrift): Ohne gültigen Bezug fehlt der Schlüssel – bitte eine schluesselFrage mitliefern.`)
+  }
+  // ---- Schlusscode nicht ratbar (Probe-Räume 22.12.2026: 1789 und 1949 standen schon im Raum bzw. kamen früher heraus –
+  // eine Gruppe probiert sie am Schloss einfach aus, ohne das letzte Rätsel zu lösen)
+  if (fach) {
+    const letzte = gebaut[gebaut.length - 1]
+    if (letzte && /^\d{3,4}$/.test(letzte.g.code)) {
+      const frueher = [
+        meta.topic,
+        s(meta.learningGoals),
+        einstieg.text,
+        ...gebaut.filter((y) => y !== letzte).flatMap((y) => [fachSicht(y.r as FachRaetselAntwort, y.g), ...(y.g.ergebnisse ?? [])])
+      ].join(' ')
+      if (alsWort(frueher, letzte.g.code))
+        probleme.push(
+          `Rätsel ${letzte.nr}: Der Schlusscode ${letzte.g.code} steht schon im Raum (Thema, Einstieg oder ein früheres Rätsel) bzw. kommt dort heraus – eine Gruppe könnte ihn am Schloss einfach ausprobieren. Ein anderes Ereignis wählen, dessen Jahr nirgends genannt wird und kein Leitdatum des Themas ist.`
+        )
+    }
+  }
   // ---- Wortcodes: nicht aus Thema, Fachsprache oder Geschichte erratbar
   const kontext = [meta.topic, einstieg.text, einstieg.title, ...gebaut.map((x) => s(x.r.titel)), ...gebaut.map((x) => s(x.r.einleitung))]
   for (const x of gebaut)
@@ -1430,9 +1479,18 @@ export function alsWort(text: string, wert: string): boolean {
 }
 
 /** Bezüge in Englisch/Geschichte/Chemie: Wert kommt im früheren Rätsel heraus, steht im späteren nicht, Hinweis vorhanden */
+/** Was die Lernenden von einem Rätsel sehen (Einleitung, Material, Aufgaben) – als Text */
+export function fachSicht(r: FachRaetselAntwort, g: Gebaut): string {
+  const kopf = { id: 'p', type: 'escape', rolle: 'raetsel', title: '', text: s(r.einleitung) } as EscapeBlock
+  const mat = g.material ? [{ id: 'm', type: 'escape', rolle: 'material', title: '', text: '', material: g.material } as EscapeBlock] : []
+  // Ziffernmarken ⟨5⟩ sind Codeziffern, keine Angaben (Probe-Raum Jg. 7: der Schlüssel 5 „stand schon" in der Geheimschrift)
+  return (escapeSchuelerSicht([kopf, ...mat, ...g.bloecke])[0]?.sicht ?? '').replace(/⟨\d⟩/g, ' ')
+}
+
 function fachBezuegePruefen(
   gebaut: { nr: number; form: EscapeForm; r: EscapeRaetselAntwort; g: Gebaut }[],
-  stufe: EscapeStufe
+  stufe: EscapeStufe,
+  einstiegText = ''
 ): { gueltig: { von: number; nach: number; wert: string }[]; probleme: string[] } {
   const gueltig: { von: number; nach: number; wert: string }[] = []
   const probleme: string[] = []
@@ -1452,18 +1510,39 @@ function fachBezuegePruefen(
       probleme.push(`${marke}: bezugWert und bezugHinweis gehören zusammen – beide angeben.`)
       continue
     }
-    const loesung = textNormal(
-      [quelle.g.code, quelle.g.herleitung, ...quelle.g.bloecke.map((b) => (b.type === 'task' ? b.solution : '')), JSON.stringify(quelle.r)].join(' ')
-    )
+    // Nur, was die Lernenden dort wirklich herausbekommen (22.12.2026): früher zählten auch die versteckten Rätseldaten –
+    // so galt das Jahr 1883 aus einem Zeitstrahl ohne Spuren als Ergebnis, obwohl es niemand erschließen konnte.
+    const loesung = textNormal((quelle.g.ergebnisse ?? [quelle.g.code, ...quelle.g.bloecke.map((b) => (b.type === 'task' ? b.solution : ''))]).join(' '))
     if (!alsWort(loesung, wert)) {
-      probleme.push(`${marke}: „${wert}" kommt in Rätsel ${von} nicht als Ergebnis vor.`)
+      probleme.push(`${marke}: „${wert}" bekommen die Lernenden in Rätsel ${von} nicht heraus (es steht dort höchstens in der Lösung).`)
       continue
     }
-    const kopf = { id: 'p', type: 'escape', rolle: 'raetsel', title: '', text: s(r.einleitung) } as EscapeBlock
-    const mat = x.g.material ? [{ id: 'm', type: 'escape', rolle: 'material', title: '', text: '', material: x.g.material } as EscapeBlock] : []
-    const sicht = textNormal(escapeSchuelerSicht([kopf, ...mat, ...x.g.bloecke])[0]?.sicht ?? '')
-    if (alsWort(sicht, wert)) {
+    // Geheimschrift: Der Schlüssel (1–25) steht dort nie offen – kleine Zahlen fänden sich aber in jeder Nummerierung
+    // („2." – Probe-Raum Jg. 10, 22.12.2026). Darum entfallen für sie die beiden Abgleiche mit dem sichtbaren Text.
+    const geheim = x.form === 'chiffre'
+    const sicht = textNormal(fachSicht(r, x.g))
+    if (!geheim && alsWort(sicht, wert)) {
       probleme.push(`${marke}: „${wert}" steht schon in Rätsel ${x.nr} – so braucht man Rätsel ${von} nicht.`)
+      continue
+    }
+    // Abkürzung über ein anderes Rätsel oder den Einstieg (Probe-Raum Jg. 9: 1883 stand offen im Fehlertext dazwischen)
+    const offen = geheim ? undefined : gebaut.find((y) => y.nr < x.nr && y.nr !== von && alsWort(fachSicht(y.r as FachRaetselAntwort, y.g), wert))
+    if (offen || (!geheim && alsWort(einstiegText, wert))) {
+      probleme.push(`${marke}: „${wert}" steht schon offen ${offen ? `in Rätsel ${offen.nr}` : 'im Einstieg'} – den Wert bekommt man auch ohne Rätsel ${von}.`)
+      continue
+    }
+    // Geheimschrift: Der Schlüssel ist eine Zahl – ein Wort als Bezug würde gar nicht benutzt
+    if (x.form === 'chiffre' && !/^\s*\d{1,2}\s*$/.test(wert)) {
+      probleme.push(`${marke}: Der Schlüssel der Geheimschrift ist eine Zahl von 1 bis 25 – „${wert}" lässt sich nicht als Verschiebung nutzen.`)
+      continue
+    }
+    // Wird der Wert gebraucht? (Probe-Räume: „Nutzt die Aussage aus dem vorherigen Bericht" – ohne Folgen für die Lösung)
+    if (x.form === 'verteilt' && !alsWort(s(r.rechnung), wert.replace(/\D/g, '') || wert)) {
+      probleme.push(`${marke}: Der Wert „${wert}" kommt in der Rechnung nicht vor – der Bezug auf Rätsel ${von} wird nicht gebraucht.`)
+      continue
+    }
+    if ((x.form === 'textfehler' || x.form === 'anachronismus') && !(r.fehlerliste ?? []).some((f) => alsWort(`${s(f.richtig)} ${s(f.erklaerung)}`, wert))) {
+      probleme.push(`${marke}: Den Wert „${wert}" braucht keine Berichtigung – der Bezug auf Rätsel ${von} wird nicht gebraucht.`)
       continue
     }
     gueltig.push({ von, nach: x.nr, wert })

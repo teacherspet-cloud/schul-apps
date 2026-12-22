@@ -1137,6 +1137,12 @@ export type EscapeForm =
   | 'textfehler'
   | 'textlabyrinth'
   | 'zeitstrahl'
+  // Geschichte, Quellenarbeit (22.12.2026, didactics/escapeGeschichte.ts): Datieren, Anachronismen, Verfasser, Urteile, Chiffre
+  | 'datieren'
+  | 'anachronismus'
+  | 'verfasser'
+  | 'urteil'
+  | 'chiffre'
   // Chemie (18.12.2026, didactics/escapeChemie.ts): vom Programm nachgeprüft (Atombilanz, Elementtabelle, Atommassen)
   | 'gleichung'
   | 'element'

@@ -94,14 +94,14 @@ describe('Stufenhebel in den Bauern', () => {
       textzeilen: [
         'Zeile eins stimmt.',
         'Zeile zwei ist falsch.',
-        'Zeile drei stimmt.',
-        'Zeile vier ist falsch.',
+        'Zeile drei ist falsch.',
+        'Zeile vier stimmt.',
         'Zeile fünf stimmt.',
         'Zeile sechs ist falsch.'
       ],
       fehlerliste: [
         { zeile: '2', falsch: 'falsch', richtig: 'richtig' },
-        { zeile: '4', falsch: 'falsch', richtig: 'richtig' },
+        { zeile: '3', falsch: 'falsch', richtig: 'richtig' },
         { zeile: '6', falsch: 'falsch', richtig: 'richtig' }
       ]
     } as unknown as FachRaetselAntwort
@@ -110,8 +110,23 @@ describe('Stufenhebel in den Bauern', () => {
     expect(drei).toMatch(/In drei Zeilen/)
     expect(vier).not.toMatch(/drei Zeilen/)
     // Probelauf 21.12.2026: Die Berichtigungsfelder dürfen die Zeilennummern (= Code) nicht nennen
-    expect(vier).toMatch(/Berichtigung 1: \[\[richtig\]\]/)
-    expect(vier).not.toMatch(/\\n[246]: \[\[/)
+    expect(vier).not.toMatch(/\\n[236]: \[\[/)
+    // Probe-Räume 22.12.2026: ab Stufe 4 verrät auch das Lückenfeld die Anzahl nicht – ein Feld für alle Zeilen
+    expect(vier).toMatch(/Fehler in den Zeilen: \[\[2, 3, 6\]\]/)
+    expect(vier).toMatch(/Berichtigung: \[\[richtig; richtig; richtig\]\]/)
+    const g4 = baueTextfehler(r, 1, false, 'geschichte', 4)
+    expect(g4.schritte.join(' ')).not.toMatch(/drei/)
+    // vier Fehler sind ab Stufe 4 erlaubt, auf Stufe 3 nicht
+    const r4 = { ...r, fehlerliste: [...(r.fehlerliste ?? []), { zeile: '5', falsch: 'stimmt', richtig: 'passt' }] } as FachRaetselAntwort
+    expect(baueTextfehler(r4, 1, false, 'geschichte', 4).code).toBe('2356')
+    // Muster in den Fehlerzeilen (Probe-Räume 22.12.2026: 246, 2468)
+    const muster = {
+      ...r,
+      textzeilen: (r.textzeilen ?? []).map((_, i) => `Zeile ${i + 1} ist falsch.`),
+      fehlerliste: (r.fehlerliste ?? []).map((f, i) => ({ ...f, zeile: String([2, 4, 6][i]) }))
+    } as FachRaetselAntwort
+    expect(baueTextfehler(muster, 1, false, 'geschichte', 3).probleme.join(' ')).toMatch(/bilden ein Muster/)
+    expect(baueTextfehler(r4, 1, false, 'geschichte', 3).code).toBe('')
   })
 })
 
@@ -137,6 +152,8 @@ describe('Schüler-Probelauf', () => {
     expect(sicht.map((r) => r.sicht).join(' ')).not.toMatch(/GEHEIM|4213|Lösung/)
     const a = probeAnfrage(meta('erarbeitung'), sicht, [buch], [2])
     expect(a.system).toMatch(/NEU/)
+    // Probe-Räume 22.12.2026: absichtliche Fehler zählen nicht als Fachfehler
+    expect(a.system).toMatch(/ABSICHTLICHE FEHLER SIND KEINE FACHFEHLER/)
     expect(a.user).toMatch(/EURE BUCHSEITEN/)
     expect(a.user).not.toMatch(/4213/)
   })
@@ -218,21 +235,35 @@ describe('Bezüge in den Fächern', () => {
           textzeilen: [
             'Die Nationalversammlung tagt in Weimar.',
             'Frauen dürfen zum ersten Mal nicht wählen.',
-            'Friedrich Ebert wird Reichspräsident.',
             'Die Verfassung gibt dem Kaiser viel Macht.',
+            'Friedrich Ebert wird Reichspräsident.',
             'Der Reichstag wird vom Volk gewählt.',
             'Der Vertrag von Versailles wird in Berlin unterzeichnet.'
           ],
           fehlerliste: [
             { zeile: '2', falsch: 'nicht wählen', richtig: 'wählen' },
-            { zeile: '4', falsch: 'Kaiser', richtig: 'Reichspräsidenten' },
+            { zeile: '3', falsch: 'Kaiser', richtig: 'Reichspräsidenten' },
             { zeile: '6', falsch: 'Berlin', richtig: 'Versailles' }
           ]
         }
       ]
     }
     const setup2 = { ...setup, formen: ['zeitstrahl', 'textfehler'] as never }
-    const g = escapeBloecke(meta('uebung'), setup2, antwort as never, 5)
+    // Ohne Spuren (Stufe 3) erschließt niemand das Jahr 1919 – es steht nur in der Lösung (Probe-Raum Jg. 9, 22.12.2026)
+    expect(escapeBloecke(meta('uebung'), setup2, antwort as never, 5).probleme.join(' ')).toMatch(/bekommen die Lernenden in Rätsel 1 nicht heraus/)
+    // Stufe 4: Anker und Spuren – dann rechnet man 1919 aus; die Berichtigung braucht das Jahr
+    const spuren = [
+      { anker: 'ja', spur: '' },
+      { anker: 'nein', spurVon: '1', spur: 'ein Jahr nach der Ausrufung der Republik' },
+      { anker: 'nein', spurVon: '2', spur: 'vier Jahre nach der Wahl zur Nationalversammlung' },
+      { anker: 'nein', spurVon: '3', spur: 'sechs Jahre nach der Ruhrbesetzung' }
+    ]
+    antwort.raetsel[0].ereignisse = antwort.raetsel[0].ereignisse!.map((e, i) => ({ ...e, ...spuren[i] }))
+    ;(antwort.raetsel[1].fehlerliste![0] as { erklaerung?: string }).erklaerung = 'Seit 1919 dürfen Frauen wählen.'
+    antwort.raetsel[1].fehlerliste!.push({ zeile: '5', falsch: 'Reichstag', richtig: 'Reichstag (stimmt)' })
+    antwort.raetsel[1].fehlerliste!.pop()
+    const setup4 = { ...setup2, stufe: 4 as const }
+    const g = escapeBloecke(meta('uebung'), setup4, antwort as never, 5)
     expect(g.probleme).toEqual([])
     const r2 = g.bloecke.find((b) => b.type === 'escape' && b.rolle === 'raetsel' && b.kettenNr === 2) as { bezuege?: unknown[]; text: string }
     expect(r2.bezuege).toEqual([{ von: 1, wert: '1919' }])
@@ -240,29 +271,56 @@ describe('Bezüge in den Fächern', () => {
     // Wert steht im späteren Rätsel → ungültig
     const doppelt = structuredClone(antwort)
     doppelt.raetsel[1].einleitung = 'Ein Bericht von 1919.'
-    expect(escapeBloecke(meta('uebung'), setup2, doppelt as never, 5).probleme.join(' ')).toMatch(/steht schon in Rätsel 2/)
+    expect(escapeBloecke(meta('uebung'), setup4, doppelt as never, 5).probleme.join(' ')).toMatch(/steht schon in Rätsel 2/)
+    // Bezug ohne Nutzen: keine Berichtigung braucht das Jahr
+    const unnoetig = structuredClone(antwort)
+    unnoetig.raetsel[1].fehlerliste!.forEach((f) => ((f as { erklaerung?: string }).erklaerung = ''))
+    expect(escapeBloecke(meta('uebung'), setup4, unnoetig as never, 5).probleme.join(' ')).toMatch(/braucht keine Berichtigung/)
   })
 })
 
 describe('Zeitstrahl ab Stufe 4: Spur zum Jahr', () => {
-  const mit = (spuren: string[]): FachRaetselAntwort =>
+  type E = { spur?: string; spurVon?: string; anker?: string }
+  const mit = (e: E[]): FachRaetselAntwort =>
     ({
       ereignisse: [
-        { text: 'Ausrufung der Republik', jahr: '1918', spur: 'Das Jahr steht in VT1.' },
-        { text: 'Wahl zur Nationalversammlung', jahr: '1919', spur: spuren[0] },
-        { text: 'Kapp-Putsch', jahr: '1920', spur: spuren[1] },
-        { text: 'Hyperinflation', jahr: '1923', spur: 'Das Jahr steht in VT4.' }
+        { text: 'Ausrufung der Republik', jahr: '1918', ...e[0] },
+        { text: 'Wahl zur Nationalversammlung', jahr: '1919', ...e[1] },
+        { text: 'Kapp-Putsch', jahr: '1920', ...e[2] },
+        { text: 'Hyperinflation', jahr: '1923', ...e[3] }
       ]
     } as unknown as FachRaetselAntwort)
-  it('Spuren auf den Karten, mindestens zwei Bezüge, keine Jahreszahl', () => {
-    const ok = baueZeitstrahl(mit(['ein Jahr nach der Ausrufung der Republik', 'im Jahr nach der Wahl']), 1, createRng(2), 4)
+  const gut: E[] = [
+    { anker: 'ja' },
+    { spurVon: '1', spur: 'ein Jahr nach der Ausrufung der Republik' },
+    { spurVon: '2', spur: 'im Jahr nach der Wahl' },
+    { spurVon: '3', spur: 'drei Jahre nach dem Kapp-Putsch' }
+  ]
+  const fehler = (aenderung: Record<number, E>): string =>
+    baueZeitstrahl(mit(gut.map((x, i) => ({ ...x, ...(aenderung[i] ?? {}) }))), 1, createRng(2), 4).probleme.join(' ')
+  it('Anker mit offenem Jahr, Spuren mit geprüftem Abstand, verschiedene Ziffern', () => {
+    const ok = baueZeitstrahl(mit(gut), 1, createRng(2), 4)
     expect(ok.probleme).toEqual([])
-    expect(JSON.stringify(ok.bloecke)).toMatch(/Spur:\* ein Jahr nach/)
-    expect(JSON.stringify(ok.bloecke)).toMatch(/folgt dazu seiner Spur/)
-    expect(baueZeitstrahl(mit(['ein Jahr nach der Ausrufung', 'Das Jahr steht in VT2.']), 1, createRng(2), 4).probleme.join()).toMatch(/mindestens zwei Spuren/)
-    expect(baueZeitstrahl(mit(['1919, nach dem Krieg', 'im Jahr nach der Wahl']), 1, createRng(2), 4).probleme.join()).toMatch(/nennt eine Jahreszahl/)
-    // Stufe 3 bleibt wie bisher (ohne Spur)
-    expect(JSON.stringify(baueZeitstrahl(mit(['', '']), 1, createRng(2), 3).bloecke)).not.toMatch(/Spur/)
+    const json = JSON.stringify(ok.bloecke)
+    expect(json).toMatch(/Jahr:\* 1918/)
+    expect(json).toMatch(/Spur:\* ein Jahr nach/)
+    expect(json).toMatch(/folgt dazu seiner Spur/)
+    expect(new Set(ok.code).size).toBe(4)
+    // Die Jahre bekommt man heraus – sie zählen als Ergebnisse für Bezüge
+    expect(ok.ergebnisse).toEqual(expect.arrayContaining(['1919', '1923']))
+  })
+  it('Befunde: kein Anker, falscher Abstand, falsche Richtung, getrennte Kette, Jahreszahl in der Spur', () => {
+    expect(fehler({ 0: { anker: 'nein' } })).toMatch(/Anker/)
+    expect(fehler({ 3: { spur: 'zwei Jahre nach dem Kapp-Putsch' } })).toMatch(/passt nicht – .* liegen 3 Jahre/)
+    expect(fehler({ 1: { spur: 'ein Jahr vor der Ausrufung der Republik' } })).toMatch(/falsche Richtung/)
+    expect(fehler({ 3: { spurVon: '4' } })).toMatch(/zeigt auf kein anderes Ereignis/)
+    expect(fehler({ 2: { spurVon: '4', spur: 'drei Jahre vor der Hyperinflation' } })).toMatch(/hängen über ihre Spuren/)
+    expect(fehler({ 1: { spur: '1919, ein Jahr nach dem Krieg' } })).toMatch(/nennt eine Jahreszahl/)
+    // Zahlwort über zehn (Probe-Raum Jg. 9: „fünfzehn Jahre vor dem Sozialistengesetz")
+    expect(fehler({ 3: { spur: 'drei Jahre nach dem Kapp-Putsch' } })).toBe('')
+  })
+  it('Stufe 3 bleibt ohne Spur', () => {
+    expect(JSON.stringify(baueZeitstrahl(mit([{}, {}, {}, {}]), 1, createRng(2), 3).bloecke)).not.toMatch(/Spur/)
   })
 })
 

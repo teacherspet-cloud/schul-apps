@@ -316,7 +316,9 @@ export function probeAnfrage(
       : `Ihr kennt den Stoff bis Klasse ${meta.grade}, nicht mehr.`,
     'Löst jedes Rätsel ehrlich und sorgfältig NUR mit dem, was unten steht. Erfindet nichts dazu und benutzt kein Wissen, das ihr als Klasse nicht hättet – meldet es stattdessen unter „vorwissen".',
     'Ihr bewertet zugleich als kritische Testgruppe: Wo kann man abkürzen oder raten, wo ist etwas mehrdeutig, wo ist ein Fehler oder Ablenker so offensichtlich, dass man nicht nachdenken muss?',
-    'Rechnet jede Angabe nach, die ihr benutzt: Ist ein Wert, eine Formel, eine Gleichung oder eine Aussage fachlich FALSCH (auch auf Karten, die zum Weg gehören sollen), meldet es unter „fachfehler" mit Zitat und richtiger Angabe – auch wenn ihr trotzdem zu einem Code kommt.'
+    'Rechnet jede Angabe nach, die ihr benutzt: Ist ein Wert, eine Formel, eine Gleichung oder eine Aussage fachlich FALSCH (auch auf Karten, die zum Weg gehören sollen), meldet es unter „fachfehler" mit Zitat und richtiger Angabe – auch wenn ihr trotzdem zu einem Code kommt.',
+    // Probe-Räume Geschichte 22.12.2026: Fehlerzeilen, Anachronismen und falsche Aussagen kamen als „Fachfehler" zurück
+    'ABSICHTLICHE FEHLER SIND KEINE FACHFEHLER: Was das Rätsel euch finden lässt – Fehlerzeilen im Text, Anachronismen, Aussagen, die ihr als falsch bzw. widerlegt erkennen sollt, die weniger glaubwürdige von zwei widersprüchlichen Karten, Ablenker im Kasten –, ist die Aufgabe, kein Fehler des Rätsels. Meldet unter „fachfehler" nur Angaben, auf die sich der Lösungsweg verlassen muss und die trotzdem falsch sind, oder Aussagen, die als richtig gelten sollen, aber falsch sind.'
   ].join(' ')
   const user = [
     buch.length ? `EURE BUCHSEITEN:\n${buch.map((b) => b.zeile).join('\n')}` : '',

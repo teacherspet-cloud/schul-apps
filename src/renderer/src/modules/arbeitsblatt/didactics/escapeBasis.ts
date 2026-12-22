@@ -46,6 +46,11 @@ export interface Gebaut {
   kasten?: string[]
   /** Etappe 2: gezeichnetes Material (steht zwischen Kopf und Aufgaben) */
   material?: EscapeMaterial
+  /**
+   * Was die Lernenden beim Lösen wirklich herausbekommen (22.12.2026, Bezugsprüfung): Ohne Angabe zählen Code und
+   * Lösungstexte der Aufgaben. Der Zeitstrahl nennt seine Jahre nur, wenn man sie über Spuren erschließt.
+   */
+  ergebnisse?: string[]
   probleme: string[]
 }
 
@@ -263,7 +268,7 @@ export const ihrReste = (text: string): string[] =>
  * eine Ziffer: erste Ziffer nicht 0, keine zwei gleichen Ziffern hintereinander, keine durchgehend auf- oder absteigende
  * Folge (1234 …) und nicht überall dieselbe – so verrät die Form des Codes nichts.
  */
-export function zifferncode(n: number, rng: () => number): string[] {
+export function zifferncode(n: number, rng: () => number, verschieden = false): string[] {
   const ziffer = (): string => String(Math.floor(rng() * 10))
   for (let versuch = 0; versuch < 200; versuch++) {
     const z: string[] = []
@@ -274,7 +279,8 @@ export function zifferncode(n: number, rng: () => number): string[] {
     }
     const d = z.slice(1).map((c, i) => Number(c) - Number(z[i]))
     const folge = n >= 3 && (d.every((x) => x === 1) || d.every((x) => x === -1))
-    if (!folge && new Set(z).size >= Math.min(3, n)) return z
+    // verschieden (Zeitstrahl, 22.12.2026): zwei Karten mit derselben Ziffer – Vertauschen fiele nicht auf
+    if (!folge && new Set(z).size >= (verschieden && n <= 10 ? n : Math.min(3, n))) return z
   }
   return Array.from({ length: n }, (_, i) => String((i * 7 + 3) % 10))
 }
