@@ -101,8 +101,11 @@ describe('Chemie-Rätsel', () => {
     expect(g.probleme.filter((p) => !/Bezug/.test(p))).toEqual([])
     expect(g.code).toMatch(/^[2-9]{3}$/)
     const gap = (g.bloecke[0] as { answer: { gapText: string } }).answer.gapText
-    expect(gap).toContain('[[4]] $\\ce{Fe}$')
-    expect(gap.match(/\*\*\$\\ce\{[^}]+\}\$\*\*/g)).toHaveLength(3)
+    expect(gap).toMatch(/\[\[4\]\] \$(\\boxed\{)?\\ce\{Fe\}/)
+    // Code-Stoff eingerahmt (22.12.2026) – „**" um eine Formel blieb als Sternchen stehen
+    expect(gap.match(/\$\\boxed\{\\ce\{[^}]+\}\}\$/g)).toHaveLength(3)
+    expect(gap).not.toContain('**')
+    expect(g.code).not.toMatch(/^(\d)\1\1$/)
   })
   it('Gleichungen: bereits ausgeglichene und nicht eindeutige werden abgelehnt', () => {
     const g = baueGleichung({ gleichungen: [{ reaktion: 'C + O2 -> CO2' }, { reaktion: 'H2 + O2 -> H2O + H2O2' }, { reaktion: 'Mg + O2 -> MgO' }] }, 2, rng)
