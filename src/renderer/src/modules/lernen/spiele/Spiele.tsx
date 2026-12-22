@@ -42,6 +42,7 @@ import { hatSatzAufnahme } from '../medienCache'
 import { fuerServer, ton, useDarstellung } from '../../onlinetest/schuelerDarstellung'
 import ZusammenSpielen, { EinladungsCode } from '../mehrspieler/ZusammenSpielen'
 import { SPIEL_OHNE_MARKIEREN } from '../mehrspieler/Bloecke'
+import { SpielErgebnis, sterneFuer } from './SpielErgebnis'
 
 /** Spiele mit ablaufender Uhr oder Bestzeit – aus, wenn „Spiele mit Zeitdruck“ abgeschaltet ist (06.10.2026) */
 export const MIT_ZEITDRUCK: readonly SpielId[] = ['zuordnen', 'blitz', 'fallend', 'duell', 'richtiggehoert', 'aufdecken', 'formenblitz']
@@ -385,15 +386,17 @@ export function Spielwahl({
   if (ergebnis) {
     const i = info(ergebnis.spiel)
     return (
-      <Stack align="center" className="vt-rein" data-spiel-ergebnis>
-        <ThemeIcon size={72} radius="xl" color={ergebnis.rekord ? 'yellow' : farbe.a} variant={ergebnis.rekord ? 'filled' : 'light'}>
-          <IconTrophy size={40} />
-        </ThemeIcon>
-        <Title order={3}>{ergebnis.rekord ? 'Neuer Rekord!' : 'Geschafft!'}</Title>
-        <Text size="lg">
-          {spielName('vok', ergebnis.spiel, sprache, i.name)}: <b>{ergebnis.wert}</b> {i.einheit}
-          {rekorde[ergebnis.spiel] !== undefined && !ergebnis.rekord ? ` · Rekord: ${rekorde[ergebnis.spiel]} ${i.einheit}` : ''}
-        </Text>
+      <SpielErgebnis
+        titel={ergebnis.rekord ? 'Neuer Rekord!' : 'Geschafft!'}
+        sterne={sterneFuer(ergebnis.fehler)}
+        feiern={ergebnis.rekord || ergebnis.fehler === 0}
+        zeile={
+          <>
+            {spielName('vok', ergebnis.spiel, sprache, i.name)}: <b>{ergebnis.wert}</b> {i.einheit}
+            {rekorde[ergebnis.spiel] !== undefined && !ergebnis.rekord ? ` · Rekord: ${rekorde[ergebnis.spiel]} ${i.einheit}` : ''}
+          </>
+        }
+      >
         {ergebnis.fehler > 0 && (
           <Text size="sm" c="dimmed">
             {ergebnis.fehler} {ergebnis.fehler === 1 ? 'Wort steht' : 'Wörter stehen'} jetzt auf „nochmal ansehen“.
@@ -418,7 +421,7 @@ export function Spielwahl({
         </Group>
         {/* Bildnachweise der Runde (23.10.2026): klein, aufklappbar */}
         <BildNachweisListe eintraege={ergebnis.nachweise ?? []} />
-      </Stack>
+      </SpielErgebnis>
     )
   }
 

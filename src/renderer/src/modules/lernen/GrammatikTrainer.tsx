@@ -52,6 +52,7 @@ import {
   type GrammatikSpielId, satzanfang } from '@shared/grammatiktrainer'
 import type { VideoFuerLernende } from '@shared/lernvideo'
 import { LernvideoKacheln } from './LernvideoKacheln'
+import { SpielErgebnis } from './spiele/SpielErgebnis'
 import { alsKarten, grammatikSpielPasst, pruefeGrammatik, regelnVorab, stellungsfehler, wortVersetzt } from '@shared/grammatiktrainer'
 import { einzelBeschreibung, spielName } from '@shared/spielSprache'
 import { bekannteZeitformen, type Zeitform } from '@shared/signalwoerter'
@@ -815,14 +816,21 @@ function VerbSpielLauf({
     return (
       <Stack align="center" py="xl" className="vt vt-rein" data-spiel-ende>
         <style>{CSS}</style>
-        <IconTrophy size={48} color={ende.rekord ? '#f59e0b' : 'gray'} />
-        <Title order={2}>
-          {ende.wert} {info.einheit}
-        </Title>
-        {ende.rekord && <Badge color="yellow">Neuer Rekord!</Badge>}
-        <Button size="lg" radius="xl" className="vt-los" onClick={() => fertig({ rekorde: d.rekorde })}>
-          Zurück zum Kasten
-        </Button>
+        {/* Gemeinsamer Ergebnisbildschirm (22.12.2026): eigene Figur, Sterne, Konfetti */}
+        <SpielErgebnis
+          titel={ende.rekord ? 'Neuer Rekord!' : 'Geschafft!'}
+          sterne={ende.rekord ? 3 : 2}
+          feiern={ende.rekord}
+          zeile={
+            <>
+              <b>{ende.wert}</b> {info.einheit}
+            </>
+          }
+        >
+          <Button size="lg" radius="xl" className="vt-los" onClick={() => fertig({ rekorde: d.rekorde })}>
+            Zurück zum Kasten
+          </Button>
+        </SpielErgebnis>
       </Stack>
     )
   return (
@@ -1679,14 +1687,21 @@ function Spiel({ d, spiel, fertig }: { d: Daten; spiel: GrammatikSpielId; fertig
     return (
       <Stack align="center" py="xl" className="vt vt-rein" data-spiel-ende>
         <style>{CSS}</style>
-        <IconTrophy size={48} color={ende.rekord ? '#f59e0b' : 'gray'} />
-        <Title order={2}>
-          {punkte} {info.einheit}
-        </Title>
-        {ende.rekord && <Badge color="yellow">Neuer Rekord!</Badge>}
-        <Button size="lg" radius="xl" className="vt-los" onClick={() => fertig({ rekorde: d.rekorde })}>
-          Zurück zum Kasten
-        </Button>
+        {/* Gemeinsamer Ergebnisbildschirm (22.12.2026): eigene Figur, Sterne, Konfetti */}
+        <SpielErgebnis
+          titel={ende.rekord ? 'Neuer Rekord!' : 'Geschafft!'}
+          sterne={ende.rekord ? 3 : 2}
+          feiern={ende.rekord}
+          zeile={
+            <>
+              <b>{punkte}</b> {info.einheit}
+            </>
+          }
+        >
+          <Button size="lg" radius="xl" className="vt-los" onClick={() => fertig({ rekorde: d.rekorde })}>
+            Zurück zum Kasten
+          </Button>
+        </SpielErgebnis>
       </Stack>
     )
   const runde = runden[nr]

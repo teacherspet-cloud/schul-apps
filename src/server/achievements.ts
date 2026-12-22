@@ -28,6 +28,8 @@ import {
   achDatenLesen,
   achDatenSchreiben,
   auszeichnungenVon,
+  bossDatenVon,
+  bossFigurMerken,
   rundeAbschliessen,
   tageVereinen,
   titelWahlSetzen,
@@ -36,6 +38,8 @@ import {
 } from './achievementsDaten'
 import { bildInfo, bildSvg, bilderFuerSprache, freigeschaltet, freigeschaltetIn } from '../shared/auszeichnungenBilder'
 import { RESSOURCEN } from './pfade'
+import { figurenFuer } from '../shared/klassenspiel/bossBestand'
+import { jahrgangAus } from '../shared/lernstand'
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import {
@@ -970,10 +974,31 @@ async function auszeichnungenRoute({ req, res, url, sitzung, koerper }: Anfrage)
   return json(res, 404, { fehler: 'Unbekannt.' }), true
 }
 
+/**
+ * Eine Figur im Konto für alle Spiele (Spiele-Grafik, 22.12.2026): GET → { figur, figuren } (Figuren des eigenen
+ * Jahrgangsbands), POST { figur } wählt. Dieselbe Figur wie in den Klassenspielen (bossFigur). Gäste und Vorschau: ohne.
+ */
+async function figurRoute(k: Anfrage): Promise<boolean> {
+  const { req, res, sitzung } = k
+  if (!sitzung) return json(res, 401, { fehler: 'Nicht angemeldet.' }), true
+  const ich = sitzung.nutzer
+  const jahrgang = ich.gruppen.map((g) => jahrgangAus(g.name)).find((j) => j && j >= 1 && j <= 13) ?? null
+  const figuren = figurenFuer(jahrgang).map((f) => f.id)
+  if (req.method === 'GET') return json(res, 200, { figur: zaehlt(ich) ? bossDatenVon(ich).figur : null, figuren: zaehlt(ich) ? figuren : [] }), true
+  if (req.method !== 'POST') return json(res, 405, { fehler: 'Nicht erlaubt.' }), true
+  if (typeof req.headers['x-schulapps-token'] !== 'string') return json(res, 403, { fehler: 'Nur aus der App.' }), true
+  if (!zaehlt(ich)) return json(res, 403, { fehler: 'Nur mit eigenem Schülerkonto.' }), true
+  const figur = String(((await k.koerper()) as Record<string, unknown> | null)?.figur ?? '').slice(0, 40)
+  if (!figuren.includes(figur)) return json(res, 400, { fehler: 'Diese Figur gibt es nicht.' }), true
+  bossFigurMerken(ich, figur)
+  return json(res, 200, { figur }), true
+}
+
 export function achievementsRoute(): (k: Anfrage) => Promise<boolean> {
   return async (k) => {
     const { req, res, url, sitzung } = k
     if (url.pathname.startsWith('/s/api/auszeichnungen')) return auszeichnungenRoute(k)
+    if (url.pathname === '/s/api/figur') return figurRoute(k)
     if (url.pathname !== '/s/api/achievements' && url.pathname !== '/s/api/achievements/neu') return false
     if (req.method !== 'GET') return json(res, 405, { fehler: 'Nur lesen.' }), true
     if (!sitzung) return json(res, 401, { fehler: 'Nicht angemeldet.' }), true

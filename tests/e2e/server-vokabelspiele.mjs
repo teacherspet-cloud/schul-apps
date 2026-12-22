@@ -97,6 +97,15 @@ try {
   }
   pruefe(await da(s.locator('[data-spiel-ergebnis]')), `Memory gelöst (${ids.length} Paare)`)
   pruefe(await s.getByText('Neuer Rekord!').isVisible(), 'Erster Durchgang ist ein Rekord')
+  // Gemeinsamer Ergebnisbildschirm (22.12.2026): Sterne, Konfetti, eigene Figur wählbar und dann jubelnd
+  pruefe((await s.locator('[data-spiel-ergebnis]').getAttribute('data-sterne')) === '3', 'Fehlerfrei: drei Sterne')
+  pruefe(await da(s.locator('[data-figur-waehlen]')), 'Ohne Figur: „Eigene Figur wählen"')
+  await s.locator('[data-figur-waehlen]').click()
+  const ersteFigur = await s.locator('[data-figur-wahl]').first().getAttribute('data-figur-wahl')
+  await s.locator('[data-figur-wahl]').first().click()
+  pruefe(await da(s.locator(`[data-ergebnis-figur="${ersteFigur}"]`)), `Gewählte Figur jubelt im Ergebnis (${ersteFigur})`)
+  const fig = await (await sm.request.get(`${A}/s/api/figur`, { headers: KOPF })).json()
+  pruefe(fig.figur === ersteFigur, 'Figur im Konto gespeichert')
   await s.screenshot({ path: join(out, '2-memory-ergebnis.png') })
   await s.getByRole('button', { name: 'Andere Spiele' }).click()
   pruefe(await da(s.locator('[data-spiel-wahl="memory"]').getByText(/Rekord: \d+ Züge/)), 'Rekord steht am Spiel')

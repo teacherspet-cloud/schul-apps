@@ -18,6 +18,7 @@ import { notifications } from '@mantine/notifications'
 import { IconAward, IconLock, IconStarFilled, IconUsersGroup } from '@tabler/icons-react'
 import { useEffect, useState } from 'react'
 import { abrufen } from './serverApi'
+import { FigurKarte } from '../lernen/spiele/SpielErgebnis'
 import { AuszKlapp } from './AuszKlapp'
 
 type Medaille = 'bronze' | 'silber' | 'gold' | null
@@ -93,6 +94,7 @@ export function AchievementsInhalt(): React.JSX.Element {
   const geschafft = alle.filter((e) => e.erreicht).length
   return (
     <Stack gap="xs" data-achievements>
+      <FigurKarte />
       <Text size="sm" fw={600} data-achievements-zahl={`${geschafft}/${alle.length}`}>
         {geschafft} von {alle.length} Achievements geschafft
       </Text>
