@@ -20,7 +20,27 @@ const pruefe = (ok, text) => {
   if (!ok) problems.push(text)
 }
 const KOPF = { 'x-schulapps-token': 'server' }
-const daten = JSON.parse(readFileSync(resolve('tests/daten/grammatik-bank-englisch-2026-10-29.json'), 'utf8'))
+// Wahlweise eine Bankdatei aus resources/grammatik-bank (22.12.2026: DURCHLAUF_DATEI=greenline-stellung-2026-12-22.json) –
+// dann ohne die festen Zahlen des Probelaufs, aber jede Aufgabe muss „Richtig" ergeben
+const DATEI = process.env.DURCHLAUF_DATEI
+const daten = DATEI
+  ? (() => {
+      const d = JSON.parse(readFileSync(resolve('resources/grammatik-bank', DATEI), 'utf8'))
+      const je = new Map()
+      for (const e of d.neu) je.set(e.schluessel, [...(je.get(e.schluessel) ?? []), e.aufgabe])
+      return {
+        eintraege: [...je].map(([schluessel, aufgaben]) => ({ schluessel, regel: { titel: 'Regel', erklaerung: 'Regelkarte (Test)', beispiele: [] }, aufgaben }))
+      }
+    })()
+  : JSON.parse(readFileSync(resolve('tests/daten/grammatik-bank-englisch-2026-10-29.json'), 'utf8'))
+const GESAMT = daten.eintraege.reduce((n, e) => n + e.aufgaben.length, 0)
+/** Wortfolge wie im Programm (shared/grammatiktrainer.ts woerterVon) – für Stellungsfehler */
+const wortListe = (satz) =>
+  String(satz)
+    .split(/\s+/)
+    .map((w) => w.replace(/^[^\p{L}\p{N}']+|[^\p{L}\p{N}']+$/gu, ''))
+    .filter(Boolean)
+const folge = (satz) => wortListe(satz).join(' ').toLowerCase()
 const norm = (s) => String(s ?? '').toLowerCase().replace(/\s+/g, ' ').trim()
 const anfangOhne = (s) => String(s ?? '').replace(/\s*(?:\.{2,}|…)\s*$/, '').trim()
 const woerter = (satz) => (String(satz).match(/[\p{L}\p{N}'’-]+/gu) ?? [])
@@ -69,6 +89,20 @@ async function loesen(karte, a) {
       if (a.korrekt) return karte.locator('[data-rf="richtig"]').click()
       await karte.locator('[data-rf="falsch"]').click()
       await karte.locator(`[data-fehlerwort="${a.fehlerWort}"]`).first().click()
+      // Stellungsfehler (22.12.2026): die Stelle antippen, an der das Wort die Lösung ergibt
+      if (await karte.locator('[data-stellung]').isVisible().catch(() => false)) {
+        const w = wortListe(a.satz)
+        const i = w.findIndex((x) => x.toLowerCase() === a.fehlerWort.toLowerCase())
+        for (let l = 0; l < w.length; l++) {
+          const neu = [...w]
+          const [weg] = neu.splice(i, 1)
+          neu.splice(l, 0, weg)
+          if (folge(neu.join(' ')) !== folge(l0)) continue
+          await karte.locator(`[data-stellung] [data-stelle="${l}"]`).click()
+          break
+        }
+        return pruefen()
+      }
       await karte.locator('[data-korrektur-eingabe]').fill(l0)
       return pruefen()
     case 'zuordnen':
@@ -125,7 +159,7 @@ try {
     ).json()
     gespeichert += r.aufgaben ?? 0
   }
-  pruefe(gespeichert === 156, `Bank: 156 Aufgaben gespeichert (${gespeichert})`)
+  pruefe(gespeichert === (DATEI ? GESAMT : 156), `Bank: ${DATEI ? GESAMT : 156} Aufgaben gespeichert (${gespeichert})`)
   const lehrer = await (await verwaltung.request.post(`${A}/server/verwaltung/testkonto`, { headers: KOPF, data: { rolle: 'lehrkraft', name: 'Dora Durchlauf' } })).json()
   zuLoeschen.push(lehrer.id)
   lk = await browser.newContext({ viewport: { width: 1300, height: 950 } })
@@ -138,14 +172,16 @@ try {
     const r = await post('/server/grammatik/aus-bank', { vokId: kurs, formen: [{ thema, titel: thema, teile: [e.schluessel] }], info: { stufen: ['g', 'm', 'a'] } })
     if (r.ids?.[0]) ids.push(r.ids[0])
   }
-  pruefe(ids.length === 4, `Vier Formen dem Kurs zugewiesen (${ids.length})`)
+  pruefe(ids.length === daten.eintraege.length, `${daten.eintraege.length} Formen dem Kurs zugewiesen (${ids.length})`)
   const pakete = {}
   let imKurs = 0
   for (const id of ids) {
     pakete[id] = (await (await lk.request.get(`${A}/server/grammatik/${id}`, { headers: KOPF })).json()).paket
     imKurs += pakete[id]?.aufgaben?.length ?? 0
   }
-  pruefe(imKurs === 150, `Im Kurs 150 Aufgaben – zurückgestellt nur die 6 Sortieraufgaben mit sichtbarem Gruppenwort (${imKurs})`)
+  // Bankdatei: der Kurs wählt je Feld aus, und die Bank des Testservers kann schon Aufgaben zu den Formen haben – nur angeben
+  if (DATEI) console.log(`   Im Kurs ${imKurs} Aufgaben (Datei: ${GESAMT})`)
+  else pruefe(imKurs === 150, `Im Kurs 150 Aufgaben – zurückgestellt nur die 6 Sortieraufgaben mit sichtbarem Gruppenwort (${imKurs})`)
 
   // ---------- Lehrkraft: Aufgaben ansehen › Selbst ausprobieren
   const p = await lk.newPage()

@@ -1,0 +1,528 @@
+{
+ "hinweis": "Stellungsfehler und leere Felder (22.12.2026, Entscheidung der Lehrkraft): „Fehler finden\" bei Formen der Wortstellung als Richtig oder falsch mit einem verrutschten Wort, das an die richtige Stelle getippt wird (Adverbstellung, Satzanfang, SVO, indirekte Fragen, Pronomen bei phrasal verbs); dazu die 12 Felder „Fehler finden\" ohne Aufgabe (be, Personalpronomen, will-Vorhersage, Zeitenüberblick)",
+ "neu": [
+  {
+   "schluessel": "en.adv.formation/stellung",
+   "aufgabe": {
+    "art": "richtigfalsch",
+    "anweisung": "Ist der Satz richtig oder falsch? Wenn er falsch ist: Tippe das Wort an, das an der falschen Stelle steht, und dann die Stelle, wohin es gehört.",
+    "satz": "Ben plays well the bagpipes.",
+    "korrekt": false,
+    "fehlerWort": "well",
+    "loesungen": [
+     "Ben plays the bagpipes well."
+    ],
+    "erklaerung": "Das Adverb steht nicht zwischen Verb und Objekt, sondern nach dem Objekt: plays the bagpipes well.",
+    "uebung": "fehler",
+    "niveau": "g"
+   }
+  },
+  {
+   "schluessel": "en.adv.formation/stellung",
+   "aufgabe": {
+    "art": "richtigfalsch",
+    "anweisung": "Ist der Satz richtig oder falsch? Wenn er falsch ist: Tippe das Wort an, das an der falschen Stelle steht, und dann die Stelle, wohin es gehört.",
+    "satz": "Mia read carefully the map before the walk.",
+    "korrekt": false,
+    "fehlerWort": "carefully",
+    "loesungen": [
+     "Mia read the map carefully before the walk.",
+     "Mia carefully read the map before the walk."
+    ],
+    "erklaerung": "Zwischen Verb und Objekt steht kein Adverb: read the map carefully (oder carefully read the map).",
+    "uebung": "fehler",
+    "niveau": "m"
+   }
+  },
+  {
+   "schluessel": "en.adv.formation/stellung",
+   "aufgabe": {
+    "art": "richtigfalsch",
+    "anweisung": "Ist der Satz richtig oder falsch? Wenn er falsch ist: Tippe das Wort an, das an der falschen Stelle steht, und dann die Stelle, wohin es gehört.",
+    "satz": "In the evening, Grandma sang quietly an old Scottish song to the children.",
+    "korrekt": false,
+    "fehlerWort": "quietly",
+    "loesungen": [
+     "In the evening, Grandma sang an old Scottish song quietly to the children.",
+     "In the evening, Grandma quietly sang an old Scottish song to the children.",
+     "In the evening, Grandma sang an old Scottish song to the children quietly."
+    ],
+    "erklaerung": "Das Adverb steht nicht zwischen Verb und Objekt: sang an old Scottish song quietly (oder quietly sang …).",
+    "uebung": "fehler",
+    "niveau": "a"
+   }
+  },
+  {
+   "schluessel": "en.adv.sequence/mittelstellung",
+   "aufgabe": {
+    "art": "richtigfalsch",
+    "anweisung": "Ist der Satz richtig oder falsch? Wenn er falsch ist: Tippe das Wort an, das an der falschen Stelle steht, und dann die Stelle, wohin es gehört.",
+    "satz": "Lena always is late for work.",
+    "korrekt": false,
+    "fehlerWort": "always",
+    "loesungen": [
+     "Lena is always late for work."
+    ],
+    "erklaerung": "Häufigkeitsadverbien stehen nach einer Form von be: is always late.",
+    "uebung": "fehler",
+    "niveau": "g"
+   }
+  },
+  {
+   "schluessel": "en.adv.sequence/mittelstellung",
+   "aufgabe": {
+    "art": "richtigfalsch",
+    "anweisung": "Ist der Satz richtig oder falsch? Wenn er falsch ist: Tippe das Wort an, das an der falschen Stelle steht, und dann die Stelle, wohin es gehört.",
+    "satz": "Tom has visited never his grandparents in Australia.",
+    "korrekt": false,
+    "fehlerWort": "never",
+    "loesungen": [
+     "Tom has never visited his grandparents in Australia."
+    ],
+    "erklaerung": "never steht nach dem ersten Hilfsverb und vor dem Vollverb: has never visited.",
+    "uebung": "fehler",
+    "niveau": "m"
+   }
+  },
+  {
+   "schluessel": "en.adv.sequence/mittelstellung",
+   "aufgabe": {
+    "art": "richtigfalsch",
+    "anweisung": "Ist der Satz richtig oder falsch? Wenn er falsch ist: Tippe das Wort an, das an der falschen Stelle steht, und dann die Stelle, wohin es gehört.",
+    "satz": "The volunteers who work at the shelter are given usually a free meal at the end of the day.",
+    "korrekt": false,
+    "fehlerWort": "usually",
+    "loesungen": [
+     "The volunteers who work at the shelter are usually given a free meal at the end of the day."
+    ],
+    "erklaerung": "Im Passiv steht das Häufigkeitsadverb nach dem ersten Hilfsverb: are usually given.",
+    "uebung": "fehler",
+    "niveau": "a"
+   }
+  },
+  {
+   "schluessel": "en.adv.sequence/art-ort-zeit",
+   "aufgabe": {
+    "art": "richtigfalsch",
+    "anweisung": "Ist der Satz richtig oder falsch? Wenn er falsch ist: Tippe das Wort an, das an der falschen Stelle steht, und dann die Stelle, wohin es gehört.",
+    "satz": "Tom speaks well Spanish because he lived in Madrid for a year.",
+    "korrekt": false,
+    "fehlerWort": "well",
+    "loesungen": [
+     "Tom speaks Spanish well because he lived in Madrid for a year."
+    ],
+    "erklaerung": "Ein Adverbial steht nie zwischen Verb und Objekt: speaks Spanish well.",
+    "uebung": "fehler",
+    "niveau": "g"
+   }
+  },
+  {
+   "schluessel": "en.adv.sequence/art-ort-zeit",
+   "aufgabe": {
+    "art": "richtigfalsch",
+    "anweisung": "Ist der Satz richtig oder falsch? Wenn er falsch ist: Tippe das Wort an, das an der falschen Stelle steht, und dann die Stelle, wohin es gehört.",
+    "satz": "Mia filled in carefully the visa form at the embassy.",
+    "korrekt": false,
+    "fehlerWort": "carefully",
+    "loesungen": [
+     "Mia filled in the visa form carefully at the embassy.",
+     "Mia carefully filled in the visa form at the embassy."
+    ],
+    "erklaerung": "Art vor Ort, und nicht zwischen Verb und Objekt: filled in the visa form carefully at the embassy.",
+    "uebung": "fehler",
+    "niveau": "m"
+   }
+  },
+  {
+   "schluessel": "en.adv.sequence/art-ort-zeit",
+   "aufgabe": {
+    "art": "richtigfalsch",
+    "anweisung": "Ist der Satz richtig oder falsch? Wenn er falsch ist: Tippe das Wort an, das an der falschen Stelle steht, und dann die Stelle, wohin es gehört.",
+    "satz": "After a long flight, Ben found quickly a cheap hostel near the beach.",
+    "korrekt": false,
+    "fehlerWort": "quickly",
+    "loesungen": [
+     "After a long flight, Ben found a cheap hostel near the beach quickly.",
+     "After a long flight, Ben quickly found a cheap hostel near the beach."
+    ],
+    "erklaerung": "Kein Adverb zwischen Verb und Objekt: found a cheap hostel … quickly (oder quickly found …).",
+    "uebung": "fehler",
+    "niveau": "a"
+   }
+  },
+  {
+   "schluessel": "en.adv.sequence/satzanfang",
+   "aufgabe": {
+    "art": "richtigfalsch",
+    "anweisung": "Ist der Satz richtig oder falsch? Wenn er falsch ist: Tippe das Wort an, das an der falschen Stelle steht, und dann die Stelle, wohin es gehört.",
+    "satz": "Last year worked my brother on a farm in Wales.",
+    "korrekt": false,
+    "fehlerWort": "worked",
+    "loesungen": [
+     "Last year my brother worked on a farm in Wales."
+    ],
+    "erklaerung": "Nach einer Zeitangabe am Satzanfang bleibt die Reihenfolge Subjekt – Verb: Last year my brother worked …",
+    "uebung": "fehler",
+    "niveau": "g"
+   }
+  },
+  {
+   "schluessel": "en.adv.sequence/satzanfang",
+   "aufgabe": {
+    "art": "richtigfalsch",
+    "anweisung": "Ist der Satz richtig oder falsch? Wenn er falsch ist: Tippe das Wort an, das an der falschen Stelle steht, und dann die Stelle, wohin es gehört.",
+    "satz": "Every weekend volunteers my sister at a food bank in the city centre.",
+    "korrekt": false,
+    "fehlerWort": "volunteers",
+    "loesungen": [
+     "Every weekend my sister volunteers at a food bank in the city centre."
+    ],
+    "erklaerung": "Anders als im Deutschen wird nicht umgestellt: Every weekend my sister volunteers …",
+    "uebung": "fehler",
+    "niveau": "m"
+   }
+  },
+  {
+   "schluessel": "en.adv.sequence/satzanfang",
+   "aufgabe": {
+    "art": "richtigfalsch",
+    "anweisung": "Ist der Satz richtig oder falsch? Wenn er falsch ist: Tippe das Wort an, das an der falschen Stelle steht, und dann die Stelle, wohin es gehört.",
+    "satz": "In many countries need young people a visa to work abroad.",
+    "korrekt": false,
+    "fehlerWort": "need",
+    "loesungen": [
+     "In many countries young people need a visa to work abroad."
+    ],
+    "erklaerung": "Ortsangabe vorn, danach ganz normal Subjekt – Verb – Objekt: young people need a visa.",
+    "uebung": "fehler",
+    "niveau": "a"
+   }
+  },
+  {
+   "schluessel": "en.syn.word_order/svo",
+   "aufgabe": {
+    "art": "richtigfalsch",
+    "anweisung": "Ist der Satz richtig oder falsch? Wenn er falsch ist: Tippe das Wort an, das an der falschen Stelle steht, und dann die Stelle, wohin es gehört.",
+    "satz": "On Mondays plays my brother football.",
+    "korrekt": false,
+    "fehlerWort": "plays",
+    "loesungen": [
+     "On Mondays my brother plays football."
+    ],
+    "erklaerung": "Auch nach On Mondays: erst das Subjekt (my brother), dann das Verb (plays).",
+    "uebung": "fehler",
+    "niveau": "g"
+   }
+  },
+  {
+   "schluessel": "en.syn.word_order/svo",
+   "aufgabe": {
+    "art": "richtigfalsch",
+    "anweisung": "Ist der Satz richtig oder falsch? Wenn er falsch ist: Tippe das Wort an, das an der falschen Stelle steht, und dann die Stelle, wohin es gehört.",
+    "satz": "In the evenings we TV watch.",
+    "korrekt": false,
+    "fehlerWort": "watch",
+    "loesungen": [
+     "In the evenings we watch TV."
+    ],
+    "erklaerung": "Subjekt – Verb – Objekt: we watch TV.",
+    "uebung": "fehler",
+    "niveau": "m"
+   }
+  },
+  {
+   "schluessel": "en.syn.word_order/svo",
+   "aufgabe": {
+    "art": "richtigfalsch",
+    "anweisung": "Ist der Satz richtig oder falsch? Wenn er falsch ist: Tippe das Wort an, das an der falschen Stelle steht, und dann die Stelle, wohin es gehört.",
+    "satz": "Every day after school ride my best friend and I our bikes.",
+    "korrekt": false,
+    "fehlerWort": "ride",
+    "loesungen": [
+     "Every day after school my best friend and I ride our bikes."
+    ],
+    "erklaerung": "Nach der Zeitangabe: Subjekt (my best friend and I) – Verb (ride) – Objekt (our bikes).",
+    "uebung": "fehler",
+    "niveau": "a"
+   }
+  },
+  {
+   "schluessel": "en.syn.indirect_questions/wortstellung",
+   "aufgabe": {
+    "art": "richtigfalsch",
+    "anweisung": "Ist der Satz richtig oder falsch? Wenn er falsch ist: Tippe das Wort an, das an der falschen Stelle steht, und dann die Stelle, wohin es gehört.",
+    "satz": "Sorry, I don't know what is his name.",
+    "korrekt": false,
+    "fehlerWort": "is",
+    "loesungen": [
+     "Sorry, I don't know what his name is."
+    ],
+    "erklaerung": "In der indirekten Frage steht das Verb nach dem Subjekt: what his name is.",
+    "uebung": "fehler",
+    "niveau": "g"
+   }
+  },
+  {
+   "schluessel": "en.syn.indirect_questions/wortstellung",
+   "aufgabe": {
+    "art": "richtigfalsch",
+    "anweisung": "Ist der Satz richtig oder falsch? Wenn er falsch ist: Tippe das Wort an, das an der falschen Stelle steht, und dann die Stelle, wohin es gehört.",
+    "satz": "Can you tell me where is the youth centre?",
+    "korrekt": false,
+    "fehlerWort": "is",
+    "loesungen": [
+     "Can you tell me where the youth centre is?"
+    ],
+    "erklaerung": "Indirekte Frage: Wortstellung wie im Aussagesatz – where the youth centre is.",
+    "uebung": "fehler",
+    "niveau": "m"
+   }
+  },
+  {
+   "schluessel": "en.syn.indirect_questions/wortstellung",
+   "aufgabe": {
+    "art": "richtigfalsch",
+    "anweisung": "Ist der Satz richtig oder falsch? Wenn er falsch ist: Tippe das Wort an, das an der falschen Stelle steht, und dann die Stelle, wohin es gehört.",
+    "satz": "The report does not explain why have so few young people voted in the last election.",
+    "korrekt": false,
+    "fehlerWort": "have",
+    "loesungen": [
+     "The report does not explain why so few young people have voted in the last election."
+    ],
+    "erklaerung": "Nach dem Fragewort zuerst das Subjekt, dann das Hilfsverb: why so few young people have voted.",
+    "uebung": "fehler",
+    "niveau": "a"
+   }
+  },
+  {
+   "schluessel": "en.verb.phrasal/pronomen-stellung",
+   "aufgabe": {
+    "art": "richtigfalsch",
+    "anweisung": "Ist der Satz richtig oder falsch? Wenn er falsch ist: Tippe das Wort an, das an der falschen Stelle steht, und dann die Stelle, wohin es gehört.",
+    "satz": "My jacket was wet, so I took off it at the door.",
+    "korrekt": false,
+    "fehlerWort": "it",
+    "loesungen": [
+     "My jacket was wet, so I took it off at the door."
+    ],
+    "erklaerung": "Ein Pronomen steht zwischen Verb und Partikel: took it off.",
+    "uebung": "fehler",
+    "niveau": "g"
+   }
+  },
+  {
+   "schluessel": "en.verb.phrasal/pronomen-stellung",
+   "aufgabe": {
+    "art": "richtigfalsch",
+    "anweisung": "Ist der Satz richtig oder falsch? Wenn er falsch ist: Tippe das Wort an, das an der falschen Stelle steht, und dann die Stelle, wohin es gehört.",
+    "satz": "The music was too loud, so Dad asked us to turn down it.",
+    "korrekt": false,
+    "fehlerWort": "it",
+    "loesungen": [
+     "The music was too loud, so Dad asked us to turn it down."
+    ],
+    "erklaerung": "Pronomen in die Mitte: turn it down.",
+    "uebung": "fehler",
+    "niveau": "m"
+   }
+  },
+  {
+   "schluessel": "en.verb.phrasal/pronomen-stellung",
+   "aufgabe": {
+    "art": "richtigfalsch",
+    "anweisung": "Ist der Satz richtig oder falsch? Wenn er falsch ist: Tippe das Wort an, das an der falschen Stelle steht, und dann die Stelle, wohin es gehört.",
+    "satz": "The old sofa took up too much space, so we finally gave away it to a family down the street.",
+    "korrekt": false,
+    "fehlerWort": "it",
+    "loesungen": [
+     "The old sofa took up too much space, so we finally gave it away to a family down the street."
+    ],
+    "erklaerung": "Bei trennbaren phrasal verbs steht das Pronomen in der Mitte: gave it away.",
+    "uebung": "fehler",
+    "niveau": "a"
+   }
+  },
+  {
+   "schluessel": "en.verb.tense_aspect_overview/nuancen",
+   "aufgabe": {
+    "art": "richtigfalsch",
+    "anweisung": "Ist der Satz richtig oder falsch? Wenn er falsch ist: Tippe das Wort an, das an der falschen Stelle steht, und dann die Stelle, wohin es gehört.",
+    "satz": "My little brother always is taking my things without asking!",
+    "korrekt": false,
+    "fehlerWort": "always",
+    "loesungen": [
+     "My little brother is always taking my things without asking!"
+    ],
+    "erklaerung": "always steht nach is: is always taking – so klingt der Satz genervt.",
+    "uebung": "fehler",
+    "niveau": "g"
+   }
+  },
+  {
+   "schluessel": "en.verb.be_have/be-praesens",
+   "aufgabe": {
+    "art": "fehler",
+    "anweisung": "Finde das falsche Wort und berichtige es.",
+    "satz": "My sister are eleven.",
+    "fehlerWort": "are",
+    "loesungen": [
+     "is"
+    ],
+    "erklaerung": "my sister = she → is.",
+    "uebung": "fehler",
+    "niveau": "g"
+   }
+  },
+  {
+   "schluessel": "en.pron.personal/subjekt",
+   "aufgabe": {
+    "art": "fehler",
+    "anweisung": "Finde das falsche Wort und berichtige es.",
+    "satz": "This is my dad. She is a teacher.",
+    "fehlerWort": "She",
+    "loesungen": [
+     "He"
+    ],
+    "erklaerung": "my dad ist ein Mann → he.",
+    "uebung": "fehler",
+    "niveau": "g"
+   }
+  },
+  {
+   "schluessel": "en.pron.personal/subjekt",
+   "aufgabe": {
+    "art": "fehler",
+    "anweisung": "Finde das falsche Wort und berichtige es.",
+    "satz": "My book is new. She is red.",
+    "fehlerWort": "She",
+    "loesungen": [
+     "It"
+    ],
+    "erklaerung": "my book ist ein Ding → it.",
+    "uebung": "fehler",
+    "niveau": "m"
+   }
+  },
+  {
+   "schluessel": "en.verb.will_vs_goingto/vorhersage-signal",
+   "aufgabe": {
+    "art": "fehler",
+    "anweisung": "Finde das falsche Wort und berichtige es.",
+    "satz": "I think it will is sunny tomorrow.",
+    "fehlerWort": "is",
+    "loesungen": [
+     "be"
+    ],
+    "erklaerung": "Nach will steht die Grundform: will be.",
+    "uebung": "fehler",
+    "niveau": "g"
+   }
+  },
+  {
+   "schluessel": "en.verb.will_vs_goingto/vorhersage-signal",
+   "aufgabe": {
+    "art": "fehler",
+    "anweisung": "Finde das falsche Wort und berichtige es.",
+    "satz": "Maybe Grandpa will comes to our party on Saturday.",
+    "fehlerWort": "comes",
+    "loesungen": [
+     "come"
+    ],
+    "erklaerung": "Vorhersage mit maybe … will + Grundform: will come.",
+    "uebung": "fehler",
+    "niveau": "m"
+   }
+  },
+  {
+   "schluessel": "en.verb.tense_aspect_overview/aspekt",
+   "aufgabe": {
+    "art": "fehler",
+    "anweisung": "Finde das falsche Wort und berichtige es.",
+    "satz": "Sorry, I can't talk now – we are have dinner.",
+    "fehlerWort": "have",
+    "loesungen": [
+     "having"
+    ],
+    "erklaerung": "Die Handlung läuft gerade → progressive-Form: are having.",
+    "uebung": "fehler",
+    "niveau": "g"
+   }
+  },
+  {
+   "schluessel": "en.verb.tense_aspect_overview/aspekt",
+   "aufgabe": {
+    "art": "fehler",
+    "anweisung": "Finde das falsche Wort und berichtige es.",
+    "satz": "When the fire alarm went off, most students were sit in the library, so they left the building quickly.",
+    "fehlerWort": "sit",
+    "loesungen": [
+     "sitting"
+    ],
+    "erklaerung": "Die Handlung lief gerade, als der Alarm losging → past progressive: were sitting.",
+    "uebung": "fehler",
+    "niveau": "a"
+   }
+  },
+  {
+   "schluessel": "en.verb.tense_aspect_overview/zeitenfolge-text",
+   "aufgabe": {
+    "art": "fehler",
+    "anweisung": "Finde das falsche Wort und berichtige es.",
+    "satz": "Last summer Ben told me that he is working in a shop in Brighton, but now he works in London.",
+    "fehlerWort": "is",
+    "loesungen": [
+     "was"
+    ],
+    "erklaerung": "told steht in der Vergangenheit, und das stimmt heute nicht mehr → is wird zu was.",
+    "uebung": "fehler",
+    "niveau": "g"
+   }
+  },
+  {
+   "schluessel": "en.verb.tense_aspect_overview/zeitenfolge-text",
+   "aufgabe": {
+    "art": "fehler",
+    "anweisung": "Finde das falsche Wort und berichtige es.",
+    "satz": "In March Mia told us that she will visit her aunt in April, and in April she went to London.",
+    "fehlerWort": "will",
+    "loesungen": [
+     "would"
+    ],
+    "erklaerung": "Nach told rückt will zurück zu would.",
+    "uebung": "fehler",
+    "niveau": "m"
+   }
+  },
+  {
+   "schluessel": "en.verb.tense_aspect_overview/zeitenfolge-text",
+   "aufgabe": {
+    "art": "fehler",
+    "anweisung": "Finde das falsche Wort und berichtige es.",
+    "satz": "Back in 2010 the town announced that it can't open the new sports hall until the builders had finished, which finally happened in 2012.",
+    "fehlerWort": "can't",
+    "loesungen": [
+     "couldn't",
+     "could not"
+    ],
+    "erklaerung": "Nach announced rückt can't zurück zu couldn't.",
+    "uebung": "fehler",
+    "niveau": "a"
+   }
+  },
+  {
+   "schluessel": "en.verb.tense_aspect_overview/nuancen",
+   "aufgabe": {
+    "art": "fehler",
+    "anweisung": "Finde das falsche Wort und berichtige es.",
+    "satz": "I was wonder if you could help me with my application.",
+    "fehlerWort": "wonder",
+    "loesungen": [
+     "wondering"
+    ],
+    "erklaerung": "Höfliche Bitte mit der progressive-Form: I was wondering if …",
+    "uebung": "fehler",
+    "niveau": "m"
+   }
+  }
+ ]
+}

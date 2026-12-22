@@ -52,7 +52,7 @@ import {
   type GrammatikSpielId, satzanfang } from '@shared/grammatiktrainer'
 import type { VideoFuerLernende } from '@shared/lernvideo'
 import { LernvideoKacheln } from './LernvideoKacheln'
-import { alsKarten, grammatikSpielPasst, pruefeGrammatik, regelnVorab } from '@shared/grammatiktrainer'
+import { alsKarten, grammatikSpielPasst, pruefeGrammatik, regelnVorab, stellungsfehler, wortVersetzt } from '@shared/grammatiktrainer'
 import { einzelBeschreibung, spielName } from '@shared/spielSprache'
 import { bekannteZeitformen, type Zeitform } from '@shared/signalwoerter'
 import { FormenMemory, RichtigFalsch, SignalwortSortierer, TabellenPuzzle } from './spiele/SpieleGrammatik'
@@ -1544,12 +1544,47 @@ function AufgabeAllgemein({
               </Text>
               <Group gap={6} mt={4}>
                 {woerterVon(a.satz).map((w, i) => (
-                  <Button key={i} size="md" variant={wort === i ? 'filled' : 'default'} color={wort === i ? 'red' : undefined} disabled={gesperrt} onClick={() => setWort(i)} data-fehlerwort={w}>
+                  <Button key={i} size="md" variant={wort === i ? 'filled' : 'default'} color={wort === i ? 'red' : undefined} disabled={gesperrt} onClick={() => (setWort(i), setText(''))} data-fehlerwort={w}>
                     {w}
                   </Button>
                 ))}
               </Group>
-              {wort !== null && (
+              {/* Stellungsfehler (22.12.2026): das Wort an die richtige Stelle tippen statt eine Korrektur einzugeben */}
+              {wort !== null && stellungsfehler(a) && (
+                <Stack gap={4} mt="sm" data-stellung>
+                  <Text size="sm" c="dimmed">
+                    Wohin gehört „{woerterVon(a.satz)[wort]}“? Tippe die Stelle an:
+                  </Text>
+                  <Group gap={4} align="center">
+                    {(() => {
+                      const rest = woerterVon(a.satz).filter((_, i) => i !== wort)
+                      const stelle = (l: number): React.JSX.Element => {
+                        const neu = wortVersetzt(a.satz, wort, l)
+                        const gewaehlt = text === neu
+                        return (
+                          <Button
+                            key={`l${l}`}
+                            size="compact-md"
+                            variant={gewaehlt ? 'filled' : 'light'}
+                            color={gewaehlt ? 'teal' : 'gray'}
+                            disabled={gesperrt}
+                            onClick={() => setText(neu)}
+                            aria-label={l === 0 ? 'An den Anfang' : `Nach „${rest[l - 1]}“`}
+                            data-stelle={l}
+                          >
+                            {gewaehlt ? woerterVon(a.satz)[wort] : '+'}
+                          </Button>
+                        )
+                      }
+                      return [stelle(0), ...rest.flatMap((w, i) => [<Text key={`w${i}`} fz={18} fw={600}>{w}</Text>, stelle(i + 1)])]
+                    })()}
+                  </Group>
+                  <Button type="submit" w="fit-content" mt={4} disabled={gesperrt || !text.trim()} data-pruefen>
+                    Prüfen
+                  </Button>
+                </Stack>
+              )}
+              {wort !== null && !stellungsfehler(a) && (
                 <Group mt="sm" align="flex-end">
                   <TextInput
                     ref={eingabe}

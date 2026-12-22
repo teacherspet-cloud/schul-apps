@@ -574,6 +574,28 @@ export function woerterVon(satz: string): string[] {
     .filter(Boolean)
 }
 
+/** Wortfolge ohne Satzzeichen, klein – für Stellungsfehler */
+const wortfolge = (satz: string): string => woerterVon(normiert(satz)).join(' ')
+
+/**
+ * Stellungsfehler (22.12.2026, Entscheidung der Lehrkraft: Green Line „Fehler finden" bei der Adverbstellung): Richtig oder
+ * falsch, bei dem der falsche Satz dieselben Wörter in falscher Reihenfolge hat. Die Lösung ist der ganze richtige Satz; die
+ * Lernenden tippen das verrutschte Wort (`fehlerWort`) und dann die Stelle an, wohin es gehört – kein Tippen.
+ */
+export function stellungsfehler(a: Pick<GrammatikAufgabe, 'art' | 'korrekt' | 'satz' | 'loesungen' | 'fehlerWort'>): boolean {
+  if (a.art !== 'richtigfalsch' || a.korrekt || !a.fehlerWort || !a.loesungen.length) return false
+  const soll = [...woerterVon(normiert(a.satz))].sort().join(' ')
+  return a.loesungen.every((l) => [...woerterVon(normiert(l))].sort().join(' ') === soll && wortfolge(l) !== wortfolge(a.satz))
+}
+
+/** Satz mit dem Wort an Position `wort` an die Lücke `luecke` versetzt (0 = vor dem ersten der übrigen Wörter) */
+export function wortVersetzt(satz: string, wort: number, luecke: number): string {
+  const w = woerterVon(satz)
+  const [weg] = w.splice(wort, 1)
+  w.splice(luecke, 0, weg)
+  return w.join(' ')
+}
+
 /**
  * Antwort prüfen. Ganz oder gar nicht; „fast" nur bei einem einzelnen Tippfehler in langen Antworten (Umformen),
  * nicht bei kurzen Formen – „goes"/„gos" ist ein Grammatikfehler, kein Tippfehler.
@@ -738,11 +760,16 @@ function pruefeGrammatikOhneHinweis(a: GrammatikAufgabe, antwort: string, gewaeh
   if (a.art === 'richtigfalsch') {
     const w = jsonObjekt(antwort)
     const sagtRichtig = w.richtig === true || w.richtig === 'true'
-    const soll = a.korrekt ? 'Der Satz ist richtig.' : `${a.fehlerWort ?? ''} → ${richtig}`
+    const soll = a.korrekt ? 'Der Satz ist richtig.' : stellungsfehler(a) ? richtig : `${a.fehlerWort ?? ''} → ${richtig}`
     if (sagtRichtig !== Boolean(a.korrekt)) return { urteil: 'falsch', richtig: soll }
     if (a.korrekt) return { urteil: 'richtig', richtig: soll }
     const wortPasst = Boolean(a.fehlerWort) && gl(String(w.wort ?? ''), a.fehlerWort!)
-    const korrekturPasst = a.loesungen.some((l) => gl(l, String(w.korrektur ?? '')))
+    // Stellungsfehler (22.12.2026): die Wortfolge zählt, Groß-/Kleinschreibung und Satzzeichen nicht
+    const korrekturPasst = stellungsfehler(a)
+      ? a.loesungen.some((l) => wortfolge(l) === wortfolge(String(w.korrektur ?? '')))
+      : a.loesungen.some((l) => gl(l, String(w.korrektur ?? '')))
+    // Stellungsfehler: stimmt der Satz danach, ist der Fehler behoben – gleich, welches Wort verschoben wurde ("turn off it")
+    if (stellungsfehler(a) && korrekturPasst) return { urteil: 'richtig', richtig: soll }
     return { urteil: wortPasst && korrekturPasst ? 'richtig' : 'fast', richtig: soll }
   }
   // Neue Formate (28.10.2026)

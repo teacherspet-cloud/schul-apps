@@ -37,7 +37,7 @@ export const UEBUNG_TEXT: Record<Uebung, string> = {
   bilden: 'die Form aus einem Grundwort selbst bilden (Lücke mit Grundwort, ggf. mit Signalwort oder Zielform-Etikett; Umformen mit Satzanfang; Satzbau; Frage zur gegebenen Antwort)',
   anwenden: 'die Form im Zusammenhang verwenden (Lücke mit Kontext-Vorlauf, kurzer Lückentext oder Dialog, Sätze verbinden mit Bindewort, Frage bilden, Umformen mit Satzanfang)',
   unterscheiden: 'die Form von einer verwechselbaren Form abgrenzen (Auswahl mit beiden Formen und Kontext, Kontrastpaar, Sortieren, „alle richtigen ankreuzen“, Richtig oder falsch) – nie als freie Lücke',
-  fehler: 'einen Fehler mit der Form im Satz finden und durch EIN Wort berichtigen (oder Richtig oder falsch)'
+  fehler: 'einen Fehler mit der Form im Satz finden und durch EIN Wort berichtigen (oder Richtig oder falsch; bei Formen der Wortstellung Richtig oder falsch mit einem verrutschten Wort, das an die richtige Stelle getippt wird)'
 }
 /** Aufgabenarten, die zur Übungsart passen (Englisch, Französisch, Spanisch …) */
 export const UEBUNG_ARTEN: Record<Uebung, string[]> = {

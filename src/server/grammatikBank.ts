@@ -597,7 +597,10 @@ const EINSPIELEN: [string, string][] = [
   // Green Line 1 Unit 2 Station 3 (08.12.2026, Befund der Lehrkraft): word order übt „adverbials of time" – die 78 Aufgaben
   // zu Satzstellung allgemein werden ersetzt (Zeitangabe vorn/hinten, gemischt mit he/she/it-s), Regelkarten neu; dazu die
   // Uhrzeit per Programm mit gezeichneter Uhr (shared/uhrzeit.ts)
-  ['grammatik-bank-greenline1-u2s3-2026-12-08', 'greenline1-u2s3-2026-12-08.json']
+  ['grammatik-bank-greenline1-u2s3-2026-12-08', 'greenline1-u2s3-2026-12-08.json'],
+  // Stellungsfehler (22.12.2026, Entscheidung der Lehrkraft): „Fehler finden" bei Formen der Wortstellung als Richtig oder
+  // falsch mit einem verrutschten Wort, das an die richtige Stelle getippt wird; dazu die 12 leeren Felder „Fehler finden"
+  ['grammatik-bank-greenline-stellung-2026-12-22', 'greenline-stellung-2026-12-22.json']
 ]
 
 function ueberarbeitungEinmal(d: ReturnType<typeof datenbank>): void {
