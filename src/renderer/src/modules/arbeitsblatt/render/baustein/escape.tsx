@@ -9,6 +9,7 @@ import {
   graphZeichnung,
   kreuzzahlZeichnung,
   piktogrammZeichnung,
+  strukturKartenZeichnung,
   punkteZeichnung,
   schablonenZeichnung,
   type EscapeZeichnung
@@ -211,6 +212,15 @@ function materialEinheiten(m: EscapeMaterial, key: boolean): React.JSX.Element[]
     return [
       <div key="ghs" className="ws-escape-ausmal" data-unit>
         <Bild z={piktogrammZeichnung(m.tafeln, (g) => ghsVon(g)?.bild)} alt="Neun GHS-Gefahrenpiktogramme mit Nummern" />
+      </div>
+    ]
+  if (m.art === 'strukturen')
+    return [
+      <div key="strukturen" className="ws-escape-ausmal" data-unit>
+        <Bild
+          z={strukturKartenZeichnung(m, key)}
+          alt={`${m.karten.length} nummerierte ${m.darstellung === 'valenz' ? 'Valenzstrichformeln' : 'Skelettformeln'}`}
+        />
       </div>
     ]
   if (m.art === 'lochschablone')

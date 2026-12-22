@@ -82,6 +82,7 @@ import {
   type FachRaetselAntwort
 } from './escapeFach'
 import { baueElement, baueGhs, baueGleichung, baueMolmasse, chemieAufgaben, chemieZahlPruefen, verteiltChemieVorbereiten } from './escapeChemie'
+import { baueStrukturFehler, baueStrukturName, istStrukturThema } from './escapeStruktur'
 
 export { termWert }
 
@@ -178,11 +179,36 @@ export const ESCAPE_FORMEN: { value: EscapeForm; label: string; beschreibung: st
   },
   { value: 'element', label: 'Element-Steckbriefe', beschreibung: 'Elemente im Periodensystem finden; die Ordnungszahlen ergeben den Code.', code: 'zahl' },
   { value: 'molmasse', label: 'Molare Masse', beschreibung: 'Molare Masse, Stoffmenge, Masse berechnen; die Ergebnisse ergeben den Code.', code: 'zahl' },
-  { value: 'ghs', label: 'Gefahrenpiktogramme', beschreibung: 'Gefahren den GHS-Piktogrammen zuordnen; die Nummern ergeben den Code.', code: 'zahl' }
+  { value: 'ghs', label: 'Gefahrenpiktogramme', beschreibung: 'Gefahren den GHS-Piktogrammen zuordnen; die Nummern ergeben den Code.', code: 'zahl' },
+  // Strukturformeln (22.12.2026) – escapeStruktur.ts
+  {
+    value: 'strukturname',
+    label: 'Strukturformeln zuordnen',
+    beschreibung: 'Stoffnamen den nummerierten Strukturformeln zuordnen; die Nummern ergeben den Code.',
+    code: 'zahl'
+  },
+  {
+    value: 'strukturfehler',
+    label: 'Fehler in Strukturformeln',
+    beschreibung: 'Drei von sechs Valenzstrichformeln sind falsch; ihre Nummern ergeben den Code.',
+    code: 'zahl'
+  }
 ]
 
 /** Formen, die es nur in Englisch/Geschichte gibt (in Mathematik nicht wählbar) */
-const NUR_FACH: EscapeForm[] = ['grammatik', 'zuordnung', 'textfehler', 'textlabyrinth', 'zeitstrahl', 'gleichung', 'element', 'molmasse', 'ghs']
+const NUR_FACH: EscapeForm[] = [
+  'grammatik',
+  'zuordnung',
+  'textfehler',
+  'textlabyrinth',
+  'zeitstrahl',
+  'gleichung',
+  'element',
+  'molmasse',
+  'ghs',
+  'strukturname',
+  'strukturfehler'
+]
 
 /** Molare Masse nur bei Themen mit Stoffmenge/Stöchiometrie (abgestimmt: „nur bei passenden Themen") */
 const istMolThema = (t: string): boolean =>
@@ -219,6 +245,8 @@ export function escapeFormPasst(form: EscapeForm, meta?: Pick<WorksheetMeta, 'to
     if (!FACH_FORMEN[fach].includes(form)) return `Diese Form gibt es in ${FACH_NAME[fach]} nicht.`
     if (form === 'molmasse' && meta && s(meta.topic) && !istMolThema(themaVon(meta)))
       return 'Molare Masse passt nur zu Themen mit Stoffmenge bzw. Stöchiometrie (Rechnen mit mol).'
+    if ((form === 'strukturname' || form === 'strukturfehler') && meta && s(meta.topic) && !istStrukturThema(themaVon(meta)))
+      return 'Strukturformeln passen zu Themen mit Molekülen (organische Stoffklassen, Bindungen, Naturstoffe).'
     return null
   }
   if (NUR_FACH.includes(form)) return 'Diese Form gibt es nur in Englisch, Geschichte und Chemie.'
@@ -842,7 +870,9 @@ export function escapeBloecke(
       gleichung: () => baueGleichung(r as FachRaetselAntwort, nr, rng),
       element: () => baueElement(r as FachRaetselAntwort, nr),
       molmasse: () => baueMolmasse(r as FachRaetselAntwort, nr),
-      ghs: () => baueGhs(r as FachRaetselAntwort, nr, rng)
+      ghs: () => baueGhs(r as FachRaetselAntwort, nr, rng),
+      strukturname: () => baueStrukturName(r as FachRaetselAntwort, nr, rng, stufe),
+      strukturfehler: () => baueStrukturFehler(r as FachRaetselAntwort, nr, rng, stufe)
     }
     const g1 = bauer[form]()
     // Fächer (21.12.2026): Erarbeitung – Fundstellen prüfen, Infotext als Text vor die Aufgaben

@@ -6,7 +6,8 @@
  *  - ein Feld des Punktebilds (im Lösungsteil ist die Ziffer rot nachgezogen)
  */
 import { termWert } from '../didactics/escapeBasis'
-import type { EscapeFenster } from '../model/types'
+import { strukturSvg } from '@shared/chemie/struktur'
+import type { EscapeFenster, EscapeMaterial } from '../model/types'
 import { line, num, round, svgWrap, text } from './gridSvg'
 
 export interface EscapeZeichnung {
@@ -183,5 +184,58 @@ export function piktogrammZeichnung(tafeln: { ghs: string; nr: string }[], bildV
       text(x0 + zelle / 2, y0 + bild + 5.5, `Nr. ${t.nr}`, { size: 4.2, bold: true })
     ].join('')
   })
+  return { svg: svgWrap(widthMm, heightMm, teile.join('')), widthMm, heightMm }
+}
+
+/**
+ * Nummerierte Strukturformeln (Chemie, 22.12.2026): drei Karten je Reihe, jede Formel im Schulstil gezeichnet
+ * (shared/chemie/struktur.ts) und als verschachteltes SVG eingesetzt. Im Lösungsteil sind die Fehleratome rot.
+ */
+export function strukturKartenZeichnung(m: Extract<EscapeMaterial, { art: 'strukturen' }>, loesung: boolean): EscapeZeichnung {
+  const spalten = 3
+  const zelle = 58
+  const innen = zelle - 6
+  const bilder = m.karten.map((k) =>
+    strukturSvg(k.geo, { art: m.darstellung, maxBreiteMm: innen, maxHoeheMm: 40, ...(loesung && k.rot ? { rot: k.rot } : {}) })
+  )
+  const reihen = Math.ceil(m.karten.length / spalten)
+  const mitName = m.karten.some((k) => k.name)
+  const kopf = 8
+  const fuss = mitName ? 6 : 2
+  const reiheHoehe = Array.from(
+    { length: reihen },
+    (_, r) => kopf + fuss + Math.max(...bilder.slice(r * spalten, r * spalten + spalten).map((b) => b.heightMm))
+  )
+  const widthMm = zelle * Math.min(spalten, m.karten.length)
+  const heightMm = reiheHoehe.reduce((a, b) => a + b + 2, 0)
+  const teile: string[] = []
+  let y0 = 0
+  for (let r = 0; r < reihen; r++) {
+    for (let c = 0; c < spalten; c++) {
+      const i = r * spalten + c
+      const k = m.karten[i]
+      if (!k) continue
+      const b = bilder[i]
+      const x0 = c * zelle
+      teile.push(
+        `<rect x="${round(x0 + 1)}" y="${round(y0 + 0.5)}" width="${zelle - 2}" height="${round(
+          reiheHoehe[r]
+        )}" rx="2.5" fill="#ffffff" stroke="#9aa5b1" stroke-width="0.3"/>`
+      )
+      teile.push(`<circle cx="${round(x0 + 6)}" cy="${round(y0 + 5.2)}" r="3.6" fill="#ffffff" stroke="${ACHSE}" stroke-width="0.4"/>`)
+      teile.push(text(x0 + 6, y0 + 6.7, k.nr, { size: 4, bold: true }))
+      // Formel mittig in der Karte, unter der Nummer
+      const bx = x0 + (zelle - b.widthMm) / 2
+      const by = y0 + kopf + (reiheHoehe[r] - kopf - fuss - b.heightMm) / 2
+      teile.push(
+        b.svg.replace(
+          /^<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg" width="[\d.]+mm" height="[\d.]+mm"/,
+          `<svg x="${round(bx)}" y="${round(by)}" width="${round(b.widthMm)}" height="${round(b.heightMm)}"`
+        )
+      )
+      if (k.name) teile.push(text(x0 + zelle / 2, y0 + reiheHoehe[r] - 1.6, k.name, { size: 3.1 }))
+    }
+    y0 += reiheHoehe[r] + 2
+  }
   return { svg: svgWrap(widthMm, heightMm, teile.join('')), widthMm, heightMm }
 }

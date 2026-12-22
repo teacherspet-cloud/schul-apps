@@ -568,3 +568,25 @@ export function valenzFehler(g: StrukturGeo): number[] {
   })
   return aus
 }
+
+/** Die Zeichnung als Text (für den Schüler-Probelauf der KI, die keine Bilder sieht) */
+export function strukturText(g: StrukturGeo, art: StrukturArt): string {
+  const je: Record<string, number> = {}
+  const namen = g.a.map(([el]) => `${el}${(je[el] = (je[el] ?? 0) + 1)}`)
+  const zeichen = ['', '–', '=', '≡']
+  const bindungen = g.b.map(([x, y, o]) => `${namen[x]}${zeichen[o] ?? '–'}${namen[y]}`).join(', ')
+  const extra = g.a
+    .map((a, i) => {
+      const t: string[] = []
+      if (art === 'skelett' && a[4]) t.push(`${a[4]} H`)
+      if (a[3]) t.push(`Ladung ${a[3] > 0 ? '+' : ''}${a[3]}`)
+      if (art === 'valenz') {
+        const p = freiePaare(g, i)
+        if (p) t.push(`${p} freie Paare`)
+      }
+      return t.length ? `${namen[i]}: ${t.join(', ')}` : ''
+    })
+    .filter(Boolean)
+    .join('; ')
+  return `Bindungen ${bindungen}${extra ? `; ${extra}` : ''}`
+}

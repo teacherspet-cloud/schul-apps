@@ -528,7 +528,9 @@ const FORM_MINUTEN: Record<EscapeForm, number> = {
   gleichung: 10,
   element: 8,
   molmasse: 10,
-  ghs: 6
+  ghs: 6,
+  strukturname: 8,
+  strukturfehler: 8
 }
 const STUFEN_FAKTOR: Record<EscapeStufe, number> = { 1: 0.8, 2: 0.9, 3: 1, 4: 1.15, 5: 1.3 }
 /** Geschätzte Bearbeitungszeit (ohne Einstieg und Besprechung) */

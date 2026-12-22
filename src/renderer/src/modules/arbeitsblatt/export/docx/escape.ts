@@ -18,6 +18,7 @@ import {
   graphZeichnung,
   kreuzzahlZeichnung,
   piktogrammZeichnung,
+  strukturKartenZeichnung,
   punkteZeichnung,
   schablonenZeichnung,
   type EscapeZeichnung
@@ -542,6 +543,8 @@ async function materialDocx(ctx: Ctx, m: EscapeMaterial, key: boolean): Promise<
       }),
       spacer()
     ]
+  if (m.art === 'strukturen')
+    return [new Paragraph({ alignment: AlignmentType.CENTER, children: [await bild(ctx, strukturKartenZeichnung(m, key))] }), spacer()]
   if (m.art === 'kreuzzahl') return [new Paragraph({ alignment: AlignmentType.CENTER, children: [await bild(ctx, kreuzzahlZeichnung(m, key))] }), spacer()]
   if (m.art === 'lochschablone')
     return [

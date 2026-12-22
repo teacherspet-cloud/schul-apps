@@ -1,4 +1,5 @@
 import type { InterkulturSetup } from '../didactics/interkulturalitaet'
+import type { StrukturGeo } from '@shared/chemie/struktur'
 import type { UhrStil } from '@shared/uhrBilder'
 import type { ProtokollInhalt, VersuchSetup } from './protokoll'
 import type { DesignTemplate, KopfStil } from '@shared/design'
@@ -1141,6 +1142,9 @@ export type EscapeForm =
   | 'element'
   | 'molmasse'
   | 'ghs'
+  // Strukturformeln (22.12.2026, didactics/escapeStruktur.ts): Liste geprüfter Moleküle bzw. RDKit-geprüfte SMILES
+  | 'strukturname'
+  | 'strukturfehler'
 
 /** Schwierigkeit (Umbau 17.12.2026, fünf Stufen abgestimmt): 1 Grundlagen · 2 Anwendung · 3 Vernetzung · 4 Transfer · 5 Problemlösen */
 export type EscapeStufe = 1 | 2 | 3 | 4 | 5
@@ -1175,6 +1179,8 @@ export type EscapeMaterial =
   | { art: 'domino'; karten: { links: string; rechts: string; buchstabe: string }[]; kette: number[] }
   /** Chemie: die neun GHS-Piktogramme mit den Nummern dieses Rätsels (shared/chemie/ghs.ts) */
   | { art: 'piktogramme'; tafeln: { ghs: string; nr: string }[] }
+  /** Chemie: nummerierte Strukturformeln (Zeichnung shared/chemie/struktur.ts); `rot` = Fehleratome (nur im Lösungsteil rot) */
+  | { art: 'strukturen'; darstellung: 'valenz' | 'skelett'; karten: { nr: string; geo: StrukturGeo; name?: string; rot?: number[] }[] }
   | {
       art: 'trio'
       fenster: EscapeFenster

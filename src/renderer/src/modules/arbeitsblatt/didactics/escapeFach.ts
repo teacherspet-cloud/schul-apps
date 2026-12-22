@@ -26,6 +26,7 @@ import { ausgangRegel, labyrinthVerdrahten } from './escapeNeu'
 import { rechne } from './escapeRechnen'
 import { schwierigkeitMitSchwerpunkt } from './escapeQualitaet'
 import { CHEMIE_FORM_REGELN, CHEMIE_RECHNER, CHEMIE_REGEL, CHEMIE_SCHEMA_FELDER, type ChemieRaetselAntwort } from './escapeChemie'
+import { STRUKTUR_FORM_REGELN, STRUKTUR_SCHEMA_FELDER, type StrukturRaetselAntwort } from './escapeStruktur'
 import { newId } from '../../vokabeltest/model/random'
 
 export type EscapeFach = 'englisch' | 'geschichte' | 'chemie'
@@ -40,7 +41,20 @@ export const FACH_FORMEN: Record<EscapeFach, EscapeForm[]> = {
   englisch: ['grammatik', 'zuordnung', 'textfehler', 'textlabyrinth'],
   geschichte: ['zeitstrahl', 'textlabyrinth', 'textfehler', 'verteilt'],
   // Chemie (18.12.2026): vier eigene Formen + die passenden aus Englisch/Geschichte
-  chemie: ['element', 'gleichung', 'molmasse', 'ghs', 'zuordnung', 'textfehler', 'textlabyrinth', 'kreuzzahl', 'lochschablone', 'verteilt']
+  chemie: [
+    'element',
+    'gleichung',
+    'molmasse',
+    'ghs',
+    'strukturname',
+    'strukturfehler',
+    'zuordnung',
+    'textfehler',
+    'textlabyrinth',
+    'kreuzzahl',
+    'lochschablone',
+    'verteilt'
+  ]
 }
 
 export const STANDARD_FACH: Record<EscapeFach, EscapeForm[]> = {
@@ -89,6 +103,14 @@ export const FACH_FORM_INFO: Record<EscapeFach, Partial<Record<EscapeForm, { lab
     },
     molmasse: { label: 'Molare Masse', beschreibung: 'Molare Masse, Stoffmenge oder Masse berechnen (ab Stöchiometrie); die Ergebnisse ergeben den Code.' },
     ghs: { label: 'Gefahrenpiktogramme', beschreibung: 'Gefahren den neun GHS-Piktogrammen zuordnen; die Nummern der Piktogramme ergeben den Code.' },
+    strukturname: {
+      label: 'Strukturformeln zuordnen',
+      beschreibung: 'Stoffnamen den nummerierten Strukturformeln zuordnen (ab „schwer" Skelettformeln und Isomere); die Nummern ergeben den Code.'
+    },
+    strukturfehler: {
+      label: 'Fehler in Strukturformeln',
+      beschreibung: 'Sechs Valenzstrichformeln, drei mit Fehler (Bindigkeit, Elektronenpaare); die Nummern der falschen ergeben den Code.'
+    },
     zuordnung: {
       label: 'Domino',
       beschreibung: 'Nachweis ↔ Beobachtung, Stoff ↔ Formel, Begriff ↔ Erklärung als Dominokette; die Ziffern in Legereihenfolge ergeben den Code.'
@@ -189,7 +211,8 @@ export const allesEnglisch = (meta: Pick<WorksheetMeta, 'subjectId' | 'grade'>):
 // ---------- KI-Auftrag ----------
 
 function formRegelnFach(fach: EscapeFach): Partial<Record<EscapeForm, string>> {
-  if (fach === 'chemie') return CHEMIE_FORM_REGELN
+  if (fach === 'chemie')
+    return { ...CHEMIE_FORM_REGELN, strukturname: STRUKTUR_FORM_REGELN.strukturname(), strukturfehler: STRUKTUR_FORM_REGELN.strukturfehler() }
   const sprache = fach === 'englisch' ? 'auf Englisch' : 'auf Deutsch'
   return {
     grammatik:
@@ -358,11 +381,25 @@ export const FACH_ESCAPE_SCHEMA = fachSchema(RAETSEL_FELDER)
 /** Chemie (18.12.2026): eigene Formen und Felder – Englisch/Geschichte bleiben schlank */
 export const CHEMIE_ESCAPE_SCHEMA = fachSchema({
   ...RAETSEL_FELDER,
-  form: enumOf(['zuordnung', 'textfehler', 'textlabyrinth', 'gleichung', 'element', 'molmasse', 'ghs', 'kreuzzahl', 'lochschablone', 'verteilt']),
-  ...CHEMIE_SCHEMA_FELDER
+  form: enumOf([
+    'zuordnung',
+    'textfehler',
+    'textlabyrinth',
+    'gleichung',
+    'element',
+    'molmasse',
+    'ghs',
+    'strukturname',
+    'strukturfehler',
+    'kreuzzahl',
+    'lochschablone',
+    'verteilt'
+  ]),
+  ...CHEMIE_SCHEMA_FELDER,
+  ...STRUKTUR_SCHEMA_FELDER
 })
 
-export interface FachRaetselAntwort extends ChemieRaetselAntwort {
+export interface FachRaetselAntwort extends ChemieRaetselAntwort, StrukturRaetselAntwort {
   form?: string
   titel?: string
   einleitung?: string

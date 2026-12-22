@@ -11,6 +11,7 @@
  * Abgestimmt: bis zu zwei Nachbesserungsrunden nur für die betroffenen Rätsel (generation/escapeBlatt.ts); was danach offen
  * bleibt, steht rot im Prüfbericht und als Warnung am Rätsel.
  */
+import { strukturText } from '@shared/chemie/struktur'
 import { arr, enumOf, obj, str } from '../../../shared/aiSchema'
 import type { EscapeBlock, EscapeStufe, SourceMaterial, TaskBlock, WorksheetMeta, WsBlock } from '../model/types'
 import { formelKlartext, s } from './escapeBasis'
@@ -117,6 +118,14 @@ function materialSicht(b: EscapeBlock): string[] {
       return m.felder.map((f, i) => `Punktefeld ${i + 1}: ${f.punkte.map((p) => p.wert).join(', ')}`)
     case 'piktogramme':
       return [`Piktogramme: ${m.tafeln.map((x) => `Nr. ${x.nr} = ${x.ghs}`).join(' · ')}`]
+    case 'strukturen':
+      // Die Probe-KI sieht keine Bilder: je Formel Atome, Bindungen und freie Elektronenpaare, wie gezeichnet
+      return [
+        `${
+          m.darstellung === 'valenz' ? 'Valenzstrichformeln' : 'Skelettformeln'
+        } (je Formel: Atome mit Nummer, Bindungen, freie Elektronenpaare wie gezeichnet):`,
+        ...m.karten.map((k) => `Nr. ${k.nr}${k.name ? ` (${k.name})` : ''}: ${strukturText(k.geo, m.darstellung)}`)
+      ]
     default:
       return []
   }

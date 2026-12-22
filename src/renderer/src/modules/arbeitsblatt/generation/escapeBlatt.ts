@@ -28,6 +28,7 @@ import type { LearnerProfile } from '../didactics/profile'
 import type { EscapeBericht, EscapeBlock, EscapeSetup, EscapeStufe, Worksheet, WsBlock } from '../model/types'
 import type { AiCall } from './generate'
 import { systemPrompt } from './prompts'
+import { strukturenVorbereiten } from '../didactics/escapeStruktur'
 
 type Antwort = EscapeAntwort & { teacherNote?: string }
 
@@ -47,6 +48,8 @@ export async function escapeBlattErzeugen(ws: Worksheet, profile: LearnerProfile
       .join('\n\n')
   melde?.('Die KI entwirft Geschichte und Rätsel …')
   let d = await ai<Antwort>({ system: systemPrompt(ws.meta, profile), user: auftrag(), schemaName: 'escape_room', schema: escapeSchema(ws.meta) })
+  // Strukturformeln: Stoffe außerhalb der Liste prüft RDKit vor dem (synchronen) Bauen
+  await strukturenVorbereiten(d)
   const seed = Math.floor(Math.random() * 2 ** 31)
   const bauen = (x: Antwort): ReturnType<typeof escapeBloecke> => escapeBloecke(ws.meta, setup, x, seed, ws.sources)
   let gebaut = bauen(d)
@@ -62,7 +65,9 @@ export async function escapeBlattErzeugen(ws: Worksheet, profile: LearnerProfile
       ].join('\n\n'),
       schemaName: 'escape_room',
       schema: escapeSchema(ws.meta)
-    }).catch(() => null)
+    })
+      .then(async (x) => (await strukturenVorbereiten(x), x))
+      .catch(() => null)
   if (gebaut.probleme.length) {
     melde?.('Die App hat nachgerechnet – die KI bessert einzelne Rätsel nach …')
     const zweite = await nachbessern(gebaut.probleme, 'Die App hat alles nachgerechnet und diese Probleme gefunden:')
@@ -342,6 +347,7 @@ export async function escapeRaetselNeu(
   const seed = einstieg.seed ?? 1
   const versuch = async (zusatz = ''): Promise<{ d: Antwort; g: ReturnType<typeof escapeBloecke> }> => {
     const neu = await ai<Antwort>({ system: systemPrompt(ws.meta, profile), user: auftrag + zusatz, schemaName: 'escape_room', schema: escapeSchema(ws.meta) })
+    await strukturenVorbereiten(neu)
     const ersatz = neu.raetsel?.[nr - 1]?.form === form ? neu.raetsel[nr - 1] : neu.raetsel?.find((r) => r.form === form)
     if (!ersatz) throw new Error(`Die KI hat kein Rätsel der Form „${form}" geliefert.`)
     const d: Antwort = { ...roh, raetsel: roh.raetsel!.map((r, i) => (i === nr - 1 ? ersatz : r)) }
