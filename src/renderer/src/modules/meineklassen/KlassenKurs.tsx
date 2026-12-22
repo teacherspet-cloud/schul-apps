@@ -4,10 +4,13 @@
  * der Klasse; hat die Lerngruppe mehrere Kurse, wählt eine kleine Leiste darüber den Kurs.
  */
 import { Button, Group, SegmentedControl, Stack, Text } from '@mantine/core'
-import { IconSettings } from '@tabler/icons-react'
+import { IconPlus, IconSettings } from '@tabler/icons-react'
 import { useState } from 'react'
 import type { AbschnittStatistik } from '@shared/kursAbschnitte'
 import { KursSeite } from '../lernen/kurs/KursSeite'
+import { TestPlanenKnopf } from '../lernen/kurs/TestPlanen'
+import { KlassenspielKnopf } from '../lernen/klassenspiel/KlassenspielLehrkraft'
+import { WeitererKurs } from './WeitererKurs'
 
 interface KursKurz {
   id: string
@@ -24,7 +27,8 @@ export function KlassenKurs({
   bereich,
   rechts,
   aktionen,
-  geaendert
+  geaendert,
+  weiter
 }: {
   kurse: KursKurz[]
   klassenKurs?: string | null
@@ -34,18 +38,33 @@ export function KlassenKurs({
   /** Knöpfe je Kurs (z. B. „Ablegen ▾") */
   aktionen?: (kurs: KursKurz) => React.ReactNode
   geaendert: () => void
+  /** „+ Weiterer Kurs" (22.12.2026): Lerngruppe und Fach für das Anlegen – nur im Reiter Vokabeln */
+  weiter?: { gruppeId: string; fach: string }
 }): React.JSX.Element {
   const sortiert = [...kurse].sort((a, b) => (a.id === klassenKurs ? -1 : b.id === klassenKurs ? 1 : a.status === b.status ? 0 : a.status === 'offen' ? -1 : 1))
   const [wahl, setWahl] = useState<string | null>(null)
   const [einstellungen, setEinstellungen] = useState(false)
+  const [neu, setNeu] = useState(false)
   const kurs = sortiert.find((k) => k.id === wahl) ?? sortiert[0]
+  const weiterKnopf = weiter && (
+    <Button size="compact-sm" variant="subtle" leftSection={<IconPlus size={14} />} onClick={() => setNeu(true)} data-weiterer-kurs-knopf>
+      Weiterer Kurs
+    </Button>
+  )
+  const weiterFenster = neu && weiter && (
+    <WeitererKurs gruppeId={weiter.gruppeId} fach={weiter.fach} schliessen={(id) => (setNeu(false), id && (setWahl(id), geaendert()))} />
+  )
   if (!kurs)
     return (
       <Stack gap="xs">
-        <Group justify="flex-end">{rechts}</Group>
+        <Group justify="flex-end">
+          {weiterKnopf}
+          {rechts}
+        </Group>
         <Text c="dimmed" size="sm" data-keine-kurse>
-          Noch kein Kurs in dieser Lerngruppe – in Sprachenlernen einen Kurs für die Klasse freigeben.
+          Noch kein Kurs in dieser Lerngruppe.
         </Text>
+        {weiterFenster}
       </Stack>
     )
   return (
@@ -65,9 +84,17 @@ export function KlassenKurs({
           </Text>
         )}
         <Group gap="xs">
+          {/* Weiterer Kurs (22.12.2026): Klassenspiel und Test für diesen Kurs – die Knöpfe oben gelten dem Kurs der Klasse */}
+          {sortiert.length > 1 && kurs.id !== klassenKurs && kurs.status === 'offen' && (
+            <>
+              <KlassenspielKnopf key={`ks-${kurs.id}`} kursId={kurs.id} />
+              <TestPlanenKnopf key={`tp-${kurs.id}`} kursId={kurs.id} klasse={kurs.kursName ?? kurs.titel} geaendert={geaendert} />
+            </>
+          )}
           <Button size="compact-sm" variant="subtle" color="gray" leftSection={<IconSettings size={14} />} onClick={() => setEinstellungen(true)} data-kurs-einstellungen-knopf>
             Kurseinstellungen
           </Button>
+          {weiterKnopf}
           {aktionen?.(kurs)}
           {rechts}
         </Group>
@@ -82,6 +109,7 @@ export function KlassenKurs({
         einstellungenOffen={einstellungen}
         einstellungenSchliessen={() => setEinstellungen(false)}
       />
+      {weiterFenster}
     </Stack>
   )
 }

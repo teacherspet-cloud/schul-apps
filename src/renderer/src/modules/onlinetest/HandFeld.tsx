@@ -277,6 +277,40 @@ function KartenZeile({
       if (Math.hypot(l.x + l.b / 2 - p[0], l.y + l.h / 2 - p[1]) < Math.hypot(best.x + best.b / 2 - p[0], best.y + best.h / 2 - p[1])) best = l
     return best?.i ?? karten.length
   }
+  /*
+   * Tastatur und Bildschirmleser (22.12.2026, Barrierefreiheit aus der Prüfung Schulträger): Kärtchen und „+" sind
+   * fokussierbar. Kärtchen: Enter/Leertaste = ersetzen, Entf/Rücktaste = löschen, Alt+←/→ = verschieben, ←/→ = weiter.
+   * „+": Enter/Leertaste = hier einfügen.
+   */
+  // Fokus erst nach dem Neuzeichnen setzen – sonst trifft er das gerade gelöschte Kärtchen
+  const naechsterFokus = useRef<string | null>(null)
+  useEffect(() => {
+    const sel = naechsterFokus.current
+    naechsterFokus.current = null
+    if (sel) huelle.current?.querySelector<HTMLElement>(sel)?.focus()
+  }, [karten])
+  const fokus = (sel: string, sofort = false): void => {
+    if (sofort) huelle.current?.querySelector<HTMLElement>(sel)?.focus()
+    else naechsterFokus.current = sel
+  }
+  const kartenTaste = (e: React.KeyboardEvent, i: number): void => {
+    const weiter = (d: number): void => fokus(`[data-karte][data-i="${Math.max(0, Math.min(karten.length - 1, i + d))}"]`, true)
+    if (e.key === 'Enter' || e.key === ' ') oeffne({ art: 'ersetzen', index: i })
+    else if (e.key === 'Delete' || e.key === 'Backspace') {
+      aendern(karten.filter((_, j) => j !== i))
+      fokus(karten.length > 1 ? `[data-karte][data-i="${Math.min(i, karten.length - 2)}"]` : '[data-luecke]')
+    } else if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && e.altKey) {
+      const ziel = i + (e.key === 'ArrowLeft' ? -1 : 1)
+      if (ziel < 0 || ziel >= karten.length) return
+      const k = [...karten]
+      ;[k[i], k[ziel]] = [k[ziel], k[i]]
+      aendern(k)
+      fokus(`[data-karte][data-i="${ziel}"]`)
+    } else if (e.key === 'ArrowLeft') weiter(-1)
+    else if (e.key === 'ArrowRight') weiter(1)
+    else return
+    e.preventDefault()
+  }
 
   return (
     <div>
@@ -372,7 +406,7 @@ function KartenZeile({
           setZieht(null)
         }}
       >
-        <Luecke i={0} />
+        <Luecke i={0} oeffne={oeffne} />
         {karten.map((k, i) => (
           <span key={k.id} style={{ display: 'inline-flex', alignItems: 'center' }}>
             <Badge
@@ -384,10 +418,14 @@ function KartenZeile({
               color={k.unsicher ? 'orange' : 'blue'}
               style={{ textTransform: 'none', fontSize: 18, fontWeight: 600, height: 38, cursor: 'pointer', opacity: zieht?.index === i ? 0.5 : 1 }}
               title={k.unsicher ? 'Nicht sicher erkannt – bitte prüfen' : undefined}
+              tabIndex={0}
+              role="button"
+              aria-label={`${k.text}${k.unsicher ? ' (nicht sicher erkannt)' : ''}. Enter: ersetzen, Entfernen: löschen, Alt und Pfeiltaste: verschieben`}
+              onKeyDown={(e: React.KeyboardEvent) => kartenTaste(e, i)}
             >
               {k.text}
             </Badge>
-            <Luecke i={i + 1} />
+            <Luecke i={i + 1} oeffne={oeffne} />
           </span>
         ))}
         {strich && strich.length > 1 && (
@@ -411,17 +449,21 @@ function KartenZeile({
         )}
       </div>
       <Text size="xs" c="dimmed">
-        Wort antippen = ersetzen · + = einfügen · gedrückt halten und ziehen = verschieben · durchstreichen oder durchkritzeln = löschen · ∧ = einfügen
+        Wort antippen = ersetzen · + = einfügen · gedrückt halten und ziehen = verschieben · durchstreichen oder durchkritzeln = löschen · ∧ = einfügen ·
+        Tastatur: Tab zum Wort, Enter ersetzen, Entf löschen, Alt+Pfeil verschieben
       </Text>
     </div>
   )
 }
 
-function Luecke({ i }: { i: number }): React.JSX.Element {
+function Luecke({ i, oeffne }: { i: number; oeffne: (f: { art: 'einfuegen'; pos: number }) => void }): React.JSX.Element {
   return (
     <span
       data-luecke
       data-i={i}
+      tabIndex={0}
+      role="button"
+      onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), oeffne({ art: 'einfuegen', pos: i }))}
       style={{
         display: 'inline-flex',
         alignItems: 'center',
@@ -433,7 +475,7 @@ function Luecke({ i }: { i: number }): React.JSX.Element {
         borderRadius: 6,
         cursor: 'pointer'
       }}
-      aria-label="Hier einfügen"
+      aria-label={i === 0 ? 'Am Anfang einfügen' : `Nach Wort ${i} einfügen`}
     >
       +
     </span>

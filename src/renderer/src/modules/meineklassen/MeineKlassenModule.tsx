@@ -19,6 +19,9 @@ import { FreigabeEinstellungenKnopf } from '../freigaben/FreigabeEinstellungen'
 import { istSprechSprache, SprechenReiter } from '../sprechen/SprechenReiter'
 import { problemWoerterText } from '@shared/problemWoerter'
 import { SchuljahrHinweis } from './SchuljahrHinweis'
+import { LernendeEintragen } from '../lernen/LernendeEintragen'
+import { EinzelKurse } from './EinzelKurse'
+import { LoeschHinweis } from './LoeschHinweis'
 import { LerngruppeAnlegenKnoepfe } from './LerngruppeAnlegen'
 import { useExperte } from '../../shared/settingsStore'
 import {
@@ -62,7 +65,7 @@ import {
   IconRepeat,
   IconRoute,
   IconSparkles,
-  IconUsers, IconSearch, IconMovie } from '@tabler/icons-react'
+  IconUsers, IconSearch, IconMovie, IconUserPlus } from '@tabler/icons-react'
 import { appFreigegeben } from '../../shared/plattform'
 import { lernvideoStarten } from '../lernvideos/start'
 import { useCallback, useEffect, useMemo, useState } from 'react'
@@ -487,6 +490,7 @@ export default function MeineKlassenModule({ active }: { active: boolean }): Rea
           </Alert>
         ) : (
           <div data-klassen-liste>
+            <LoeschHinweis />
             {/* Klassenkarten (03.11.2026, abgestimmt): Termin, Aktivität, Reihe, offene Punkte je Fach; Leere klein am Ende */}
             <SimpleGrid cols={{ base: 1, sm: 2, lg: 3 }}>
               {sichtbar
@@ -496,6 +500,7 @@ export default function MeineKlassenModule({ active }: { active: boolean }): Rea
                 ))}
             </SimpleGrid>
             <LeereKlassen klassen={sichtbar.filter(istLeereKlasse)} a={kartenAktionen} />
+            <EinzelKurse />
           </div>
         )}
         {!klasse && klassen && <IservErkennung key={JSON.stringify(iservDaten.iservKuerzel ?? {})} d={iservDaten} geaendert={laden} />}
@@ -778,6 +783,8 @@ function FachAnsicht({ id, bedarfGeaendert }: { id: string; bedarfGeaendert?: ()
   const experte = useExperte()
   const [d, setD] = useState<KlasseDetail | null>(null)
   const [vorschau, setVorschau] = useState<Extract<Vorschlag, { art: 'vokabeln' }> | null>(null)
+  // „Lernende eintragen“ (22.12.2026, aus Sprachenlernen übernommen): Codekonten über die Lerngruppe
+  const [eintragen, setEintragen] = useState(false)
   const [freigabe, setFreigabe] = useState<FertigesBlatt | null>(null)
   // Förder-/Fordermaterial (12.10.2026): Dialog und Vorwahl der Gruppe beim Freischalten
   const [foerderOffen, setFoerderOffen] = useState(false)
@@ -1100,6 +1107,7 @@ function FachAnsicht({ id, bedarfGeaendert }: { id: string; bedarfGeaendert?: ()
                 bereich="vokabeln"
                 rechts={<LehrwerkStand gruppeId={id} />}
                 aktionen={(k) => <AblegenKnopf quelle={vokabelQuelle(k.id, k.titel)} {...ort} programm="vokabelliste" klein />}
+                weiter={{ gruppeId: d.id, fach: d.fach }}
                 geaendert={laden}
               />
               {/* „Am häufigsten daneben" nur im Expertenmodus (09.10.2026, Wunsch der Lehrkraft) */}
@@ -1169,6 +1177,29 @@ function FachAnsicht({ id, bedarfGeaendert }: { id: string; bedarfGeaendert?: ()
               </Stack>
             </Alert>
           )}
+          {/* Lernende eintragen (22.12.2026): Namen oder Klassenliste → Konto „Vorname N.“ mit Code und Zettel; die Codes
+              gehören zum Kurs der Klasse – ohne Kurs (kein Sprachfach) und bei IServ-Gruppen gibt es den Knopf nicht */}
+          {!d.iserv && d.vokabeln.length > 0 && (
+            <Group mb="sm" gap="xs" data-klasse-eintragen-leiste>
+              <Button variant="light" size="sm" leftSection={<IconUserPlus size={16} />} onClick={() => setEintragen(true)} data-klasse-eintragen>
+                Lernende eintragen
+              </Button>
+              <Text size="xs" c="dimmed">
+                Ohne IServ-Konto: Namen eintippen oder Klassenliste laden – jede Person bekommt einen Code und einen Zettel.
+              </Text>
+            </Group>
+          )}
+          {eintragen && (
+            <LernendeEintragen
+              id={d.klassenKurs ?? d.vokabeln[0]?.id ?? ''}
+              pfad={`/server/klassen/${encodeURIComponent(d.id)}/eintragen`}
+              titel={d.titel || d.name}
+              adresse={window.location.origin}
+              schonDa={d.lernende.map((l) => l.name)}
+              schliessen={() => (setEintragen(false), laden())}
+            />
+          )}
+          <LoeschHinweis key={d.id} nurIds={d.lernende.map((l) => l.id)} />
           <LernendeTabelle gruppeId={d.id} titel={d.titel || d.name} lernende={d.lernende} neuLaden={laden} />
         </Tabs.Panel>
       </Tabs>

@@ -117,13 +117,16 @@ export function LernendeEintragen({
   titel,
   adresse,
   schonDa,
-  schliessen
+  schliessen,
+  pfad
 }: {
   id: string
   titel: string
   adresse: string
   schonDa: string[]
   schliessen: () => void
+  /** Andere Schnittstelle (22.12.2026: „Meine Klassen" trägt über die Lerngruppe ein – /server/klassen/<id>/eintragen) */
+  pfad?: string
 }): React.JSX.Element {
   const [namen, setNamen] = useState('')
   const [laeuft, setLaeuft] = useState(false)
@@ -156,7 +159,7 @@ export function LernendeEintragen({
     const kurz = zeilen.map((z) => (/^\S.* \p{L}{1,3}\.$/u.test(z) ? z : kurzNamen(namenAusText(z))[0] ?? z))
     setLaeuft(true)
     try {
-      const r = await senden<{ eingetragen: Zettel[] }>(`/server/vokabeln/${id}/eintragen`, { namen: kurz })
+      const r = await senden<{ eingetragen: Zettel[] }>(pfad ?? `/server/vokabeln/${id}/eintragen`, { namen: kurz })
       const unerkannt = kurz.length - r.eingetragen.length
       setFertig(r.eingetragen)
       if (r.eingetragen.length) notifySuccess(`${r.eingetragen.length} Lernende eingetragen.`)

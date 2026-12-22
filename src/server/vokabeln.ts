@@ -1026,6 +1026,51 @@ lerngruppenHaken.geaendert = (lehrkraftId) => {
   }
 }
 
+/**
+ * Lernende eintragen (08.10.2026; seit 22.12.2026 auch aus „Meine Klassen", klassenGaeste.ts): Gastkonto „Vorname N." mit
+ * persönlichem Anmeldecode für den Zettel. Gibt es die Person schon in einem anderen Training dieser Lehrkraft, bekommt sie
+ * dasselbe Konto und denselben Code. Liefert die neu Eingetragenen oder eine Fehlermeldung.
+ */
+export function gaesteEintragen(z: Zeile, lehrkraftId: string, roh: unknown): { name: string; zugang: string; nutzerId: string }[] | string {
+  const namen = (Array.isArray(roh) ? (roh as unknown[]) : [])
+    .slice(0, 200)
+    .map(gastName)
+    .filter((n): n is string => Boolean(n))
+  const hier = new Set(gaesteVon(z.id).map((n) => n.name.toLowerCase()))
+  if (hier.size + namen.length > 200) return 'Höchstens 200 Lernende je Training.'
+  const andere = (
+    db()
+      .prepare(
+        "SELECT g.nutzer_id, g.wieder, g.code_v, g.anmelde FROM vok_gaeste g JOIN vok_zuweisungen z ON z.id = g.zuweisung_id WHERE z.lehrkraft_id = ? AND g.anmelde != ''"
+      )
+      .all(lehrkraftId) as { nutzer_id: string; wieder: string; code_v: string; anmelde: string }[]
+  )
+    .map((g) => ({ ...g, n: nutzerNachId(g.nutzer_id) }))
+    .filter((g) => g.n?.quelle === 'gast')
+  const neu: { name: string; zugang: string; nutzerId: string }[] = []
+  for (const name of namen) {
+    if (hier.has(name.toLowerCase())) continue
+    hier.add(name.toLowerCase())
+    const schon = andere.find((g) => g.n!.name.toLowerCase() === name.toLowerCase())
+    if (schon) {
+      db()
+        .prepare('INSERT OR IGNORE INTO vok_gaeste (zuweisung_id, nutzer_id, wieder, code_v, anmelde) VALUES (?, ?, ?, ?, ?)')
+        .run(z.id, schon.nutzer_id, schon.wieder, schon.code_v, schon.anmelde)
+      neu.push({ name, zugang: schon.code_v, nutzerId: schon.nutzer_id })
+      continue
+    }
+    const gast = nutzerAnlegen({ benutzer: `gast-${randomBytes(6).toString('hex')}`, name, rolle: 'schueler', quelle: 'gast' })
+    const c = anmeldeCode()
+    db()
+      .prepare('INSERT INTO vok_gaeste (zuweisung_id, nutzer_id, wieder, code_v, anmelde) VALUES (?, ?, ?, ?, ?)')
+      .run(z.id, gast.id, hashVon(c), c, hashVon(c))
+    neu.push({ name, zugang: c, nutzerId: gast.id })
+  }
+  if (neu.length) registerVergessen()
+  protokolliereServer('vokabeln', `${neu.length} Lernende eingetragen`, lehrkraftId)
+  return neu
+}
+
 /** Für die Unterrichtsreihe: Anteil der Wörter, die mindestens in Fach 2 sind (eingeübt), in Prozent */
 export function vokabelStand(zid: string, sid: string): { eingereicht: number; runden: number; prozent: number } | null {
   const z = zeile(zid)
@@ -1496,6 +1541,8 @@ export function vokabelRoute(adresse = ''): (k: Anfrage) => Promise<boolean> {
                 : z.code && !json_(z.schueler, [] as string[]).length
                 ? 'Per QR-Code'
                 : 'Einzelne Lernende',
+              // „Meine Klassen" › Karte „Einzelne Lernende" (22.12.2026): Kurse ohne Lerngruppe
+              ohneGruppe: !z.lerngruppe_id,
               woerter: woerter.length,
               lernende: lernende.length,
               sicherSchnitt: lernende.length && frei.length ? sicher.reduce((a, b) => a + b, 0) / lernende.length / frei.length : 0,
@@ -1542,7 +1589,11 @@ export function vokabelRoute(adresse = ''): (k: Anfrage) => Promise<boolean> {
           teile: k0.teile
         })
         // Leerer Kurs der Klasse (automatisch angelegt, 08.10.2026) wird gefüllt statt daneben einen zweiten anzulegen
-        const ziel = g && !einzelne.length ? leerenKursFuellen(id, ich.id, g.id) : id
+        // „+ Weiterer Kurs" (22.12.2026): ausdrücklich ein zweiter Kurs – eigener Name, kein Füllen des leeren Klassenkurses
+        const weiterer = k0.weiterer === true
+        const ziel = g && !einzelne.length && !weiterer ? leerenKursFuellen(id, ich.id, g.id) : id
+        const name = String(k0.kursName ?? '').trim().slice(0, 120)
+        if (weiterer && name) db().prepare('UPDATE vok_zuweisungen SET ueberschrift = ? WHERE id = ?').run(name, ziel)
         if (mitGaesten && k0.spitznamen === true) db().prepare("UPDATE vok_zuweisungen SET spitznamen = 1 WHERE id = ? AND code != ''").run(ziel)
         // „Planen …" / „nacheinander freischalten" (09.10.2026): Zeitpunkte je Abschnitt
         const geplant = vokAbschnittePlanen(ziel, 0, k0)
@@ -1912,43 +1963,9 @@ export function vokabelRoute(adresse = ''): (k: Anfrage) => Promise<boolean> {
       // Lernende eintragen (08.10.2026): Gastkonto „Vorname N." mit persönlichem Anmeldecode für den Zettel. Gibt es
       // die Person schon in einem anderen Training dieser Lehrkraft, bekommt sie dasselbe Konto und denselben Code.
       if (teile[1] === 'eintragen') {
-        const namen = (Array.isArray(k0.namen) ? (k0.namen as unknown[]) : [])
-          .slice(0, 200)
-          .map(gastName)
-          .filter((n): n is string => Boolean(n))
-        const hier = new Set(gaesteVon(z.id).map((n) => n.name.toLowerCase()))
-        if (hier.size + namen.length > 200) return json(res, 400, { fehler: 'Höchstens 200 Lernende je Training.' }), true
-        const andere = (
-          db()
-            .prepare(
-              "SELECT g.nutzer_id, g.wieder, g.code_v, g.anmelde FROM vok_gaeste g JOIN vok_zuweisungen z ON z.id = g.zuweisung_id WHERE z.lehrkraft_id = ? AND g.anmelde != ''"
-            )
-            .all(ich.id) as { nutzer_id: string; wieder: string; code_v: string; anmelde: string }[]
-        )
-          .map((g) => ({ ...g, n: nutzerNachId(g.nutzer_id) }))
-          .filter((g) => g.n?.quelle === 'gast')
-        const neu: { name: string; zugang: string }[] = []
-        for (const name of namen) {
-          if (hier.has(name.toLowerCase())) continue
-          hier.add(name.toLowerCase())
-          const schon = andere.find((g) => g.n!.name.toLowerCase() === name.toLowerCase())
-          if (schon) {
-            db()
-              .prepare('INSERT OR IGNORE INTO vok_gaeste (zuweisung_id, nutzer_id, wieder, code_v, anmelde) VALUES (?, ?, ?, ?, ?)')
-              .run(z.id, schon.nutzer_id, schon.wieder, schon.code_v, schon.anmelde)
-            neu.push({ name, zugang: schon.code_v })
-            continue
-          }
-          const gast = nutzerAnlegen({ benutzer: `gast-${randomBytes(6).toString('hex')}`, name, rolle: 'schueler', quelle: 'gast' })
-          const c = anmeldeCode()
-          db()
-            .prepare('INSERT INTO vok_gaeste (zuweisung_id, nutzer_id, wieder, code_v, anmelde) VALUES (?, ?, ?, ?, ?)')
-            .run(z.id, gast.id, hashVon(c), c, hashVon(c))
-          neu.push({ name, zugang: c })
-        }
-        if (neu.length) registerVergessen()
-        protokolliereServer('vokabeln', `${neu.length} Lernende eingetragen`, ich.id)
-        return json(res, 200, { ok: true, eingetragen: neu }), true
+        const r = gaesteEintragen(z, ich.id, k0.namen)
+        if (typeof r === 'string') return json(res, 400, { fehler: r }), true
+        return json(res, 200, { ok: true, eingetragen: r.map(({ name, zugang }) => ({ name, zugang })) }), true
       }
       // Vokabeln nachträglich hinzufügen (08.10.2026): Lernstand bleibt, neue Wörter kommen als „neu" in den Kasten
       if (teile[1] === 'woerter') {
@@ -2099,6 +2116,15 @@ export function vokabelRoute(adresse = ''): (k: Anfrage) => Promise<boolean> {
         db().prepare('UPDATE vok_zuweisungen SET woerter = ? WHERE id = ?').run(JSON.stringify(woerter), z.id)
         protokolliereServer('vokabeln', 'Wort im Kurs bearbeitet', ich.id)
         return json(res, 200, { ok: true, wort: woerter[i] }), true
+      }
+      // Zugang per QR-Code/Code an- und abschalten (22.12.2026, „Meine Klassen" › Kurs): neuer Kurscode bzw. keiner
+      if (teile[1] === 'qr') {
+        const an = k0.an === true
+        if (an && z.code) return json(res, 200, { ok: true, code: z.code }), true
+        const code = an ? neuerCode() : ''
+        db().prepare('UPDATE vok_zuweisungen SET code = ? WHERE id = ?').run(code, z.id)
+        protokolliereServer('vokabeln', an ? 'Zugang per QR-Code eingeschaltet' : 'Zugang per QR-Code ausgeschaltet', ich.id)
+        return json(res, 200, { ok: true, code }), true
       }
       if (teile[1] === 'zeitraum') {
         db()
@@ -2350,7 +2376,8 @@ export function vokabelnDerGruppe(
     return {
       id: z.id,
       titel: z.titel,
-      kursName: kursName(z.fach, baende, z.titel),
+      // Eigener Name (Überschrift der Lehrkraft, z. B. ein weiterer Kurs „Lektüre-Wortschatz") vor dem gebildeten
+      kursName: z.ueberschrift || kursName(z.fach, baende, z.titel),
       baende: baendeText(baende),
       ...(mitAbschnitten
         ? {

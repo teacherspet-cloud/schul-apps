@@ -137,6 +137,26 @@ try {
   // Rückgängig
   await s.locator('[data-handfeld]').first().locator('[data-rueckgaengig]').click()
   pruefe((await woerter()).join(' ') === 'New pupils integrate more easily', 'Rückgängig nimmt das Verschieben zurück')
+  // Tastatur (22.12.2026, Barrierefreiheit): Kärtchen fokussieren, Alt+← verschiebt, Entf löscht, Enter öffnet das Ersetzen
+  const karteMore = s.locator('[data-handfeld]').first().locator('[data-karte]', { hasText: 'more' })
+  await karteMore.focus()
+  await s.keyboard.press('Alt+ArrowLeft')
+  await s.waitForTimeout(200)
+  pruefe((await woerter()).join(' ') === 'New pupils more integrate easily', `Tastatur: Alt+← verschiebt („${(await woerter()).join(' ')}")`)
+  pruefe(
+    await s.evaluate(() => document.activeElement?.textContent?.trim() === 'more'),
+    'Tastatur: der Fokus bleibt auf dem verschobenen Wort'
+  )
+  await s.keyboard.press('Delete')
+  await s.waitForTimeout(200)
+  pruefe((await woerter()).join(' ') === 'New pupils integrate easily', 'Tastatur: Entf löscht das Wort')
+  await s.keyboard.press('Enter')
+  pruefe(await s.locator('[data-grosses-feld] canvas').waitFor({ timeout: 3000 }).then(() => true, () => false), 'Tastatur: Enter öffnet das Ersetzen')
+  await s.keyboard.press('Escape')
+  await s.waitForTimeout(300)
+  await s.locator('[data-handfeld]').first().locator('[data-rueckgaengig]').click()
+  await s.locator('[data-handfeld]').first().locator('[data-rueckgaengig]').click()
+  pruefe((await woerter()).join(' ') === 'New pupils integrate more easily', 'Rückgängig nimmt die Tastaturschritte zurück')
   // Zweites Feld: falsch geschrieben bleibt falsch geschrieben
   const f2 = s.locator('[data-handfeld]').nth(1).locator('canvas[data-schreibflaeche="schrift"]')
   await schreibe(s, f2)

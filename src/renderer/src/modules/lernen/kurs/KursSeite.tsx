@@ -1120,6 +1120,22 @@ export function KursSeite({
             abgeschlossen
           </Badge>
         )}
+        {/* Zugang per QR-Code auch in „Meine Klassen“ (22.12.2026, aus Sprachenlernen übernommen) – nicht bei IServ-Gruppen */}
+        {nurReiter === 'vokabeln' && !d.iservGruppe && (
+          <Group gap="sm" data-kurs-qr-leiste={d.code ? 'an' : 'aus'}>
+            <Switch
+              label="Auch per QR-Code / Code zugänglich"
+              checked={Boolean(d.code)}
+              onChange={(e) => aendern('qr', { an: e.currentTarget.checked })}
+              data-kurs-qr-schalter
+            />
+            {d.code && d.link && (
+              <Button size="compact-sm" variant="light" leftSection={<IconQrcode size={14} />} onClick={() => setQr(true)} data-kurs-qr-zeigen>
+                QR-Code zeigen
+              </Button>
+            )}
+          </Group>
+        )}
         {nurReiter === 'vokabeln' ? vokabeln : grammatikInhalt}
         <Modal opened={einstellungenOffen} onClose={einstellungenSchliessen} title={`Kurseinstellungen – ${titel}`} size="lg">
           {einstellungen}

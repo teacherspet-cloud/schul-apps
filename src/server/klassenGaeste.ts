@@ -5,6 +5,9 @@
  *   GET  /server/klassen/<GRUPPE>/gaeste                    → { gaeste: [{ id, name, zugang }] }  (zugang: 8 Zeichen oder leer)
  *   POST /server/klassen/<GRUPPE>/gast-name  { id, name }   → { ok, name }   Name im Format „Vorname N."
  *   POST /server/klassen/<GRUPPE>/gast-code  { id }         → { ok, zugang } neuer persönlicher Code
+ *   POST /server/klassen/<GRUPPE>/eintragen  { namen, kurs? } → { ok, eingetragen: [{ name, zugang }] }
+ *        (22.12.2026, aus Sprachenlernen übernommen): Gastkonten mit Code – Mitglied der Lerngruppe und im Kurs der Klasse
+ *        (`kurs` oder der erste Kurs der Lerngruppe; ohne Kurs kein Code-Speicher → Hinweis). Nicht für IServ-Gruppen.
  *
  * Nur für die eigene Lerngruppe und nur für Gäste (`quelle = 'gast'`), die dort Mitglied sind. Der Name bleibt
  * verschlüsselt gespeichert (feldschutz.ts, über `nutzerAendern`); das Protokoll nennt keinen Namen. Danach vergisst
@@ -13,8 +16,8 @@
  */
 import { nutzerNachId, protokolliereServer, type NutzerInfo } from './datenbank'
 import { alsNutzer, json, type Anfrage } from './http'
-import { gastName, lerngruppe, mitgliederVon, type Lerngruppe } from './onlinetest'
-import { db as vokDb, gastCodeSetzen } from './vokabeln'
+import { gastName, lerngruppe, lerngruppeErgaenzen, mitgliederVon, type Lerngruppe } from './onlinetest'
+import { db as vokDb, gaesteEintragen, gastCodeSetzen, zeile, type Zeile } from './vokabeln'
 import { lernendeUmbenennen } from './umbenennen'
 
 /** Gäste der Lerngruppe mit ihrem lesbaren Anmeldecode (aus den Vokabelkursen dieser Lehrkraft) */
@@ -49,10 +52,23 @@ function belegteNamen(g: Lerngruppe, gast: NutzerInfo): Set<string> {
   return namen
 }
 
+/** Lerngruppe aus IServ (Gruppe der Schule, nicht die Klassenzuordnung „klasse:…" der Verwaltung) */
+const istIservGruppe = (g: Lerngruppe): boolean => Boolean(g.iserv_gruppe) && !g.iserv_gruppe.startsWith('klasse:') && !g.iserv_gruppe.startsWith('vorschau:')
+
+/** Kurs der Lerngruppe für die Codes: gewünschter Kurs (eigener, dieser Gruppe) oder der älteste offene der Gruppe */
+function kursDerGruppe(g: Lerngruppe, lehrkraftId: string, wunsch: string): Zeile | null {
+  const w = wunsch ? zeile(wunsch) : null
+  if (w && w.lehrkraft_id === lehrkraftId && w.lerngruppe_id === g.id) return w
+  const id = vokDb()
+    .prepare("SELECT id FROM vok_zuweisungen WHERE lehrkraft_id = ? AND lerngruppe_id = ? AND reihe = '' ORDER BY (status = 'offen') DESC, erstellt ASC")
+    .get(lehrkraftId, g.id) as { id: string } | undefined
+  return id ? zeile(id.id) : null
+}
+
 export function klassenGaesteRoute(): (k: Anfrage) => Promise<boolean> {
   return async (k) => {
     const { url, req, res, sitzung } = k
-    const m = /^\/server\/klassen\/([^/]+)\/(gaeste|gast-name|gast-code)$/.exec(url.pathname)
+    const m = /^\/server\/klassen\/([^/]+)\/(gaeste|gast-name|gast-code|eintragen)$/.exec(url.pathname)
     if (!m) return false
     if (!sitzung) return (json(res, 401, { fehler: 'Nicht angemeldet.' }), true)
     if (sitzung.nutzer.rolle === 'schueler') return (json(res, 403, { fehler: 'Nur für Lehrkräfte.' }), true)
@@ -66,6 +82,17 @@ export function klassenGaesteRoute(): (k: Anfrage) => Promise<boolean> {
     if (req.method !== 'POST') return (json(res, 405, { fehler: 'Nicht erlaubt.' }), true)
     if (typeof req.headers['x-schulapps-token'] !== 'string') return (json(res, 403, { fehler: 'Nur aus der App.' }), true)
     const k0 = (await k.koerper()) as Record<string, unknown>
+    if (m[2] === 'eintragen') {
+      if (istIservGruppe(g)) return (json(res, 400, { fehler: 'Die Lernenden dieser Lerngruppe kommen aus IServ.' }), true)
+      const kurs = kursDerGruppe(g, ich.id, String(k0.kurs ?? ''))
+      if (!kurs) return (json(res, 409, { fehler: 'Diese Lerngruppe hat noch keinen Vokabelkurs – die Codes gehören zu einem Kurs.' }), true)
+      const r = gaesteEintragen(kurs, ich.id, k0.namen)
+      if (typeof r === 'string') return (json(res, 400, { fehler: r }), true)
+      const benutzer = r.map((x) => nutzerNachId(x.nutzerId)?.benutzer).filter((b): b is string => Boolean(b))
+      if (benutzer.length) lerngruppeErgaenzen(g, benutzer)
+      protokolliereServer('klassen', `${r.length} Lernende in die Lerngruppe eingetragen`, ich.id)
+      return (json(res, 200, { ok: true, eingetragen: r.map(({ name, zugang }) => ({ name, zugang })) }), true)
+    }
     const gast = mitgliederVon(g).find((n) => n.id === String(k0.id ?? '') && n.quelle === 'gast')
     if (!gast) return (json(res, 404, { fehler: 'Diese Person meldet sich nicht mit einem Code in dieser Lerngruppe an.' }), true)
     if (m[2] === 'gast-code') {

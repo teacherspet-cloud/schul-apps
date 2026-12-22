@@ -340,10 +340,14 @@ const KURS_SPRACHEN = [
   { value: 'de', label: 'Deutsch' }
 ]
 
-function Freigeben({ schliessen }: { schliessen: () => void }): React.JSX.Element {
+/**
+ * „Neuer Kurs". `ohneGruppe` (22.12.2026, „Meine Klassen" › Karte „Einzelne Lernende"): nur einzelne Lernende oder QR-Code –
+ * Kurse für eine Lerngruppe entstehen dort an der Klasse.
+ */
+export function Freigeben({ schliessen, ohneGruppe = false }: { schliessen: () => void; ohneGruppe?: boolean }): React.JSX.Element {
   const [auswahl, setAuswahl] = useState<VokabelAuswahl | null>(null)
   const [titel, setTitel] = useState('')
-  const [art, setArt] = useState<'gruppe' | 'einzeln' | 'code'>('gruppe')
+  const [art, setArt] = useState<'gruppe' | 'einzeln' | 'code'>(ohneGruppe ? 'einzeln' : 'gruppe')
   const [gruppe, setGruppe] = useState<string | null>(null)
   const [einzelne, setEinzelne] = useState<string[]>([])
   const [termin, setTermin] = useState('')
@@ -452,7 +456,7 @@ function Freigeben({ schliessen }: { schliessen: () => void }): React.JSX.Elemen
           value={art}
           onChange={(v) => (setArt(v as typeof art), setEinzelne([]))}
           data={[
-            { value: 'gruppe', label: 'Lerngruppe' },
+            ...(ohneGruppe ? [] : [{ value: 'gruppe', label: 'Lerngruppe' }]),
             { value: 'einzeln', label: 'Einzelne Lernende' },
             { value: 'code', label: 'Nur per QR-Code' }
           ]}
