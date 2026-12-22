@@ -558,7 +558,8 @@ export function RichEditor({
                     className="rt-leiste-formel-vorschau"
                     src={strukturDataUrl(z.svg)}
                     alt={`Vorschau der Strukturformel ${struktur.name}`}
-                    style={{ maxHeight: 120 }}
+                    // Weißes Blatt hinter der Vorschau: die Formel ist schwarz, die Leiste im dunklen Modus dunkel
+                    style={{ maxHeight: 120, background: '#fff', borderRadius: 4, padding: 4, alignSelf: 'flex-start' }}
                   />
                 ) : null
               })()}

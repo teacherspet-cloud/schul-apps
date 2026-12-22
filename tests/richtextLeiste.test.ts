@@ -172,7 +172,7 @@ describe('Strukturformeln im Text (22.12.2026)', () => {
   it('Anzeige zeichnet die Formeln, unbekannte Stoffe als Hinweis', () => {
     const html = renderToStaticMarkup(createElement(RichTextView, { value: `${quelle}\n\n[[struktur:Phantasol]]` }))
     expect((html.match(/<img[^>]+data:image\/svg\+xml/g) ?? []).length).toBe(2)
-    expect(html).toContain('Ethansäure')
+    expect(html).toContain('>Essigsäure<')
     expect(html).toContain('Strukturformel „Phantasol“ nicht in der Molekülliste')
   })
   it('Word: Formeln als Bilder', async () => {
@@ -181,6 +181,14 @@ describe('Strukturformeln im Text (22.12.2026)', () => {
     const zip = await JSZip.loadAsync(await Packer.toBuffer(doc))
     const xml = await zip.file('word/document.xml')!.async('string')
     expect((xml.match(/<w:drawing>/g) ?? []).length).toBe(2)
-    expect(xml).toContain('Ethansäure')
+    expect(xml).toContain(' Essigsäure<')
+  })
+})
+
+describe('Strukturformel: gewählter Name', () => {
+  it('zeigt den Trivialnamen, wenn die Lehrkraft ihn gewählt hat', async () => {
+    const { strukturZeichnung } = await import('../src/renderer/src/shared/richtext/struktur')
+    expect(strukturZeichnung({ name: 'milchsäure', mitName: true })?.name).toBe('Milchsäure')
+    expect(strukturZeichnung({ name: 'Ethanol', mitName: true })?.name).toBe('Ethanol')
   })
 })

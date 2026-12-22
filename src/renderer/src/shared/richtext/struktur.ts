@@ -34,7 +34,9 @@ export function strukturZeichnung(m: StrukturMarke, maxBreiteMm = 70): (Struktur
   const geo = mol && geometrieVon(mol.id)
   if (!mol || !geo) return null
   const art: StrukturArt = m.art === 'skelett' || !geo.v ? 'skelett' : 'valenz'
-  return { ...strukturSvg(art === 'valenz' ? geo.v! : geo.s, { art, maxBreiteMm, maxHoeheMm: 55 }), name: mol.name }
+  // Der gewählte Name bleibt (Milchsäure statt 2-Hydroxypropansäure) – in der Schreibweise der Liste
+  const gewaehlt = [mol.name, ...(mol.auch ?? [])].find((n) => n.toLowerCase() === m.name.trim().toLowerCase())
+  return { ...strukturSvg(art === 'valenz' ? geo.v! : geo.s, { art, maxBreiteMm, maxHoeheMm: 55 }), name: gewaehlt ?? mol.name }
 }
 
 export const strukturDataUrl = (svg: string): string => `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`
