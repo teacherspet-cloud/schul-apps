@@ -24,7 +24,9 @@ const pruefe = (ok, text) => {
 }
 const KOPF = { 'x-schulapps-token': 'server' }
 const N = Date.now() % 1000
-const KV = `8v${N}`
+// Echter Klassenname („8qk"): nur so gelten die Konten der Klassenliste als geprüfte Mitglieder (gepruefteMitglieder,
+// klasseDerLerngruppe – „8v123" ist keine Klasse); zwei Buchstaben je Lauf, damit sich Läufe kaum treffen
+const KV = `8${String.fromCharCode(97 + (N % 26))}${String.fromCharCode(97 + (Math.floor(N / 26) % 26))}`
 const da = (l, ms = 15000) =>
   l.waitFor({ timeout: ms }).then(
     () => true,
@@ -234,12 +236,12 @@ try {
     .catch(() => '')
   pruefe(/Aus anderen Kursen:/.test(blattText) && /Les articles/.test(blattText), 'Arbeitsblatt: auch aus anderen Kursen')
   pruefe(
-    /^8v\d+/.test(
+    (
       await p
         .locator('[data-lerngruppe-select]')
         .inputValue()
         .catch(() => '')
-    ),
+    ).startsWith(KV),
     '„Für Lerngruppe" zeigt die Klasse'
   )
   pruefe(await da(p.locator('[data-lerngruppe-uebernommen]')), 'Hinweis „Vorwissen von … übernommen"')
