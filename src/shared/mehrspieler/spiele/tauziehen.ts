@@ -5,7 +5,7 @@
  * 09.10.2026 (Lehrkraft): ab „schwer" mehrteilige Aufgaben – zwei (unmöglich: drei, Klasse 5–6 höchstens zwei) Fragen
  * hintereinander richtig, dann zieht die Summe; ein Fehler macht die Aufgabe ungültig.
  */
-import { antwortRichtig, basisNeu, fehlerMerken, frageBlock, gewicht, gut, melde, rueckBlock, teamName, teamsAus, tx, versusErgebnis, zufall, type Basis, type Block, type Regeln } from '../kern'
+import { antwortRichtig, basisNeu, fehlerMerken, frageBlock, gewicht, gut, melde, rueckBlock, figurenVon, teamName, teamsAus, tx, versusErgebnis, zufall, type Basis, type Block, type Regeln } from '../kern'
 import { frageItems, leereFragen, naechsteFrage, spaeterNochmal, type MitFragen } from './hilfen'
 
 const ZIEL = 12
@@ -86,7 +86,7 @@ export const tauziehen: Regeln<Z> = {
     const links = teamName(z, z.teams[0]) + (z.bot === 0 ? ' & Bot' : '')
     const rechts = teamName(z, z.teams[1]) + (z.bot === 1 ? ' & Bot' : '')
     const b: Block[] = [
-      { typ: 'seil', wert: z.seil, ziel: ZIEL, links, rechts },
+      { typ: 'seil', wert: z.seil, ziel: ZIEL, links, rechts, figuren: [figurenVon(z, z.teams[0]), figurenVon(z, z.teams[1])] },
       { typ: 'text', text: tx(z, seite === 0 ? 'duZiehstLinks' : 'duZiehstRechts'), ton: 'leise' },
       { typ: 'uhr', bis: z.bis },
       ...rueckBlock(z)

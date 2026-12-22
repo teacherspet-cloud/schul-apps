@@ -41,7 +41,7 @@ import { lehrwerkAutomatisch, lehrwerkStandVon } from './grammatik'
 import { quelleAusTitel, quelleUnits, reiheVon, type Buch, type Quelle } from '../shared/vokabelLaufbahn'
 import { grammatikFuerSpiel as G } from './grammatik'
 import { rekordEintragen } from './rekordbuch'
-import { achievementZusammen } from './achievementsDaten'
+import { achievementZusammen, bossDatenVon } from './achievementsDaten'
 import { profilFuer } from './achievements'
 import { nachSpielfehler } from '../shared/vokabelSpiele'
 import { nachSpielfehlerGrammatik } from '../shared/grammatikSicher'
@@ -448,7 +448,11 @@ function spielStarten(r: Raum, jetzt: number): string | null {
   const namen = kurzNamenVon(leute)
   r.zustand = regeln.start({
     spiel: l.spiel,
-    spieler: leute.map((n) => ({ id: n.id, name: namen.get(n.id) ?? n.name })),
+    // Kontofigur je Person (Spiele-Grafik, 22.12.2026): dieselbe wie in den Klassenspielen und im Ergebnis der Spiele
+    spieler: leute.map((n) => {
+      const figur = bossDatenVon(n).figur
+      return { id: n.id, name: namen.get(n.id) ?? n.name, ...(figur ? { figur } : {}) }
+    }),
     schwierigkeit: l.schwierigkeit,
     jahrgang: r.jahrgang,
     inhalt,

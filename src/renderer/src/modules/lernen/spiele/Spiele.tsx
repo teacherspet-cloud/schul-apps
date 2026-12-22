@@ -43,6 +43,7 @@ import { fuerServer, ton, useDarstellung } from '../../onlinetest/schuelerDarste
 import ZusammenSpielen, { EinladungsCode } from '../mehrspieler/ZusammenSpielen'
 import { SPIEL_OHNE_MARKIEREN } from '../mehrspieler/Bloecke'
 import { SpielErgebnis, sterneFuer } from './SpielErgebnis'
+import { bossBild } from '../klassenspiel/bossBilder'
 
 /** Spiele mit ablaufender Uhr oder Bestzeit – aus, wenn „Spiele mit Zeitdruck“ abgeschaltet ist (06.10.2026) */
 export const MIT_ZEITDRUCK: readonly SpielId[] = ['zuordnen', 'blitz', 'fallend', 'duell', 'richtiggehoert', 'aufdecken', 'formenblitz']
@@ -108,6 +109,28 @@ const FARBE: Record<SpielId, string> = {
   muster: 'cyan'
 }
 
+/**
+ * Szenen der Schülerspiele (Spiele-Grafik, 22.12.2026): KI-Hintergründe für Fallende Wörter und Wortraten, Rückseite der
+ * Memory-Karten. Fehlt ein Bild, bleibt die bisherige Darstellung. Ein Schleier in der Flächenfarbe hält Text lesbar.
+ */
+function szenenCss(): string {
+  const url = (n: string): string | undefined => {
+    const b = bossBild(n)
+    return b ? `url("${b}")` : undefined
+  }
+  const schleier = 'linear-gradient(color-mix(in srgb, var(--vt-flaeche) 62%, transparent), color-mix(in srgb, var(--vt-flaeche) 62%, transparent))'
+  const fall = url('szene-sp-fallend')
+  const raten = url('szene-sp-wortraten')
+  const karte = url('szene-sp-karte')
+  return [
+    fall && `.vt-fallfeld { background: ${fall} center bottom / cover; }`,
+    raten && `[data-spiel="wortraten"] { background: ${schleier}, ${raten} center / cover; border-radius: 20px; padding: 14px 10px; }`,
+    karte && `.vt-memory-zu { background: ${karte} center / cover; color: transparent; }`
+  ]
+    .filter(Boolean)
+    .join('\n')
+}
+
 export const SPIELE_CSS = `${SPIEL_OHNE_MARKIEREN}
 .vt-memory { aspect-ratio: 4 / 3; border: 0; padding: 0; background: none; perspective: 700px; cursor: pointer; }
 .vt-memory-innen { position: relative; display: block; width: 100%; height: 100%; transition: transform .4s; transform-style: preserve-3d; }
@@ -136,7 +159,7 @@ export const SPIELE_CSS = `${SPIEL_OHNE_MARKIEREN}
 /* Weniger Bewegung (Einstellung der Lernenden „ruhig" bzw. des Geräts, 07.10.2026): Karten drehen nicht, nichts gleitet */
 html.sa-ruhig [data-spiel] *, html.sa-ruhig [data-verbspiel] *, html.sa-ruhig .vt-memory-innen { transition: none !important; animation: none !important; }
 @media (prefers-reduced-motion: reduce) { [data-spiel] *, [data-verbspiel] *, .vt-memory-innen { transition: none !important; animation: none !important; } }
-`
+${szenenCss()}`
 
 /**
  * Bereiche der Spielauswahl (08.10.2026, Wunsch der Lehrkraft: „durch die Masse sehr unübersichtlich"): nach der Art

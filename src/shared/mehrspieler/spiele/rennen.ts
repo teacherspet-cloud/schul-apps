@@ -13,6 +13,7 @@ import {
   basisNeu,
   eines,
   fehlerMerken,
+  figurenVon,
   frageBlock,
   gewicht,
   gut,
@@ -144,7 +145,7 @@ export const woerterturm = rennenSpiel({
       z.wackeln = 0
     }
   },
-  extra: (z) => [{ typ: 'turm', hoehe: z.gemeinsam, ziel: z.schwierigkeit === 'leicht' ? 8 : 12, wackeln: z.wackeln }]
+  extra: (z) => [{ typ: 'turm', hoehe: z.gemeinsam, ziel: z.schwierigkeit === 'leicht' ? 8 : 12, wackeln: z.wackeln, figuren: figurenVon(z, z.spieler.map((s) => s.id)) }]
 })
 
 export const konjugation = rennenSpiel({

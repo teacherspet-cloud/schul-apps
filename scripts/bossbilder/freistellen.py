@@ -138,6 +138,11 @@ def teile(im, spalten, zeilen):
 
 
 POSEN4 = ["ruhe", "angriff", "getroffen", "besiegt"]
+REQ_SCHUELER = {
+    "requisiten-c": ["schiff2", "schiff3", "schiff4", "schiff5"],
+    "requisiten-d": ["spritzer", "feuer", "stein", "schluessel"],
+    "requisiten-e": ["truhe", "schloss", "tuer", "karte"],
+}
 # Begleiter (Ausrüstung Stufe 3) – Reihenfolge wie im Motivkatalog
 BEGLEITER = {"begleiter-a": ["eule", "minidrache", "roboter", "fuchs"], "begleiter-b": ["stern", "greif", "qualle", "schildkroete"]}
 for datei in sorted(os.listdir(ROH)):
@@ -175,6 +180,10 @@ for datei in sorted(os.listdir(ROH)):
         name = "fahne"
     elif name in ("requisiten-a", "requisiten-b"):
         teile_ = zip(["seil", "ziel", "staub", "pokal"] if name == "requisiten-a" else ["tisch", "podest", "geist", "konfetti"], teile(frei, 2, 2))
+        name = "req"
+    elif name in REQ_SCHUELER:
+        # Schülerspiele (22.12.2026, katalog_schuelerspiele.py)
+        teile_ = zip(REQ_SCHUELER[name], teile(frei, 2, 2))
         name = "req"
     elif name.startswith("spezial-"):
         teile_ = [("spezial", frei)]

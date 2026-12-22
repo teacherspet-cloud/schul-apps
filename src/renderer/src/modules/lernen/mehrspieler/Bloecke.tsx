@@ -3,6 +3,8 @@
  * kern.ts `Block`), diese Datei zeichnet sie – für alle Mehrspieler-Spiele gleich. Groß und antippbar (iPad), Schreiben
  * nur, wo die Schwierigkeit es verlangt.
  */
+import { bossBild } from '../klassenspiel/bossBilder'
+import { mehrSzenenCss, SeilSzene, TurmSzene, trefferBild } from './MehrSzenen'
 import { ActionIcon, Alert, Badge, Button, Card, Group, Image, Progress, SimpleGrid, Stack, Text, TextInput, UnstyledButton } from '@mantine/core'
 import { IconArrowsShuffle, IconCheck, IconClock, IconRotateClockwise2, IconVolume, IconBackspace } from '@tabler/icons-react'
 import { createContext, useContext, useEffect, useRef, useState } from 'react'
@@ -199,6 +201,7 @@ function Kacheln({ b, senden }: { b: Extract<Block, { typ: 'kacheln' }>; senden:
               }}
             >
               {k.bild && <Image src={k.bild} alt={k.text ? '' : 'Bildkarte'} aria-hidden={k.text ? true : undefined} w={64} h={64} fit="contain" draggable={false} />}
+              {!k.bild && trefferBild(k.status) && <img src={trefferBild(k.status)} alt="" aria-hidden style={{ width: '70%', maxWidth: 40, aspectRatio: '1', objectFit: 'contain' }} />}
               {k.text && (
                 <Text fw={600} size={b.spalten && b.spalten > 5 ? 'xs' : 'sm'}>
                   {k.text}
@@ -555,6 +558,7 @@ export function Bloecke({
   return (
     <Sprache.Provider value={{ sprache, jahrgang }}>
       <Stack gap="sm" data-mehr-bloecke>
+        <style>{mehrSzenenCss()}</style>
         {bloecke.map((b, i) => {
           switch (b.typ) {
             case 'titel':
@@ -613,10 +617,15 @@ export function Bloecke({
                       {b.rechts}
                     </Text>
                   </Group>
-                  <div style={{ position: 'relative', height: 28, borderRadius: 14, background: 'var(--mantine-color-gray-light)' }}>
-                    <div style={{ position: 'absolute', left: '50%', top: 0, bottom: 0, width: 2, background: 'var(--mantine-color-gray-5)' }} />
-                    <div style={{ position: 'absolute', left: `calc(${p}% - 14px)`, top: 0, width: 28, height: 28, borderRadius: 14, background: 'var(--mantine-color-orange-filled)', transition: 'left .3s' }} />
-                  </div>
+                  {/* Szene mit Figuren (Spiele-Grafik, 22.12.2026), sonst der schlichte Balken */}
+                  {bossBild('szene-seil-wiese') ? (
+                    <SeilSzene b={b} />
+                  ) : (
+                    <div style={{ position: 'relative', height: 28, borderRadius: 14, background: 'var(--mantine-color-gray-light)' }}>
+                      <div style={{ position: 'absolute', left: '50%', top: 0, bottom: 0, width: 2, background: 'var(--mantine-color-gray-5)' }} />
+                      <div style={{ position: 'absolute', left: `calc(${p}% - 14px)`, top: 0, width: 28, height: 28, borderRadius: 14, background: 'var(--mantine-color-orange-filled)', transition: 'left .3s' }} />
+                    </div>
+                  )}
                 </div>
               )
             }
@@ -660,6 +669,12 @@ export function Bloecke({
             case 'eingaben':
               return <Eingaben key={i} b={b} senden={senden} />
             case 'turm':
+              if (bossBild('szene-sp-turm'))
+                return (
+                  <div key={i} data-mehr-turm={b.hoehe}>
+                    <TurmSzene b={b} />
+                  </div>
+                )
               return (
                 <Stack key={i} gap={2} align="center" data-mehr-turm={b.hoehe} style={{ transform: b.wackeln ? `rotate(${b.wackeln % 2 ? 2 : -2}deg)` : undefined }}>
                   {Array.from({ length: b.ziel }, (_, k) => b.ziel - 1 - k).map((k) => (

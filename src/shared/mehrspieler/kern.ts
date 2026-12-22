@@ -30,7 +30,8 @@ export type Block =
   | { typ: 'frage'; frage: string; zusatz?: string; optionen: string[]; tippen?: boolean; aktion: string; gesperrt?: boolean; sprache?: string; salat?: string[]; salatTrenner?: string }
   | { typ: 'kacheln'; titel?: string; kacheln: Kachel[]; aktion?: string; spalten?: number; mehrfach?: number; senden?: string }
   | { typ: 'reihe'; titel?: string; teile: string[]; leer?: number }
-  | { typ: 'seil'; wert: number; ziel: number; links: string; rechts: string }
+  /** figuren (Spiele-Grafik 22.12.2026): Kontofiguren je Seite – die Oberfläche zeichnet sie am Seil */
+  | { typ: 'seil'; wert: number; ziel: number; links: string; rechts: string; figuren?: [string[], string[]] }
   | { typ: 'fortschritt'; titel: string; wert: number; max: number; ton?: Ton }
   | { typ: 'punkte'; eintraege: { name: string; wert: string; ich?: boolean }[] }
   | { typ: 'uhr'; bis: number; text?: string }
@@ -42,7 +43,7 @@ export type Block =
   | { typ: 'vorlesen'; text: string; sprache: string }
   | { typ: 'knoepfe'; knoepfe: { text: string; aktion: string; wert?: string; farbe?: string; gesperrt?: boolean }[] }
   | { typ: 'eingaben'; felder: { id: string; titel: string }[]; aktion: string; gesperrt?: boolean; werte?: Record<string, string> }
-  | { typ: 'turm'; hoehe: number; ziel: number; wackeln: number }
+  | { typ: 'turm'; hoehe: number; ziel: number; wackeln: number; figuren?: string[] }
   /**
    * Flotte aufstellen (Schiffe versenken, 12.11.2026): eigenes Feld mit Hafen; Aktionen legen {s, feld, quer}, drehen s,
    * hafen s, zufall, fertig, aendern. `platz.feld` = Bug (oben bzw. links).
@@ -60,6 +61,8 @@ export interface Zug {
 export interface SpielerKurz {
   id: string
   name: string
+  /** Figur aus dem Konto (Spiele-Grafik, 22.12.2026) – nur Schülerkonten, die eine gewählt haben */
+  figur?: string
 }
 
 export interface StartKontext {
@@ -347,6 +350,12 @@ export function teamsAus(spieler: SpielerKurz[]): [string[], string[]] {
   return [a, b]
 }
 export const teamName = (z: Basis, team: string[]): string => team.map((id) => name(z, id)).join(' & ') || 'Bot'
+/** Kontofiguren der Personen (ohne die, die keine gewählt haben) */
+export const figurenVon = (z: Basis, ids: readonly string[]): string[] =>
+  ids.flatMap((id) => {
+    const f = z.spieler.find((s) => s.id === id)?.figur
+    return f ? [f] : []
+  })
 
 /** Nächste anwesende Person nach `ab` in einer Liste (Plätze überspringen, deren Person weg ist) */
 export function naechste(z: Basis, liste: string[], ab: number): number {

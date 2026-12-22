@@ -16,7 +16,7 @@ export const fahneBild = (farbe: string): string | undefined => bossBild(`fahne-
 const BEWEGT = 'left .9s ease-in-out, top .9s ease-in-out'
 
 /** Bild mit Fußpunkt bei (x %, y %) – Höhe in % der Szene */
-function Teil({
+export function Teil({
   src,
   x,
   y,
@@ -56,7 +56,7 @@ function Teil({
   )
 }
 
-function Buehne({
+export function Buehne({
   bild,
   verhaeltnis = '16 / 9',
   children,
