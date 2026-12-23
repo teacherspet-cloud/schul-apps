@@ -981,8 +981,9 @@ export function escapeBloecke(
   }
   probleme.push(...wiederholungen(alleItems, stufe))
   // ---- Fächer: Bezüge auf frühere Rätsel (21.12.2026, abgestimmt „Rätsel verknüpfen" auch außerhalb der Mathematik)
-  const fachBezug = fach ? fachBezuegePruefen(gebaut, stufe, einstieg.text) : { gueltig: [], probleme: [] }
-  probleme.push(...fachBezug.probleme)
+  const fachBezug: { gueltig: { von: number; nach: number; wert: string; app?: boolean }[]; probleme: string[] } = fach
+    ? fachBezuegePruefen(gebaut, stufe, einstieg.text)
+    : { gueltig: [], probleme: [] }
   // Geheimschrift ohne gültigen Bezug: sonst stünde „Holt euch den Schlüssel aus dem früheren Rätsel" ohne Hinweis da
   // (Probe-Raum Jg. 7, 22.12.2026) – dann die Schlüsselfrage, die die KI als Ersatz mitliefert
   for (const x of gebaut) {
@@ -992,6 +993,23 @@ export function escapeBloecke(
     if (ersatz.code) x.g = ersatz
     else probleme.push(`Rätsel ${x.nr} (Geheimschrift): Ohne gültigen Bezug fehlt der Schlüssel – bitte eine schluesselFrage mitliefern.`)
   }
+  // Fehlende Bezüge ergänzt die App (23.12.2026, abgestimmt): Ziffern-Verknüpfung mit dem Code eines früheren Rätsels
+  if (fach) {
+    const ergaenzt = bezuegeErgaenzen(gebaut, fachBezug.gueltig, fachBezugMin(stufe, gebaut.length), stufe, en, Boolean(setup.einzel), rng)
+    if (ergaenzt.length) {
+      fachBezug.gueltig.push(...ergaenzt)
+      fachBezug.probleme = fachBezug.probleme.filter((p) => !/verlangt (einen Bezug|\d Bezüge)|Einer der Bezüge gehört/.test(p))
+      const noetig = fachBezugMin(stufe, gebaut.length)
+      const letzte = Math.max(0, ...gebaut.map((x) => x.nr))
+      if (fachBezug.gueltig.length < noetig)
+        fachBezug.probleme.push(
+          `Stufe ${stufe} verlangt ${noetig === 1 ? 'einen Bezug' : `${noetig} Bezüge`} auf frühere Rätsel (gültig: ${fachBezug.gueltig.length}).`
+        )
+      else if (stufe >= 5 && !fachBezug.gueltig.some((b) => b.nach >= letzte - 1))
+        fachBezug.probleme.push('Stufe 5: Einer der Bezüge gehört ins letzte oder vorletzte Rätsel.')
+    }
+  }
+  probleme.push(...fachBezug.probleme)
   // ---- Meta-Schlussschloss (22.12.2026, didactics/escapeMeta.ts): ab Stufe 4 in allen Fächern, in Geschichte auch
   // darunter, wenn der Schlusscode sonst eine Jahreszahl wäre
   let schlussSchloss: MetaSchloss | null = null
@@ -1085,7 +1103,15 @@ export function escapeBloecke(
         name: 'Bezüge zwischen Rätseln',
         ok: !fachBezug.probleme.length,
         art: 'hart' as const,
-        text: fachBezug.probleme.join(' ') || fachBezug.gueltig.map((b) => `Rätsel ${b.nach} braucht „${b.wert}" aus Rätsel ${b.von}.`).join(' ')
+        text:
+          fachBezug.probleme.join(' ') ||
+          fachBezug.gueltig
+            .map((b) =>
+              b.app
+                ? `Rätsel ${b.nach} braucht ${b.wert} aus Rätsel ${b.von} (von der App ergänzt).`
+                : `Rätsel ${b.nach} braucht „${b.wert}" aus Rätsel ${b.von}.`
+            )
+            .join(' ')
       })
     einstieg.bericht = fachBericht(fach, stufe, zusatz, {
       kennzeichnung: !quellenFehler.length,
@@ -1121,7 +1147,7 @@ export function escapeBloecke(
       // Absätze (Leerzeile) – ein einfacher Zeilenwechsel liefe im Text zu einem Absatz zusammen
       text: [
         s(r.einleitung),
-        fachBezugHier ? s((r as FachRaetselAntwort).bezugHinweis) : '',
+        fachBezugHier && !fachBezugHier.app ? s((r as FachRaetselAntwort).bezugHinweis) : '',
         ...(schritte.length === 1 && g.schritte.length > 1
           ? [`**Code:** ${schritte[0].replace(/^der code:\s*/i, '')}`]
           : schritte.map((t, k) => `**${en ? 'Step' : 'Schritt'} ${k + 1}:** ${t}`)),
@@ -1517,6 +1543,73 @@ export function fachSicht(r: FachRaetselAntwort, g: Gebaut): string {
   return (escapeSchuelerSicht([kopf, ...mat, ...g.bloecke])[0]?.sicht ?? '').replace(/⟨\d⟩/g, ' ')
 }
 
+const ORDINAL = ['erste', 'zweite', 'dritte', 'vierte', 'fünfte', 'sechste', 'siebte', 'achte', 'neunte']
+const ORDINAL_EN = ['first', 'second', 'third', 'fourth', 'fifth', 'sixth', 'seventh', 'eighth', 'ninth']
+
+/**
+ * Fehlende Bezüge (23.12.2026, abgestimmt „App ergänzt fehlende"; Probe-Räume St. 5 kamen oft nur auf 2 von 3): Ein
+ * Rätsel mit Zahlencode bekommt einen Schlussschritt – zu jeder Ziffer wird eine Ziffer (≠ 0) aus dem Code eines früheren
+ * Rätsels addiert, nur die Einerstelle zählt. Der Wert der Ziffer steht nie im Text, nur WELCHE Ziffer. Bevorzugt werden die
+ * hinteren Rätsel (Stufe 5: einer ins letzte oder vorletzte), Quelle ist ein Rätsel, das noch keinen Bezug liefert.
+ */
+export function bezuegeErgaenzen(
+  gebaut: { nr: number; g: Gebaut }[],
+  gueltig: { von: number; nach: number }[],
+  noetig: number,
+  stufe: EscapeStufe,
+  en: boolean,
+  einzel: boolean,
+  rng: Rng
+): { von: number; nach: number; wert: string; app: true }[] {
+  const neu: { von: number; nach: number; wert: string; app: true }[] = []
+  const zahl = (c: string): boolean => /^\d{2,9}$/.test(c)
+  // Ziele von hinten wählen (Stufe 5: eins ins letzte oder vorletzte), aber von vorn umrechnen: so hat jede Quelle schon ihren
+  // endgültigen Code. Quellen eines KI-Bezugs bleiben unverändert (ihr Ergebnis steht in einem anderen Rätsel).
+  const fehlen = Math.max(0, noetig - gueltig.length)
+  const kandidaten = gebaut.filter((x) => x.nr > 1 && zahl(x.g.code) && !gueltig.some((b) => b.nach === x.nr || b.von === x.nr)).sort((a, b) => b.nr - a.nr)
+  const versuche = (x: { nr: number; g: Gebaut }): void => {
+    const genutzt = new Set([...gueltig, ...neu].map((b) => b.von))
+    const quellen = gebaut
+      .filter((y) => y.nr < x.nr && zahl(y.g.code) && /[1-9]/.test(y.g.code))
+      .sort((a, b) => Number(genutzt.has(a.nr)) - Number(genutzt.has(b.nr)) || b.nr - a.nr)
+    const y = quellen[0]
+    if (!y) return
+    // keine führende 0 (ginge bei Zahleneingaben verloren), kein Code, den es schon gibt
+    const umrechnen = (d: number): string => [...x.g.code].map((z) => String((Number(z) + d) % 10)).join('')
+    const stellen = shuffle(
+      [...y.g.code].map((c, i) => ({ c, i })).filter((z) => z.c !== '0'),
+      rng
+    ).filter((z) => !umrechnen(Number(z.c)).startsWith('0') && !gebaut.some((w) => w.nr !== x.nr && w.g.code === umrechnen(Number(z.c))))
+    if (!stellen.length) return
+    const { c, i } = stellen[0]
+    const d = Number(c)
+    const code = umrechnen(d)
+    const welche = en ? `the ${ORDINAL_EN[i]} digit of the code from puzzle ${y.nr}` : `die ${ORDINAL[i]} Ziffer des Codes aus Rätsel ${y.nr}`
+    const schritt = en
+      ? `Before you enter it: add ${welche} to every digit of your code; only the last digit counts (7 + 5 = 12 → 2).`
+      : einzel
+      ? `Bevor du ihn eingibst: Zähle zu jeder Ziffer deines Codes ${welche} dazu; nur die Einerstelle zählt (7 + 5 = 12 → 2).`
+      : `Bevor ihr ihn eingebt: Zählt zu jeder Ziffer eures Codes ${welche} dazu; nur die Einerstelle zählt (7 + 5 = 12 → 2).`
+    const schritte = x.g.schritte.length ? [...x.g.schritte.slice(0, -1), `${x.g.schritte[x.g.schritte.length - 1]} ${schritt}`] : [schritt]
+    x.g = {
+      ...x.g,
+      code,
+      schritte,
+      herleitung: `${x.g.herleitung ? `${x.g.herleitung} · ` : ''}${x.g.code} + ${d} je Ziffer (${welche}) → ${code}`
+    }
+    neu.push({ von: y.nr, nach: x.nr, wert: welche, app: true })
+  }
+  const erste = kandidaten.slice(0, fehlen)
+  for (const x of [...erste].sort((a, b) => a.nr - b.nr)) versuche(x)
+  // Ersatz bei Fehlschlag: weiter vorn, aber kein Rätsel, das schon Quelle eines ergänzten Bezugs ist
+  for (const x of kandidaten.slice(fehlen)) {
+    if (gueltig.length + neu.length >= noetig) break
+    if (!neu.some((b) => b.von === x.nr)) versuche(x)
+  }
+  void stufe
+  return neu
+}
+
 function fachBezuegePruefen(
   gebaut: { nr: number; form: EscapeForm; r: EscapeRaetselAntwort; g: Gebaut }[],
   stufe: EscapeStufe,
@@ -1561,9 +1654,13 @@ function fachBezuegePruefen(
       probleme.push(`${marke}: „${wert}" steht schon offen ${offen ? `in Rätsel ${offen.nr}` : 'im Einstieg'} – den Wert bekommt man auch ohne Rätsel ${von}.`)
       continue
     }
-    // Geheimschrift: Der Schlüssel ist eine Zahl – ein Wort als Bezug würde gar nicht benutzt
-    if (x.form === 'chiffre' && !/^\s*\d{1,2}\s*$/.test(wert)) {
+    // Geheimschrift: bis Stufe 2 eine Zahl (Caesar), ab Stufe 3 ein Schlüsselwort (Vigenère, 23.12.2026)
+    if (x.form === 'chiffre' && stufe < 3 && !/^\s*\d{1,2}\s*$/.test(wert)) {
       probleme.push(`${marke}: Der Schlüssel der Geheimschrift ist eine Zahl von 1 bis 25 – „${wert}" lässt sich nicht als Verschiebung nutzen.`)
+      continue
+    }
+    if (x.form === 'chiffre' && stufe >= 3 && !/^[A-Za-zÄÖÜäöüß]{4,12}$/.test(wert)) {
+      probleme.push(`${marke}: Der Schlüssel der Geheimschrift ist ab Stufe 3 ein Wort mit 4 bis 10 Buchstaben – „${wert}" passt nicht.`)
       continue
     }
     // Wird der Wert gebraucht? (Probe-Räume: „Nutzt die Aussage aus dem vorherigen Bericht" – ohne Folgen für die Lösung)

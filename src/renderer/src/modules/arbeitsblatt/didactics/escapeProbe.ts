@@ -172,6 +172,13 @@ export function escapeSchuelerSicht(bloecke: WsBlock[]): ProbeRaetsel[] {
     } else if (b.type === 'task') {
       if (b.nurLoesung) continue
       a.zeilen.push(`Aufgabe: ${ohneFett(b.instruction)}`, ...antwortSicht(b.answer))
+      // Geheimschrift (23.12.2026, Probelauf Reformation Jg. 7): Sprachmodelle verrechnen sich beim buchstabenweisen
+      // Verschieben – der Geheimtext stimmte, die Testgruppe meldete „Buchstabensalat". Das Entschlüsseln rechnet die App
+      // nach; die Testgruppe bekommt den Klartext (ohne Urteil) und prüft nur, ob wahr/falsch eindeutig ist.
+      if (a.form === 'chiffre') {
+        const klar = [...s(b.solution).matchAll(/^(\d+)\. (.+?) – (?:wahr|falsch) ⟨\d⟩$/gm)].map((m) => `${m[1]}. ${m[2]}`)
+        if (klar.length) a.zeilen.push(`Entschlüsselt (die App hat das Entschlüsseln nachgerechnet; prüft nur den Inhalt):\n${klar.join('\n')}`)
+      }
     } else if (b.type === 'text') {
       a.zeilen.push(`${b.title ? `${b.title}: ` : ''}${s(b.body)}${b.source ? ` (${b.source})` : ''}`)
     } else if (b.type === 'image') {

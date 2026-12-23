@@ -500,6 +500,8 @@ export interface FachRaetselAntwort extends ChemieRaetselAntwort, StrukturRaetse
   geheimAussagen?: { text?: string; wahr?: string }[]
   schluesselFrage?: string
   schluessel?: string
+  /** Geheimschrift ab Stufe 3 (23.12.2026): Schlüsselwort statt Zahl (Vigenère) */
+  schluesselwort?: string
   fundstellen?: string[]
   infotext?: string
   bezugVon?: string

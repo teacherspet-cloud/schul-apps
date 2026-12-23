@@ -1,3 +1,4 @@
+import { escapeSchuelerSicht } from '../src/renderer/src/modules/arbeitsblatt/didactics/escapeProbe'
 import { describe, expect, it } from 'vitest'
 import {
   baueAnachronismus,
@@ -6,6 +7,7 @@ import {
   baueUrteil,
   baueVerfasser,
   caesar,
+  vigenere,
   fehlerzeilenMuster,
   signalwortVerrat,
   zahlenImText
@@ -223,17 +225,16 @@ describe('Caesar-Chiffre', () => {
       { text: 'Ludwig XVI. starb im Jahr 1815.', wahr: 'falsch' },
       { text: 'Die Bastille war ein Gefängnis in Paris.', wahr: 'wahr' }
     ]
-    expect(baueChiffre(A({ geheimAussagen, schluesselFrage: 'F?', schluessel: '3' }), 2, createRng(5), 3, 8).probleme.join(' ')).toMatch(/5 bis 6 Aussagen/)
+    expect(baueChiffre(A({ geheimAussagen, schluesselFrage: 'F?', schluesselwort: 'Zunft' }), 2, createRng(5), 3, 8).probleme.join(' ')).toMatch(
+      /5 bis 6 Aussagen/
+    )
     const fuenf = [...geheimAussagen, { text: 'Paris war die Hauptstadt Frankreichs.', wahr: 'wahr' }, { text: 'Napoleon war ein Bauer.', wahr: 'falsch' }]
-    // Standardschlüssel (3, 13 …) probiert man zuerst – ab Stufe 3 ein Befund
-    expect(
-      baueChiffre(A({ geheimAussagen: fuenf, schluesselFrage: 'Wie viele Stände gab es?', schluessel: '3' }), 2, createRng(5), 3, 8).probleme.join(' ')
-    ).toMatch(/Standardwert/)
+    // Caesar bis Stufe 2 (ab Stufe 3 Schlüsselwort, eigener Test)
     const g = baueChiffre(
       A({ geheimAussagen: fuenf, schluesselFrage: 'Wie viele Jahre dauerte der Siebenjährige Krieg?', schluessel: '7' }),
       2,
       createRng(5),
-      3,
+      2,
       8
     )
     expect(g.probleme).toEqual([])
@@ -245,10 +246,72 @@ describe('Caesar-Chiffre', () => {
     // Jüngere Klassen bekommen ein Beispiel
     expect(JSON.stringify(baueChiffre(A({ geheimAussagen, schluesselFrage: 'F?', schluessel: '3' }), 2, createRng(5), 2, 6).bloecke)).toMatch(/Beispiel/)
     // Bezug: Schlüssel aus dem früheren Rätsel, keine Frage nötig
-    const b = baueChiffre(A({ geheimAussagen: fuenf, bezugVon: '1', bezugWert: '7', bezugHinweis: 'Nehmt die Ziffer …' }), 2, createRng(5), 4, 9)
+    const b = baueChiffre(A({ geheimAussagen: fuenf, bezugVon: '1', bezugWert: '7', bezugHinweis: 'Nehmt die Ziffer …' }), 2, createRng(5), 2, 9)
     expect(b.probleme).toEqual([])
     expect(JSON.stringify(b.bloecke)).toContain(caesar('Die Bastille war ein Gefängnis in Paris.', 7))
     expect(baueChiffre(A({ geheimAussagen, schluesselFrage: 'F?', schluessel: '30' }), 2, createRng(5), 2, 8).probleme.join(' ')).toMatch(/1 bis 25/)
+  })
+  it('ab Stufe 3 Schlüsselwort (Vigenère): A = 1 … Z = 26, jede Aussage beginnt neu', () => {
+    expect(vigenere('Abc', 'A')).toBe('BCD')
+    expect(vigenere('Abc abc', 'AB')).toBe('BDD CCE')
+    expect(vigenere('Zz', 'Z')).toBe('ZZ')
+    expect(vigenere(vigenere('Die Stände', 'Zunft'), 'Zunft', true)).toBe('DIE STAENDE')
+    const fuenf = [
+      { text: 'Der Dritte Stand zahlte Steuern.', wahr: 'wahr' },
+      { text: 'Ludwig XVI. starb 1815.', wahr: 'falsch' },
+      { text: 'Die Bastille war ein Gefängnis.', wahr: 'wahr' },
+      { text: 'Paris war die Hauptstadt.', wahr: 'wahr' },
+      { text: 'Napoleon war ein Bauer.', wahr: 'falsch' }
+    ]
+    const g = baueChiffre(
+      A({ geheimAussagen: fuenf, schluesselFrage: 'Wie heißt die Versammlung der Stände (11 Buchstaben)?', schluesselwort: 'Generalstaende' }),
+      2,
+      createRng(5),
+      3,
+      8
+    )
+    expect(g.probleme.join(' ')).toMatch(/4 bis 10 Buchstaben/)
+    const w = baueChiffre(
+      A({ geheimAussagen: fuenf, schluesselFrage: 'Welcher Stand zahlte (6 Buchstaben)?', schluesselwort: 'Dritte' }),
+      2,
+      createRng(5),
+      3,
+      8
+    )
+    expect(w.probleme).toEqual([])
+    const json = JSON.stringify(w.bloecke)
+    expect(json).toContain(vigenere('Die Bastille war ein Gefängnis.', 'DRITTE'))
+    expect(json).toMatch(/die Antwort \(ein Wort\) ist euer Schlüssel/)
+    expect(json).toMatch(/A1 B2 C3/)
+    expect(json).toMatch(/Schlüssel DRITTE/)
+    // zu lange Aussagen und zu einfache Wörter
+    expect(baueChiffre(A({ geheimAussagen: fuenf, schluesselFrage: 'F?', schluesselwort: 'AAAA' }), 2, createRng(5), 3, 8).probleme.join(' ')).toMatch(
+      /3 verschiedenen/
+    )
+    // von Hand zu entschlüsseln: höchstens etwa 35 Buchstaben je Aussage
+    const lang = fuenf.map((a, i) => (i === 0 ? { ...a, text: 'Gedruckte Flugschriften verbreiteten reformatorische Gedanken.' } : a))
+    expect(baueChiffre(A({ geheimAussagen: lang, schluesselFrage: 'F?', schluesselwort: 'Dritte' }), 2, createRng(5), 3, 8).probleme.join(' ')).toMatch(
+      /zu lang zum Entschlüsseln/
+    )
+    // Probelauf: die Testgruppe bekommt den Klartext ohne Urteil (Sprachmodelle verrechnen sich beim Verschieben)
+    const sicht = escapeSchuelerSicht([
+      { id: 'k', type: 'escape', rolle: 'raetsel', title: 'G', text: 'x', form: 'chiffre', kettenNr: 1, code: w.code } as never,
+      ...w.bloecke
+    ])
+    expect(sicht[0].sicht).toMatch(
+      /Entschlüsselt \(die App hat das Entschlüsseln nachgerechnet; prüft nur den Inhalt\):\n1\. DER DRITTE STAND ZAHLTE STEUERN\./
+    )
+    expect(sicht[0].sicht).not.toMatch(/STEUERN\. – wahr/)
+    // Bezug mit Wort
+    const b = baueChiffre(
+      A({ geheimAussagen: fuenf, bezugVon: '1', bezugWert: 'Varennes', bezugHinweis: 'Euer Schlüssel ist der richtige Fluchtort.' }),
+      2,
+      createRng(5),
+      4,
+      9
+    )
+    expect(b.probleme).toEqual([])
+    expect(JSON.stringify(b.bloecke)).toContain(vigenere('Napoleon war ein Bauer.', 'VARENNES'))
   })
 })
 
@@ -390,7 +453,7 @@ describe('Raum als Ganzes', () => {
     expect(start.text).not.toMatch(/Der Code des letzten Rätsels öffnet das Schloss/)
   })
   it('Geheimschrift: Schlüssel aus dem Fehlertext; trägt der Bezug nicht, gilt die Schlüsselfrage', () => {
-    const setup = { ...standardEscape('geschichte'), formen: ['textfehler', 'chiffre'] as never, stufe: 3 as const }
+    const setup = { ...standardEscape('geschichte'), formen: ['textfehler', 'chiffre'] as never, stufe: 2 as const }
     const fehlerText = {
       ...textfehler,
       textzeilen: [...textfehler.textzeilen, 'Der König floh nach Varennes.'],

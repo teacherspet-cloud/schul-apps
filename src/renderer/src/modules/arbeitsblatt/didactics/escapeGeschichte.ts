@@ -158,7 +158,10 @@ export const GESCHICHTE_SCHEMA_FELDER = {
   ),
   geheimAussagen: arr(obj({ text: str('kurz, höchstens 12 Wörter'), wahr: enumOf(['wahr', 'falsch']) }), 'chiffre: 3–5 Aussagen, sonst leer'),
   schluesselFrage: str('chiffre ohne Bezug: Frage, deren Antwort eine Zahl von 1 bis 25 ist, sonst leer'),
-  schluessel: str('chiffre: die Zahl (1–25) – Antwort auf die Schlüsselfrage bzw. der Wert aus dem früheren Rätsel, sonst leer')
+  schluessel: str('chiffre bis Stufe 2: die Zahl (1–25) – Antwort auf die Schlüsselfrage bzw. der Wert aus dem früheren Rätsel, sonst leer'),
+  schluesselwort: str(
+    'chiffre ab Stufe 3: das Schlüsselwort (ein Fachbegriff, 4–10 Buchstaben) – Antwort auf die Schlüsselfrage bzw. das Wort aus dem früheren Rätsel, sonst leer'
+  )
 }
 
 export function geschichteFormRegeln(stufe: EscapeStufe): Record<string, string> {
@@ -184,15 +187,10 @@ export function geschichteFormRegeln(stufe: EscapeStufe): Record<string, string>
         : ''
     }`,
     urteil: `FORM urteil (Sach- oder Werturteil): 5–7 Aussagen (urteile) zum Thema, jeweils art: „sachaussage" = überprüfbare Tatsache (Wer, Was, Wann, Wo), „sachurteil" = begründbare Deutung von Ursachen, Folgen, Zusammenhängen oder Bedeutung aus damaliger Sicht, „werturteil" = Bewertung nach Werten und Normen (gerecht, verwerflich, vorbildlich …), oft aus heutiger Sicht. Mindestens eine sachaussage, zwei sachurteile und zwei werturteile. Signalwörter wie „muss", „darf", „gerecht" stehen NICHT nur in den Werturteilen. Schwierig sind Aussagen, die WIE eine andere Art klingen (ein Sachurteil mit wertendem Wort in der Sache, ein Werturteil im sachlichen Ton). begruendung kurz für die Lehrkraft. Die App vergibt die Ziffern.`,
-    chiffre: `FORM chiffre (Caesar-Chiffre mit Fachschlüssel): ${
-      stufe >= 3 ? '5–6' : '3–5'
-    } kurze Aussagen (geheimAussagen: text höchstens 12 Wörter, wahr „wahr"/„falsch") zum Thema, mindestens eine wahre und eine falsche; falsche widersprechen gesichertem Wissen deutlich. Die App verschlüsselt sie mit dem Caesar-Verfahren. Schlüssel (schluessel, Zahl 1–25): ${
+    chiffre:
       stufe >= 3
-        ? 'Er kommt möglichst aus einem FRÜHEREN Rätsel (bezugVon/bezugWert/bezugHinweis, der Wert ist eine Zahl von 1 bis 25, die man dort HERAUSBEKOMMT, z. B. eine Anzahl gefundener Fehler oder eine Zeilennummer). bezugWert ist dann eine ZAHL, kein Wort. Liefere IMMER zusätzlich eine schluesselFrage mit schluessel (gleiche Zahl) – sie gilt, falls der Bezug nicht trägt.'
-        : 'eine schluesselFrage zum Thema, deren Antwort diese Zahl ist (z. B. „Wie viele Stände gab es?").'
-    } Die schluesselFrage ist mit gesichertem Wissen eindeutig beantwortbar.${
-      stufe >= 3 ? ' Ab Stufe 3 ist der Schlüssel NICHT 1, 3, 13 oder 25 (Standardwerte, die man zuerst ausprobiert).' : ''
-    }`
+        ? 'FORM chiffre (Geheimschrift mit Schlüsselwort, Vigenère): 5–6 kurze Aussagen (geheimAussagen: text höchstens 6 Wörter und 35 Buchstaben – von Hand zu entschlüsseln –, wahr „wahr"/„falsch") zum Thema, mindestens eine wahre und eine falsche; falsche widersprechen gesichertem Wissen deutlich. Die App verschlüsselt sie: Jeder Buchstabe des Schlüsselworts verschiebt einen Buchstaben des Textes um seine Stelle im Alphabet. Schlüsselwort (schluesselwort): ein Fachbegriff zum Thema mit 4–10 Buchstaben, mindestens 3 verschiedenen. Es kommt möglichst aus einem FRÜHEREN Rätsel (bezugVon/bezugWert/bezugHinweis: bezugWert ist dann dieses WORT, das man dort HERAUSBEKOMMT, z. B. ein Lösungswort oder ein gesuchter Begriff). Liefere IMMER zusätzlich eine schluesselFrage mit schluesselwort (gleiches Wort) – sie gilt, falls der Bezug nicht trägt. Die schluesselFrage ist mit gesichertem Wissen eindeutig beantwortbar und nennt die Buchstabenzahl.'
+        : `FORM chiffre (Caesar-Chiffre mit Fachschlüssel): 3–5 kurze Aussagen (geheimAussagen: text höchstens 12 Wörter, wahr „wahr"/„falsch") zum Thema, mindestens eine wahre und eine falsche; falsche widersprechen gesichertem Wissen deutlich. Die App verschlüsselt sie mit dem Caesar-Verfahren. Schlüssel (schluessel, Zahl 1–25): eine schluesselFrage zum Thema, deren Antwort diese Zahl ist (z. B. „Wie viele Stände gab es?"). Die schluesselFrage ist mit gesichertem Wissen eindeutig beantwortbar.`
   }
 }
 
@@ -568,6 +566,11 @@ export function baueUrteil(r: FachRaetselAntwort, nr: number, rng: Rng, stufe: E
 
 // ---------- Caesar-Chiffre ----------
 
+const ALPHABET_ZAHLEN = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'
+  .split('')
+  .map((c, i) => `${c}${i + 1}`)
+  .join(' ')
+
 /** Großbuchstaben A–Z, Umlaute ausgeschrieben – so lässt sich jeder Buchstabe verschieben */
 export function chiffreText(t: string): string {
   return t
@@ -585,13 +588,33 @@ export function caesar(t: string, schluessel: number): string {
   return chiffreText(t).replace(/[A-Z]/g, (c) => String.fromCharCode(65 + ((c.charCodeAt(0) - 65 + k) % 26)))
 }
 
+/** Schlüsselwort aus Großbuchstaben (Umlaute ausgeschrieben, sonst nichts) */
+export const schluesselWort = (t: string): string => chiffreText(t).replace(/[^A-Z]/g, '')
+
+/**
+ * Geheimschrift ab Stufe 3 (23.12.2026, abgestimmt „Schlüsselwort ab Stufe 3": Caesar war mit 25 Versuchen an einem kurzen
+ * Wort zu knacken). Vigenère in der Schulform: Jeder Buchstabe des Schlüsselworts verschiebt um seine Stelle im Alphabet
+ * (A = 1 … Z = 26); nur Buchstaben rücken im Schlüsselwort weiter, Leer- und Satzzeichen bleiben stehen.
+ */
+export function vigenere(t: string, wort: string, zurueck = false): string {
+  const k = schluesselWort(wort)
+  if (!k) return chiffreText(t)
+  let i = 0
+  return chiffreText(t).replace(/[A-Z]/g, (c) => {
+    const v = (k.charCodeAt(i++ % k.length) - 64) % 26
+    return String.fromCharCode(65 + ((c.charCodeAt(0) - 65 + (zurueck ? 26 - v : v)) % 26))
+  })
+}
+
 export function baueChiffre(r: FachRaetselAntwort, nr: number, rng: Rng, stufe: EscapeStufe, grade: number): Gebaut {
   const marke = `Rätsel ${nr} (Geheimschrift)`
   const aussagen = (r.geheimAussagen ?? []).map((a) => ({ text: s(a.text), wahr: s(a.wahr) === 'wahr' })).filter((a) => a.text)
   // Bezug nur mit einer ZAHL als Schlüssel (Probe-Raum Jg. 7: bezugWert „Zunftmeister" – das Rätsel fiel aus);
   // sonst gilt die Schlüsselfrage
-  const bezug = Boolean(s(r.bezugVon) && /^\s*\d{1,2}\s*$/.test(s(r.bezugWert)))
-  const schluessel = Number((bezug ? s(r.bezugWert) : s(r.schluessel)).replace(/[^\d]/g, ''))
+  const wortModus = stufe >= 3
+  const bezug = Boolean(s(r.bezugVon) && (wortModus ? /^[A-Za-zÄÖÜäöüß]{4,12}$/.test(s(r.bezugWert)) : /^\s*\d{1,2}\s*$/.test(s(r.bezugWert))))
+  const schluessel = wortModus ? 0 : Number((bezug ? s(r.bezugWert) : s(r.schluessel)).replace(/[^\d]/g, ''))
+  const wort = wortModus ? schluesselWort(bezug ? s(r.bezugWert) : s(r.schluesselwort) || s(r.schluessel)) : ''
   const frage = s(r.schluesselFrage)
   const probleme: string[] = []
   // Ab Stufe 3 fünf bis sechs Aussagen (Probe-Raum Jg. 7: vier Aussagen = nur 16 mögliche Codes zum Ausprobieren)
@@ -606,9 +629,18 @@ export function baueChiffre(r: FachRaetselAntwort, nr: number, rng: Rng, stufe: 
     )
     if (verrat) probleme.push(verrat)
   }
-  const lang = aussagen.find((a) => a.text.split(/\s+/).length > 14)
-  if (lang) probleme.push(`${marke}: „${lang.text}" ist zu lang zum Entschlüsseln (höchstens 12 Wörter).`)
-  if (!Number.isInteger(schluessel) || schluessel < 1 || schluessel > 25)
+  // Schlüsselwort: jeder Buchstabe einzeln nachschlagen (Probe Reformation Jg. 7: sechs Aussagen mit bis zu 70 Buchstaben)
+  const buchstaben = (t: string): number => chiffreText(t).replace(/[^A-Z]/g, '').length
+  const lang = aussagen.find((a) => a.text.split(/\s+/).length > (wortModus ? 8 : 14) || (wortModus && buchstaben(a.text) > 42))
+  if (lang) probleme.push(`${marke}: „${lang.text}" ist zu lang zum Entschlüsseln (höchstens ${wortModus ? '6 Wörter und 35 Buchstaben' : '12 Wörter'}).`)
+  if (wortModus) {
+    if (wort.length < 4 || wort.length > 12 || new Set(wort).size < 3)
+      probleme.push(
+        `${marke}: Das Schlüsselwort muss 4 bis 10 Buchstaben mit mindestens 3 verschiedenen haben (${
+          bezug ? `Wert aus Rätsel ${s(r.bezugVon)}` : 'Antwort der Schlüsselfrage'
+        }: „${bezug ? s(r.bezugWert) : s(r.schluesselwort)}").`
+      )
+  } else if (!Number.isInteger(schluessel) || schluessel < 1 || schluessel > 25)
     probleme.push(
       `${marke}: Der Schlüssel muss eine Zahl von 1 bis 25 sein (${bezug ? `Wert aus Rätsel ${s(r.bezugVon)}` : 'Antwort der Schlüsselfrage'}: „${
         bezug ? s(r.bezugWert) : s(r.schluessel)
@@ -616,7 +648,7 @@ export function baueChiffre(r: FachRaetselAntwort, nr: number, rng: Rng, stufe: 
     )
   if (!bezug && !frage) probleme.push(`${marke}: Die Schlüsselfrage fehlt (oder ein Bezug auf ein früheres Rätsel).`)
   // Probe-Raum Jg. 10: „Die typische Verschiebung um drei lässt sich schon an GHU → DER erkennen"
-  if (stufe >= 3 && [1, 3, 13, 25].includes(schluessel))
+  if (!wortModus && stufe >= 3 && [1, 3, 13, 25].includes(schluessel))
     probleme.push(
       `${marke}: Der Schlüssel ${schluessel} ist ein Standardwert (Caesar 3, ROT13, ±1) – den probiert man zuerst. Ab Stufe 3 einen anderen Schlüssel wählen.`
     )
@@ -624,12 +656,16 @@ export function baueChiffre(r: FachRaetselAntwort, nr: number, rng: Rng, stufe: 
   const zeilen = aussagen.map((a, i) => {
     let z = verschiedeneZiffern(2, rng)
     for (let v = 0; i === 0 && v < 20 && z[a.wahr ? 0 : 1] === 0; v++) z = verschiedeneZiffern(2, rng)
-    return { ...a, geheim: caesar(a.text, schluessel), ziffern: z, richtig: a.wahr ? z[0] : z[1] }
+    return { ...a, geheim: wortModus ? vigenere(a.text, wort) : caesar(a.text, schluessel), ziffern: z, richtig: a.wahr ? z[0] : z[1] }
   })
   const code = zeilen.map((z) => z.richtig).join('')
   const alphabet = 'A B C D E F G H I J K L M N O P Q R S T U V W X Y Z'
   const jung = grade <= 6 || stufe <= 2
-  const anleitung = jung
+  const anleitung = wortModus
+    ? stufe >= 4
+      ? 'Der Text ist mit einem Schlüsselwort verschlüsselt: Jeder Buchstabe des Schlüsselworts gibt an, um wie viele Stellen ein Buchstabe des Textes verschoben ist (A = 1, B = 2 … Z = 26); jede Aussage beginnt wieder mit dem ersten Buchstaben.'
+      : 'Der Text ist mit einem Schlüsselwort verschlüsselt. Schreibt das Schlüsselwort immer wieder über die Buchstaben einer Aussage (Leer- und Satzzeichen überspringen; jede Aussage beginnt wieder mit dem ersten Buchstaben). Jeder Buchstabe darüber sagt, um wie viele Stellen verschoben wurde: A = 1, B = 2 … Z = 26. Zum Entschlüsseln geht ihr um so viele Stellen zurück.'
+    : jung
     ? 'Jeder Buchstabe ist im Alphabet um den Schlüssel nach hinten verschoben. Beispiel: Bei Schlüssel 3 wird aus A ein D. Zum Entschlüsseln geht ihr also um den Schlüssel zurück (aus D wird wieder A). Tipp: Schreibt das Alphabet zweimal untereinander und verschiebt die untere Reihe.'
     : stufe >= 4
     ? 'Der Text ist mit dem Caesar-Verfahren verschlüsselt: Jeder Buchstabe ist um dieselbe Zahl im Alphabet verschoben.'
@@ -637,23 +673,25 @@ export function baueChiffre(r: FachRaetselAntwort, nr: number, rng: Rng, stufe: 
   return {
     bloecke: [
       aufgabe(
-        `${
-          bezug ? '' : `**Schlüsselfrage:** ${frage} – die Antwort (eine Zahl) ist euer Schlüssel.\n\n`
-        }${anleitung}\n\n**${alphabet}**\n\nEntschlüsselt die Aussagen und entscheidet: wahr oder falsch?\n\n${zeilen
+        `${bezug ? '' : `**Schlüsselfrage:** ${frage} – die Antwort (${wortModus ? 'ein Wort' : 'eine Zahl'}) ist euer Schlüssel.\n\n`}${anleitung}\n\n**${
+          wortModus ? ALPHABET_ZAHLEN : alphabet
+        }**\n\nEntschlüsselt die Aussagen und entscheidet: wahr oder falsch?\n\n${zeilen
           .map((z, i) => `${i + 1}. **${z.geheim}** – wahr ⟨${z.ziffern[0]}⟩ · falsch ⟨${z.ziffern[1]}⟩`)
           .join('\n\n')}`,
         { ...emptyAnswer('gapText'), gapText: zeilen.map((z, i) => `${i + 1}: [[${z.richtig}]]`).join('   ') },
-        `Schlüssel ${schluessel}${bezug ? '' : ` (${frage})`}\n${zeilen
+        `Schlüssel ${wortModus ? wort : schluessel}${bezug ? '' : ` (${frage})`}\n${zeilen
           .map((z, i) => `${i + 1}. ${chiffreText(z.text)} – ${z.wahr ? 'wahr' : 'falsch'} ⟨${z.richtig}⟩`)
           .join('\n')}`,
         'entschlüssele'
       )
     ],
     code,
-    herleitung: `Schlüssel ${schluessel} · ${zeilen.map((z, i) => `${i + 1}: ${z.wahr ? 'wahr' : 'falsch'} ⟨${z.richtig}⟩`).join(' · ')}`,
-    ergebnisse: [code, String(schluessel)],
+    herleitung: `Schlüssel ${wortModus ? wort : schluessel} · ${zeilen.map((z, i) => `${i + 1}: ${z.wahr ? 'wahr' : 'falsch'} ⟨${z.richtig}⟩`).join(' · ')}`,
+    ergebnisse: [code, wortModus ? wort : String(schluessel)],
     schritte: [
-      bezug ? 'Holt euch den Schlüssel aus dem früheren Rätsel.' : 'Beantwortet die Schlüsselfrage – die Zahl ist euer Schlüssel.',
+      bezug
+        ? 'Holt euch den Schlüssel aus dem früheren Rätsel.'
+        : `Beantwortet die Schlüsselfrage – ${wortModus ? 'das Wort' : 'die Zahl'} ist euer Schlüssel.`,
       'Entschlüsselt jede Aussage Buchstabe für Buchstabe und entscheidet, ob sie stimmt.',
       'Die Ziffern hinter euren Entscheidungen, Aussage 1 zuerst, ergeben euren Code.'
     ],

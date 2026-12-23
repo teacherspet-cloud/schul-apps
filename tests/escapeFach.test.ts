@@ -178,7 +178,17 @@ describe('Escape Room Englisch: ganzer Raum', () => {
     const kette = escapeKette(g.bloecke).glieder
     expect(kette.map((x) => x.code)).toHaveLength(4)
     expect(kette[0].code).toMatch(/^[1-9]\d{4}$/)
-    expect(kette[3].code).toBe('257')
+    // Stufe 3 verlangt einen Bezug, die KI lieferte keinen: die App ergänzt ihn im letzten Rätsel (23.12.2026) – aus 257 wird
+    // 257 + Ziffer je Stelle, nur die Einerstelle zählt
+    expect(kette[3].code).toMatch(/^[1-9]\d{2}$/)
+    expect(kette[3].code).not.toBe('257')
+    const d = (Number(kette[3].code[0]) - 2 + 10) % 10
+    expect(kette[3].code).toBe([2, 5, 7].map((z) => (z + d) % 10).join(''))
+    const kopf4 = g.bloecke.find((b) => b.type === 'escape' && b.rolle === 'raetsel' && b.kettenNr === 4) as EscapeBlock
+    expect(kopf4.text).toMatch(/Before you enter it: add the \w+ digit of the code from puzzle [123] to every digit of your code; only the last digit counts/)
+    // der Wert der Ziffer steht nicht im Text
+    expect(kopf4.text).not.toMatch(new RegExp(`add ${d} `))
+    expect(g.probleme.join(' ')).not.toMatch(/verlangt einen Bezug/)
     expect(kette.every((x) => x.en)).toBe(true)
   })
   it('Jg. 8: Spielregeln, Schritte und Hilfekarten-Titel auf Englisch', () => {
