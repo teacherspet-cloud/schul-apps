@@ -6,6 +6,7 @@ import {
   baueDatieren,
   baueUrteil,
   baueVerfasser,
+  verfasserNennungen,
   caesar,
   vigenere,
   fehlerzeilenMuster,
@@ -119,6 +120,12 @@ describe('Anachronismus finden', () => {
     expect(baueAnachronismus({ ...r, ersatzAblenker: ['Franc'] }, 1, 5).probleme.join(' ')).toMatch(/2–3 ersatzAblenker/)
     expect(baueAnachronismus({ ...r, ersatzAblenker: ['Franc', 'Brief'] }, 1, 5).probleme.join(' ')).toMatch(/zugleich ein richtiger Ersatz/)
   })
+  it('ab Stufe 5 zwei Antwortzeilen mehr, damit die Zahl nichts verrät (23.12.2026)', () => {
+    const g = baueAnachronismus(A({ textzeilen: zeilen, datum: '1789', fehlerliste: fehler, ersatzAblenker: ['Franc', 'Rundfunk'] }), 1, 5)
+    const gap = JSON.stringify(g.bloecke)
+    expect((gap.match(/Zeile ____/g) ?? []).length).toBe(2)
+    expect(gap).toMatch(/Nicht alle Antwortzeilen müssen gefüllt werden/)
+  })
   it('Jahreszahl nach dem Bericht in einer Zeile → Befund (22.12.2026)', () => {
     const z = zeilen.map((x, i) => (i === 4 ? 'Der König ist seit 1791 in Versailles.' : x))
     expect(baueAnachronismus(A({ textzeilen: z, datum: '1789', fehlerliste: fehler }), 1, 3).probleme.join(' ')).toMatch(/Zeile 5 nennt das Jahr 1791/)
@@ -170,6 +177,17 @@ describe('Wer schrieb was?', () => {
     expect(baueVerfasser(A({ auszuege: verraten, ablenkerVerfasser: ['Kaufmann'] }), 3, createRng(4), 3).probleme.join(' ')).toMatch(/nennt seinen Verfasser/)
     expect(baueVerfasser(A({ auszuege, ablenkerVerfasser: [] }), 3, createRng(4), 3).probleme.join(' ')).toMatch(/weiterer Verfasser/)
   })
+  it('Selbstnennung wird mit dem Wort gefunden, das umgeschrieben werden muss (23.12.2026)', () => {
+    const verraten = auszuege.map((a, i) => (i === 2 ? { ...a, text: 'Als Schuhmacher in Paris verdiene ich nichts mehr.' } : a))
+    expect(verfasserNennungen(A({ auszuege: verraten }))).toEqual([{ auszug: 2, wort: 'Schuhmacher' }])
+    expect(verfasserNennungen(A({ auszuege }))).toEqual([])
+  })
+  it('Zweitkandidat unscharf abgeglichen, nie der eigene Verfasser (23.12.2026)', () => {
+    const umgestellt = auszuege.map((a, i) => (i === 0 ? { ...a, zweitkandidat: 'Schuhmacher aus Paris' } : a))
+    expect(baueVerfasser(A({ auszuege: umgestellt, ablenkerVerfasser: ['Englischer Kaufmann'] }), 3, createRng(4), 3).probleme).toEqual([])
+    const eigen = auszuege.map((a, i) => (i === 0 ? { ...a, zweitkandidat: 'Bäuerin in der Normandie' } : a))
+    expect(baueVerfasser(A({ auszuege: eigen, ablenkerVerfasser: ['Englischer Kaufmann'] }), 3, createRng(4), 3).probleme.join(' ')).toMatch(/zweitkandidat/)
+  })
   it('ab Stufe 3 zwei Merkmale und ein Zweitkandidat aus dem Kasten (22.12.2026)', () => {
     const ohne = auszuege.map((a, i) => (i === 1 ? { ...a, merkmal2: '' } : a))
     expect(baueVerfasser(A({ auszuege: ohne, ablenkerVerfasser: ['Englischer Kaufmann'] }), 3, createRng(4), 3).probleme.join(' ')).toMatch(
@@ -204,7 +222,9 @@ describe('Sach- oder Werturteil', () => {
   })
   it('Signalwörter nur in den Werturteilen → Befund ab Stufe 3', () => {
     const verraten = urteile.map((u, i) => (i === 2 ? { ...u, text: 'Die Menschenrechtserklärung veränderte das Denken in Europa.' } : u))
-    expect(baueUrteil(A({ urteile: verraten }), 4, createRng(9), 4).probleme.join(' ')).toMatch(/Signalwörter/)
+    expect(baueUrteil(A({ urteile: verraten }), 4, createRng(9), 4).probleme.join(' ')).toMatch(
+      /Signalwörter \(Aussage 4: „ungerecht", Aussage 5: „rechtfertigen"\)/
+    )
     expect(baueUrteil(A({ urteile: verraten }), 4, createRng(9), 2).probleme).toEqual([])
   })
   it('zu wenige Werturteile → Befund', () => {

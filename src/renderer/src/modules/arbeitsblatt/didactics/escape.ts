@@ -1185,7 +1185,28 @@ export function escapeBloecke(
         ? `„${s(gebaut.find((y) => y.nr === k)?.r.titel) || formInfo(gebaut.find((y) => y.nr === k)?.form ?? form).label}"`
         : `${en ? 'puzzle' : 'Rätsel'} ${k}`
     // Ab Stufe 4 weniger Anleitung (21.12.2026): nur noch, wie der Code gebildet wird
-    const schritte = stufe >= 4 && g.schritte.length > 1 ? [g.schritte[g.schritte.length - 1]] : g.schritte
+    /*
+     * Schlussschloss (Probe-Raum Revolution 23.12.2026: „Beim Code kann sowohl 5867 als auch der Schlusscode gemeint sein"):
+     * Im letzten Rätsel heißt, was die Lernenden herausbekommen, „Ergebnis" – den Code bildet erst das Schlussschloss.
+     */
+    const istMeta = Boolean(schlussSchloss && schlussSchloss.letzte === nr)
+    const alsErgebnis = (t: string): string =>
+      istMeta
+        ? t
+            .replace(/\beuren Code\b/g, 'euer Ergebnis')
+            .replace(/\beuer Code\b/g, 'euer Ergebnis')
+            .replace(/\bdeinen Code\b/g, 'dein Ergebnis')
+            .replace(/\bdein Code\b/g, 'dein Ergebnis')
+            .replace(/\beures Codes\b/g, 'eures Ergebnisses')
+            .replace(/\bdeines Codes\b/g, 'deines Ergebnisses')
+            .replace(/Das Ergebnis( \(ohne Einheit\))? ist euer Ergebnis\./g, 'Notiert das Ergebnis$1.')
+            .replace(/Das Ergebnis( \(ohne Einheit\))? ist dein Ergebnis\./g, 'Notiere das Ergebnis$1.')
+            .replace(/Bevor ihr ihn eingebt:/g, 'Danach:')
+            .replace(/Bevor du ihn eingibst:/g, 'Danach:')
+            .replace(/\byour code\b/gi, 'your result')
+            .replace(/Before you enter it:/g, 'Then:')
+        : t
+    const schritte = (stufe >= 4 && g.schritte.length > 1 ? [g.schritte[g.schritte.length - 1]] : g.schritte).map(alsErgebnis)
     const kopf: EscapeBlock = {
       id: newId(),
       type: 'escape',
@@ -1196,7 +1217,7 @@ export function escapeBloecke(
         s(r.einleitung),
         fachBezugHier && !fachBezugHier.app ? s((r as FachRaetselAntwort).bezugHinweis) : '',
         ...(schritte.length === 1 && g.schritte.length > 1
-          ? [`**Code:** ${schritte[0].replace(/^der code:\s*/i, '')}`]
+          ? [`**${istMeta ? (en ? 'Result' : 'Ergebnis') : 'Code'}:** ${schritte[0].replace(/^der code:\s*/i, '')}`]
           : schritte.map((t, k) => `**${en ? 'Step' : 'Schritt'} ${k + 1}:** ${t}`)),
         schlussSchloss && schlussSchloss.letzte === nr ? metaText(schlussSchloss, nameVon, en, Boolean(setup.einzel)) : ''
       ]

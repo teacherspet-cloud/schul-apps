@@ -289,7 +289,13 @@ export const PROBE_SCHEMA = obj({
       schritte: arr(str(), 'die einzelnen Denkschritte, die ihr wirklich gebraucht habt, je kurz'),
       schritteJeZiffer: str('wie viele verknüpfte Denkschritte typischerweise für EINE Ziffer nötig waren (Zahl)'),
       raten: str('wie man den Code ohne echtes Lösen über den INHALT abkürzen könnte – bloßes Durchprobieren aller Kombinationen zählt nicht; sonst leer'),
-      mehrdeutig: arr(str(), 'Stellen, die man verschieden verstehen kann (mit Zitat) – sonst leer'),
+      mehrdeutig: arr(
+        obj({
+          stelle: str('die Stelle mit Zitat und den beiden Lesarten'),
+          andererCode: enumOf(['ja', 'nein'])
+        }),
+        'Stellen, die man verschieden verstehen kann – sonst leer. andererCode = „ja", wenn die andere Lesart zu einem ANDEREN Code führt'
+      ),
       vorwissen: arr(str(), 'nötiges Wissen, das weder im Material noch auf den Buchseiten steht – sonst leer'),
       offensichtlich: arr(str(), 'Fehler oder Ablenker, die man ohne Nachdenken erkennt – sonst leer'),
       fachfehler: arr(str(), 'FACHLICH falsche Angaben (Wert, Formel, Gleichung, Aussage, Begriff), jeweils mit Zitat und richtiger Angabe – sonst leer'),
@@ -305,7 +311,7 @@ export interface ProbeAntwort {
     schritte?: string[]
     schritteJeZiffer?: string
     raten?: string
-    mehrdeutig?: string[]
+    mehrdeutig?: (string | { stelle?: string; andererCode?: string })[]
     vorwissen?: string[]
     offensichtlich?: string[]
     fachfehler?: string[]
@@ -340,7 +346,7 @@ export function probeAnfrage(
   const user = [
     buch.length ? `EURE BUCHSEITEN:\n${buch.map((b) => b.zeile).join('\n')}` : '',
     ...sicht.map((r) => `=== RÄTSEL ${r.nr}: ${r.titel} ===\n${r.sicht}`),
-    'Gebt für JEDES Rätsel an: nr, code (was ihr herausbekommt), schritte, schritteJeZiffer, raten, mehrdeutig, vorwissen, offensichtlich und bezugNoetig.',
+    'Gebt für JEDES Rätsel an: nr, code (was ihr herausbekommt), schritte, schritteJeZiffer, raten, mehrdeutig, vorwissen, offensichtlich und bezugNoetig. Bei jeder mehrdeutigen Stelle sagt ihr mit andererCode, ob die andere Lesart zu einem ANDEREN Code führen würde.',
     bezugRaetsel.length
       ? `bezugNoetig: Bei den Rätseln ${bezugRaetsel.join(
           ', '
@@ -427,6 +433,14 @@ export function probeUmnummern(e: ProbeErgebnis, neu: Map<number, number>): Prob
   return { befunde, hinweise, nrs, ok: [...befunde.values()].every((l) => !l.length), text: probeText(nrs, befunde, hinweise) }
 }
 
+/** Einen Hinweis an Rätsel hängen (z. B. „erst in der Rettungsrunde gültig geworden") */
+export function probeHinweis(e: ProbeErgebnis, nrs: number[], text: string): ProbeErgebnis {
+  const hinweise = new Map(e.hinweise)
+  for (const nr of nrs) hinweise.set(nr, [...(hinweise.get(nr) ?? []), text])
+  const alle = [...new Set([...(e.nrs ?? []), ...nrs])].sort((a, b) => a - b)
+  return { ...e, hinweise, nrs: alle, text: probeText(alle, e.befunde, hinweise) }
+}
+
 /** Befunde eines Rätsels, Fachfehler zählen zehnfach */
 export const befundGewicht = (e: ProbeErgebnis | null, nr: number): number =>
   e ? (e.befunde.get(nr) ?? []).reduce((n, b) => n + (b.startsWith('Fachfehler') ? 10 : 1), 0) : Infinity
@@ -484,7 +498,16 @@ export function escapeProbeBefunde(
       )
     const raten = ohneKombinatorik(s(p.raten))
     if (raten) dazu(befunde, r.nr, `Ratbar: ${raten}`)
-    for (const m of (p.mehrdeutig ?? []).map(s).filter(Boolean)) dazu(befunde, r.nr, `Mehrdeutig: ${m}`)
+    /*
+     * MEHRDEUTIG NUR MIT FOLGEN (23.12.2026, abgestimmt): Eine Stelle, deren andere Lesart zum selben Code führt
+     * („‚volle Jahre' verlangt eigentlich Tagesdaten – das Jahr bleibt 1797"), ist ein Hinweis, kein Befund.
+     */
+    for (const m of p.mehrdeutig ?? []) {
+      const text = typeof m === 'string' ? s(m) : s(m?.stelle)
+      if (!text) continue
+      if (typeof m !== 'string' && s(m?.andererCode) === 'nein') dazu(hinweise, r.nr, `Mehrdeutig, aber ohne Folgen für den Code: ${text}`)
+      else dazu(befunde, r.nr, `Mehrdeutig: ${text}`)
+    }
     for (const v of (p.vorwissen ?? []).map(s).filter(Boolean))
       dazu(erarbeitung ? befunde : hinweise, r.nr, `${erarbeitung ? 'Vorwissen außerhalb von Blatt und Buch' : 'Setzt Vorwissen voraus'}: ${v}`)
     for (const o of (p.offensichtlich ?? []).map(s).filter(Boolean)) dazu(stufe >= 3 ? befunde : hinweise, r.nr, `Zu offensichtlich: ${o}`)

@@ -370,13 +370,17 @@ export function baueAnachronismus(r: FachRaetselAntwort, nr: number, stufe: Esca
           offen ? 'Einige Zeilen' : 'In drei Zeilen'
         } verrät ihn ein Anachronismus: etwas, das es damals noch nicht gab oder das noch nicht geschehen war. ${
           zweistufig
-            ? 'Findet diese Zeilen und wählt zu jeder aus dem Kasten, was zur Zeit des Berichts gepasst hätte – nicht alles im Kasten passt.'
+            ? 'Findet diese Zeilen und wählt zu jeder aus dem Kasten, was zur Zeit des Berichts gepasst hätte – nicht alles im Kasten passt. Nicht alle Antwortzeilen müssen gefüllt werden.'
             : 'Notiert die Nummern dieser Zeilen (kleinste zuerst) und schreibt dazu, was zur Zeit des Berichts gepasst hätte.'
         }\n\n${text}`,
         {
           ...emptyAnswer('gapText'),
           gapText: zweistufig
-            ? sortiert.map((f, i) => `Zeile [[${f.zeile}]]: passend wäre [[${f.richtig}]] – Ziffer [[${ziffern[i]}]]`).join('\n')
+            ? // Zwei Antwortzeilen mehr (23.12.2026, abgestimmt): die Zahl der Zeilen verrät sonst, wie viele Anachronismen es gibt
+              [
+                ...sortiert.map((f, i) => `Zeile [[${f.zeile}]]: passend wäre [[${f.richtig}]] – Ziffer [[${ziffern[i]}]]`),
+                ...(offen ? ['Zeile ____: passend wäre ________________ – Ziffer ____', 'Zeile ____: passend wäre ________________ – Ziffer ____'] : [])
+              ].join('\n')
             : offen
             ? `Anachronismen in den Zeilen: [[${sortiert.map((f) => f.zeile).join(', ')}]]\nPassend wäre: [[${sortiert.map((f) => f.richtig).join('; ')}]]`
             : `Anachronismen in den Zeilen: ${sortiert.map((f) => `[[${f.zeile}]]`).join(' ')}\n${sortiert
@@ -447,6 +451,24 @@ const FUELL = new Set([
   'weite'
 ])
 
+/**
+ * Auszüge, die ihren Verfasser beim Namen nennen (Wort mit gleichem Stamm wie in „verfasser") – mit dem Wort, wie es im
+ * Text steht. Für die Selbstreparatur (23.12.2026): das Programm lässt genau dieses Wort ersetzen.
+ */
+export function verfasserNennungen(r: FachRaetselAntwort): { auszug: number; wort: string }[] {
+  const aus: { auszug: number; wort: string }[] = []
+  ;(r.auszuege ?? [])
+    .filter((a) => s(a.text) && s(a.verfasser))
+    .forEach((a, i) => {
+      const staemme = [...stamm(s(a.verfasser))]
+      const wort = s(a.text)
+        .split(/[^\p{L}]+/u)
+        .find((w) => w.length >= 5 && staemme.includes(norm(w).slice(0, 5)))
+      if (wort) aus.push({ auszug: i, wort })
+    })
+  return aus
+}
+
 export function baueVerfasser(r: FachRaetselAntwort, nr: number, rng: Rng, stufe: EscapeStufe): Gebaut {
   const marke = `Rätsel ${nr} (Wer schrieb was?)`
   const auszuege = (r.auszuege ?? [])
@@ -489,21 +511,33 @@ export function baueVerfasser(r: FachRaetselAntwort, nr: number, rng: Rng, stufe
     const kurz = (x: string): string =>
       norm(x)
         .replace(/\([^)]*\)/g, ' ')
-        .replace(/,?\s*\d{3,4}\s*$/, '')
+        .replace(/,?\s*\d{3,4}(er)?(\s*jahre)?\s*$/, '')
         .replace(/[^\p{L}\d\s]/gu, ' ')
         .replace(/\s+/g, ' ')
         .trim()
     const kastenKurz = [...auszuege.map((a) => kurz(a.verfasser)), ...ablenker.map(kurz)]
-    const imKasten = (x: string): string | undefined => {
+    const imKasten = (x: string, eigen = ''): string | undefined => {
       const k = kurz(x)
-      return k.length < 4 ? undefined : kastenKurz.find((n) => n === k || (n.length >= 6 && k.length >= 6 && (n.includes(k) || k.includes(n))))
+      if (k.length < 4) return undefined
+      const genau = kastenKurz.find((n) => n === k || (n.length >= 6 && k.length >= 6 && (n.includes(k) || k.includes(n))))
+      if (genau && genau !== eigen) return genau
+      /*
+       * Unscharf (23.12.2026, abgestimmt „Programm repariert selbst"): sonst der Eintrag (nicht der eigene Verfasser) mit den
+       * meisten gemeinsamen Wortstämmen – nur, wenn er eindeutig vorn liegt
+       */
+      const st = [...stamm(k)].filter((w) => !FUELL.has(w))
+      const wertung = kastenKurz
+        .filter((n) => n !== eigen)
+        .map((n) => ({ n, t: [...stamm(n)].filter((w) => st.includes(w)).length }))
+        .sort((a, b) => b.t - a.t)
+      return wertung[0]?.t && wertung[0].t > (wertung[1]?.t ?? 0) ? wertung[0].n : genau
     }
     for (const [i, a] of auszuege.entries()) {
       if (!a.merkmal || !a.merkmal2 || norm(a.merkmal) === norm(a.merkmal2)) {
         probleme.push(`${marke}: Auszug ${i + 1} braucht zwei verschiedene Merkmale (merkmal, merkmal2).`)
         break
       }
-      const treffer = imKasten(a.zweitkandidat)
+      const treffer = imKasten(a.zweitkandidat, kurz(a.verfasser))
       if (!treffer || treffer === kurz(a.verfasser)) {
         probleme.push(
           `${marke}: Auszug ${
@@ -613,7 +647,14 @@ export function baueUrteil(r: FachRaetselAntwort, nr: number, rng: Rng, stufe: E
     const sach = urteile.filter((u) => u.art !== 'werturteil')
     if (wert.every((u) => NORMATIV.test(u.text)) && !sach.some((u) => NORMATIV.test(u.text)))
       probleme.push(
-        `${marke}: Nur die Werturteile tragen wertende Signalwörter (muss, darf, gerecht …) – so ordnet man ohne Nachdenken ein. Mindestens ein Werturteil ohne solches Wort oder ein Sachurteil mit wertendem Wort in der Sache.`
+        // Konkret, damit die Rettungsrunde gezielt umformulieren kann (Probe-Raum Industrialisierung 23.12.2026)
+        `${marke}: Nur die Werturteile tragen wertende Signalwörter (${urteile
+          .map((u, i) => ({ i, u, w: NORMATIV.exec(u.text)?.[0] }))
+          .filter((x) => x.u.art === 'werturteil' && x.w)
+          .map((x) => `Aussage ${x.i + 1}: „${x.w}"`)
+          .join(
+            ', '
+          )}) – so ordnet man ohne Nachdenken ein. Formuliere mindestens ein Werturteil ohne diese Wörter um (die Wertung steckt dann in Adjektiven oder im Vergleich, z. B. „ein Rückschritt", „ein Gewinn für alle") oder gib einem Sachurteil ein wertend klingendes Wort, das dort nur die Sache beschreibt.`
       )
   }
   if (probleme.length) return leer(probleme)

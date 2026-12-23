@@ -3,6 +3,7 @@ import {
   befundGewicht,
   escapeProbeBefunde,
   ohneKombinatorik,
+  probeHinweis,
   probeMischen,
   probeUmnummern,
   wortBefundeErsetzen,
@@ -40,6 +41,35 @@ describe('Rauschfilter im Probelauf', () => {
       ohneKombinatorik('Da genau drei von sieben Zeilen falsch sein sollen, gibt es nur 35 mögliche Zeilenkombinationen; Zeile 2 fällt zudem sofort auf.')
     ).toBe('Zeile 2 fällt zudem sofort auf.')
     expect(ohneKombinatorik('Das Wort „Lohn" verrät den Gesellen.')).toBe('Das Wort „Lohn" verrät den Gesellen.')
+  })
+  it('Mehrdeutig ohne Folgen für den Code ist ein Hinweis, mit Folgen ein Befund (23.12.2026)', () => {
+    const sicht = [{ nr: 1, titel: 'T', sicht: 'x', code: '123', form: 'urteil' }]
+    const e = escapeProbeBefunde(
+      {
+        raetsel: [
+          {
+            nr: '1',
+            code: '123',
+            schritteJeZiffer: '2',
+            mehrdeutig: [
+              { stelle: '„volle Jahre" verlangt eigentlich Tagesdaten', andererCode: 'nein' },
+              { stelle: '„nach 1800" kann 1801 oder 1810 heißen', andererCode: 'ja' }
+            ]
+          }
+        ]
+      },
+      sicht as never,
+      4,
+      false,
+      []
+    )
+    expect(e.befunde.get(1)).toEqual(['Mehrdeutig: „nach 1800" kann 1801 oder 1810 heißen'])
+    expect(e.hinweise.get(1)?.join(' ')).toMatch(/ohne Folgen für den Code: „volle Jahre"/)
+  })
+  it('Hinweis an gerettete Rätsel', () => {
+    const e = probeHinweis({ befunde: new Map(), hinweise: new Map(), ok: true, text: '', nrs: [1] }, [2], 'Erst in der Rettungsrunde gültig.')
+    expect(e.nrs).toEqual([1, 2])
+    expect(e.text).toMatch(/Rätsel 2: .*Erst in der Rettungsrunde gültig/)
   })
   it('kein Befund „Ratbar", wenn nur Kombinatorik genannt ist', () => {
     const sicht = [{ nr: 1, titel: 'T', sicht: 'x', code: '123', form: 'urteil' }]

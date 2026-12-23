@@ -85,8 +85,15 @@ try {
   await page.locator('[data-escape-erstellen]').click()
   console.log('Erstellen gestartet …')
   let fertig = false
+  // Fortschrittsmeldungen mitschreiben (23.12.2026: um zu sehen, ob Rettungsrunde und Einzelrunde laufen)
+  const gesehen = new Set()
   for (let i = 0; i < (process.env.ESCAPE_ATTRAPPE ? 20 : 300) && !fertig; i++) {
     await page.waitForTimeout(3000)
+    for (const z of (await page.evaluate(() => document.body.innerText)).split('\n').filter((x) => x.includes('…') && x.length < 240))
+      if (!gesehen.has(z)) {
+        gesehen.add(z)
+        console.log(`  [${Math.round((Date.now() - start) / 1000)} s] ${z.trim()}`)
+      }
     if (await page.locator('text=/\\d+ mit Fehler/').count()) break
     fertig = await page.evaluate(() => {
       const ws = window.__selftest.worksheetJetzt()

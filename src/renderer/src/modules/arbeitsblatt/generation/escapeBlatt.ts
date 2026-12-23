@@ -19,6 +19,7 @@ import {
   probeAnfrage,
   auszugUmschreibAnfrage,
   befundGewicht,
+  probeHinweis,
   probeMischen,
   probeUmnummern,
   type FachAntwort,
@@ -31,7 +32,7 @@ import {
   wortFamilieDrin,
   type WortlautAntwort
 } from '../didactics/escapeProbe'
-import { leitjahreAnfrage, leitjahreAus, leitjahreRegel, type LeitjahreAntwort } from '../didactics/escapeGeschichte'
+import { leitjahreAnfrage, leitjahreAus, leitjahreRegel, verfasserNennungen, type LeitjahreAntwort } from '../didactics/escapeGeschichte'
 import { s } from '../didactics/escapeBasis'
 import { stufeVon } from '../didactics/escapeQualitaet'
 import { escapeFachVon, jahresAngaben, type FachRaetselAntwort } from '../didactics/escapeFach'
@@ -82,6 +83,27 @@ export async function escapeBlattErzeugen(ws: Worksheet, profile: LearnerProfile
   const schwere = (g: ReturnType<typeof escapeBloecke>): number =>
     g.probleme.length +
     10 * formen.filter((_, i) => !g.bloecke.some((b) => b.type === 'escape' && b.rolle === 'raetsel' && b.kettenNr === i + 1 && b.code)).length
+  /** Ein Rätsel einzeln berichtigen (Einzelrunde, Rettungsrunde): die KI liefert die ganze Antwort, übernommen wird nur dieses */
+  const einzeln = async (nr: number, befunde: string[], warum: string): Promise<NonNullable<Antwort['raetsel']>[number] | null> => {
+    const form = formen[nr - 1]
+    const x = await ai<Antwort>({
+      system: systemPrompt(ws.meta, profile),
+      user: [
+        auftrag(),
+        `Deine bisherige Antwort:\n${JSON.stringify(d)}`,
+        `${warum}\n- ${befunde.join('\n- ')}`,
+        `Berichtige NUR Rätsel ${nr}: Ändere genau die genannten Stellen (eindeutig, nicht ratbar, anspruchsvoll genug für Stufe ${stufeVon(
+          setup.stufe
+        )}) und rechne jede geänderte Angabe nach, auch in Lösung und Bewertung. Bezüge späterer Rätsel auf dieses Rätsel bleiben gültig. Liefere die VOLLSTÄNDIGE Antwort; Geschichte und alle anderen Rätsel unverändert.`
+      ].join('\n\n'),
+      schemaName: 'escape_room',
+      schema: escapeSchema(ws.meta)
+    }).catch(() => null)
+    if (!x) return null
+    await strukturenVorbereiten(x)
+    const r = x.raetsel?.[nr - 1]
+    return r && r.form === form ? r : null
+  }
   /** Nachbessern: die KI liefert die ganze Antwort neu, nur die genannten Stellen berichtigt */
   const nachbessern = async (befunde: string[], warum: string): Promise<Antwort | null> =>
     ai<Antwort>({
@@ -97,6 +119,16 @@ export async function escapeBlattErzeugen(ws: Worksheet, profile: LearnerProfile
     })
       .then(async (x) => (await strukturenVorbereiten(x), x))
       .catch(() => null)
+  // Das Programm repariert selbst, was es kann (23.12.2026, abgestimmt): ein Auszug, der seinen Verfasser nennt, wird gezielt
+  // umgeschrieben – sonst fiel das ganze Rätsel weg
+  {
+    const rep = await selbstReparieren(d, ai, melde)
+    const repG = rep ? bauen(rep) : null
+    if (rep && repG && schwere(repG) < schwere(gebaut)) {
+      d = rep
+      gebaut = repG
+    }
+  }
   if (gebaut.probleme.length) {
     melde?.('Die App hat nachgerechnet – die KI bessert einzelne Rätsel nach …')
     const zweite = await nachbessern(gebaut.probleme, 'Die App hat alles nachgerechnet und diese Probleme gefunden:')
@@ -178,29 +210,18 @@ export async function escapeBlattErzeugen(ws: Worksheet, profile: LearnerProfile
       .filter(([, l]) => l.length)
       .map(([nr]) => nr)
       .slice(0, 4)
-    const einzeln = async (nr: number): Promise<NonNullable<Antwort['raetsel']>[number] | null> => {
-      const form = formen[nr - 1]
-      const x = await ai<Antwort>({
-        system: systemPrompt(ws.meta, profile),
-        user: [
-          auftrag(),
-          `Deine bisherige Antwort:\n${JSON.stringify(d)}`,
-          `Eine Testgruppe der Klasse ${ws.meta.grade} hat Rätsel ${nr} (Form ${form}) probeweise gelöst; diese Befunde sind noch offen:\n- ${(
-            vorher.befunde.get(nr) ?? []
-          ).join('\n- ')}`,
-          `Berichtige NUR Rätsel ${nr}: Ändere genau die genannten Stellen (eindeutig, nicht ratbar, anspruchsvoll genug für Stufe ${stufe}) und rechne jede geänderte Angabe nach, auch in Lösung und Bewertung. Bezüge späterer Rätsel auf dieses Rätsel bleiben gültig. Liefere die VOLLSTÄNDIGE Antwort; Geschichte und alle anderen Rätsel unverändert.`
-        ].join('\n\n'),
-        schemaName: 'escape_room',
-        schema: escapeSchema(ws.meta)
-      }).catch(() => null)
-      if (!x) return null
-      await strukturenVorbereiten(x)
-      const r = x.raetsel?.[nr - 1]
-      return r && r.form === form ? r : null
-    }
     if (offen.length) {
       melde?.(`Noch ${offen.length} Rätsel mit Befund – die KI bessert sie einzeln nach …`)
-      const ersatz = await Promise.all(offen.map(async (nr) => ({ nr, r: await einzeln(nr) })))
+      const ersatz = await Promise.all(
+        offen.map(async (nr) => ({
+          nr,
+          r: await einzeln(
+            nr,
+            vorher.befunde.get(nr) ?? [],
+            `Eine Testgruppe der Klasse ${ws.meta.grade} hat Rätsel ${nr} (Form ${formen[nr - 1]}) probeweise gelöst; diese Befunde sind noch offen:`
+          )
+        }))
+      )
       const geaendert = new Set(ersatz.filter((e) => e.r).map((e) => e.nr))
       const neuR = (d.raetsel ?? []).map((r, i) => ersatz.find((e) => e.nr === i + 1 && e.r)?.r ?? r)
       const neuG = geaendert.size ? bauen({ ...d, raetsel: neuR }) : null
@@ -239,6 +260,44 @@ export async function escapeBlattErzeugen(ws: Worksheet, profile: LearnerProfile
       }
     }
   }
+  /*
+   * RETTUNGSRUNDE (23.12.2026, abgestimmt): Ein Rätsel ohne gültigen Code fällt nicht sofort weg. Erst repariert das Programm
+   * selbst, was es kann; dann fordert die KI jedes dieser Rätsel EINZELN neu an, mit genau seinen Befunden – höchstens zweimal.
+   * Gerettete Rätsel hat die Testgruppe nicht mehr probeweise gelöst; das steht als Hinweis im Prüfbericht.
+   */
+  const ohneCodeNr = (): number[] =>
+    formen.map((_, i) => i + 1).filter((nr) => !gebaut.bloecke.some((b) => b.type === 'escape' && b.rolle === 'raetsel' && b.kettenNr === nr && b.code))
+  const gerettet = new Set<number>()
+  for (let versuch = 1; versuch <= 2 && ohneCodeNr().length; versuch++) {
+    const ohne = ohneCodeNr()
+    melde?.(`${ohne.length === 1 ? 'Ein Rätsel hat' : `${ohne.length} Rätsel haben`} keinen gültigen Code – Rettungsversuch ${versuch} von 2 …`)
+    const rep = versuch === 1 ? await selbstReparieren(d, ai, melde) : null
+    const basis = rep && schwere(bauen(rep)) < schwere(gebaut) ? rep : d
+    const ersatz = await Promise.all(
+      ohne.map(async (nr) => {
+        const eigene = gebaut.probleme.filter((p) => new RegExp(`^Rätsel ${nr}\\b`).test(p))
+        return {
+          nr,
+          r: await einzeln(
+            nr,
+            eigene.length ? eigene : ['Das Rätsel ergibt keinen gültigen Code.'],
+            `Die App hat Rätsel ${nr} (Form ${formen[nr - 1]}) nachgerechnet; es ergibt keinen gültigen Code, weil:`
+          )
+        }
+      })
+    )
+    const neuR = (basis.raetsel ?? []).map((r, i) => ersatz.find((e) => e.nr === i + 1 && e.r)?.r ?? r)
+    const neuD: Antwort = { ...basis, raetsel: neuR }
+    const neuG = bauen(neuD)
+    if (schwere(neuG) < schwere(gebaut)) {
+      const vorher = new Set(ohne)
+      d = neuD
+      gebaut = neuG
+      for (const nr of vorher) if (!ohneCodeNr().includes(nr)) gerettet.add(nr)
+    }
+  }
+  if (ergebnis && gerettet.size)
+    ergebnis = probeHinweis(ergebnis, [...gerettet], 'Erst in der Rettungsrunde gültig geworden – nicht mehr probeweise gelöst, bitte selbst prüfen.')
   // Abgestimmt: Ein Rätsel ohne gültigen Code wird nie ausgeliefert – es fällt weg, die Kette schließt sich ohne es.
   // Mehrere Durchgänge (Probe-Raum Industrialisierung 23.12.2026): Fällt mit einem Rätsel ein Bezug weg, kann ein späteres
   // dadurch seinen Code verlieren – dann prüft die App nach dem Umbau erneut.
@@ -368,6 +427,24 @@ async function woerterErsetzen(d: Antwort, bloecke: WsBlock[], stufe: EscapeStuf
       treffer.length === 1 ? 'ihn' : 'sie'
     } gezielt um …`
   )
+  return auszuegeUmschreiben(d, treffer, ai)
+}
+
+/**
+ * Das Programm repariert selbst (23.12.2026, abgestimmt): Auszüge, die ihren Verfasser beim Namen nennen („Als Schuhmacher
+ * …"), werden gezielt umgeschrieben statt das Rätsel zu verwerfen. null, wenn nichts zu reparieren war oder nichts gelang.
+ */
+async function selbstReparieren(d: Antwort, ai: AiCall, melde?: (t: string) => void): Promise<Antwort | null> {
+  const treffer = (d.raetsel ?? []).flatMap((r, i) =>
+    s(r.form) === 'verfasser' ? verfasserNennungen(r as FachRaetselAntwort).map((n) => ({ nr: i + 1, auszug: n.auszug, wort: n.wort })) : []
+  )
+  if (!treffer.length) return null
+  melde?.(`${treffer.length === 1 ? 'Ein Auszug nennt' : `${treffer.length} Auszüge nennen`} den eigenen Verfasser – die KI schreibt gezielt um …`)
+  return auszuegeUmschreiben(d, treffer, ai)
+}
+
+/** Auszüge gezielt umschreiben, das Wort samt Wortfamilie verboten (Wortlaut-Treffer und Selbstnennungen) */
+async function auszuegeUmschreiben(d: Antwort, treffer: { nr: number; auszug: number; wort: string }[], ai: AiCall): Promise<Antwort | null> {
   const raetsel = structuredClone(d.raetsel ?? []) as FachRaetselAntwort[]
   let geaendert = false
   await Promise.all(
