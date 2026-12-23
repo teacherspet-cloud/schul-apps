@@ -177,7 +177,14 @@ export function escapeSchuelerSicht(bloecke: WsBlock[]): ProbeRaetsel[] {
       // nach; die Testgruppe bekommt den Klartext (ohne Urteil) und prüft nur, ob wahr/falsch eindeutig ist.
       if (a.form === 'chiffre') {
         const klar = [...s(b.solution).matchAll(/^(\d+)\. (.+?) – (?:wahr|falsch) ⟨\d⟩$/gm)].map((m) => `${m[1]}. ${m[2]}`)
-        if (klar.length) a.zeilen.push(`Entschlüsselt (die App hat das Entschlüsseln nachgerechnet; prüft nur den Inhalt):\n${klar.join('\n')}`)
+        // Probe-Raum Revolution 23.12.2026: „Das Entschlüsseln lässt sich überspringen, weil die Aussagen darunter stehen" –
+        // der Klartext steht NUR in der Sicht der Testgruppe; ausdrücklich so kennzeichnen
+        if (klar.length)
+          a.zeilen.push(
+            `NUR FÜR EUCH ALS TESTGRUPPE – NICHT AUF DEM SCHÜLERBLATT: die entschlüsselten Aussagen (die App hat das Entschlüsseln nachgerechnet). Die Lernenden müssen jede Aussage selbst entschlüsseln; das zählt als Denkschritte und ist keine Abkürzung. Prüft hier nur den Inhalt:\n${klar.join(
+              '\n'
+            )}`
+          )
       }
     } else if (b.type === 'text') {
       a.zeilen.push(`${b.title ? `${b.title}: ` : ''}${s(b.body)}${b.source ? ` (${b.source})` : ''}`)
@@ -281,7 +288,7 @@ export const PROBE_SCHEMA = obj({
       code: str('euer Code (nur die Zeichen, ohne Leerzeichen); „?" wenn ihr ihn nicht herausbekommt'),
       schritte: arr(str(), 'die einzelnen Denkschritte, die ihr wirklich gebraucht habt, je kurz'),
       schritteJeZiffer: str('wie viele verknüpfte Denkschritte typischerweise für EINE Ziffer nötig waren (Zahl)'),
-      raten: str('wie man den Code ohne echtes Lösen finden oder raten könnte – sonst leer'),
+      raten: str('wie man den Code ohne echtes Lösen über den INHALT abkürzen könnte – bloßes Durchprobieren aller Kombinationen zählt nicht; sonst leer'),
       mehrdeutig: arr(str(), 'Stellen, die man verschieden verstehen kann (mit Zitat) – sonst leer'),
       vorwissen: arr(str(), 'nötiges Wissen, das weder im Material noch auf den Buchseiten steht – sonst leer'),
       offensichtlich: arr(str(), 'Fehler oder Ablenker, die man ohne Nachdenken erkennt – sonst leer'),
@@ -323,6 +330,9 @@ export function probeAnfrage(
       : `Ihr kennt den Stoff bis Klasse ${meta.grade}, nicht mehr.`,
     'Löst jedes Rätsel ehrlich und sorgfältig NUR mit dem, was unten steht. Erfindet nichts dazu und benutzt kein Wissen, das ihr als Klasse nicht hättet – meldet es stattdessen unter „vorwissen".',
     'Ihr bewertet zugleich als kritische Testgruppe: Wo kann man abkürzen oder raten, wo ist etwas mehrdeutig, wo ist ein Fehler oder Ablenker so offensichtlich, dass man nicht nachdenken muss?',
+    // Rauschen (23.12.2026, abgestimmt): „64 mögliche Codes ausprobieren" stand bei fast jedem Rätsel – Fehlversuche sieht die Lehrkraft
+    'Abschnitte mit „NUR FÜR EUCH ALS TESTGRUPPE" stehen nicht auf dem Schülerblatt: Sie sind keine Abkürzung und kein Grund für „raten"; zählt die Arbeit, die sie euch abnehmen, bei den Denkschritten mit.',
+    'Bloßes Durchprobieren aller Kombinationen am Schloss (z. B. „64 mögliche Codes") ist KEIN Raten im Sinne dieser Prüfung – die Lehrkraft sieht Fehlversuche. Meldet unter „raten" nur Abkürzungen über den Inhalt (ein Wort verrät die Lösung, nur ein Weg sieht plausibel aus, ein Fehler springt ins Auge, ein Wert steht schon woanders).',
     'Rechnet jede Angabe nach, die ihr benutzt: Ist ein Wert, eine Formel, eine Gleichung oder eine Aussage fachlich FALSCH (auch auf Karten, die zum Weg gehören sollen), meldet es unter „fachfehler" mit Zitat und richtiger Angabe – auch wenn ihr trotzdem zu einem Code kommt.',
     // Probe-Räume Geschichte 22.12.2026: Fehlerzeilen, Anachronismen und falsche Aussagen kamen als „Fachfehler" zurück
     'ABSICHTLICHE FEHLER SIND KEINE FACHFEHLER: Was das Rätsel euch finden lässt – Fehlerzeilen im Text, Anachronismen, Aussagen, die ihr als falsch bzw. widerlegt erkennen sollt, die weniger glaubwürdige von zwei widersprüchlichen Karten, Ablenker im Kasten –, ist die Aufgabe, kein Fehler des Rätsels. Meldet unter „fachfehler" nur Angaben, auf die sich der Lösungsweg verlassen muss und die trotzdem falsch sind, oder Aussagen, die als richtig gelten sollen, aber falsch sind.'
@@ -367,6 +377,75 @@ export interface ProbeErgebnis {
   /** Kurzfassung für den Prüfbericht */
   text: string
   ok: boolean
+  /** Geprüfte Rätsel (Nummern der Kette) */
+  nrs?: number[]
+}
+
+/** Kurzfassung je Rätsel: Befunde oder „Stufe erreicht", Hinweise in Klammern */
+export function probeText(nrs: number[], befunde: Map<number, string[]>, hinweise: Map<number, string[]>): string {
+  return nrs
+    .map((nr) => {
+      const b = befunde.get(nr) ?? []
+      const h = hinweise.get(nr) ?? []
+      return `Rätsel ${nr}: ${b.length ? b.join(' ') : 'Stufe erreicht.'}${h.length ? ` (Hinweis: ${h.join(' ')})` : ''}`
+    })
+    .join(' · ')
+}
+
+/*
+ * EINZELRUNDE (23.12.2026, abgestimmt): Nach dem Nachbessern einzelner Rätsel gilt für jedes Rätsel der bessere Stand –
+ * für die übernommenen Rätsel die neuen Befunde, für die übrigen die alten.
+ */
+export function probeMischen(alt: ProbeErgebnis, neu: ProbeErgebnis, neuFuer: Set<number>): ProbeErgebnis {
+  const befunde = new Map(alt.befunde)
+  const hinweise = new Map(alt.hinweise)
+  for (const nr of neuFuer) {
+    befunde.set(nr, neu.befunde.get(nr) ?? [])
+    hinweise.set(nr, neu.hinweise.get(nr) ?? [])
+  }
+  const nrs = [...new Set([...(alt.nrs ?? []), ...(neu.nrs ?? []), ...befunde.keys(), ...hinweise.keys()])].sort((a, b) => a - b)
+  return { befunde, hinweise, nrs, ok: [...befunde.values()].every((l) => !l.length), text: probeText(nrs, befunde, hinweise) }
+}
+
+/** Wortlaut-Befunde („Ratbar über ein Wort") durch eine neue Prüfung ersetzen – nach dem gezielten Umschreiben */
+export function wortBefundeErsetzen(e: ProbeErgebnis, neu: Map<number, string[]>): ProbeErgebnis {
+  const befunde = new Map([...e.befunde].map(([nr, l]) => [nr, l.filter((b) => !b.startsWith('Ratbar über ein Wort'))] as const))
+  for (const [nr, l] of neu) befunde.set(nr, [...(befunde.get(nr) ?? []), ...l])
+  const nrs = e.nrs ?? [...befunde.keys()].sort((a, b) => a - b)
+  return { ...e, befunde, nrs, ok: [...befunde.values()].every((l) => !l.length), text: probeText(nrs, befunde, e.hinweise) }
+}
+
+/**
+ * Nach dem Entfernen ungültiger Rätsel rücken die übrigen auf (Probe-Raum Industrialisierung 23.12.2026: die Befunde der
+ * Urteils-Aufgabe hingen danach am Infokarten-Rätsel) – Befunde und Hinweise ziehen mit, entfernte fallen weg.
+ */
+export function probeUmnummern(e: ProbeErgebnis, neu: Map<number, number>): ProbeErgebnis {
+  const um = (m: Map<number, string[]>): Map<number, string[]> => new Map([...m].filter(([nr]) => neu.has(nr)).map(([nr, l]) => [neu.get(nr)!, l] as const))
+  const befunde = um(e.befunde)
+  const hinweise = um(e.hinweise)
+  const nrs = [...new Set((e.nrs ?? [...e.befunde.keys()]).filter((nr) => neu.has(nr)).map((nr) => neu.get(nr)!))].sort((a, b) => a - b)
+  return { befunde, hinweise, nrs, ok: [...befunde.values()].every((l) => !l.length), text: probeText(nrs, befunde, hinweise) }
+}
+
+/** Befunde eines Rätsels, Fachfehler zählen zehnfach */
+export const befundGewicht = (e: ProbeErgebnis | null, nr: number): number =>
+  e ? (e.befunde.get(nr) ?? []).reduce((n, b) => n + (b.startsWith('Fachfehler') ? 10 : 1), 0) : Infinity
+
+/*
+ * RAUSCHFILTER (23.12.2026, abgestimmt): Sätze, die nur mit dem Durchprobieren aller Kombinationen argumentieren („Da jede
+ * Stelle nur drei Möglichkeiten hat, könnte man den Code durch Ausprobieren erraten"), zählen nicht als Befund. Ein Satz mit
+ * einem inhaltlichen Grund („Zeile 2 fällt zudem sofort auf") bleibt.
+ */
+const KOMBINATORIK =
+  /\b\d+\s*(?:mögliche[nr]?\s*)?(?:Kombinationen|Codes?|Reihenfolgen|Möglichkeiten|Zeilenkombinationen|Varianten)\b|\b(?:durch|aus)?probieren\b|Ausprobieren|Durchprobieren|nur (?:zwei|drei|vier) (?:Möglichkeiten|Optionen)|Kombinationen/i
+const INHALT = /sofort|auffällig|fällt .*auf|verrät|verraten|Schlüsselwort|ohne (?:Fach)?wissen|steht (?:schon|bereits)|offensichtlich|erkennbar|Signalw/i
+export function ohneKombinatorik(t: string): string {
+  return t
+    .split(/(?<=[.;!?])\s+/)
+    .map((x) => x.trim())
+    .filter((x) => x && !(KOMBINATORIK.test(x) && !INHALT.test(x)))
+    .join(' ')
+    .trim()
 }
 
 /** Probelauf gegen die Regeln der Stufe auswerten (rein, ohne KI) */
@@ -403,7 +482,8 @@ export function escapeProbeBefunde(
           MIN_SCHRITTE[stufe]
         } verknüpfte Schritte.`
       )
-    if (s(p.raten)) dazu(befunde, r.nr, `Ratbar: ${s(p.raten)}`)
+    const raten = ohneKombinatorik(s(p.raten))
+    if (raten) dazu(befunde, r.nr, `Ratbar: ${raten}`)
     for (const m of (p.mehrdeutig ?? []).map(s).filter(Boolean)) dazu(befunde, r.nr, `Mehrdeutig: ${m}`)
     for (const v of (p.vorwissen ?? []).map(s).filter(Boolean))
       dazu(erarbeitung ? befunde : hinweise, r.nr, `${erarbeitung ? 'Vorwissen außerhalb von Blatt und Buch' : 'Setzt Vorwissen voraus'}: ${v}`)
@@ -414,12 +494,8 @@ export function escapeProbeBefunde(
       dazu(befunde, r.nr, 'Der Bezug auf ein früheres Rätsel wird nicht gebraucht – das Ergebnis von dort muss zum Lösen nötig sein.')
   }
   const ok = [...befunde.values()].every((l) => !l.length)
-  const zeilen = sicht.map((r) => {
-    const b = befunde.get(r.nr) ?? []
-    const h = hinweise.get(r.nr) ?? []
-    return `Rätsel ${r.nr}: ${b.length ? b.join(' ') : 'Stufe erreicht.'}${h.length ? ` (Hinweis: ${h.join(' ')})` : ''}`
-  })
-  return { befunde, hinweise, ok, text: zeilen.join(' · ') }
+  const nrs = sicht.map((r) => r.nr)
+  return { befunde, hinweise, ok, nrs, text: probeText(nrs, befunde, hinweise) }
 }
 
 /**
@@ -594,23 +670,72 @@ export function verfasserWortlautAnfrage(sicht: ProbeRaetsel[]): { system: strin
   }
 }
 
-/** Befunde: Auszüge, die die Wortlaut-KI ohne Nachdenken richtig zuordnet (Code-Ziffer an derselben Stelle) */
-export function verfasserWortlautBefunde(d: WortlautAntwort | null, sicht: ProbeRaetsel[], stufe: EscapeStufe): Map<number, string[]> {
-  const aus = new Map<number, string[]>()
+/** Auszüge, die die Wortlaut-KI ohne Nachdenken richtig zuordnet (Code-Ziffer an derselben Stelle) */
+export function verfasserWortTreffer(d: WortlautAntwort | null, sicht: ProbeRaetsel[], stufe: EscapeStufe): { nr: number; auszug: number; wort: string }[] {
+  const aus: { nr: number; auszug: number; wort: string }[] = []
   if (!d || stufe < 3) return aus
-  for (const r of sicht.filter((x) => x.form === 'verfasser')) {
+  for (const r of sicht.filter((x) => x.form === 'verfasser'))
     for (const z of d.zuordnungen ?? []) {
       if (zahl(z.nr) !== r.nr) continue
       const i = zahl(z.auszug) - 1
       const ziffer = s(z.ziffer).replace(/\D/g, '')
-      if (!ziffer || !Number.isInteger(i) || i < 0 || r.code[i] !== ziffer) continue
-      aus.set(r.nr, [
-        ...(aus.get(r.nr) ?? []),
-        `Ratbar über ein Wort: Auszug ${i + 1} lässt sich allein am Wort „${s(
-          z.wort
-        )}" zuordnen – Auszug umschreiben, sodass erst Haltung und Interessen entscheiden.`
-      ])
+      if (!ziffer || !Number.isInteger(i) || i < 0 || r.code[i] !== ziffer || aus.some((x) => x.nr === r.nr && x.auszug === i)) continue
+      aus.push({ nr: r.nr, auszug: i, wort: s(z.wort) })
     }
-  }
   return aus
+}
+
+/** Befunde: Auszüge, die die Wortlaut-KI ohne Nachdenken richtig zuordnet */
+export function verfasserWortlautBefunde(d: WortlautAntwort | null, sicht: ProbeRaetsel[], stufe: EscapeStufe): Map<number, string[]> {
+  const aus = new Map<number, string[]>()
+  for (const t of verfasserWortTreffer(d, sicht, stufe))
+    aus.set(t.nr, [
+      ...(aus.get(t.nr) ?? []),
+      `Ratbar über ein Wort: Auszug ${t.auszug + 1} lässt sich allein am Wort „${
+        t.wort
+      }" zuordnen – Auszug umschreiben, sodass erst Haltung und Interessen entscheiden.`
+    ])
+  return aus
+}
+
+/*
+ * WORT GEZIELT ERSETZEN (23.12.2026, abgestimmt): Statt den ganzen Raum neu anzufordern, schreibt eine kleine Anfrage nur
+ * den verräterischen Auszug um – das Wort und seine Wortfamilie sind verboten. Die App prüft, dass der Stamm fehlt.
+ */
+const UMSCHREIB_SCHEMA = obj({ text: str('der umgeschriebene Auszug, 20–60 Wörter') })
+export function auszugUmschreibAnfrage(a: { text: string; verfasser: string; merkmal?: string; merkmal2?: string; wort: string; andere: string[] }): {
+  system: string
+  user: string
+  schemaName: string
+  schema: typeof UMSCHREIB_SCHEMA
+} {
+  return {
+    system:
+      'Du schreibst nachempfundene Quellenauszüge für ein Geschichtsrätsel „Wer schrieb was?". Der Verfasser soll NUR aus Perspektive, Interessen, Haltung und Wissen erschließbar sein – nie über ein einzelnes verräterisches Wort.',
+    user: [
+      `Auszug: „${a.text}"`,
+      `Verfasser: ${a.verfasser}${a.merkmal ? `; erkennbar an: ${a.merkmal}` : ''}${a.merkmal2 ? `; entscheidend: ${a.merkmal2}` : ''}.`,
+      `Andere Verfasser im Kasten (der Auszug darf zu keinem besser passen): ${a.andere.join('; ')}.`,
+      `Das Wort „${a.wort}" verrät den Verfasser auf einen Blick. Schreibe den Auszug um: Das Wort und JEDES Wort seiner Wortfamilie sind verboten, ebenso andere Wörter, die allein auf diesen Verfasser zeigen (Beruf, Werkzeug, Ort, Fachwort). Inhalt, Haltung und Länge bleiben ähnlich.`
+    ].join('\n'),
+    schemaName: 'escape_auszug',
+    schema: UMSCHREIB_SCHEMA
+  }
+}
+
+/** Stamm eines Wortes (bis 5 Buchstaben, klein) */
+const wortStamm = (w: string): string =>
+  w
+    .toLowerCase()
+    .replace(/[^\p{L}]/gu, '')
+    .slice(0, 5)
+
+/** Enthält der Text das Wort oder ein Wort derselben Familie (gleicher Stamm)? */
+export function wortFamilieDrin(text: string, wort: string): boolean {
+  const st = wortStamm(wort)
+  if (st.length < 3) return false
+  return text
+    .toLowerCase()
+    .split(/[^\p{L}]+/u)
+    .some((w) => (st.length < 5 ? w === wort.toLowerCase() : w.startsWith(st) || (w.length >= 8 && w.includes(st))))
 }

@@ -299,7 +299,7 @@ describe('Caesar-Chiffre', () => {
       ...w.bloecke
     ])
     expect(sicht[0].sicht).toMatch(
-      /Entschlüsselt \(die App hat das Entschlüsseln nachgerechnet; prüft nur den Inhalt\):\n1\. DER DRITTE STAND ZAHLTE STEUERN\./
+      /NUR FÜR EUCH ALS TESTGRUPPE – NICHT AUF DEM SCHÜLERBLATT.*Prüft hier nur den Inhalt:\n1\. DER DRITTE STAND ZAHLTE STEUERN\./
     )
     expect(sicht[0].sicht).not.toMatch(/STEUERN\. – wahr/)
     // Bezug mit Wort

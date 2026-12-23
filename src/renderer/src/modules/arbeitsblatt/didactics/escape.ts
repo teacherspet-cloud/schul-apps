@@ -529,6 +529,8 @@ export interface EscapeAntwort {
   vorkenntnisse?: string
   raetsel?: EscapeRaetselAntwort[]
   teacherNote?: string
+  /** Geschichte (23.12.2026): bekannte Jahre des Themas aus einer eigenen, blinden KI-Anfrage – setzt die App, nicht die KI */
+  leitjahre?: { jahr?: string; ereignis?: string }[]
 }
 
 // ---------- Aufbau (rein, ohne KI) ----------
@@ -855,8 +857,23 @@ export function escapeBloecke(
   formen.forEach((form, i) => {
     const nr = i + 1
     // Das Rätsel dieser Form (die KI soll die Reihenfolge einhalten; sonst das erste unbenutzte dieser Form)
-    const r = raetsel[i]?.form === form ? raetsel[i] : raetsel.find((x, k) => x.form === form && k >= i)
-    if (!r) return void probleme.push(`Rätsel ${nr} (${formInfo(form).label}) fehlt in der Antwort.`)
+    const r0 = raetsel[i]?.form === form ? raetsel[i] : raetsel.find((x, k) => x.form === form && k >= i)
+    if (!r0) return void probleme.push(`Rätsel ${nr} (${formInfo(form).label}) fehlt in der Antwort.`)
+    // „1927 + 1 + 3 = 1931" (Probe-Raum Weimar 23.12.2026: das Rätsel fiel deshalb weg): ein angehängtes Ergebnis fällt
+    // weg; stimmt es nicht mit der Rechnung überein, meldet es die App
+    const ohneGleich = (t: unknown): RegExpExecArray | null => (form === 'verteilt' ? /^(.*[^=\s])\s*=\s*(-?\d[\d.,]*)\s*$/.exec(s(t)) : null)
+    const gleich = ohneGleich(r0.rechnung)
+    const gleichW = ohneGleich((r0 as FachRaetselAntwort).widerspruchRechnung)
+    const r =
+      gleich || gleichW
+        ? {
+            ...r0,
+            ...(gleich ? { rechnung: gleich[1].trim() } : {}),
+            ...(gleichW ? { widerspruchRechnung: gleichW[1].trim() } : {})
+          }
+        : r0
+    if (gleich && rechne(gleich[1]) !== Number(gleich[2].replace(/\.(?=\d{3}\b)/g, '').replace(',', '.')))
+      probleme.push(`Rätsel ${nr}: Die Rechnung „${s(r0.rechnung)}" geht nicht auf – links und rechts vom Gleichheitszeichen stehen verschiedene Werte.`)
     const bauer: Record<EscapeForm, () => Gebaut> = {
       tabelle: () => baueTabelle(r, nr, rng, stufe),
       fehler: () => baueFehler(r, nr, stufe),
@@ -994,12 +1011,19 @@ export function escapeBloecke(
     else probleme.push(`Rätsel ${x.nr} (Geheimschrift): Ohne gültigen Bezug fehlt der Schlüssel – bitte eine schluesselFrage mitliefern.`)
   }
   // Fehlende Bezüge ergänzt die App (23.12.2026, abgestimmt): Ziffern-Verknüpfung mit dem Code eines früheren Rätsels
+  // Stufe 5 (23.12.2026, abgestimmt „alle Rätsel verketten"): jedes Rätsel ab dem zweiten hängt an einem früheren –
+  // mindestens die Pflichtzahl, darüber hinaus so viele, wie sich verknüpfen lassen
   if (fach) {
-    const ergaenzt = bezuegeErgaenzen(gebaut, fachBezug.gueltig, fachBezugMin(stufe, gebaut.length), stufe, en, Boolean(setup.einzel), rng)
+    const pflicht = fachBezugMin(stufe, gebaut.length)
+    const ziel =
+      stufe >= 5
+        ? Math.max(pflicht, gebaut.filter((x) => x.nr > 1 && (/^\d{2,9}$/.test(x.g.code) || fachBezug.gueltig.some((b) => b.nach === x.nr))).length)
+        : pflicht
+    const ergaenzt = bezuegeErgaenzen(gebaut, fachBezug.gueltig, ziel, stufe, en, Boolean(setup.einzel), rng)
     if (ergaenzt.length) {
       fachBezug.gueltig.push(...ergaenzt)
       fachBezug.probleme = fachBezug.probleme.filter((p) => !/verlangt (einen Bezug|\d Bezüge)|Einer der Bezüge gehört/.test(p))
-      const noetig = fachBezugMin(stufe, gebaut.length)
+      const noetig = pflicht
       const letzte = Math.max(0, ...gebaut.map((x) => x.nr))
       if (fachBezug.gueltig.length < noetig)
         fachBezug.probleme.push(
@@ -1051,6 +1075,24 @@ export function escapeBloecke(
         )
     }
   }
+  // ---- Leitjahre (23.12.2026, abgestimmt „blinde KI-Liste"): Ein Code, der ein bekanntes Jahr des Themas ist, wird am
+  // Schloss einfach ausprobiert – auch wenn er nirgends im Raum steht (Probe-Räume: 1795, 1952). Das letzte Rätsel schützt
+  // ein Meta-Schloss; Codes, die die App mit einem früheren Code verrechnet hat, sind kein Jahr mehr.
+  const leitTreffer: string[] = []
+  if (fach && d.leitjahre?.length) {
+    const leit = new Map(d.leitjahre.map((l) => [s(l.jahr).replace(/\D/g, ''), s(l.ereignis)] as const).filter(([j]) => /^\d{3,4}$/.test(j)))
+    for (const x of gebaut) {
+      if (x === gebaut[gebaut.length - 1] && schlussSchloss) continue
+      const ereignis = leit.get(x.g.code)
+      if (ereignis === undefined) continue
+      leitTreffer.push(`Rätsel ${x.nr}: ${x.g.code}${ereignis ? ` (${ereignis})` : ''}`)
+      probleme.push(
+        `Rätsel ${x.nr}: Der Code ${x.g.code} ist ein bekanntes Jahr des Themas${
+          ereignis ? ` (${ereignis})` : ''
+        } – eine Gruppe probiert es am Schloss einfach aus, ohne das Rätsel zu lösen. Ein anderes Ereignis wählen, dessen Jahr nicht zu den Leitdaten gehört.`
+      )
+    }
+  }
   // ---- Wortcodes: nicht aus Thema, Fachsprache oder Geschichte erratbar
   const kontext = [meta.topic, einstieg.text, einstieg.title, ...gebaut.map((x) => s(x.r.titel)), ...gebaut.map((x) => s(x.r.einleitung))]
   for (const x of gebaut)
@@ -1098,6 +1140,15 @@ export function escapeBloecke(
       .filter((x) => x.form === 'textlabyrinth')
       .map((x) => quellenZeile((x.r as FachRaetselAntwort).quelle, fach).problem)
       .filter(Boolean)
+    if (d.leitjahre?.length)
+      zusatz.push({
+        name: 'Bekannte Jahre des Themas',
+        ok: !leitTreffer.length,
+        art: 'hart' as const,
+        text: leitTreffer.length
+          ? `Diese Codes sind bekannte Jahre des Themas und lassen sich am Schloss ausprobieren: ${leitTreffer.join('; ')}.`
+          : `Kein Code ist eines der ${d.leitjahre.length} bekannten Jahre des Themas (eigene KI-Anfrage ohne Kenntnis des Raums).`
+      })
     if (fachBezugMin(stufe, gebaut.length))
       zusatz.push({
         name: 'Bezüge zwischen Rätseln',
@@ -1106,11 +1157,7 @@ export function escapeBloecke(
         text:
           fachBezug.probleme.join(' ') ||
           fachBezug.gueltig
-            .map((b) =>
-              b.app
-                ? `Rätsel ${b.nach} braucht ${b.wert} aus Rätsel ${b.von} (von der App ergänzt).`
-                : `Rätsel ${b.nach} braucht „${b.wert}" aus Rätsel ${b.von}.`
-            )
+            .map((b) => (b.app ? `Rätsel ${b.nach} braucht ${b.wert} (von der App ergänzt).` : `Rätsel ${b.nach} braucht „${b.wert}" aus Rätsel ${b.von}.`))
             .join(' ')
       })
     einstieg.bericht = fachBericht(fach, stufe, zusatz, {
@@ -1554,7 +1601,7 @@ const ORDINAL_EN = ['first', 'second', 'third', 'fourth', 'fifth', 'sixth', 'sev
  */
 export function bezuegeErgaenzen(
   gebaut: { nr: number; g: Gebaut }[],
-  gueltig: { von: number; nach: number }[],
+  gueltig: { von: number; nach: number; wert?: string; hinweis?: string }[],
   noetig: number,
   stufe: EscapeStufe,
   en: boolean,
@@ -1566,7 +1613,17 @@ export function bezuegeErgaenzen(
   // Ziele von hinten wählen (Stufe 5: eins ins letzte oder vorletzte), aber von vorn umrechnen: so hat jede Quelle schon ihren
   // endgültigen Code. Quellen eines KI-Bezugs bleiben unverändert (ihr Ergebnis steht in einem anderen Rätsel).
   const fehlen = Math.max(0, noetig - gueltig.length)
-  const kandidaten = gebaut.filter((x) => x.nr > 1 && zahl(x.g.code) && !gueltig.some((b) => b.nach === x.nr || b.von === x.nr)).sort((a, b) => b.nr - a.nr)
+  // Quelle eines KI-Bezugs: nur umrechnen, wenn der Bezug ein inneres Ergebnis meint und nicht den Code selbst (Stufe 5
+  // verkettet alle). Ist der Wert gleich dem Code, entscheidet der Hinweis: „das Jahr des Staatsstreichs" ist das innere
+  // Ergebnis (Probe-Raum Revolution 23.12.2026), „der Code aus Rätsel 4" wäre nach dem Umrechnen ein anderer
+  const codeIstBezug = (x: { nr: number; g: Gebaut }): boolean =>
+    gueltig.some(
+      (b) =>
+        b.von === x.nr &&
+        (!b.wert ||
+          (b.wert.replace(/\s/g, '').toUpperCase() === x.g.code.toUpperCase() && (!b.hinweis || /\b(Code|Zahlenschloss|Schloss|code|lock)\b/i.test(b.hinweis))))
+    )
+  const kandidaten = gebaut.filter((x) => x.nr > 1 && zahl(x.g.code) && !gueltig.some((b) => b.nach === x.nr) && !codeIstBezug(x)).sort((a, b) => b.nr - a.nr)
   const versuche = (x: { nr: number; g: Gebaut }): void => {
     const genutzt = new Set([...gueltig, ...neu].map((b) => b.von))
     const quellen = gebaut
@@ -1614,8 +1671,8 @@ function fachBezuegePruefen(
   gebaut: { nr: number; form: EscapeForm; r: EscapeRaetselAntwort; g: Gebaut }[],
   stufe: EscapeStufe,
   einstiegText = ''
-): { gueltig: { von: number; nach: number; wert: string }[]; probleme: string[] } {
-  const gueltig: { von: number; nach: number; wert: string }[] = []
+): { gueltig: { von: number; nach: number; wert: string; hinweis?: string }[]; probleme: string[] } {
+  const gueltig: { von: number; nach: number; wert: string; hinweis?: string }[] = []
   const probleme: string[] = []
   const letzte = Math.max(0, ...gebaut.map((x) => x.nr))
   for (const x of gebaut) {
@@ -1672,7 +1729,7 @@ function fachBezuegePruefen(
       probleme.push(`${marke}: Den Wert „${wert}" braucht keine Berichtigung – der Bezug auf Rätsel ${von} wird nicht gebraucht.`)
       continue
     }
-    gueltig.push({ von, nach: x.nr, wert })
+    gueltig.push({ von, nach: x.nr, wert, hinweis: s(r.bezugHinweis) })
   }
   const noetig = fachBezugMin(stufe, gebaut.length)
   if (gueltig.length < noetig)

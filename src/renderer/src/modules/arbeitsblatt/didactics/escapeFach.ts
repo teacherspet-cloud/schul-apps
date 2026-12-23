@@ -306,11 +306,16 @@ export function fachRegeln(meta: WorksheetMeta, setup: EscapeSetup, formen: Esca
       ? 'SIGNALWÖRTER: Absolute Wörter (alle, nur, sämtliche, ausschließlich, nie, immer) stehen nicht nur in den Fehlern bzw. falschen Aussagen – verwende sie auch in richtigen oder gar nicht, sonst verraten sich die Fehler ohne Fachwissen.'
       : '',
     escapeMaterialAuftrag(meta, sources, true),
+    stufe >= 5 && fach === 'geschichte' && formen.includes('verteilt')
+      ? 'INFOKARTEN AUF STUFE 5: Jeder Abstand in der rechnung ist mindestens 2 Jahre (kein „+ 1") – ein Mini-Schritt ist keine Denkleistung.'
+      : '',
     fachBezugMin(stufe, formen.length)
       ? `BEZÜGE ZWISCHEN RÄTSELN (Pflicht auf dieser Stufe, die App prüft nach): Mindestens ${fachBezugMin(stufe, formen.length)} Rätsel ${
           fachBezugMin(stufe, formen.length) > 1 ? 'brauchen' : 'braucht'
         } ein ERGEBNIS eines FRÜHEREN Rätsels, ohne das es sich nicht lösen lässt${
-          stufe >= 5 ? ' – eines davon ist das letzte oder vorletzte Rätsel' : ''
+          stufe >= 5
+            ? ' – eines davon ist das letzte oder vorletzte Rätsel. Auf Stufe 5 hängt JEDES Rätsel ab dem zweiten an einem früheren: Wo du keinen inhaltlichen Bezug lieferst, verknüpft die App die Codes selbst (Ziffer eines früheren Codes dazuzählen) – inhaltliche Bezüge sind besser'
+            : ''
         } (z. B. eine Jahreszahl, die man im Zeitstrahl über die Spuren erschließt, als Ausgangspunkt der Infokarten, eine Person oder ein Begriff aus dem Domino, die eine Aussage im Labyrinth entscheidet, eine Ziffer als Schlüssel der Geheimschrift). Der Wert muss etwas sein, das die Lernenden dort wirklich HERAUSBEKOMMEN (nicht eine Jahreszahl, die nur in der Lösung steht), er steht in keinem anderen Rätsel offen, und das spätere Rätsel braucht ihn wirklich (bei Infokarten: er steht in der rechnung). Dann: bezugVon = Nummer des früheren Rätsels, bezugWert = genau dieser Wert, wie er dort als Lösung herauskommt, bezugHinweis = ein Satz für die Lernenden, WELCHER Wert gemeint ist – ohne ihn zu nennen (z. B. „Nehmt das Jahr des frühesten Ereignisses aus der Chronologie."). Der Wert steht im späteren Rätsel NICHT noch einmal. Sonst bleiben die drei Felder leer.`
       : '',
     fach === 'englisch'
@@ -493,9 +498,10 @@ export interface FachRaetselAntwort extends ChemieRaetselAntwort, StrukturRaetse
   widerspruchGrund?: string
   zeittafel?: { ereignis?: string; jahr?: string; rolle?: string; beleg?: string }[]
   datum?: string
-  auszuege?: { text?: string; verfasser?: string; merkmal?: string; merkmal2?: string; zweitkandidat?: string }[]
+  auszuege?: { text?: string; verfasser?: string; merkmal?: string; merkmal2?: string; zweitkandidat?: string; steckbrief?: string }[]
   ersatzAblenker?: string[]
   ablenkerVerfasser?: string[]
+  ablenkerSteckbriefe?: string[]
   urteile?: { text?: string; art?: string; begruendung?: string }[]
   geheimAussagen?: { text?: string; wahr?: string }[]
   schluesselFrage?: string
@@ -1029,6 +1035,12 @@ export function verteiltGeschichte(g: Gebaut, r: FachRaetselAntwort, nr: number,
   if (zwei && schritte < 2)
     probleme.push(
       `${marke}: Ab Stufe 3 hat die Rechnung zwei Schritte (Jahr ± Abstand ± Abstand, jede Zahl von einer anderen Karte) – „${rechnung}" hat ${schritte}.`
+    )
+  // Stufe 5 (23.12.2026, abgestimmt): keine Mini-Schritte – „1791 + 1 + 1" war im Probelauf ein Schritt je Ziffer
+  const abstaende = (rechnung.match(/\d+/g) ?? []).map(Number).slice(1)
+  if (stufe >= 5 && abstaende.some((z) => z < 2))
+    probleme.push(
+      `${marke}: Auf Stufe 5 ist jeder Abstand der Rechnung mindestens 2 Jahre – „${rechnung}" hat einen Mini-Schritt (± 1), den man ohne Nachdenken rechnet.`
     )
   const trivia = karten.findIndex((k) => /\d{1,2}([.:]\d{2})?\s*Uhr\b|°|\bGrad\b|\bSeite\s*\d|\bNr\.\s*\d|\bZimmer\s*\d/i.test(k))
   if (trivia >= 0)

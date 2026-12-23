@@ -15,7 +15,8 @@ export default function WarningButton({
   warnings,
   onDismiss,
   onBeheben,
-  laeuft
+  laeuft,
+  behebenLabel
 }: {
   warnings: string[]
   onDismiss?: () => void
@@ -26,6 +27,8 @@ export default function WarningButton({
   onBeheben?: (hinweise: string[]) => void
   /** Ein Auftrag arbeitet gerade an diesem Baustein */
   laeuft?: boolean
+  /** Andere Aufschrift für den Knopf am Hinweis (Escape-Rätsel: „Mit diesen Befunden nachbessern") */
+  behebenLabel?: string
 }): React.JSX.Element | null {
   const [open, setOpen] = useState(false)
   if (!warnings.length) return null
@@ -55,7 +58,7 @@ export default function WarningButton({
           {warnings.map((w, i) => (
             <Stack key={i} gap={2} align="flex-start" data-hinweis>
               <Text size="xs">{onBeheben ? ohnePraefix(w) : w}</Text>
-              {behebbar.includes(w) && <KiBehebenKnopf laeuft={laeuft} onClick={() => beheben([w])} />}
+              {behebbar.includes(w) && <KiBehebenKnopf laeuft={laeuft} label={behebenLabel} onClick={() => beheben([w])} />}
             </Stack>
           ))}
           <Group justify="flex-end" gap="xs">

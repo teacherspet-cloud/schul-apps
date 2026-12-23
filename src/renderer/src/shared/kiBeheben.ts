@@ -18,7 +18,7 @@
  */
 
 /** Vorsilben, mit denen die Programme ihre Hinweise kennzeichnen („[Prüfung] …") */
-const PRAEFIX = /^\s*\[(Prüfung|Blatt|Vollständigkeit|KI-Hinweis|Nachgebessert)\]\s*/
+const PRAEFIX = /^\s*\[(Prüfung|Blatt|Vollständigkeit|KI-Hinweis|Nachgebessert|Probelauf)\]\s*/
 
 /** Der Hinweis ohne Kennzeichnung – so, wie ihn die Lehrkraft liest */
 export const ohnePraefix = (hinweis: string): string => hinweis.replace(PRAEFIX, '').trim()

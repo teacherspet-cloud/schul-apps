@@ -741,22 +741,37 @@ registriereFortsetzung('arbeitsblatt.versuch', versuchAuftrag)
  * Escape Room: ein Rätsel neu erzeugen (Umbau 17.12.2026, generation/escapeBlatt.ts). Ersetzt die Bausteine dieses
  * Rätsels und den Bericht; die Prüfung über die ganze Kette läuft erneut – offene Befunde stehen danach am Rätsel.
  */
-export function escapeRaetselAuftrag(worksheet: Worksheet, docId: string, sheetId: string, kopfId: string, profile: LearnerProfile, wunsch = ''): void {
+export function escapeRaetselAuftrag(
+  worksheet: Worksheet,
+  docId: string,
+  sheetId: string,
+  kopfId: string,
+  profile: LearnerProfile,
+  wunsch = '',
+  /** „berichtigen" (23.12.2026): „Mit diesen Befunden nachbessern" am Warnhinweis des Rätsels */
+  modus: 'neu' | 'berichtigen' = 'neu'
+): void {
+  const berichtigen = modus === 'berichtigen'
   void starteAuftrag({
     moduleId: 'arbeitsblatt',
     docId,
     titel: titelVon(worksheet),
-    art: 'Rätsel neu erzeugen',
+    art: berichtigen ? 'Rätsel nachbessern' : 'Rätsel neu erzeugen',
     eingabe: worksheet,
     istOffen: () => blattOffen(docId),
     sperrt: false,
     schluessel: kopfId,
-    fehlerTitel: 'Rätsel neu erzeugen fehlgeschlagen',
+    fehlerTitel: berichtigen ? 'Rätsel nachbessern fehlgeschlagen' : 'Rätsel neu erzeugen fehlgeschlagen',
     arbeit: async (ws, k) => {
       const { escapeRaetselNeu } = await import('./generation/escapeBlatt')
-      return escapeRaetselNeu(ws, sheetId, kopfId, profile, k.ai, wunsch)
+      return escapeRaetselNeu(ws, sheetId, kopfId, profile, k.ai, wunsch, modus)
     },
-    abschluss: (r) => (r.probleme.length ? `Neu erzeugt – ${r.probleme.length} Hinweis(e) zur Kette stehen an den Rätseln` : 'Neu erzeugt, die Kette ist geprüft'),
+    abschluss: (r) =>
+      berichtigen
+        ? 'Nachgebessert – die Testgruppe hat das Rätsel erneut gelöst'
+        : r.probleme.length
+        ? `Neu erzeugt – ${r.probleme.length} Hinweis(e) zur Kette stehen an den Rätseln`
+        : 'Neu erzeugt, die Kette ist geprüft',
     ablegen: (r, ws) =>
       legeArbeitsblattAb(docId, ws, (aktuell) => ({ ...aktuell, sheets: aktuell.sheets.map((s) => (s.id === sheetId ? { ...s, blocks: r.bloecke } : s)) }))
   })

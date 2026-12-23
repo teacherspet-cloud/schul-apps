@@ -147,11 +147,16 @@ export const GESCHICHTE_SCHEMA_FELDER = {
       verfasser: str('kurze Bezeichnung mit Standort, z. B. „Pariser Handwerker, 1789"'),
       merkmal: str('erstes Merkmal: woran man die Gruppe erkennt'),
       merkmal2: str('zweites Merkmal: was zwischen den beiden ähnlichen Verfassern entscheidet'),
-      zweitkandidat: str('ein anderer Verfasser aus dem Kasten, auf den das erste Merkmal AUCH passt')
+      zweitkandidat: str('ein anderer Verfasser aus dem Kasten, auf den das erste Merkmal AUCH passt'),
+      steckbrief: str('ab Stufe 4: Lebenslage des Verfassers ohne Berufs- oder Standeswort (8–16 Wörter), sonst leer')
     }),
     'verfasser: 4–5 Quellenauszüge, sonst leer'
   ),
   ablenkerVerfasser: arr(str(), 'verfasser: 1–2 weitere Verfasser ohne Auszug, sonst leer'),
+  ablenkerSteckbriefe: arr(
+    str(),
+    'verfasser ab Stufe 4: je ablenkerVerfasser (gleiche Reihenfolge) seine Lebenslage ohne Berufs- oder Standeswort, sonst leer'
+  ),
   urteile: arr(
     obj({ text: str(), art: enumOf(['sachaussage', 'sachurteil', 'werturteil']), begruendung: str('für die Lehrkraft') }),
     'urteil: 5–7 Aussagen, sonst leer'
@@ -184,6 +189,10 @@ export function geschichteFormRegeln(stufe: EscapeStufe): Record<string, string>
     verfasser: `FORM verfasser (Wer schrieb was?): 4–5 kurze nachempfundene Quellenauszüge (auszuege: text 20–60 Wörter, verfasser, merkmal) zum Thema aus VERSCHIEDENEN Standorten (Stand, Beruf, Partei, Land, Religion, Geschlecht, Alter). Der Verfasser ist NUR aus Perspektive, Interessen, Sprache und Wissen erschließbar – kein Auszug nennt seinen Verfasser oder dessen Berufsbezeichnung wörtlich. Alle verfasser verschieden. Keine Schlüsselwörter, die den Verfasser auf einen Blick verraten (Gebet → Mönch, Tuch aus Flandern → Fernhändler): Man erkennt ihn an Interessen, Haltung und dem, was er weiß oder nicht weiß. Mindestens zwei Verfasser sind sich nah (gleicher Ort oder Stand, aber andere Interessen, z. B. Meister und Geselle), sodass man genau lesen muss. Dazu 1–2 ablenkerVerfasser: Verfasser aus derselben Zeit und demselben Stand oder Ort wie ein echter Verfasser, aber in anderer Lage (z. B. zwei Bauern – einer mit, einer ohne Land; Ratsherr und Kaufmann derselben Stadt), deren Perspektive zu KEINEM Auszug passt – das Wortfeld allein reicht nie zur Zuordnung. Die App vergibt die Ziffern.${
       stufe >= 3
         ? ' ZWEI MERKMALE JE AUSZUG: merkmal = woran man die Gruppe erkennt (z. B. „spricht als Handwerker"); merkmal2 = was zwischen zwei ähnlichen Verfassern entscheidet (z. B. „hofft auf eigene Werkstatt → Geselle, nicht Meister"); zweitkandidat = ein ANDERER Verfasser aus dem Kasten (Auszug oder ablenkerVerfasser, wörtlich wie dort), auf den merkmal ebenfalls passt. Erst merkmal2 schließt den zweitkandidaten aus.'
+        : ''
+    }${
+      stufe >= 4
+        ? ' STECKBRIEFE IM KASTEN (Stufe 4–5): Im Kasten stehen keine Berufe, sondern Lebenslagen. steckbrief = die Lage des Verfassers in 8–16 Wörtern OHNE Berufs-, Standes- oder Ortswort aus verfasser (z. B. statt „Pariser Handwerksgeselle": „arbeitet in einer fremden Werkstatt gegen Tageslohn und hofft auf eine eigene"); ablenkerSteckbriefe = dasselbe für jeden ablenkerVerfasser (gleiche Reihenfolge). Ein Wort im Auszug darf auf keinen Steckbrief allein zeigen: Der Steckbrief wiederholt KEIN Wort (auch keine Wortfamilie) seines Auszugs.'
         : ''
     }`,
     urteil: `FORM urteil (Sach- oder Werturteil): 5–7 Aussagen (urteile) zum Thema, jeweils art: „sachaussage" = überprüfbare Tatsache (Wer, Was, Wann, Wo), „sachurteil" = begründbare Deutung von Ursachen, Folgen, Zusammenhängen oder Bedeutung aus damaliger Sicht, „werturteil" = Bewertung nach Werten und Normen (gerecht, verwerflich, vorbildlich …), oft aus heutiger Sicht. Mindestens eine sachaussage, zwei sachurteile und zwei werturteile. Signalwörter wie „muss", „darf", „gerecht" stehen NICHT nur in den Werturteilen. Schwierig sind Aussagen, die WIE eine andere Art klingen (ein Sachurteil mit wertendem Wort in der Sache, ein Werturteil im sachlichen Ton). begruendung kurz für die Lehrkraft. Die App vergibt die Ziffern.`,
@@ -403,6 +412,41 @@ const stamm = (t: string): Set<string> =>
       .map((w) => w.slice(0, 5))
   )
 
+/** Füllwörter (Stamm aus 5 Buchstaben), die kein Echo zwischen Steckbrief und Auszug sind */
+const FUELL = new Set([
+  'einen',
+  'einer',
+  'einem',
+  'eines',
+  'unser',
+  'diese',
+  'seine',
+  'ihren',
+  'ihrer',
+  'nicht',
+  'wiede',
+  'schon',
+  'immer',
+  'sowie',
+  'durch',
+  'gegen',
+  'unter',
+  'zwisc',
+  'damit',
+  'denen',
+  'deren',
+  'dessen',
+  'meine',
+  'keine',
+  'viele',
+  'alles',
+  'jeden',
+  'jeder',
+  'etwas',
+  'seit',
+  'weite'
+])
+
 export function baueVerfasser(r: FachRaetselAntwort, nr: number, rng: Rng, stufe: EscapeStufe): Gebaut {
   const marke = `Rätsel ${nr} (Wer schrieb was?)`
   const auszuege = (r.auszuege ?? [])
@@ -411,14 +455,19 @@ export function baueVerfasser(r: FachRaetselAntwort, nr: number, rng: Rng, stufe
       verfasser: s(a.verfasser),
       merkmal: s(a.merkmal),
       merkmal2: s((a as { merkmal2?: string }).merkmal2),
-      zweitkandidat: s((a as { zweitkandidat?: string }).zweitkandidat)
+      zweitkandidat: s((a as { zweitkandidat?: string }).zweitkandidat),
+      steckbrief: s((a as { steckbrief?: string }).steckbrief)
     }))
     .filter((a) => a.text && a.verfasser)
   const probleme: string[] = []
   if (auszuege.length < 4 || auszuege.length > 5) probleme.push(`${marke}: 4 oder 5 Auszüge nötig (geliefert: ${auszuege.length}).`)
   if (new Set(auszuege.map((a) => norm(a.verfasser))).size < auszuege.length) probleme.push(`${marke}: Zwei Auszüge haben denselben Verfasser.`)
   const bekannt = new Set(auszuege.map((a) => norm(a.verfasser)))
-  const ablenker = [...new Set((r.ablenkerVerfasser ?? []).map(s).filter((v) => v && !bekannt.has(norm(v))))].slice(0, 2)
+  const ablenkerPaare = (r.ablenkerVerfasser ?? [])
+    .map((v, i) => ({ v: s(v), steckbrief: s((r.ablenkerSteckbriefe ?? [])[i]) }))
+    .filter((x, i, alle) => x.v && !bekannt.has(norm(x.v)) && alle.findIndex((y) => norm(y.v) === norm(x.v)) === i)
+    .slice(0, 2)
+  const ablenker = ablenkerPaare.map((x) => x.v)
   if (!ablenker.length) probleme.push(`${marke}: Mindestens ein weiterer Verfasser ohne Auszug nötig (ablenkerVerfasser).`)
   if (stufe >= 3)
     for (const a of auszuege) {
@@ -469,13 +518,45 @@ export function baueVerfasser(r: FachRaetselAntwort, nr: number, rng: Rng, stufe
   }
   if (probleme.length) return leer(probleme)
   const alle = [...auszuege.map((a) => a.verfasser), ...ablenker]
+  /*
+   * STECKBRIEFE (23.12.2026, abgestimmt „Kasten als Steckbriefe ab Stufe 4"): Im Kasten steht die Lebenslage statt des
+   * Berufs – ein Berufswort im Auszug zeigt dann auf nichts. Fehlt ein Steckbrief oder nennt er den Beruf, bleibt der Kasten
+   * mit Namen (das Rätsel hat trotzdem einen Code) und die KI bessert nach.
+   */
+  const briefe = [...auszuege.map((a) => a.steckbrief), ...ablenkerPaare.map((x) => x.steckbrief)]
+  const hinweise: string[] = []
+  let mitBrief = false
+  if (stufe >= 4) {
+    const fehlt = briefe.findIndex((b) => !b || b.split(/\s+/).length < 5)
+    const verraet = briefe.findIndex((b, i) => b && [...stamm(alle[i])].some((w) => stamm(b).has(w)))
+    const doppelt = new Set(briefe.map(norm)).size < briefe.length
+    if (fehlt >= 0) hinweise.push(`${marke}: Zu „${alle[fehlt]}" fehlt ein Steckbrief (Lebenslage in 8–16 Wörtern, steckbrief bzw. ablenkerSteckbriefe).`)
+    else if (verraet >= 0)
+      hinweise.push(`${marke}: Der Steckbrief zu „${alle[verraet]}" nennt den Verfasser selbst („${briefe[verraet]}") – nur die Lage beschreiben.`)
+    else if (doppelt) hinweise.push(`${marke}: Zwei Steckbriefe sind gleich – jede Lage muss sich unterscheiden.`)
+    else {
+      mitBrief = true
+      // Echo (Probe-Raum Weimar 23.12.2026: „vergeblich" in Auszug und Steckbrief): Der Steckbrief wiederholt kein Wort
+      // seines Auszugs, sonst ordnet man über das Wort zu
+      const echo = auszuege.map((a, i) => ({ i, w: [...stamm(a.steckbrief)].filter((w) => !FUELL.has(w) && stamm(a.text).has(w)) })).find((x) => x.w.length)
+      if (echo)
+        hinweise.push(
+          `${marke}: Der Steckbrief zu Auszug ${echo.i + 1} wiederholt ein Wort des Auszugs („${
+            echo.w[0]
+          }…") – so ordnet man über das Wort zu, nicht über die Lage.`
+        )
+    }
+  }
+  const kastenName = (i: number): string => (mitBrief ? briefe[i] : alle[i])
   const ziffern = verschiedeneZiffern(alle.length, rng)
   const code = ziffern.slice(0, auszuege.length).join('')
-  const kasten = alle.map((v, i) => `${v} ⟨${ziffern[i]}⟩`).sort((a, b) => a.localeCompare(b, 'de'))
+  const kasten = alle.map((_, i) => `${kastenName(i)} ⟨${ziffern[i]}⟩`).sort((a, b) => a.localeCompare(b, 'de'))
   return {
     bloecke: [
       aufgabe(
-        `Wer hat was geschrieben? Ordnet jedem Auszug seinen Verfasser aus dem Kasten zu. Achtet auf Standort, Interessen, Wissen und Sprache.${
+        `Wer hat was geschrieben? Ordnet jedem Auszug seinen Verfasser aus dem Kasten zu.${
+          mitBrief ? ' Im Kasten steht nicht der Beruf, sondern die Lebenslage der Verfasser.' : ''
+        } Achtet auf Standort, Interessen, Wissen und Sprache.${
           ablenker.length === 1 ? ' Ein Verfasser bleibt übrig.' : ` ${ablenker.length} Verfasser bleiben übrig.`
         }\n\n${auszuege
           .map((a, i) => `**Auszug ${i + 1}:** „${a.text}"`)
@@ -484,9 +565,9 @@ export function baueVerfasser(r: FachRaetselAntwort, nr: number, rng: Rng, stufe
         auszuege
           .map(
             (a, i) =>
-              `Auszug ${i + 1}: ${a.verfasser} ⟨${ziffern[i]}⟩ – ${a.merkmal}${a.merkmal2 ? `; entscheidend: ${a.merkmal2}` : ''}${
-                a.zweitkandidat ? ` (nicht ${a.zweitkandidat})` : ''
-              }`
+              `Auszug ${i + 1}: ${a.verfasser}${mitBrief ? ` („${a.steckbrief}")` : ''} ⟨${ziffern[i]}⟩ – ${a.merkmal}${
+                a.merkmal2 ? `; entscheidend: ${a.merkmal2}` : ''
+              }${a.zweitkandidat ? ` (nicht ${a.zweitkandidat})` : ''}`
           )
           .join('\n'),
         'ordne'
@@ -500,7 +581,7 @@ export function baueVerfasser(r: FachRaetselAntwort, nr: number, rng: Rng, stufe
       'Ordnet jedem Auszug einen Verfasser aus dem Kasten zu. Nicht jeder Verfasser passt.',
       'Die Ziffern der Verfasser in der Reihenfolge der Auszüge (Auszug 1 zuerst) ergeben euren Code.'
     ],
-    probleme
+    probleme: hinweise
   }
 }
 
@@ -708,3 +789,56 @@ export function geschichteJahresAngaben(r: FachRaetselAntwort): { text: string; 
       .map((f) => ({ text: `Erstes Auftreten von „${s(f.falsch)}"`, jahr: s((f as { seit?: string }).seit) }))
   return []
 }
+
+// ---------- Leitjahre des Themas (23.12.2026) ----------
+
+/*
+ * BLINDE LEITJAHR-LISTE (23.12.2026, abgestimmt): Eine eigene KI-Anfrage nennt – ohne den Raum zu kennen – die Jahre, die
+ * Lernende zum Thema kennen. Sie gehen als Verbot in den Auftrag; das Programm prüft jeden Code dagegen (escape.ts).
+ * Blind, damit die Liste nicht von den Codes des Raums gefärbt ist.
+ */
+export const LEITJAHRE_SCHEMA = obj({
+  jahre: arr(obj({ jahr: str('Jahreszahl, nur Ziffern'), ereignis: str('das Ereignis, kurz') }))
+})
+export interface LeitjahreAntwort {
+  jahre?: { jahr?: string; ereignis?: string }[]
+}
+
+export function leitjahreAnfrage(meta: { topic: string; grade: string | number; learningGoals?: string }): {
+  system: string
+  user: string
+  schemaName: string
+  schema: typeof LEITJAHRE_SCHEMA
+} {
+  return {
+    system:
+      'Du bist Geschichtslehrkraft. Du nennst die Jahreszahlen, die Lernende zu einem Thema typischerweise kennen oder im Schulbuch hervorgehoben finden (Zeitleisten, Merkkästen, Überschriften) – also die Jahre, die eine Gruppe an einem Zahlenschloss zuerst ausprobieren würde.',
+    user: [
+      `Thema: „${meta.topic}", Klasse ${meta.grade}.`,
+      s(meta.learningGoals) ? `Lernziele: ${s(meta.learningGoals)}` : '',
+      'Nenne 10–15 solche Jahre (jahr, ereignis), die bekanntesten zuerst. Nur gesicherte Jahreszahlen, keine Spannen.'
+    ]
+      .filter(Boolean)
+      .join('\n'),
+    schemaName: 'escape_leitjahre',
+    schema: LEITJAHRE_SCHEMA
+  }
+}
+
+/** Gültige Leitjahre (3–4 Ziffern, 300–2100, ohne Dopplung) */
+export function leitjahreAus(d: LeitjahreAntwort | null): { jahr: string; ereignis: string }[] {
+  const aus = new Map<string, string>()
+  for (const j of d?.jahre ?? []) {
+    const jahr = s(j.jahr).replace(/\D/g, '')
+    if (/^\d{3,4}$/.test(jahr) && Number(jahr) >= 300 && Number(jahr) <= 2100 && !aus.has(jahr)) aus.set(jahr, s(j.ereignis))
+  }
+  return [...aus].slice(0, 20).map(([jahr, ereignis]) => ({ jahr, ereignis }))
+}
+
+/** Zeile für den KI-Auftrag */
+export const leitjahreRegel = (l: { jahr: string; ereignis: string }[]): string =>
+  l.length
+    ? `BEKANNTE JAHRE DES THEMAS (Lernende probieren sie am Schloss zuerst aus): ${l
+        .map((x) => `${x.jahr}${x.ereignis ? ` (${x.ereignis})` : ''}`)
+        .join(', ')}. Kein Code eines Rätsels darf eines dieser Jahre sein – auch keine Jahreszahl, die man als Code eingibt; die App prüft es nach.`
+    : ''

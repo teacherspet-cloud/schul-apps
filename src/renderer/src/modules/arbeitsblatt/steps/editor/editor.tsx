@@ -92,6 +92,7 @@ import { defaultWorksheetName, setPreviewLayouts } from '../../library'
 import '../../../vokabeltest/steps/editor.css'
 import { BlockSettings } from '../BlockSettings'
 import WarningButton from '../../../../shared/components/WarningButton'
+import { ohnePraefix } from '../../../../shared/kiBeheben'
 import { KiMenue, VersionSwitcher } from '../BlockRevision'
 import { wunschKontextFuer } from '../../generation/wunsch'
 import type { WunschArt } from '../../../../shared/kiWunsch'
@@ -558,14 +559,18 @@ function EditorInhalt(): React.JSX.Element {
               <WarningButton
                 warnings={block.warnings}
                 onDismiss={() => updateBlock(sheet.id, block.id, (d) => (d.warnings = []))}
+                // Escape Room (23.12.2026): Befunde des Probelaufs behebt das Rätsel selbst – mit Kette und neuem Probelauf
+                behebenLabel={block.type === 'escape' && block.rolle === 'raetsel' ? 'Mit diesen Befunden nachbessern' : undefined}
                 // Paket 12: „Mit KI beheben" – ein kleiner Auftrag, Ergebnis als ein Rückgängig-Schritt, danach neue Prüfung
                 onBeheben={(liste) =>
-                  hinweiseBeheben(
-                    ws,
-                    docId,
-                    sheet.id,
-                    liste.map((text) => ({ text, blockId: block.id }))
-                  )
+                  block.type === 'escape' && block.rolle === 'raetsel'
+                    ? escapeRaetselAuftrag(ws, docId, sheet.id, block.id, profile, liste.map(ohnePraefix).join('\n'), 'berichtigen')
+                    : hinweiseBeheben(
+                        ws,
+                        docId,
+                        sheet.id,
+                        liste.map((text) => ({ text, blockId: block.id }))
+                      )
                 }
                 laeuft={busy.has(block.id) || busy.has(`beheben-${sheet.id}`)}
               />
