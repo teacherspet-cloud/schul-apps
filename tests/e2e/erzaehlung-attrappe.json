@@ -1,0 +1,132 @@
+{
+ "verzoegerungMs": 800,
+ "antworten": {
+  "geschichtserzaehlung": {
+   "titel": "Das Lied der Weber",
+   "zeitOrt": "Peterswaldau, Juni 1844",
+   "figuren": [
+    {
+     "name": "Anna",
+     "beschreibung": "Weberin, 34 Jahre, drei Kinder",
+     "erfunden": "ja",
+     "geschlecht": "w"
+    },
+    {
+     "name": "Karl",
+     "beschreibung": "ihr Mann, Weber",
+     "erfunden": "ja",
+     "geschlecht": "m"
+    },
+    {
+     "name": "Zwanziger",
+     "beschreibung": "Fabrikant in Peterswaldau",
+     "erfunden": "nein",
+     "geschlecht": "m"
+    }
+   ],
+   "teile": [
+    {
+     "erzaehler": "Anna",
+     "abschnitte": [
+      {
+       "sprecher": "Erzähler",
+       "text": "Ich sitze seit dem Morgengrauen am Stuhl. Der Webstuhl klapperte bis spät in die Nacht, und ich zählte die Ellen Leinwand. Der Webstuhl klapperte bis spät in die Nacht, und ich zählte die Ellen Leinwand noch einmal. Der Webstuhl klapperte bis spät in die Nacht, und ich zählte die Ellen Leinwand. Der Webstuhl klapperte bis spät in die Nacht, und ich zählte die Ellen Leinwand noch einmal. Der Webstuhl klapperte bis spät in die Nacht, und ich zählte die Ellen Leinwand. Der Webstuhl klapperte bis spät in die Nacht, und ich zählte die Ellen Leinwand noch einmal.",
+       "absatz": "ja"
+      },
+      {
+       "sprecher": "Karl",
+       "text": "Für das Stück zahlt Zwanziger wieder weniger",
+       "absatz": "nein"
+      },
+      {
+       "sprecher": "Erzähler",
+       "text": "sagte Karl am Abend. Die Fabrikanten Zwanziger drückten die Löhne. Der Webstuhl klapperte bis spät in die Nacht, und ich zählte die Ellen Leinwand. Der Webstuhl klapperte bis spät in die Nacht, und ich zählte die Ellen Leinwand noch einmal. Der Webstuhl klapperte bis spät in die Nacht, und ich zählte die Ellen Leinwand. Der Webstuhl klapperte bis spät in die Nacht, und ich zählte die Ellen Leinwand noch einmal. Der Webstuhl klapperte bis spät in die Nacht, und ich zählte die Ellen Leinwand.",
+       "absatz": "nein"
+      },
+      {
+       "sprecher": "Anna",
+       "text": "Wovon sollen wir das Brot bezahlen?",
+       "absatz": "ja"
+      },
+      {
+       "sprecher": "Erzähler",
+       "text": "fragte ich. Am 4. Juni zogen die Weber vor das Haus der Fabrikanten. Der Webstuhl klapperte bis spät in die Nacht, und ich zählte die Ellen Leinwand. Der Webstuhl klapperte bis spät in die Nacht, und ich zählte die Ellen Leinwand noch einmal. Der Webstuhl klapperte bis spät in die Nacht, und ich zählte die Ellen Leinwand. Der Webstuhl klapperte bis spät in die Nacht, und ich zählte die Ellen Leinwand noch einmal. Der Webstuhl klapperte bis spät in die Nacht, und ich zählte die Ellen Leinwand.",
+       "absatz": "nein"
+      },
+      {
+       "sprecher": "Karl",
+       "text": "Wir singen das Blutgericht",
+       "absatz": "ja"
+      },
+      {
+       "sprecher": "Erzähler",
+       "text": "rief Karl. Mein Nachbar Gottlieb hatte die Verse auswendig gelernt. Der Webstuhl klapperte bis spät in die Nacht, und ich zählte die Ellen Leinwand. Der Webstuhl klapperte bis spät in die Nacht, und ich zählte die Ellen Leinwand noch einmal. Der Webstuhl klapperte bis spät in die Nacht, und ich zählte die Ellen Leinwand. Der Webstuhl klapperte bis spät in die Nacht, und ich zählte die Ellen Leinwand noch einmal.",
+       "absatz": "nein"
+      }
+     ]
+    }
+   ],
+   "kennzeichnung": [
+    {
+     "stelle": "Die Fabrikanten Zwanziger drückten die Löhne",
+     "art": "belegt",
+     "erklaerung": "Berichte der Zeit"
+    },
+    {
+     "stelle": "Am 4. Juni zogen die Weber vor das Haus",
+     "art": "belegt",
+     "erklaerung": "Beginn des Aufstands"
+    },
+    {
+     "stelle": "Ich sitze seit dem Morgengrauen am Stuhl",
+     "art": "erfunden",
+     "erklaerung": "Anna ist erfunden"
+    },
+    {
+     "stelle": "Mein Nachbar Gottlieb hatte die Verse auswendig gelernt",
+     "art": "erfunden",
+     "erklaerung": "Gottlieb ist erfunden"
+    }
+   ],
+   "nachwort": "Belegt sind Ort, Zeit und das Lied. Anna und Karl sind erfunden.",
+   "quellenbasis": "Darstellungen zur Industrialisierung in Schlesien",
+   "glossar": [
+    {
+     "term": "Elle",
+     "explanation": "altes Längenmaß"
+    }
+   ],
+   "fragen": [
+    {
+     "frage": "Warum ist Anna verzweifelt?",
+     "antwort": "Der Lohn reicht nicht."
+    },
+    {
+     "frage": "Was geschah am 4. Juni?",
+     "antwort": "Die Weber zogen vor das Haus."
+    },
+    {
+     "frage": "Welches Lied singen sie?",
+     "antwort": "Das Blutgericht."
+    }
+   ],
+   "blindeFlecken": [
+    "Was die Fabrikanten denken",
+    "wie Berlin reagiert"
+   ],
+   "gegenperspektive": {
+    "figur": "einer der Fabrikanten Zwanziger",
+    "unterschied": "sähe Konkurrenz und Aufruhr"
+   },
+   "schreibauftrag": {
+    "sicht": "ein preußischer Soldat",
+    "hinweis": "Befehl, Unsicherheit"
+   },
+   "vergleich": "",
+   "teacherNote": "Etwa 3 Minuten."
+  },
+  "erzaehlung_fakten": {
+   "pruefungen": []
+  }
+ }
+}

@@ -204,7 +204,8 @@ export function AudioPanel({
     if (!voices.length) return
     for (const { block } of blocks) {
       const namen = speakerNames(block)
-      if (namen.length < 2) continue
+      // Geschichtserzählung (23.12.2026): auch eine einzelne Erzählstimme bekommt das gewünschte Geschlecht
+      if (namen.length < 2 && !block.speakers.some((sp) => sp.geschlecht)) continue
       const vergeben = new Set(namen.map((n) => block.speakers.find((sp) => sp.name === n)?.voiceId).filter(Boolean) as string[])
       const offen = namen.filter((n) => !block.speakers.find((sp) => sp.name === n)?.voiceId)
       if (!offen.length) continue
@@ -213,7 +214,8 @@ export function AudioPanel({
       if (frei.length < offen.length) continue
       offen.forEach((name, i) => {
         // Abwechselnd weiblich/männlich, soweit die Angaben es hergeben
-        const wunsch = i % 2 === 0 ? 'female' : 'male'
+        const gewuenscht = block.speakers.find((sp) => sp.name === name)?.geschlecht
+        const wunsch = gewuenscht ? (gewuenscht === 'm' ? 'male' : 'female') : i % 2 === 0 ? 'female' : 'male'
         const stimme = frei.find((v) => v.gender === wunsch && !vergeben.has(v.id)) ?? frei.find((v) => !vergeben.has(v.id))
         if (!stimme) return
         vergeben.add(stimme.id)

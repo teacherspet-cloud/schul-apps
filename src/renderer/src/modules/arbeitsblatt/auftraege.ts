@@ -45,6 +45,7 @@ import { addVersion } from './model/versions'
 import { istDiktatBlatt } from './didactics/diktat'
 import { istEscapeBlatt } from './didactics/escape'
 import { istRollenspielBlatt } from './didactics/rollenspiel'
+import { istErzaehlungBlatt } from './didactics/erzaehlung'
 import { anredeRegel } from '../../shared/anrede'
 import { lerngruppeSatz, ohneHinweise, wendeReparaturAn } from '../../shared/kiBeheben'
 import type { WorksheetMeta } from './model/types'
@@ -167,7 +168,7 @@ interface Plan {
 /** Material, Versuch, Gliederung – Schritt 1 → 2 (auch Teil des Direktwegs im Standardmodus) */
 async function planen(ws: Worksheet, k: Kontext): Promise<Plan> {
   // Diktat (26.11.2026) und Escape Room (17.12.2026): keine Gliederung – die Mappe entsteht im eigenen Weg
-  if (istDiktatBlatt(ws.meta) || istEscapeBlatt(ws.meta) || istRollenspielBlatt(ws.meta))
+  if (istDiktatBlatt(ws.meta) || istEscapeBlatt(ws.meta) || istRollenspielBlatt(ws.meta) || istErzaehlungBlatt(ws.meta))
     return {
       outline: { title: ws.meta.title || ws.meta.topic, learningGoals: [], minutes: 45, teacherNote: '', items: [] },
       material: null,

@@ -5,6 +5,8 @@ import { istEscapeBlatt } from '../didactics/escape'
 import { istRollenspielBlatt } from '../didactics/rollenspiel'
 import { rollenspielBlattErzeugen, rollenspielEnglischErzeugen } from './rollenspielBlatt'
 import { escapeBlattErzeugen } from './escapeBlatt'
+import { erzaehlungBlattErzeugen } from './erzaehlungBlatt'
+import { istErzaehlungBlatt } from '../didactics/erzaehlung'
 import { LUECKEN_PRUEFUNG_DE } from '@shared/luecken'
 import { sehverstehenMitVideo } from '../didactics/sehtext'
 import { wunschAuftrag, type WunschArt } from '../../../shared/kiWunsch'
@@ -1040,6 +1042,8 @@ export async function generateWorksheet(ws: Worksheet, profile: LearnerProfile, 
     return meta.subjectId === 'englisch' || meta.subjectId === 'deutsch'
       ? rollenspielEnglischErzeugen(ws, profile, opts.ai, (m) => opts.onProgress?.(m, 0, 1))
       : rollenspielBlattErzeugen(ws, profile, opts.ai, (m) => opts.onProgress?.(m, 0, 1))
+  // Geschichtserzählung (23.12.2026): eigener Weg – Text, Hörfassung, Aufgaben und Prüfbericht setzt die App (generation/erzaehlungBlatt.ts)
+  if (istErzaehlungBlatt(meta)) return erzaehlungBlattErzeugen(ws, profile, opts.ai, (m) => opts.onProgress?.(m, 0, 1))
   const levels: (Stars | null)[] =
     meta.differentiation.levels > 1 && meta.differentiation.mode === 'separate' ? ([1, 2, 3] as Stars[]).slice(0, meta.differentiation.levels) : [null]
   /*

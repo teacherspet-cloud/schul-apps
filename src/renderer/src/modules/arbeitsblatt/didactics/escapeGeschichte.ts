@@ -234,7 +234,7 @@ export function baueDatieren(r: FachRaetselAntwort, nr: number, stufe: EscapeStu
         .split(/\s+/)
         .filter((w) => w.length >= 6)
         .map((w) => w.slice(0, 6))
-    const thema = new Set(lang(text).filter((w, i, l) => l.indexOf(w) !== l.lastIndexOf(w)))
+    const thema = new Set(lang(text).filter((w, _i, l) => l.indexOf(w) !== l.lastIndexOf(w)))
     const gleich = [...erwaehnt, ...nochnicht].filter((z) => {
       const beleg = new Set(lang(z.beleg))
       return lang(z.ereignis).some((x) => beleg.has(x) && !thema.has(x))

@@ -746,6 +746,8 @@ export interface AudioSpeaker {
   /** Stimm-Kennung bei ElevenLabs */
   voiceId: string
   voiceName: string
+  /** Gewünschtes Geschlecht der Stimme (Geschichtserzählung, 23.12.2026) – die App wählt danach eine passende */
+  geschlecht?: 'w' | 'm'
 }
 
 /**
@@ -815,6 +817,11 @@ export interface AudioBlock extends BaseBlock {
    * Rechtshinweis vor „Weitere Fragen ergänzen".
    */
   transkriptFremd?: boolean
+  /**
+   * Geschichtserzählung (23.12.2026): Die Aufnahme vertont den Textbaustein mit dieser Kennung. Dann steht der Text
+   * schon auf dem Blatt – das Transkript erscheint nur im Lösungsteil, auf dem Blatt nur Titel und QR-Code.
+   */
+  vertontText?: string
 }
 
 /**
@@ -1307,6 +1314,29 @@ export type RollenFormat = 'konferenz' | 'dialog' | 'fishbowl' | 'talkshow'
  * (Format, Ablauf je Format wählbar), Englisch folgt. Rollen, Szenario und Streitfragen liefert die KI, Ablauf und
  * Prüfungen das Programm (didactics/rollenspiel.ts).
  */
+/**
+ * Geschichtserzählung (23.12.2026, abgestimmt): Perspektive wählbar (Standard: erfundene Ich-Figur der Zeit), vier
+ * Aufgabenarten, Vertonung mit Erzählstimme + Figurenstimmen, Geräusche nur per Schalter.
+ */
+export interface ErzaehlungSetup {
+  /** ich = erfundene Ich-Figur · aussen = Erzähler von außen · mehrere = dasselbe Geschehen aus zwei Sichten */
+  perspektive?: 'ich' | 'aussen' | 'mehrere'
+  /** kurz ≈ 350 Wörter (3 Min.), mittel ≈ 600 (5 Min.), lang ≈ 900 (8 Min.) */
+  laenge?: 'kurz' | 'mittel' | 'lang'
+  /** Aufgaben nach der Erzählung; fehlt = alle vier */
+  aufgaben?: ('fakt' | 'perspektive' | 'inhalt' | 'schreiben')[]
+  /** Figur oder Ort/Zeitpunkt (optional), z. B. „Weberin in Peterswaldau, Juni 1844" */
+  figur?: string
+  /** Hörfassung mit QR-Code (Standard: an) */
+  vertonen?: boolean
+  /** Erzählstimme: w/m; fehlt = passend zur erzählenden Figur */
+  stimme?: 'w' | 'm'
+  /** Wörtliche Rede mit eigenen Figurenstimmen (Standard: an) */
+  figurenstimmen?: boolean
+  /** Hintergrundgeräusche (Standard: aus) */
+  geraeusche?: boolean
+}
+
 export interface RollenspielSetup {
   format: RollenFormat
   /** Ablauf passend zum Format (didactics/rollenspiel.ts ROLLEN_FORMATE); fehlt = der erste des Formats */
@@ -1708,6 +1738,8 @@ export interface WorksheetMeta {
   escape?: EscapeSetup
   /** Rollenspiel (18.12.2026, didactics/rollenspiel.ts) – gesetzt = das Material entsteht als Rollenspiel mit Rollenkarten */
   rollenspiel?: RollenspielSetup
+  /** Geschichtserzählung (23.12.2026, didactics/erzaehlung.ts) – gesetzt = das Material entsteht als Geschichtserzählung mit Aufgaben */
+  erzaehlung?: ErzaehlungSetup
   sheetType: SheetType
   /**
    * Vorgegebene Seitenzahl als Richtwert bzw. Untergrenze einer Spanne – 0 = automatisch, die

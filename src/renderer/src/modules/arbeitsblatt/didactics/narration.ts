@@ -43,6 +43,11 @@ export interface Narration {
   perspective: NarrationPerspective
   /** true = die erzählende Figur ist erfunden (aus Quellen erschlossen, aber nicht belegt) */
   fictional: boolean
+  /**
+   * Wörtliche Rede nur von erfundenen Figuren (Geschichtserzählung, 23.12.2026): Die App hat geprüft, dass keine reale
+   * Person in Anführungszeichen spricht – Rede in „…" ist dann kein erfundenes Quellenzitat.
+   */
+  redeErfunden?: boolean
 }
 
 /** Fächer, in denen Erzählungen als eigene Textsorte gelten. */
@@ -90,7 +95,7 @@ export function checkNarration(sheet: Sheet, meta: WorksheetMeta): DidacticWarni
   const out: DidacticWarning[] = []
 
   for (const b of erzaehlungen) {
-    if (hasVerbatimQuote(b.body)) {
+    if (!b.narration?.redeErfunden && hasVerbatimQuote(b.body)) {
       out.push({
         kind: 'instruction',
         message: `${b.title || 'Die Erzählung'} enthält ein wörtliches Zitat. In einer Erzählung wird nur paraphrasiert – erfundene Zitate sind der dokumentierte Hauptfehler von KI im Geschichtsunterricht (Körber 2025).`

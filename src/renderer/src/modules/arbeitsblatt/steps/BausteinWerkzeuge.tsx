@@ -8,7 +8,9 @@ import type { Sheet, Worksheet, WsBlock } from '../model/types'
 import { BausteinVorlagenDialog, VorlageSpeichernFenster } from './BausteinVorlagen'
 import { EigenerBausteinDialog, type EinfuegeStelleWahl } from './EigenerBausteinDialog'
 import { ausPasteEreignis, EinfuegeBausteinDialog } from './EinfuegeBausteinDialog'
-import { eigenerBausteinAuftrag, EigenRueckfrageFenster, optimierenAuftrag, vorlageGruppe, type BausteinZiel } from './bausteinAuftrag'
+import { eigenerBausteinAuftrag, EigenRueckfrageFenster, erzaehlungAuftrag, optimierenAuftrag, vorlageGruppe, type BausteinZiel } from './bausteinAuftrag'
+import { ErzaehlungDialog } from './ErzaehlungDialog'
+import { erzaehlungMoeglich } from '../didactics/erzaehlung'
 
 /**
  * „Eigener Baustein mit KI …", „Leerer Baustein zum Einfügen …", „Aus meinen Bausteinen …" und „Als Vorlage speichern …"
@@ -35,7 +37,7 @@ export function useBausteinWerkzeuge({
   einfuegen: (neu: WsBlock[], stelle: EinfuegeStelleWahl) => void
   ziel: BausteinZiel | null
 }): {
-  menue: (blockId: string, versatz: 0 | 1) => { onEigener: () => void; onLeer: () => void; onVorlagen: () => void }
+  menue: (blockId: string, versatz: 0 | 1) => { onEigener: () => void; onLeer: () => void; onVorlagen: () => void; onErzaehlung?: () => void }
   /** „Als Vorlage speichern …" fürs ⋯-Menü eines Bausteins */
   vorlagePunkt: (block: WsBlock) => React.ReactNode
   dialoge: React.ReactNode
@@ -44,6 +46,7 @@ export function useBausteinWerkzeuge({
   const [leer, setLeer] = useState<EinfuegeStelleWahl | null>(null)
   const [leerInhalt, setLeerInhalt] = useState<Zwischenablage | null>(null)
   const [vorlagen, setVorlagen] = useState<EinfuegeStelleWahl | null>(null)
+  const [erzaehlung, setErzaehlung] = useState<EinfuegeStelleWahl | null>(null)
   const [speichern, setSpeichern] = useState<{ bausteine: WsBlock[]; wunsch: string } | null>(null)
   const letzter = useRef('')
   const ankerFallback = useRef('')
@@ -76,10 +79,12 @@ export function useBausteinWerkzeuge({
     }
   }, [aktiv])
 
-  const menue = (blockId: string, versatz: 0 | 1): { onEigener: () => void; onLeer: () => void; onVorlagen: () => void } => ({
+  const menue = (blockId: string, versatz: 0 | 1): { onEigener: () => void; onLeer: () => void; onVorlagen: () => void; onErzaehlung?: () => void } => ({
     onEigener: () => setEigen({ nebenId: blockId, versatz }),
     onLeer: () => (setLeerInhalt(null), setLeer({ nebenId: blockId, versatz })),
-    onVorlagen: () => setVorlagen({ nebenId: blockId, versatz })
+    onVorlagen: () => setVorlagen({ nebenId: blockId, versatz }),
+    // Geschichtserzählung (23.12.2026): nur im Arbeitsblatt der Fächer Geschichte und Politik
+    ...(programm === 'arbeitsblatt' && ws && erzaehlungMoeglich(ws.meta.subjectId) ? { onErzaehlung: () => setErzaehlung({ nebenId: blockId, versatz }) } : {})
   })
 
   const vorlagePunkt = (block: WsBlock): React.ReactNode => (
@@ -101,6 +106,13 @@ export function useBausteinWerkzeuge({
           stelle={eigen}
           onClose={() => setEigen(null)}
           onStarten={(wunsch, stelle) => ziel && eigenerBausteinAuftrag(ziel, { ws, sheet, profile, stelle, wunsch, programm })}
+        />
+        <ErzaehlungDialog
+          opened={Boolean(erzaehlung)}
+          ws={ws}
+          stelle={erzaehlung}
+          onClose={() => setErzaehlung(null)}
+          onStarten={(setup, stelle) => ziel && erzaehlungAuftrag(ziel, { ws, sheet, profile, stelle, setup })}
         />
         <EinfuegeBausteinDialog
           opened={Boolean(leer)}

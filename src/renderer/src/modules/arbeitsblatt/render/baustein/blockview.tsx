@@ -480,7 +480,8 @@ export function BlockInhalt({ block, placed }: { block: WsBlock; placed?: Placed
     case 'audio': {
       // Fach entscheidet über Abspielzahl und darüber, ob das Transkript aufs Blatt gehört
       const subjectId = ctx.subjectId ?? ''
-      const audioRegeln = audioRulesFor(subjectId)
+      // Geschichtserzählung (23.12.2026): vertont sie einen Text des Blattes, steht der schon da – kein zweites Transkript
+      const audioRegeln = block.vertontText ? { ...audioRulesFor(subjectId), transcriptOnSheet: false } : audioRulesFor(subjectId)
       // Dauer und Zeitmarken: aus der Aufnahme, sonst geschätzt und mit „ca." (01.10.2026)
       const zeit = hoerzeit(block)
       const zeilen = scriptTurns(block)
@@ -488,6 +489,8 @@ export function BlockInhalt({ block, placed }: { block: WsBlock; placed?: Placed
         // Die Kennung geht mit ins HTML: Der PDF-Export braucht sie, um die MP3 an der
         // richtigen Stelle einzubetten (siehe `main/services/export/audioInPdf.ts`).
         <div className="ws-block ws-audio" data-audio-id={block.id}>
+          {/* Online-Blatt (23.12.2026): Anker für den Abspieler – nur die Adresse der Hörseite, nie der Text */}
+          {block.url && /\/h\/[A-Za-z0-9_-]{16,40}$/.test(block.url) && <span hidden className="ws-hoer-ton" data-hoer-ton={block.url} data-hoer-titel={block.title} />}
           <div className="ws-audio-head">
             <span className="ws-audio-icon" aria-hidden="true">
               ▶

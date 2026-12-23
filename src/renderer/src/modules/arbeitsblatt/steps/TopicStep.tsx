@@ -11,6 +11,8 @@ import DiktatKarte from './DiktatKarte'
 import { istDiktatBlatt, STANDARD_DIKTAT } from '../didactics/diktat'
 import EscapeKarte from './EscapeKarte'
 import RollenspielKarte from './RollenspielKarte'
+import ErzaehlungKarte from './ErzaehlungKarte'
+import { erzaehlungMoeglich, istErzaehlungBlatt, STANDARD_ERZAEHLUNG } from '../didactics/erzaehlung'
 import { istRollenspielBlatt, rollenspielMoeglich, STANDARD_ROLLENSPIEL } from '../didactics/rollenspiel'
 import { mitLektuere, STANDARD_ROLLENSPIEL_DE, STANDARD_ROLLENSPIEL_EN } from '../didactics/rollenspielEnglisch'
 import { steckbriefAktuell } from '../generation/lektuereRecherche'
@@ -157,10 +159,10 @@ import formEscape from '../../../assets/programme/form-escape-96.webp'
 import formRollenspiel from '../../../assets/programme/form-rollenspiel-96.webp'
 
 /** Auswahl „Form des Materials": Icon und Name */
-function FormLabel({ bild, text }: { bild: string; text: string }): React.JSX.Element {
+function FormLabel({ bild, icon, text }: { bild?: string; icon?: React.ReactNode; text: string }): React.JSX.Element {
   return (
     <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, justifyContent: 'center' }}>
-      <img src={bild} width={22} height={22} alt="" aria-hidden style={{ flexShrink: 0 }} />
+      {bild ? <img src={bild} width={22} height={22} alt="" aria-hidden style={{ flexShrink: 0 }} /> : icon}
       {text}
     </span>
   )
@@ -504,6 +506,11 @@ export default function TopicStep(): React.JSX.Element {
       {istEscapeBlatt(meta) ? (
         <Button size="md" leftSection={<IconSparkles size={18} />} disabled={Boolean(sperrgrund)} onClick={() => void direkt()} data-escape-erstellen>
           Escape Room erstellen
+        </Button>
+      ) : istErzaehlungBlatt(meta) ? (
+        /* Geschichtserzählung (23.12.2026): wie der Escape Room ohne Gliederung */
+        <Button size="md" leftSection={<IconSparkles size={18} />} disabled={Boolean(sperrgrund)} onClick={() => void direkt()} data-erzaehlung-erstellen>
+          Geschichtserzählung erstellen
         </Button>
       ) : istRollenspielBlatt(meta) ? (
         /* Rollenspiel (18.12.2026): wie der Escape Room ohne Gliederung */
@@ -1041,7 +1048,7 @@ export default function TopicStep(): React.JSX.Element {
                         Escape Room (17.12.2026, Wunsch der Lehrkraft „leicht findbar wie das Diktat"): gleich oben in
                         „Art & Umfang", auch im Standardmodus – die Einstellungen erscheinen direkt darunter.
                       */}
-                      {(escapeMoeglich(meta.subjectId) || rollenspielMoeglich(meta.subjectId)) && (
+                      {(escapeMoeglich(meta.subjectId) || rollenspielMoeglich(meta.subjectId) || erzaehlungMoeglich(meta.subjectId)) && (
                         <div>
                           <Text size="sm" fw={500} mb={4}>
                             Form des Materials
@@ -1052,11 +1059,15 @@ export default function TopicStep(): React.JSX.Element {
                               // Icons (18.12.2026, Bild-KI des VPS-Kontos) statt Emojis; Arbeitsblatt erstmals mit Icon
                               { value: 'blatt', label: <FormLabel bild={formBlatt} text="Arbeitsblatt" /> },
                               ...(escapeMoeglich(meta.subjectId) ? [{ value: 'escape', label: <FormLabel bild={formEscape} text="Escape Room" /> }] : []),
-                              ...(rollenspielMoeglich(meta.subjectId) ? [{ value: 'rollenspiel', label: <FormLabel bild={formRollenspiel} text="Rollenspiel" /> }] : [])
+                              ...(rollenspielMoeglich(meta.subjectId) ? [{ value: 'rollenspiel', label: <FormLabel bild={formRollenspiel} text="Rollenspiel" /> }] : []),
+                              ...(erzaehlungMoeglich(meta.subjectId)
+                                ? [{ value: 'erzaehlung', label: <FormLabel icon={<IconBook2 size={20} />} text="Geschichtserzählung" /> }]
+                                : [])
                             ]}
-                            value={istRollenspielBlatt(meta) ? 'rollenspiel' : meta.escape ? 'escape' : 'blatt'}
+                            value={istErzaehlungBlatt(meta) ? 'erzaehlung' : istRollenspielBlatt(meta) ? 'rollenspiel' : meta.escape ? 'escape' : 'blatt'}
                             onChange={(v) =>
                               patch({
+                                erzaehlung: v === 'erzaehlung' ? { ...STANDARD_ERZAEHLUNG, ...meta.erzaehlung } : undefined,
                                 escape: v === 'escape' ? { ...standardEscape(meta.subjectId), ...meta.escape } : undefined,
                                 rollenspiel: v === 'rollenspiel' ? { ...(meta.subjectId === 'englisch' ? STANDARD_ROLLENSPIEL_EN : meta.subjectId === 'deutsch' ? STANDARD_ROLLENSPIEL_DE : STANDARD_ROLLENSPIEL), ...meta.rollenspiel } : undefined
                               })
@@ -1065,6 +1076,7 @@ export default function TopicStep(): React.JSX.Element {
                           />
                         </div>
                       )}
+                      {istErzaehlungBlatt(meta) && <ErzaehlungKarte setup={{ ...STANDARD_ERZAEHLUNG, ...meta.erzaehlung }} onChange={(erzaehlung) => patch({ erzaehlung })} />}
                       {istRollenspielBlatt(meta) && (
                         <RollenspielKarte setup={{ ...(meta.subjectId === 'englisch' ? STANDARD_ROLLENSPIEL_EN : meta.subjectId === 'deutsch' ? STANDARD_ROLLENSPIEL_DE : STANDARD_ROLLENSPIEL), ...meta.rollenspiel }} onChange={(rollenspiel) => patch({ rollenspiel })} thema={meta} />
                       )}
@@ -1081,7 +1093,7 @@ export default function TopicStep(): React.JSX.Element {
                         <SeitenWahl meta={meta} patch={patch} />
                       </NurExperte>
                       {/* Escape Room (17.12.2026, Wunsch der Lehrkraft): Dauer und Aufgabenzahl ergeben sich aus den Rätseln */}
-                      {!istEscapeBlatt(meta) && !istRollenspielBlatt(meta) && (
+                      {!istEscapeBlatt(meta) && !istRollenspielBlatt(meta) && !istErzaehlungBlatt(meta) && (
                         <ZahlFeld
                           label="Bearbeitungszeit (Min.)"
                           min={5}
@@ -1093,7 +1105,7 @@ export default function TopicStep(): React.JSX.Element {
                       )}
                       <NurExperte geaendert={!istEscapeBlatt(meta) && Boolean(aufgabenSpanne(meta)) && `${spanneText(aufgabenSpanne(meta)!)} Aufgaben`}>
                         {/* Leer lassen heißt „Richtwert des Altersbands" – eine Zahl gilt genau, eine Spanne („5–10") als Rahmen (18.11.2026). */}
-                        {!istEscapeBlatt(meta) && !istRollenspielBlatt(meta) && (
+                        {!istEscapeBlatt(meta) && !istRollenspielBlatt(meta) && !istErzaehlungBlatt(meta) && (
                         <SpannenFeld
                           label="Zahl der Aufgaben"
                           description={

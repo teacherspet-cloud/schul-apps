@@ -10,7 +10,8 @@ import { browserWorksheetImageDeps } from '../generation/browserImages'
 import { eigenerBaustein, eingefuegtOptimieren, type EigeneRueckfrage, type OptimierZiel } from '../generation/generate'
 import { browserSourceServices, completeOriginalSources } from '../generation/originalSources'
 import { completeWorksheetImages } from '../generation/worksheetImages'
-import type { Sheet, Worksheet, WsBlock } from '../model/types'
+import type { ErzaehlungSetup, Sheet, Worksheet, WsBlock } from '../model/types'
+import { erzaehlungErzeugen } from '../generation/erzaehlungBlatt'
 import type { EinfuegeStelleWahl } from './EigenerBausteinDialog'
 
 /**
@@ -290,4 +291,40 @@ export function vorlageGruppe(bloecke: WsBlock[], block: WsBlock): { bausteine: 
   const g = block.kiWunsch?.gruppe
   const bausteine = g ? bloecke.filter((b) => b.kiWunsch?.gruppe === g) : [block]
   return { bausteine: (bausteine.length ? bausteine : [block]).map(({ kiWunsch: _w, ...b }) => b as WsBlock), wunsch: block.kiWunsch?.wunsch ?? '' }
+}
+
+/**
+ * „Geschichtserzählung mit KI …" (23.12.2026, abgestimmt: Materialform UND Baustein): Erzählung, Hörfassung, Aufgaben
+ * und Prüfbericht entstehen wie in der Materialform (generation/erzaehlungBlatt.ts) und stehen an der gewählten Stelle.
+ */
+export function erzaehlungAuftrag(
+  ziel: BausteinZiel,
+  a: { ws: Worksheet; sheet: Sheet; profile: LearnerProfile; stelle: EinfuegeStelleWahl; setup: ErzaehlungSetup }
+): void {
+  void starteAuftrag({
+    moduleId: ziel.moduleId,
+    docId: ziel.docId,
+    titel: ziel.titel,
+    art: 'Geschichtserzählung',
+    eingabe: { ws: a.ws, sheet: a.sheet },
+    istOffen: ziel.istOffen,
+    sperrt: false,
+    schluessel: `erzaehlung-${gruppe()}`,
+    fehlerTitel: 'Die Geschichtserzählung konnte nicht erstellt werden',
+    arbeit: async ({ ws, sheet }, k) => {
+      const e = await erzaehlungErzeugen(ws, a.profile, k.ai, a.setup, (t) => k.melde(t))
+      const bausteine = e.bloecke.map((b) => ({ ...b, stars: sheet.stars ?? undefined }))
+      return {
+        bausteine,
+        meldung: e.probleme.length
+          ? `Die Erzählung steht auf dem Blatt – bitte den Prüfbericht ansehen.`
+          : 'Die Erzählung steht auf dem Blatt (Strg+Z nimmt sie zurück).'
+      }
+    },
+    abschluss: (e) => e.meldung,
+    ablegen: async (e) => {
+      await ziel.bearbeiten((l) => neben(l, e.bausteine, a.stelle))
+      rueckgaengigHinweis(ziel, e.bausteine, a.stelle, 'Geschichtserzählung')
+    }
+  })
 }

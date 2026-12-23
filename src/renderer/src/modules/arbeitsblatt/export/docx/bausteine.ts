@@ -555,7 +555,8 @@ export async function blockInhalt(ctx: Ctx, block: WsBlock, numbers: Map<string,
     case 'audio': {
       // Abspielzahl und Transkriptpflicht folgen dem Fach – siehe `didactics/audioRules.ts`
       const fach = ctx.ws.meta.subjectId
-      const audioRegeln = audioRulesFor(fach)
+      // Geschichtserzählung (23.12.2026): vertont sie einen Text des Blattes, steht der schon da – kein zweites Transkript
+      const audioRegeln = block.vertontText ? { ...audioRulesFor(fach), transcriptOnSheet: false } : audioRulesFor(fach)
       const meta = [block.textType, hoerzeit(block).sekunden ? dauerAngabe(hoerzeit(block)) : '', playsLabelFor(fach, block.plays, anredeFuerMeta(ctx.ws.meta))]
         .filter(Boolean)
         .join(' · ')

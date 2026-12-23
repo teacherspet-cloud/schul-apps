@@ -53,6 +53,7 @@ import {
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { notenvorschlag } from '@shared/diktat'
 import DiktatAbspieler, { diktatToeneAus } from './DiktatAbspieler'
+import HoerAbspieler, { hoerToeneAus } from './HoerAbspieler'
 import { useBlaettern } from '../lernen/regal/blaettern'
 import { FokusRahmen, seiteNachOben, seiteRollenUm } from '../lernen/fokus/FokusRahmen'
 import { digitalisieren, KORREKTURRAND_MM, zusatzLinien } from '@shared/blattDigital'
@@ -1374,6 +1375,7 @@ function AusfuellenInnen({
   const lehrkraftSicht = Boolean(lehrkraft)
   // Vorlesestimme eines Diktats (26.11.2026): Anker im Blatt, nie der Text
   const diktatToene = useMemo(() => diktatToeneAus(d.html), [d.html])
+  const hoerToene = useMemo(() => hoerToeneAus(d.html), [d.html])
   // Aus einer Unterrichtsreihe geöffnet (`?reihe=`): Rückweg und „Weiter" dorthin
   const reiheId = useMemo(() => {
     if (lehrkraft) return null
@@ -1465,6 +1467,22 @@ function AusfuellenInnen({
             }}
           >
             <DiktatAbspieler ton={diktatToene[0]} />
+          </div>
+        )}
+        {/* Hörfassungen (23.12.2026): z. B. die Geschichtserzählung zum Mitlesen */}
+        {hoerToene.length > 0 && !diktatToene.length && (
+          <div
+            style={{
+              position: 'fixed',
+              left: 16,
+              bottom: 96,
+              zIndex: 40,
+              maxWidth: 'calc(100vw - 32px)',
+              boxShadow: '0 4px 16px rgba(0,0,0,.18)',
+              borderRadius: 8
+            }}
+          >
+            <HoerAbspieler toene={hoerToene} />
           </div>
         )}
         {/* Stift-Diagnose (26.10.2026): nur mit ?diagnose=stift in der Adresse */}

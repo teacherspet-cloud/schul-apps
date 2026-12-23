@@ -1,5 +1,5 @@
 import { ActionIcon, Menu, Tooltip } from '@mantine/core'
-import { IconBookmark, IconClipboard, IconPlus, IconRowInsertBottom, IconRowInsertTop, IconSparkles } from '@tabler/icons-react'
+import { IconBook2, IconBookmark, IconClipboard, IconPlus, IconRowInsertBottom, IconRowInsertTop, IconSparkles } from '@tabler/icons-react'
 import { EINFUEGBARE_LABELS } from '../model/factory'
 import type { WsBlockType } from '../model/types'
 
@@ -16,7 +16,8 @@ export function EinfuegenUntermenue({
   onVerben,
   onEigener,
   onLeer,
-  onVorlagen
+  onVorlagen,
+  onErzaehlung
 }: {
   titel: 'Darüber einfügen' | 'Darunter einfügen'
   onWaehlen: (typ: WsBlockType) => void
@@ -28,6 +29,8 @@ export function EinfuegenUntermenue({
   onLeer?: () => void
   /** Meine Bausteine (14.12.2026, Etappe 3): gespeicherte Vorlagen und die der Fachschaft */
   onVorlagen?: () => void
+  /** Geschichtserzählung (23.12.2026): nur Geschichte/Politik im Arbeitsblatt */
+  onErzaehlung?: () => void
 }): React.JSX.Element {
   return (
     <Menu.Sub position="left-start">
@@ -38,6 +41,11 @@ export function EinfuegenUntermenue({
         {onEigener && (
           <Menu.Item leftSection={<IconSparkles size={14} />} onClick={onEigener} data-menue-eigener>
             Eigener Baustein mit KI …
+          </Menu.Item>
+        )}
+        {onErzaehlung && (
+          <Menu.Item leftSection={<IconBook2 size={14} />} onClick={onErzaehlung} data-menue-erzaehlung>
+            Geschichtserzählung mit KI …
           </Menu.Item>
         )}
         {onLeer && (

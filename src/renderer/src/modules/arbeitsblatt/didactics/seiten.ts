@@ -17,7 +17,7 @@ import type { SeitenPlan, SeitenVorschlag, Sheet, WorksheetMeta } from '../model
  * Ein altes Blatt mit `pages: 2` bleibt also „genau 2".
  */
 
-type SeitenMeta = Pick<WorksheetMeta, 'pages' | 'pagesBis'>
+type SeitenMeta = Pick<WorksheetMeta, 'pages' | 'pagesBis'> & Partial<Pick<WorksheetMeta, 'erzaehlung'>>
 type SchaetzMeta = SeitenMeta & Pick<WorksheetMeta, 'grade' | 'minutes' | 'taskCount' | 'taskCountBis'>
 
 /** Die Vorgabe der Lehrkraft – null, wenn die KI die Seitenzahl selbst festlegt */
@@ -132,6 +132,8 @@ export interface SeitenAbweichung {
 export function seitenAbweichung(meta: SeitenMeta, sheet: Sheet, gezaehlt: number): SeitenAbweichung | null {
   // Escape Room (17.12.2026): jedes Rätsel beginnt gewollt auf einer neuen Seite – keine Seitenvorgabe, kein „zusammenlegen"
   if (sheet.blocks.some((b) => b.type === 'escape')) return null
+  // Geschichtserzählung als Materialform (23.12.2026): Länge wählt die Lehrkraft in der Karte – keine Seitenvorgabe, kein Kürzen
+  if (meta.erzaehlung) return null
   const vorgabe = seitenVorgabe(meta)
   if (!vorgabe || gezaehlt <= 0) return null
   if (gezaehlt >= vorgabe.min && gezaehlt <= vorgabe.max) return null
