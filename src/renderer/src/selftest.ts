@@ -20,7 +20,8 @@ import { useAppSettings } from './shared/settingsStore'
 import { bewerte } from './modules/arbeitsblatt/generation/textQualitaet'
 import { finishWorksheet } from './modules/arbeitsblatt/generation/finish'
 import { generateOutline, generateWorksheet } from './modules/arbeitsblatt/generation/generate'
-import { filmAbgleich, filmSzenenRecherchieren, untertitelLesen } from './modules/arbeitsblatt/generation/filmSzenen'
+import { figurenRecherchieren } from './modules/arbeitsblatt/generation/lektuereRecherche'
+import { filmAbgleich, filmSzenenRecherchieren, szenenFuer, untertitelLesen } from './modules/arbeitsblatt/generation/filmSzenen'
 import { browserMaterialDienste, browserSourceServices } from './modules/arbeitsblatt/generation/originalSources'
 import { emptyAnswer } from './modules/arbeitsblatt/model/factory'
 import type { PagePlan } from './modules/arbeitsblatt/render/paginate'
@@ -34,7 +35,7 @@ import { useKlassenarbeit } from './modules/klassenarbeit/store'
 import { defaultAxes, GRID_KINDS, gridDefaults } from './modules/arbeitsblatt/model/grid'
 import { gridDrawing } from './modules/arbeitsblatt/render/gridSvg'
 import { subjectById } from './modules/arbeitsblatt/model/subjects'
-import type { BoardPlan, GridBlock, GridKind, OriginalMaterialAblage, TaskPart, Worksheet, WorksheetMeta, WsBlock } from './modules/arbeitsblatt/model/types'
+import type { BoardPlan, GridBlock, GridKind, OriginalMaterialAblage, TaskPart, Worksheet, VideoSetup, WorksheetMeta, WsBlock } from './modules/arbeitsblatt/model/types'
 import { setzeMaterialEin } from './modules/arbeitsblatt/generation/originalmaterial'
 import { profileFromMeta } from './modules/arbeitsblatt/render/SheetPages'
 import { expandObserverGroups } from './modules/arbeitsblatt/render/observerGroups'
@@ -2261,6 +2262,17 @@ export function installSelftest(): void {
     kaMetaSetzen,
     lzkMetaSetzen,
     filmEcht,
+    // Rollenspiel zur Verfilmung: Steckbrief aus einer bestätigten Szenenliste (24.12.2026)
+    lektuereFilmEcht: async (o: { liste: VideoSetup['szenenliste']; titel: string; figuren: string; stelle?: string }) => {
+      const v: VideoSetup = { title: o.titel, url: '', kind: 'spielfilm', platform: '', minutes: 0, section: '', summary: '', during: 'auto', groups: 0 }
+      const film: VideoSetup = { ...v, szenenliste: { ...o.liste!, fuer: szenenFuer(v) }, szenenBestaetigt: true }
+      const d = browserMaterialDienste()
+      return figurenRecherchieren({ werk: o.titel, film, ...(o.stelle ? { stelle: o.stelle } : {}) }, o.figuren, 'deutsch', {
+        netzsuche: d.netzsuche ?? (async () => []),
+        laden: d.laden,
+        ai: wsAi
+      })
+    },
     // Nur der Prüfer über ein fertiges Blatt (Nachprüfung der Prüfregeln, 24.12.2026)
     filmAbgleichProbe: async (w: Worksheet) => {
       const roh: unknown[] = []

@@ -54,6 +54,7 @@ import type {
   FileFilter,
   GeladeneQuelle,
   VideoQuelle,
+  UntertitelTreffer,
   Materialanfrage,
   OnlineImageHit,
   OnlineImageSource,
@@ -567,6 +568,8 @@ export function buildApi(call: Call, extras: ApiExtras) {
       /** Titel, Beschreibung und Transkript eines YouTube-Videos – Material aus einer Adresse (26.09.2026) */
       video: (url: string) => call<VideoQuelle>('sources:video', url),
       /** Filmdatei am PC wählen und von Gemini ein Sequenzprotokoll schreiben lassen (24.12.2026); null = abgebrochen */
+      untertitelSuche: (titel: string, sprachen?: string) => call<UntertitelTreffer[]>('sources:untertitel-suche', titel, sprachen),
+      untertitelLaden: (fileId: number) => call<{ name: string; text: string; rest?: number }>('sources:untertitel-laden', fileId),
       filmdatei: () => call<({ name: string } & ({ protokoll: string } | { fehler: string })) | null>('sources:filmdatei')
     },
     /** Maskottchen für Illustrationen (26.09.2026) – Ablage im Profil unter maskottchen/ */

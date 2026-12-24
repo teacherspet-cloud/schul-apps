@@ -96,6 +96,7 @@ import { youtubeBild } from './services/video/ytBild'
 import { transkriptNeu, transkriptPruefen } from './services/video/transkript'
 import { ladeVideo } from './services/sources/video'
 import { filmdateiUeberGemini } from './services/sources/videoKi'
+import { untertitelLaden, untertitelSuchen } from './services/sources/opensubtitles'
 import { deleteMaskottchen, deletePose, listMaskottchen, saveMaskottchen, savePose } from './services/storage/maskottchen'
 import {
   audioPath,
@@ -672,6 +673,9 @@ export function registriereKanaele(handle: Handle, u: Umgebung): void {
   handle('sources:ablehnung-aufheben', (auswahl: { url?: string; thema?: string }) => ablehnungAufheben(auswahl))
   // Video als Material: Titel, Beschreibung, Transkript aus den Untertiteln (26.09.2026)
   handle('sources:video', (url: string) => ladeVideo(url))
+  // Untertitel über OpenSubtitles (24.12.2026, eigenes Konto der Lehrkraft)
+  handle('sources:untertitel-suche', (titel: string, sprachen?: string) => untertitelSuchen(String(titel ?? ''), sprachen ? String(sprachen) : undefined))
+  handle('sources:untertitel-laden', (fileId: number) => untertitelLaden(Number(fileId)))
   // Filminhalt absichern (24.12.2026): Filmdatei am PC wählen, Gemini schreibt ein Sequenzprotokoll (Datei danach gelöscht)
   handle('sources:filmdatei', async () => {
     const pfad = await u.dateiWaehlen([{ name: 'Film', extensions: ['mp4', 'm4v', 'mov', 'mkv', 'webm', 'avi', 'mpg', 'mpeg', 'wmv'] }], 'Filmdatei wählen')

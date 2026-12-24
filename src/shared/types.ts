@@ -22,7 +22,7 @@ export type AiProviderId = KernAnbieterId | KompatibelId
 export const KERN_ANBIETER: KernAnbieterId[] = ['openai', 'anthropic', 'google']
 export const istKernAnbieter = (id: string): id is KernAnbieterId => KERN_ANBIETER.includes(id as KernAnbieterId)
 export type ImageProviderId = 'openai' | 'google' | 'anthropic' | 'none'
-export type SecretName = AiProviderId | 'pixabay' | 'elevenlabs' | 'iserv' | 'azure_speech' | 'heygen'
+export type SecretName = AiProviderId | 'pixabay' | 'elevenlabs' | 'iserv' | 'azure_speech' | 'heygen' | 'opensubtitles' | 'opensubtitles_konto'
 export type ModelKind = 'text' | 'image'
 
 export interface AiProviderInfo {
@@ -832,6 +832,21 @@ export interface Materialanfrage {
   sprache: string
   /** Höchstzahl der Treffer je Archiv */
   max?: number
+}
+
+/** Treffer der Untertitelsuche bei OpenSubtitles (24.12.2026, main/services/sources/opensubtitles.ts) */
+export interface UntertitelTreffer {
+  fileId: number
+  titel: string
+  jahr?: number
+  sprache: string
+  /** Name der Untertiteldatei bzw. des Releases (DVD, Blu-ray …) */
+  release: string
+  downloads: number
+  /** Untertitel für Hörgeschädigte (Geräusche in Klammern) */
+  hoergeschaedigt: boolean
+  /** maschinell übersetzt/erzeugt – weniger verlässlich */
+  maschinell: boolean
 }
 
 export interface Quellentreffer {

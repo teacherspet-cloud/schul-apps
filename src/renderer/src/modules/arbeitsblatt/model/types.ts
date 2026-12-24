@@ -1370,6 +1370,11 @@ export interface LektuereSetup {
   steckbrief?: LektuereSteckbrief
   /** Die Lehrkraft hat den Steckbrief gesichtet und bestätigt – erst dann entsteht das Rollenspiel */
   bestaetigt?: boolean
+  /**
+   * Verfilmung als Werk (24.12.2026, abgestimmt): Steckbrief und Handlungsstand kommen aus der bestätigten Szenenliste
+   * (filmSzenen.ts) statt aus Netzquellen zum Buch; `stelle` nennt dann die Szene („bis Szene 14").
+   */
+  film?: VideoSetup
 }
 
 export interface LektuereSteckbrief {

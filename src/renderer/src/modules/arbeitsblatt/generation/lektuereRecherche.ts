@@ -16,6 +16,7 @@ import { arr, enumOf, obj, str } from '../../../shared/aiSchema'
 import type { GeladeneQuelle, Quellentreffer } from '@shared/types'
 import type { LektuereSetup, LektuereSteckbrief } from '../model/types'
 import type { AiCall } from './generate'
+import { szenenBereit } from './filmSzenen'
 
 const s = (x: unknown): string => (typeof x === 'string' ? x.trim() : '')
 
@@ -26,8 +27,8 @@ export interface RechercheDienste {
 }
 
 /** Kennung, für welche Angaben recherchiert wurde – ändert die Lehrkraft Werk, Stelle oder Figuren, ist der Steckbrief veraltet */
-export const rechercheFuer = (l: Pick<LektuereSetup, 'werk' | 'autor' | 'stelle'>, figuren: string): string =>
-  [l.werk, l.autor ?? '', l.stelle ?? '', figuren].map((x) => x.trim().toLowerCase()).join('|')
+export const rechercheFuer = (l: Pick<LektuereSetup, 'werk' | 'autor' | 'stelle' | 'film'>, figuren: string): string =>
+  [l.werk, l.autor ?? '', l.stelle ?? '', figuren, ...(l.film ? [`film:${l.film.szenenliste?.text.length ?? 0}`] : [])].map((x) => x.trim().toLowerCase()).join('|')
 
 export const steckbriefAktuell = (l: LektuereSetup | undefined, figuren: string): boolean =>
   Boolean(l?.steckbrief && l.steckbrief.fuer === rechercheFuer(l, figuren))
@@ -168,11 +169,18 @@ export async function figurenRecherchieren(
   dienste: RechercheDienste,
   melde: (t: string) => void = () => undefined
 ): Promise<LektuereSteckbrief> {
-  const werk = `„${l.werk.trim()}"${l.autor?.trim() ? ` von ${l.autor.trim()}` : ''}`
+  const film = l.film
+  const werk = `${film ? 'Film ' : ''}„${l.werk.trim()}"${l.autor?.trim() ? ` von ${l.autor.trim()}` : ''}`
   const namen = [l.werk, ...figurenWunsch.split(/[,;]/)].map((x) => x.trim()).filter(Boolean)
   const en = fach === 'englisch'
-  melde('Suche nach Quellen zum Werk …')
-  const treffer = await dienste
+  // Verfilmung (24.12.2026): nur die bestätigte Szenenliste (S), Untertitel (U) und eigene Notizen (L) – keine Netzsuche
+  if (film) {
+    if (!szenenBereit(film)) throw new Error('Bitte zuerst die Szenenliste zum Film erstellen und bestätigen.')
+    melde('Steckbrief aus der Szenenliste …')
+  } else melde('Suche nach Quellen zum Werk …')
+  const treffer = film
+    ? ([] as Quellentreffer[])
+    : await dienste
     .netzsuche(
       [
         `Lektüre ${werk}${figurenWunsch.trim() ? `, Figuren: ${figurenWunsch.trim()}` : ''}.`,
@@ -185,7 +193,12 @@ export async function figurenRecherchieren(
     .catch(() => [] as Quellentreffer[])
   const quellen: { nr: string; titel: string; url?: string; text: string }[] = []
   const auszuege = l.auszuege?.trim() ?? ''
-  if (auszuege) quellen.push({ nr: 'L', titel: 'Textstellen der Lehrkraft', text: auszuege.slice(0, 20000) })
+  if (auszuege) quellen.push({ nr: 'L', titel: film ? 'Notizen der Lehrkraft zum Film' : 'Textstellen der Lehrkraft', text: auszuege.slice(0, 20000) })
+  if (film) {
+    quellen.push({ nr: 'S', titel: 'Szenenliste (von der Lehrkraft bestätigt)', text: film.szenenliste!.text })
+    const u = film.untertitel?.text.trim() || (/^\[\d{1,2}:\d{2}/m.test(film.summary) ? film.summary.trim() : '')
+    if (u) quellen.push({ nr: 'U', titel: 'Untertitel (Gesprochenes, für die Sprechweise)', text: u.slice(0, 60000) })
+  }
   melde(`Lade ${Math.min(6, treffer.length)} Fundstellen …`)
   const geladen = await Promise.all(treffer.slice(0, 6).map((t) => dienste.laden(t.url).catch(() => null)))
   geladen.forEach((g, i) => {
@@ -206,14 +219,19 @@ export async function figurenRecherchieren(
       `WERK: ${werk}.`,
       l.stelle?.trim()
         ? `HANDLUNGSSTAND: Das Rollenspiel spielt bei „${l.stelle.trim()}". Die Figuren wissen nur, was bis dahin geschehen ist. Was danach geschieht, gehört in „spaeter".`
+        : film
+        ? 'HANDLUNGSSTAND: ganzer Film.'
         : 'HANDLUNGSSTAND: ganze Lektüre.',
+      film
+        ? 'FILM: Die Szenenliste S ist nummeriert und in Filmreihenfolge – „vor"/„nach" richtet sich nach den Szenennummern; stelle = Szenennummer(n), z. B. „Szene 7". Die Sprechweise stützt du auf die Untertitel U, sonst auf das Verhalten in S.'
+        : '',
       figurenWunsch.trim() ? `FIGUREN: ${figurenWunsch.trim()}` : 'FIGUREN: die 3–5 wichtigsten Figuren.',
       'ZEITPUNKT je Angabe: „vor" = geschieht bzw. ist bekannt bis zur Stelle, „nach" = erst danach (gehört nicht ins Spiel), „unklar" = die Texte lassen nicht erkennen, wann es im Buch geschieht oder herauskommt. Enthüllungen und Wendungen (wer etwas getan hat, Geheimnisse) im Zweifel „unklar". Ohne Handlungsstand immer „vor".',
-      'REGELN: Jede Angabe mit quelle (L oder Q-Nummer). art = „belegt", wenn die Quelle es ausdrücklich sagt; „erschlossen", wenn du es aus der Quelle folgerst. Quelle L (Textstellen der Lehrkraft) hat Vorrang; widersprechen sich Quellen, nenne es in widersprueche. Keine längeren wörtlichen Zitate (höchstens fünf Wörter). 5–9 Angaben je Figur: Herkunft und Lage, Charakter, Haltungen, Beziehungen zu den anderen Figuren, wichtige Handlungen bis zur Stelle.',
+      'REGELN: Jede Angabe mit quelle (L, S, U oder Q-Nummer). art = „belegt", wenn die Quelle es ausdrücklich sagt; „erschlossen", wenn du es aus der Quelle folgerst. Quelle L (Textstellen der Lehrkraft) hat Vorrang; widersprechen sich Quellen, nenne es in widersprueche. Keine längeren wörtlichen Zitate (höchstens fünf Wörter). 5–9 Angaben je Figur: Herkunft und Lage, Charakter, Haltungen, Beziehungen zu den anderen Figuren, wichtige Handlungen bis zur Stelle.',
       `SPRACHE: Deutsch (Namen wie im Werk).`,
       'TEXTE:',
       ...quellen.map((q) => `--- ${q.nr}: ${q.titel}${q.url ? ` (${q.url})` : ''} ---\n${q.text}`)
-    ].join('\n\n'),
+    ].filter(Boolean).join('\n\n'),
     schemaName: 'lektuere_steckbrief',
     schema: STECKBRIEF_SCHEMA
   })
@@ -231,7 +249,7 @@ export function steckbriefPrompt(l: LektuereSetup): string {
   const sb = l.steckbrief
   if (!sb) return ''
   return [
-    `LEKTÜRE: „${l.werk}"${l.autor ? ` von ${l.autor}` : ''}${
+    `${l.film ? 'FILM' : 'LEKTÜRE'}: „${l.werk}"${l.autor ? ` von ${l.autor}` : ''}${
       l.stelle ? `; das Rollenspiel spielt bei „${l.stelle}" – die Figuren wissen NUR, was bis dahin geschehen ist` : ''
     }.`,
     'FIGURENSTECKBRIEF (recherchiert und von der Lehrkraft bestätigt – VERBINDLICH): Die Rollen sind genau diese Figuren (oder eine Auswahl). Charakter, Beziehungen, Lage und Sprechweise bleiben lektüregetreu; nichts widerspricht dem Steckbrief; nichts, was unter „Erst später – nicht verwenden" steht, kommt vor. Erfinden darfst du nur, was der Text offenlässt (eine Leerstelle), und es muss zu den Figuren passen.',

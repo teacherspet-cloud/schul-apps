@@ -361,6 +361,8 @@ export default function SettingsPage(): React.JSX.Element {
               <HoertextCard settings={settings} update={update} klappbar />
               {/* Video-KI der Lernvideos (Etappe 3, 10.12.2026) */}
               {appFreigegeben('lernvideos') && <LernvideoKiCard />}
+              {/* Untertitel für die Szenenliste zu Filmen (24.12.2026) */}
+              {appFreigegeben('arbeitsblatt') && <UntertitelCard />}
               {/* Gesprächs-KI für das Sprechprüfungstraining (19.10.2026) – getrennt von der Hörtexte-KI */}
               {(appFreigegeben('sprechpruefungen') || appFreigegeben('sprachenlernen') || appFreigegeben('meineklassen')) && <GespraechCard settings={settings} update={update} />}
               {/* Standardstimme je Sprache für die Vokabel-Aussprache (05.10.2026) */}
@@ -982,6 +984,44 @@ function LernvideoKiCard(): React.JSX.Element {
         <Text size="xs" c="dimmed">
           Anschauungsclips (wenige Sekunden zu einer Folie) erzeugt Gemini Omni über den Google-Schlüssel aus dem Reiter „KI-Zugang“
           {google ? ' – ist eingerichtet.' : ' – dort ist noch keiner hinterlegt.'}
+        </Text>
+      </Stack>
+    </KartenRahmen>
+  )
+}
+
+/**
+ * Untertitel über OpenSubtitles (24.12.2026, Entscheidung der Lehrkraft: eigenes kostenloses Konto): Quelle der Szenenliste
+ * zu Filmen im Arbeitsblatt. Gesendet wird nur der Filmtitel.
+ */
+function UntertitelCard(): React.JSX.Element {
+  const da = useSchluesselDa('opensubtitles')
+  return (
+    <KartenRahmen
+      klappbar
+      id="untertitel"
+      titel="Untertitel zu Filmen (OpenSubtitles)"
+      titelAbstand="md"
+      status={da ? 'eingerichtet' : 'nicht eingerichtet'}
+      ton={da ? 'ok' : 'neutral'}
+      rahmen={{ 'data-ki-karte': 'untertitel' }}
+    >
+      <Stack gap="sm">
+        <SecretField
+          name="opensubtitles"
+          label="API-Schlüssel"
+          placeholder="opensubtitles.com → Profil → API consumers"
+          keyUrl="www.opensubtitles.com/consumers"
+        />
+        <SecretField
+          name="opensubtitles_konto"
+          label="Benutzername|Passwort (optional, für 20 Downloads am Tag)"
+          placeholder="name|passwort"
+          description="Ohne Anmeldung gilt nur das kleinere Kontingent des Schlüssels."
+        />
+        <Text size="xs" c="dimmed">
+          Für die Szenenliste zum Film: Die App sucht Untertitel zum Filmtitel und übernimmt sie als Quelle (Zeitmarken und Gesprochenes). An OpenSubtitles
+          geht nur der Filmtitel, keine Daten von Lernenden. Jede geladene Datei zählt gegen das Tageskontingent des Kontos.
         </Text>
       </Stack>
     </KartenRahmen>

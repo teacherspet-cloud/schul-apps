@@ -1,7 +1,22 @@
-import { Alert, Anchor, Badge, Button, Group, Stack, Text, Textarea, TextInput } from '@mantine/core'
+import { Alert, Anchor, Badge, Button, Group, SegmentedControl, Stack, Text, Textarea, TextInput } from '@mantine/core'
+import FilmSzenenKarte from './FilmSzenenKarte'
+import { szenenBereit } from '../generation/filmSzenen'
 import { IconCheck, IconSearch } from '@tabler/icons-react'
 import { useState } from 'react'
-import type { LektuereSetup } from '../model/types'
+import type { LektuereSetup, VideoSetup } from '../model/types'
+
+/** Leerer Film für eine Verfilmung als Werk (Titel = Werk) */
+const leererFilm = (titel: string): VideoSetup => ({
+  title: titel,
+  url: '',
+  kind: 'spielfilm',
+  platform: '',
+  minutes: 0,
+  section: '',
+  summary: '',
+  during: 'auto',
+  groups: 0
+})
 import { browserMaterialDienste } from '../generation/originalSources'
 import { angabenZahl, figurenRecherchieren, rechercheFuer, steckbriefAktuell } from '../generation/lektuereRecherche'
 import type { AiCall } from '../generation/generate'
@@ -51,19 +66,32 @@ export default function LektuereKarte({
   }
   return (
     <Stack gap="xs" data-lektuere-karte>
-      <Text size="sm" fw={600}>
-        Lektüre
-      </Text>
+      <Group justify="space-between">
+        <Text size="sm" fw={600}>
+          {l.film ? 'Verfilmung' : 'Lektüre'}
+        </Text>
+        {/* Verfilmung als Werk (24.12.2026, abgestimmt): Steckbrief aus der bestätigten Szenenliste */}
+        <SegmentedControl
+          size="xs"
+          value={l.film ? 'film' : 'buch'}
+          onChange={(w) => onChange({ ...l, film: w === 'film' ? leererFilm(l.werk) : undefined, steckbrief: undefined, bestaetigt: false })}
+          data={[
+            { value: 'buch', label: 'Buch' },
+            { value: 'film', label: 'Film' }
+          ]}
+          data-lektuere-art
+        />
+      </Group>
       <Group grow align="flex-start">
         <TextInput
-          label="Werk"
-          placeholder={fach === 'deutsch' ? 'z. B. Tschick' : 'z. B. Holes'}
+          label={l.film ? 'Film' : 'Werk'}
+          placeholder={l.film ? 'z. B. Tschick (2016)' : fach === 'deutsch' ? 'z. B. Tschick' : 'z. B. Holes'}
           value={l.werk}
-          onChange={(e) => set({ werk: e.currentTarget.value })}
+          onChange={(e) => set({ werk: e.currentTarget.value, ...(l.film ? { film: { ...l.film, title: e.currentTarget.value } } : {}) })}
           data-lektuere-werk
         />
         <TextInput
-          label="Autor/Autorin"
+          label={l.film ? 'Regie (optional)' : 'Autor/Autorin'}
           placeholder={fach === 'deutsch' ? 'z. B. Wolfgang Herrndorf' : 'z. B. Louis Sachar'}
           value={l.autor ?? ''}
           onChange={(e) => set({ autor: e.currentTarget.value || undefined })}
@@ -80,15 +108,26 @@ export default function LektuereKarte({
         />
         <TextInput
           label="Stand der Handlung (bis)"
-          description="Die Figuren wissen nur, was bis hierhin geschieht. Leer = ganzes Buch."
-          placeholder="z. B. Ende Kapitel 17"
+          description={
+            l.film
+              ? 'Die Figuren wissen nur, was bis hierhin geschieht. Leer = ganzer Film.'
+              : 'Die Figuren wissen nur, was bis hierhin geschieht. Leer = ganzes Buch.'
+          }
+          placeholder={l.film ? 'z. B. bis Szene 14' : 'z. B. Ende Kapitel 17'}
           value={l.stelle ?? ''}
           onChange={(e) => set({ stelle: e.currentTarget.value || undefined })}
           data-lektuere-stelle
         />
       </Group>
+      {l.film && (
+        <FilmSzenenKarte
+          v={l.film}
+          meta={{ subjectLabel: fach === 'englisch' ? 'Englisch' : 'Deutsch', topic: `Rollenspiel zu „${l.werk}"`, grade: 0 }}
+          set={(p) => onChange({ ...l, film: { ...l.film!, ...p }, bestaetigt: false })}
+        />
+      )}
       <Textarea
-        label="Eigene Textstellen (optional, haben Vorrang)"
+        label={l.film ? 'Eigene Notizen zum Film (optional, haben Vorrang)' : 'Eigene Textstellen (optional, haben Vorrang)'}
         description="Stellen aus der eigenen Ausgabe mit Seitenangabe, z. B. „S. 34: …“ – nur für die Recherche, nicht abgedruckt."
         autosize
         minRows={2}
@@ -102,11 +141,11 @@ export default function LektuereKarte({
           leftSection={<IconSearch size={16} />}
           variant={aktuell ? 'default' : 'filled'}
           loading={Boolean(laeuft)}
-          disabled={!l.werk.trim()}
+          disabled={!l.werk.trim() || (Boolean(l.film) && !szenenBereit(l.film))}
           onClick={() => void recherchieren()}
           data-lektuere-recherche
         >
-          {sb ? 'Neu recherchieren' : 'Figuren recherchieren'}
+          {l.film ? (sb ? 'Steckbrief neu erstellen' : 'Steckbrief aus der Szenenliste') : sb ? 'Neu recherchieren' : 'Figuren recherchieren'}
         </Button>
         {laeuft && (
           <Text size="xs" c="dimmed">
@@ -137,8 +176,8 @@ export default function LektuereKarte({
             ) : null}
           </Group>
           <Text size="xs" c="dimmed">
-            Jede Angabe nennt ihre Quelle (L = eigene Textstellen, Q1 … = Fundstellen unten). [erschlossen] = gefolgert, nicht ausdrücklich im Text. Was unter
-            „Erst später" steht, kommt im Rollenspiel nicht vor.
+            Jede Angabe nennt ihre Quelle (L = eigene Textstellen bzw. Notizen, S = Szenenliste, U = Untertitel, Q1 … = Fundstellen unten). [erschlossen] =
+            gefolgert, nicht ausdrücklich im Text. Was unter „Erst später" steht, kommt im Rollenspiel nicht vor.
           </Text>
           {sb.hinweise.map((h) => (
             <Text key={h} size="xs" c="orange">

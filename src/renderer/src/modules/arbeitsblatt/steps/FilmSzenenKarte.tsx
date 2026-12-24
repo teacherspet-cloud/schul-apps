@@ -1,7 +1,8 @@
 import { Alert, Anchor, Badge, Button, FileButton, Group, Stack, Text, Textarea } from '@mantine/core'
-import { IconCheck, IconFileUpload, IconListNumbers, IconMovie, IconX } from '@tabler/icons-react'
+import { IconCheck, IconFileUpload, IconListNumbers, IconMovie, IconSearch, IconX } from '@tabler/icons-react'
 import { amPc } from '../../../shared/plattform'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import type { UntertitelTreffer } from '@shared/types'
 import type { VideoSetup, WorksheetMeta } from '../model/types'
 import { browserMaterialDienste } from '../generation/originalSources'
 import { filmSzenenRecherchieren, szenenAktuell, untertitelLesen } from '../generation/filmSzenen'
@@ -12,7 +13,15 @@ import type { AiCall } from '../generation/generate'
  * Untertiteln, Inhaltsangabe und Netzquellen bauen lassen, prüfen, ändern, bestätigen – erst dann lässt sich das Blatt
  * erstellen, und die KI stützt Aufgaben und Lösungen nur darauf.
  */
-export default function FilmSzenenKarte({ v, meta, set }: { v: VideoSetup; meta: WorksheetMeta; set: (p: Partial<VideoSetup>) => void }): React.JSX.Element {
+export default function FilmSzenenKarte({
+  v,
+  meta,
+  set
+}: {
+  v: VideoSetup
+  meta: Pick<WorksheetMeta, 'subjectLabel' | 'topic' | 'grade'>
+  set: (p: Partial<VideoSetup>) => void
+}): React.JSX.Element {
   const [laeuft, setLaeuft] = useState('')
   const [fehler, setFehler] = useState('')
   const l = v.szenenliste
@@ -43,6 +52,44 @@ export default function FilmSzenenKarte({ v, meta, set }: { v: VideoSetup; meta:
     set({ untertitel: { name: f.name, text } })
   }
   const [filmLaeuft, setFilmLaeuft] = useState(false)
+  // OpenSubtitles (24.12.2026): nur mit hinterlegtem Schlüssel
+  const [osDa, setOsDa] = useState(false)
+  const [osTreffer, setOsTreffer] = useState<UntertitelTreffer[] | null>(null)
+  const [osLaeuft, setOsLaeuft] = useState<number | 'suche' | null>(null)
+  useEffect(() => {
+    void window.api.secrets
+      .has('opensubtitles')
+      .then(setOsDa)
+      .catch(() => setOsDa(false))
+  }, [])
+  const osSuchen = async (): Promise<void> => {
+    setFehler('')
+    setOsLaeuft('suche')
+    try {
+      const t = await window.api.sources.untertitelSuche(v.title)
+      setOsTreffer(t)
+      if (!t.length) setFehler('OpenSubtitles kennt zu diesem Titel keine Untertitel (Deutsch/Englisch). Titel mit Jahr probieren, z. B. „Die Welle (2008)“.')
+    } catch (e) {
+      setFehler(e instanceof Error ? e.message : String(e))
+    } finally {
+      setOsLaeuft(null)
+    }
+  }
+  const osLaden = async (t: UntertitelTreffer): Promise<void> => {
+    setFehler('')
+    setOsLaeuft(t.fileId)
+    try {
+      const d = await window.api.sources.untertitelLaden(t.fileId)
+      const text = untertitelLesen(d.text)
+      if (!text) return setFehler('Die geladene Datei enthält keine lesbaren Untertitel – bitte einen anderen Treffer wählen.')
+      set({ untertitel: { name: `${d.name} (OpenSubtitles)`, text } })
+      setOsTreffer(null)
+    } catch (e) {
+      setFehler(e instanceof Error ? e.message : String(e))
+    } finally {
+      setOsLaeuft(null)
+    }
+  }
   const filmAuswerten = async (): Promise<void> => {
     setFehler('')
     setFilmLaeuft(true)
@@ -70,9 +117,9 @@ export default function FilmSzenenKarte({ v, meta, set }: { v: VideoSetup; meta:
         ) : null}
       </Group>
       <Text size="xs" c="dimmed">
-        Damit die KI nichts erfindet, entsteht zuerst eine Szenenliste in Filmreihenfolge – aus Untertiteln, der eigenen Inhaltsangabe und Inhaltsangaben aus dem Netz
-        (Wikipedia, Filmhefte von bpb/kinofenster). Nach dem Bestätigen stützen sich Aufgaben und Lösungen nur darauf, und eine zweite Prüfung gleicht jede
-        Aussage damit ab.
+        Damit die KI nichts erfindet, entsteht zuerst eine Szenenliste in Filmreihenfolge – aus Untertiteln, der eigenen Inhaltsangabe und Inhaltsangaben aus
+        dem Netz (Wikipedia, Filmhefte von bpb/kinofenster). Nach dem Bestätigen stützen sich Aufgaben und Lösungen nur darauf, und eine zweite Prüfung gleicht
+        jede Aussage damit ab.
       </Text>
       <Group gap="xs">
         <FileButton onChange={(f) => void dateiLesen(f)} accept=".srt,.vtt,text/vtt,application/x-subrip">
@@ -90,6 +137,19 @@ export default function FilmSzenenKarte({ v, meta, set }: { v: VideoSetup; meta:
           >
             {v.untertitel.name} · {v.untertitel.text.split('\n').length} Abschnitte
           </Badge>
+        )}
+        {osDa && (
+          <Button
+            size="xs"
+            variant="light"
+            leftSection={<IconSearch size={14} />}
+            loading={osLaeuft === 'suche'}
+            disabled={!v.title.trim()}
+            onClick={() => void osSuchen()}
+            data-untertitel-suche
+          >
+            Untertitel suchen (OpenSubtitles)
+          </Button>
         )}
         {amPc() && (
           <Button
@@ -130,6 +190,25 @@ export default function FilmSzenenKarte({ v, meta, set }: { v: VideoSetup; meta:
           </Text>
         )}
       </Group>
+      {osTreffer && osTreffer.length > 0 && (
+        <Stack gap={4} data-untertitel-treffer>
+          <Text size="xs" c="dimmed">
+            Treffer – zur Fassung passend wählen (Laufzeit/Release wie die gezeigte DVD). Jede geladene Datei zählt gegen das Tageskontingent.
+          </Text>
+          {osTreffer.slice(0, 8).map((t) => (
+            <Group key={t.fileId} gap="xs" wrap="nowrap">
+              <Button size="compact-xs" variant="default" loading={osLaeuft === t.fileId} onClick={() => void osLaden(t)}>
+                Übernehmen
+              </Button>
+              <Text size="xs" lineClamp={1}>
+                {t.sprache.toUpperCase()} · {t.titel}
+                {t.jahr ? ` (${t.jahr})` : ''} · {t.release} · {t.downloads} Downloads{t.hoergeschaedigt ? ' · mit Geräuschen' : ''}
+                {t.maschinell ? ' · maschinell übersetzt' : ''}
+              </Text>
+            </Group>
+          ))}
+        </Stack>
+      )}
       {fehler && (
         <Alert color="red" variant="light">
           {fehler}

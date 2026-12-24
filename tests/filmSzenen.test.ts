@@ -203,3 +203,53 @@ describe('Echtlauf-Befunde 24.12.2026', () => {
     expect(user).toMatch(/Definitionen und Fachbegriffe/)
   })
 })
+
+describe('Verfilmung als Werk im Rollenspiel', () => {
+  it('nutzt nur Szenenliste, Untertitel und Notizen; ohne bestätigte Liste kein Steckbrief', async () => {
+    const { figurenRecherchieren, rechercheFuer } = await import('../src/renderer/src/modules/arbeitsblatt/generation/lektuereRecherche')
+    const v = video({ title: 'Tschick (2016)', untertitel: { name: 'a.srt', text: '[0:10] Maik: Ich bin langweilig.' } })
+    const liste = szenenlisteBauen(
+      { szenen: [{ geschehen: 'Maik sitzt allein auf der Party.', quellen: ['U'] }] },
+      [{ nr: 'U', titel: 'U', art: 'untertitel', text: '' }],
+      v,
+      false
+    )
+    let netz = 0
+    let auftrag = ''
+    const dienste = {
+      netzsuche: async () => {
+        netz++
+        return []
+      },
+      laden: async () => ({ url: '', titel: '', text: '', wortzahl: 0 }),
+      ai: (async (req: { user: string }) => {
+        auftrag = req.user
+        return {
+          figuren: [
+            {
+              name: 'Maik',
+              angaben: [
+                { text: 'sitzt allein', art: 'belegt', quelle: 'S', zeitpunkt: 'vor' },
+                { text: 'hält sich für langweilig', art: 'belegt', quelle: 'U', zeitpunkt: 'vor' }
+              ]
+            }
+          ]
+        }
+      }) as never
+    }
+    await expect(figurenRecherchieren({ werk: 'Tschick (2016)', film: { ...v, szenenliste: liste } }, 'Maik', 'deutsch', dienste)).rejects.toThrow(
+      /Szenenliste/
+    )
+    const l = { werk: 'Tschick (2016)', film: { ...v, szenenliste: liste, szenenBestaetigt: true } }
+    const sb = await figurenRecherchieren(l, 'Maik', 'deutsch', dienste)
+    expect(netz).toBe(0)
+    expect(auftrag).toMatch(/WERK: Film „Tschick \(2016\)"/)
+    expect(auftrag).toMatch(/--- S: Szenenliste/)
+    expect(auftrag).toMatch(/--- U: Untertitel/)
+    expect(sb.figuren[0].text).toMatch(/sitzt allein \(S\)/)
+    expect(sb.figuren[0].text).toMatch(/langweilig \(U\)/)
+    // Eine geänderte Szenenliste macht den Steckbrief veraltet
+    expect(rechercheFuer(l, 'Maik')).not.toBe(rechercheFuer({ ...l, film: { ...l.film, szenenliste: { ...liste, text: liste.text + '\n2. mehr' } } }, 'Maik'))
+    expect(rechercheFuer({ werk: 'Tschick' }, 'Maik')).toBe('tschick|||maik')
+  })
+})

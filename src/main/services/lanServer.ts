@@ -107,6 +107,9 @@ export const ERLAUBTE_KANAELE: readonly string[] = [
   'sources:suche',
   'sources:laden',
   'sources:video',
+  // Untertitel über OpenSubtitles (24.12.2026) – Szenenliste auch am iPad/im Browser
+  'sources:untertitel-suche',
+  'sources:untertitel-laden',
   // Abgelehnte Quellen (01.10.2026): am Tablet abgelehnt = auch am PC abgelehnt
   'sources:ablehnungen',
   'sources:ablehnen',
