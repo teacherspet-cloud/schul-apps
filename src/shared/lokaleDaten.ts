@@ -517,6 +517,15 @@ export const BROWSER_SPEICHER: LokalerSpeicher[] = [
     quellen: ['src/renderer/src/modules/onlinetest/SchuelerBereich.tsx']
   },
   {
+    id: 'schulapps.blattAnsicht',
+    art: 'localStorage',
+    geraete: ['browser'],
+    personenbezug: 'keiner',
+    inhalt: 'gewählte Ansicht des Schülerblatts: Blatt oder Lesefassung (24.12.2026)',
+    schutz: 'Klartext',
+    quellen: ['src/renderer/src/modules/onlinetest/BlattAusfuellen.tsx']
+  },
+  {
     id: 'sa-regal-daten-*',
     art: 'sessionStorage',
     geraete: ['browser'],

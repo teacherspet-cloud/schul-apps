@@ -5,6 +5,7 @@ import { subjectById } from '../../model/subjects'
 import { listeningCount, listeningFormatById, listeningFormatsFor, listeningRules, listeningSeconds, listeningWords } from '../../didactics/listeningFormats'
 import { listeningStateRulesText } from '../../didactics/listeningStates'
 import { hatZeitmarken, sehverstehenMitVideo } from '../../didactics/sehtext'
+import { szenenRegel } from '../filmSzenen'
 import { levelAtLeast } from '../../../../shared/cefr'
 import {
   duringPolicy,
@@ -167,6 +168,8 @@ export function videoRules(meta: WorksheetMeta): string {
   const { foci, sourced } = observationFoci(meta.subjectId)
   const section = sectionMinutes(meta.grade)
   const groups = v.groups > 1 ? Math.min(v.groups, 4) : 0
+  // Bestätigte Szenenliste (24.12.2026, abgestimmt): einzige Grundlage für den Inhalt (filmSzenen.ts)
+  const szenen = szenenRegel(v)
   const lines: string[] = [
     'FILM- UND VIDEOBEOBACHTUNG (verbindlich):',
     `- Das Blatt gehört zu: „${v.title}“${kind ? ` (${kind.label})` : ''}${v.minutes ? `, Laufzeit ${v.minutes} Minuten` : ''}${v.section ? `, gezeigter Abschnitt ${v.section}` : ''}.`,
@@ -183,9 +186,12 @@ export function videoRules(meta: WorksheetMeta): string {
           '- Trage bei jeder Aufgabe zum Video in timecode den Abschnitt ein, auf den sie sich bezieht (z. B. „03:20–04:10“); die Lösung nennt die Stelle.',
           '- Verteile die Aufgaben über das ganze Video bzw. den gezeigten Abschnitt und halte die Reihenfolge des Videos ein.'
         ].join('\n')
-      : v.summary.trim()
+      : szenen
+        ? ''
+        : v.summary.trim()
         ? `- Inhaltsangabe der Lehrkraft (verbindlich, sie hat das Video gesehen):\n${v.summary.trim()}`
         : '- Es liegt KEINE Inhaltsangabe vor. Stütze dich auf dein Wissen zu diesem Titel und baue die Aufträge so, dass sie auch dann tragen, wenn eine Einzelheit anders ist als erwartet (offene Beobachtungsraster statt Fragen nach genauen Einzelheiten).',
+    szenen,
     '- Setze genau EINEN Baustein „video“ vor die Aufgaben dazu; er trägt Titel, Art, Laufzeit, Abschnitt und eine knappe Angabe, worum es geht (body).',
     '- Jede Aufgabe zum Video bekommt viewingPhase: "vor", "waehrend" oder "nach".',
     '',
@@ -238,9 +244,11 @@ export function videoRules(meta: WorksheetMeta): string {
     v.timecodesOnSheet
       ? '- Zeitmarken dürfen bei den Aufgaben stehen (Feld timecode), z. B. „03:20“.'
       : '- Zeitmarken NICHT in die Arbeitsanweisung schreiben. Gemeinte Stellen inhaltlich benennen („ab der Szene, in der …“); Zeitmarken gehören in videoTeacherNote.',
-    `- Schreibe in videoTeacherNote, welche Angaben aus deinem Wissen über den Titel stammen und am Video zu prüfen sind${
-      v.summary.trim() ? '' : ' – ohne Inhaltsangabe gilt das für alle inhaltlichen Einzelheiten'
-    }.`,
+    szenen
+      ? '- Schreibe in videoTeacherNote, auf welche Szenen (Nummern der Szenenliste) sich die Aufgaben beziehen.'
+      : `- Schreibe in videoTeacherNote, welche Angaben aus deinem Wissen über den Titel stammen und am Video zu prüfen sind${
+          v.summary.trim() ? '' : ' – ohne Inhaltsangabe gilt das für alle inhaltlichen Einzelheiten'
+        }.`,
     `- Abschnittslänge am Stück in diesem Jahrgang: etwa ${section.range[0]}–${section.range[1]} Minuten (Faustregel).`
   )
   const foreign = subjectById(meta.subjectId).foreignLanguage

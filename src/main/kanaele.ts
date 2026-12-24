@@ -95,6 +95,7 @@ import { ablehnungAufheben, leseAblehnungen, quelleAblehnen } from './services/s
 import { youtubeBild } from './services/video/ytBild'
 import { transkriptNeu, transkriptPruefen } from './services/video/transkript'
 import { ladeVideo } from './services/sources/video'
+import { filmdateiUeberGemini } from './services/sources/videoKi'
 import { deleteMaskottchen, deletePose, listMaskottchen, saveMaskottchen, savePose } from './services/storage/maskottchen'
 import {
   audioPath,
@@ -671,6 +672,15 @@ export function registriereKanaele(handle: Handle, u: Umgebung): void {
   handle('sources:ablehnung-aufheben', (auswahl: { url?: string; thema?: string }) => ablehnungAufheben(auswahl))
   // Video als Material: Titel, Beschreibung, Transkript aus den Untertiteln (26.09.2026)
   handle('sources:video', (url: string) => ladeVideo(url))
+  // Filminhalt absichern (24.12.2026): Filmdatei am PC wählen, Gemini schreibt ein Sequenzprotokoll (Datei danach gelöscht)
+  handle('sources:filmdatei', async () => {
+    const pfad = await u.dateiWaehlen([{ name: 'Film', extensions: ['mp4', 'm4v', 'mov', 'mkv', 'webm', 'avi', 'mpg', 'mpeg', 'wmv'] }], 'Filmdatei wählen')
+    if (!pfad) return null
+    const endung = pfad.split('.').pop()?.toLowerCase() ?? 'mp4'
+    const mime = ({ mov: 'video/quicktime', mkv: 'video/x-matroska', webm: 'video/webm', avi: 'video/x-msvideo', mpg: 'video/mpeg', mpeg: 'video/mpeg', wmv: 'video/x-ms-wmv' } as Record<string, string>)[endung] ?? 'video/mp4'
+    const r = await filmdateiUeberGemini(pfad, mime, basename(pfad)).catch((e) => ({ fehler: e instanceof Error ? e.message : String(e) }))
+    return { name: basename(pfad), ...r }
+  })
   // Maskottchen für Illustrationen (26.09.2026)
   handle('maskottchen:list', () => listMaskottchen())
   handle('maskottchen:save', (eingabe: { id: string; name: string; beschreibung: string; quelle: 'ki' | 'upload'; vorlage?: string; schule?: boolean }) =>

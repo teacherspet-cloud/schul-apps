@@ -20,6 +20,7 @@ import { useAppSettings } from './shared/settingsStore'
 import { bewerte } from './modules/arbeitsblatt/generation/textQualitaet'
 import { finishWorksheet } from './modules/arbeitsblatt/generation/finish'
 import { generateOutline, generateWorksheet } from './modules/arbeitsblatt/generation/generate'
+import { filmAbgleich, filmSzenenRecherchieren, untertitelLesen } from './modules/arbeitsblatt/generation/filmSzenen'
 import { browserMaterialDienste, browserSourceServices } from './modules/arbeitsblatt/generation/originalSources'
 import { emptyAnswer } from './modules/arbeitsblatt/model/factory'
 import type { PagePlan } from './modules/arbeitsblatt/render/paginate'
@@ -79,6 +80,52 @@ import { rollenspielKiAnfrage, rollenspielKiAntwort, type RsBeitrag } from '@sha
 const STILLE_MP3 = '//uQZAAAAAAAaQAAAAAAAA0gAAABAAABpAAAACAAADSAAAAETEFNRTMuMTAwVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVV'
 
 const thumb = async (dataUrl?: string): Promise<string | undefined> => (dataUrl ? normalizeImage(dataUrl, 480, 'jpeg').catch(() => undefined) : undefined)
+
+/**
+ * Echtlauf Filminhalt (24.12.2026, filmSzenen.ts): Szenenliste aus Netzquellen (und optional Untertiteln), dann ein Blatt
+ * mit Beobachtungsauftrag auf dieser Grundlage samt Filmabgleich. VERBRAUCHT KONTINGENT.
+ */
+async function filmEcht(o: { titel: string; fach: string; klasse: number; thema: string; untertitel?: string; abschnitt?: string }) {
+  const log: string[] = []
+  const t0 = Date.now()
+  const meta: WorksheetMeta = {
+    ...defaultMeta('NI', 'gym', 'Gymnasium'),
+    pages: 2,
+    boardPlan: false,
+    subjectId: o.fach,
+    subjectLabel: subjectById(o.fach).label,
+    grade: o.klasse,
+    topic: o.thema,
+    video: {
+      title: o.titel,
+      url: '',
+      kind: 'spielfilm',
+      platform: 'DVD',
+      minutes: 0,
+      section: o.abschnitt ?? '',
+      summary: '',
+      during: 'auto',
+      groups: 0,
+      ...(o.untertitel ? { untertitel: { name: 'film.srt', text: untertitelLesen(o.untertitel) } } : {})
+    }
+  }
+  const d = browserMaterialDienste()
+  const liste = await filmSzenenRecherchieren(meta.video!, meta, { netzsuche: d.netzsuche ?? (async () => []), laden: d.laden, ai: wsAi }, (m) => log.push(m))
+  log.push(`Szenenliste ${Math.round((Date.now() - t0) / 1000)} s`)
+  meta.video = { ...meta.video!, szenenliste: liste, szenenBestaetigt: true }
+  const ws: Worksheet = { version: 1, meta, design: presetDesigns()[0], outline: null, sheets: [], sources: [], createdAt: new Date().toISOString() }
+  const profile = profileFromMeta(meta)
+  ws.outline = await generateOutline(meta, profile, [], wsAi)
+  const abgleich: string[] = []
+  const zaehlAi: typeof wsAi = async (req) => {
+    const r = await wsAi(req)
+    if (req.schemaName === 'inhalt_abgleich') abgleich.push(JSON.stringify(r))
+    return r as never
+  }
+  const result = await generateWorksheet(ws, profile, { ai: zaehlAi, review: false, combined: true, onProgress: (m: string) => log.push(m) } as never)
+  log.push(`Blatt ${Math.round((Date.now() - t0) / 1000)} s`)
+  return { liste, abgleich, log, ws: result }
+}
 
 async function worksheet(
   input: Partial<WorksheetMeta> & {
@@ -2213,6 +2260,17 @@ export function installSelftest(): void {
     reiheSchrittAusBlatt: (w: Worksheet) => blattAlsSchritt('rollenspiel', w).inhalt,
     kaMetaSetzen,
     lzkMetaSetzen,
+    filmEcht,
+    // Nur der Prüfer über ein fertiges Blatt (Nachprüfung der Prüfregeln, 24.12.2026)
+    filmAbgleichProbe: async (w: Worksheet) => {
+      const roh: unknown[] = []
+      const befunde = await filmAbgleich(w.sheets[0], w.meta, (async (req: Parameters<typeof wsAi>[0]) => {
+        const r = await wsAi(req)
+        roh.push(r)
+        return r
+      }) as typeof wsAi)
+      return { befunde, roh }
+    },
     logo,
     setWorksheet,
     // Seitenrand-Wache (30.09.2026): Stress-Blätter ohne KI

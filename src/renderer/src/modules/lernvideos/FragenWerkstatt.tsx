@@ -93,6 +93,23 @@ import { felderFuerArt, felderKurz, FrageFelderEditor } from './FrageFelderEdito
 import { sprachName, zielsprache } from './drehbuch'
 import { medienAdresse } from './hochladen'
 import { Folie } from './Vorschau'
+import { inhaltAbgleichen } from '../../shared/inhaltsAbgleich'
+
+/** Frage samt Lösung als Text für den Inhaltsabgleich */
+function frageAlsText(f: Kontrollfrage): string {
+  return [
+    `Frage: ${f.frage}`,
+    f.optionen.length ? `Optionen: ${f.optionen.map((o, i) => `${o}${i === f.richtig ? ' (RICHTIG)' : ' (falsch)'}`).join(' | ')}` : '',
+    f.aussagen?.length ? `Aussagen: ${f.aussagen.map((a) => `${a.text} (${String(a.loesung ?? '')})`).join(' | ')}` : '',
+    f.eintraege?.length ? `Zuordnung: ${f.eintraege.join(' | ')} → ${(f.ziele ?? []).join(' | ')}` : '',
+    f.luecken?.length ? `Lücken: ${f.luecken.map((l) => `${l.vor} [${l.antworten.join('/')}] ${l.nach}`).join(' | ')}` : '',
+    f.schritte?.length ? `Richtige Reihenfolge: ${f.schritte.join(' → ')}` : '',
+    f.erklaerung ? `Lösung/Erklärung: ${f.erklaerung}` : '',
+    f.zeit !== undefined ? `Zeitmarke: ${zeitText(f.zeit)}` : ''
+  ]
+    .filter(Boolean)
+    .join('\n')
+}
 
 const neueId = (): string => Math.random().toString(36).slice(2, 10)
 
@@ -596,8 +613,36 @@ export function FragenWerkstatt({
     try {
       const x = hoer ? { ...v, transkript: quelleText ?? '' } : vMitAuto
       const roh = await window.api.ai.structured<KatalogRoh>(katalogAnfrage(x, nurNach ? { ...w, phase: 'nach' } : w, sprache, medium))
-      const aus = katalogAus(roh, x, w, zeilenZeiten)
+      let aus = katalogAus(roh, x, w, zeilenZeiten)
       if (!aus.length) throw new Error('Die KI hat keine brauchbaren Fragen geliefert – bitte erneut versuchen (ggf. mit Transkript).')
+      /*
+       * Inhaltsabgleich (24.12.2026, abgestimmt; shared/inhaltsAbgleich.ts): eine zweite KI-Anfrage prüft jede Aussage der
+       * Fragen und Lösungen gegen Transkript bzw. Drehbuch; was nicht belegt ist, widerspricht oder falsch geordnet ist,
+       * fällt aus den Vorschlägen – mit Grund in der Meldung.
+       */
+      const grundlage = katalogQuelle(x).text
+      if (grundlage.trim()) {
+        const befunde = await inhaltAbgleichen(
+          {
+            grundlage,
+            grundlageName: quelle.folien ? 'Drehbuch' : 'Transkript',
+            medium: hoer ? 'einem Hörtext' : 'einem Video',
+            eintraege: aus.map((f) => ({ id: f.id, art: f.art ?? 'mc', text: frageAlsText(f) }))
+          },
+          window.api.ai.structured as never
+        ).catch(() => [])
+        if (befunde.length) {
+          const weg = new Set(befunde.map((b) => b.id))
+          const behalten = aus.filter((f) => !weg.has(f.id))
+          if (behalten.length) {
+            aus = behalten
+            notifyError(
+              new Error(befunde.map((b) => b.text).join(' · ')),
+              `${weg.size} Frage(n) passten nicht zum ${quelle.folien ? 'Drehbuch' : 'Transkript'} und wurden verworfen`
+            )
+          }
+        }
+      }
       setVorschlaege(aus)
       setKiAuf(false)
       setReiter('fragen')

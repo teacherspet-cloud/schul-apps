@@ -92,6 +92,7 @@ import { mitVerbAufgabe } from './verbAufgabe'
 import { blindprobeAktiv, blindprobeBloecke } from '../../../shared/verstehen/blindprobe'
 import { zeigtLoesungImFeld } from '../model/loesungAnzeige'
 import { aufBaustein } from '../../hoertexte/vorlage'
+import { filmAbgleich, szenenBereit } from './filmSzenen'
 
 export type AiCall = <T>(req: StructuredRequest) => Promise<T>
 export type Progress = (message: string, done: number, total: number) => void
@@ -389,6 +390,63 @@ export function localChecks(sheet: Sheet, profile: LearnerProfile, meta?: Worksh
  * KI zurückgegeben; gelingt die Korrektur nicht, bleibt der Befund als Hinweis stehen.
  * Jede Änderung wird protokolliert, damit die Lehrkraft sie nachvollziehen kann.
  */
+/**
+ * Filmabgleich (24.12.2026, abgestimmt; filmSzenen.ts): Eine getrennte KI-Anfrage prüft jede Aussage über den Film gegen
+ * die bestätigte Szenenliste. Bausteine mit Befund werden einmal nachgebessert und noch einmal geprüft; was dann noch
+ * offen ist, steht als „[Filmabgleich]" am Baustein.
+ */
+export async function mitFilmAbgleich(
+  ws: Pick<Worksheet, 'meta'>,
+  sheet: Sheet,
+  profile: LearnerProfile,
+  ai: AiCall,
+  step: (message: string) => void = () => undefined,
+  label = 'Arbeitsblatt'
+): Promise<Sheet> {
+  if (!szenenBereit(ws.meta.video)) return sheet
+  step(`${label}: Abgleich mit der Szenenliste …`)
+  const befunde = await filmAbgleich(sheet, ws.meta, ai).catch(() => [])
+  if (!befunde.length) return sheet
+  const jeBlock = new Map<string, string[]>()
+  for (const b of befunde) jeBlock.set(b.blockId, [...(jeBlock.get(b.blockId) ?? []), b.text])
+  step(`${label}: ${jeBlock.size} Baustein(e) passen nicht zur Szenenliste – werden nachgebessert …`)
+  const blocks = [...sheet.blocks]
+  await runLimited(
+    [...jeBlock.entries()].map(([blockId, msgs]) => async () => {
+      const i = blocks.findIndex((b) => b.id === blockId)
+      if (i < 0) return
+      try {
+        blocks[i] = await regenerateBlock(
+          { ...ws, sheets: [sheet] } as Worksheet,
+          sheet,
+          blockId,
+          profile,
+          ai,
+          `Abgleich mit der bestätigten Szenenliste des Films: ${msgs.join(' · ')}. Stütze dich ausschließlich auf die Szenenliste.`,
+          '',
+          'ueberarbeiten',
+          false
+        )
+      } catch {
+        /* bleibt; Hinweis folgt unten */
+      }
+    }),
+    3
+  )
+  let next = { ...sheet, blocks }
+  const neu = new Set(jeBlock.keys())
+  const rest = await filmAbgleich(next, ws.meta, ai, neu).catch(() => [])
+  if (rest.length)
+    next = {
+      ...next,
+      blocks: next.blocks.map((b) => {
+        const m = rest.filter((r) => r.blockId === b.id).map((r) => `[Filmabgleich] ${r.text}`)
+        return m.length ? { ...b, warnings: [...(b.warnings ?? []).filter((w) => !w.startsWith('[Filmabgleich]')), ...m] } : b
+      })
+    }
+  return next
+}
+
 export async function repairSheet(
   ws: Pick<Worksheet, 'meta'>,
   sheet: Sheet,
@@ -1175,6 +1233,7 @@ export async function generateWorksheet(ws: Worksheet, profile: LearnerProfile, 
          * Sind keine schweren Befunde da, kostet das auch keine einzige Anfrage.
          */
         sheet = await repairSheet(ws, sheet, profil, opts.ai, () => undefined, label)
+        sheet = await mitFilmAbgleich(ws, sheet, profil, opts.ai, () => undefined, label)
         zeige(i, sheet, 'Vollständigkeit geprüft')
         // Sprache nachmessen und bei Abweichung umschreiben lassen (Entscheidung der Lehrkraft: automatisch)
         sheet = await lesbarkeitAngleichen(meta, sheet, profil, stufe, opts.ai)
@@ -1247,6 +1306,7 @@ export async function generateWorksheet(ws: Worksheet, profile: LearnerProfile, 
       // Vergleichslisten. Läuft auf beiden Wegen – der Sparmodus tut dasselbe weiter oben.
       sheet = await repairSheet(ws, sheet, profil, opts.ai, step, label)
       zeige(i, sheet, 'Vollständigkeit geprüft')
+      sheet = await mitFilmAbgleich(ws, sheet, profil, opts.ai, step, label)
       // Sprache nachmessen und bei Abweichung umschreiben lassen (Entscheidung der Lehrkraft: automatisch)
       sheet = await lesbarkeitAngleichen(meta, sheet, profil, stufe, opts.ai, (m) => step(`${label}: ${m}`))
       zeige(i, sheet, 'Sprache angeglichen')

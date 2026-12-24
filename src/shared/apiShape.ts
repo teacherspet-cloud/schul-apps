@@ -565,7 +565,9 @@ export function buildApi(call: Call, extras: ApiExtras) {
       /** Ablehnung aufheben: eine Seite (url) oder alle Ausblendungen eines Themas (thema) */
       ablehnungAufheben: (auswahl: { url?: string; thema?: string }) => call<AblehnungsDaten>('sources:ablehnung-aufheben', auswahl),
       /** Titel, Beschreibung und Transkript eines YouTube-Videos – Material aus einer Adresse (26.09.2026) */
-      video: (url: string) => call<VideoQuelle>('sources:video', url)
+      video: (url: string) => call<VideoQuelle>('sources:video', url),
+      /** Filmdatei am PC wählen und von Gemini ein Sequenzprotokoll schreiben lassen (24.12.2026); null = abgebrochen */
+      filmdatei: () => call<({ name: string } & ({ protokoll: string } | { fehler: string })) | null>('sources:filmdatei')
     },
     /** Maskottchen für Illustrationen (26.09.2026) – Ablage im Profil unter maskottchen/ */
     maskottchen: {

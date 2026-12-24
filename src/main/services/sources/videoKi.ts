@@ -42,6 +42,47 @@ export async function videoInhaltUeberGemini(url: string): Promise<{ protokoll: 
   return protokoll ? { protokoll } : { fehler: 'Gemini hat zum Video nichts geliefert.' }
 }
 
+const SEQUENZEN = [
+  'Erstelle ein Sequenzprotokoll dieses Films für eine Lehrkraft. Es ist die Grundlage für Aufgaben – jede Angabe muss stimmen.',
+  'Eine Zeile je Szene/Sequenz in der Reihenfolge des Films, beginnend mit der Zeitmarke [m:ss] bzw. [h:mm:ss].',
+  'Je Zeile: Ort – beteiligte Figuren (Namen, sobald sie im Film genannt werden): was geschieht, sachlich in 1–2 Sätzen; wichtige Sätze wörtlich in Anführungszeichen.',
+  'Erfinde nichts: Namen, die im Film nicht fallen, beschreibst du („ein älterer Mann"); Unklares kennzeichnest du mit (unklar). Keine Deutung, keine Zusammenfassung am Ende.'
+].join('\n')
+
+/**
+ * Filmdatei für die Szenenliste (24.12.2026, abgestimmt; arbeitsblatt/generation/filmSzenen.ts): die Datei vom PC zu Google
+ * hochladen (über den Pfad – Spielfilme sind zu groß für die Oberfläche), Sequenzprotokoll mit Zeitmarken, danach die Datei
+ * bei Google sofort löschen.
+ */
+export async function filmdateiUeberGemini(pfad: string, mime: string, name: string): Promise<{ protokoll: string } | { fehler: string }> {
+  if (attrappeAktiv()) return { fehler: 'In der Testumgebung abgeschaltet.' }
+  const schluessel = getSecret('google')
+  if (!schluessel) return { fehler: 'Kein Google-Schlüssel hinterlegt (Einstellungen → KI).' }
+  const eingestellt = getSettings().ai.textModels.google
+  const model = eingestellt && /gemini/i.test(eingestellt) ? eingestellt : 'gemini-3.8-flash'
+  const client = new GoogleGenAI({ apiKey: schluessel })
+  const datei = await client.files.upload({ file: pfad, config: { mimeType: mime, displayName: name.slice(0, 100) } })
+  try {
+    let f = datei
+    const bis = Date.now() + 20 * 60_000
+    while (f.state === 'PROCESSING' && Date.now() < bis) {
+      await new Promise((ok) => setTimeout(ok, 5000))
+      f = await client.files.get({ name: f.name! })
+    }
+    if (f.state !== 'ACTIVE' || !f.uri) return { fehler: f.state === 'PROCESSING' ? 'Google hat den Film nicht rechtzeitig verarbeitet.' : 'Google konnte den Film nicht verarbeiten.' }
+    const antwort = await client.models.generateContent({
+      model,
+      contents: [{ role: 'user', parts: [createPartFromUri(f.uri, f.mimeType ?? mime), { text: SEQUENZEN }] }],
+      config: { abortSignal: AbortSignal.timeout(600_000) }
+    })
+    merkeVerbrauch('google', model, { eingabe: antwort.usageMetadata?.promptTokenCount ?? 0, ausgabe: antwort.usageMetadata?.candidatesTokenCount ?? 0 })
+    const protokoll = (antwort.text ?? '').trim()
+    return protokoll ? { protokoll } : { fehler: 'Gemini hat zum Film nichts geliefert.' }
+  } finally {
+    if (datei.name) await client.files.delete({ name: datei.name }).catch(() => undefined)
+  }
+}
+
 /**
  * Eigene Videodatei (Upload, NotebookLM) über die Datei-Schnittstelle von Gemini (12.12.2026, Entscheidung der Lehrkraft
  * für das Transkript des Fragenkatalogs): hochladen, warten bis verarbeitet, Inhaltsprotokoll mit Zeitmarken, danach die

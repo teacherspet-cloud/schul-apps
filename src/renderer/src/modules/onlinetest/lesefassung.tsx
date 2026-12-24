@@ -436,7 +436,7 @@ function AusschnittEbene(p: { st: Stueck; fest: { tinte?: string; objekte: Blatt
           zIndex: 2
         }}
       >
-        {bild && <img src={bild} alt="" style={{ position: 'absolute', inset: 0, width: st.w, height: st.h, mixBlendMode: 'multiply' }} />}
+        {bild && <img src={bild} alt="" aria-hidden="true" style={{ position: 'absolute', inset: 0, width: st.w, height: st.h, mixBlendMode: 'multiply' }} />}
         {objekte.length > 0 && <div style={{ position: 'absolute', inset: 0 }} dangerouslySetInnerHTML={{ __html: objekteSvg(objekte, st.w, st.h) }} />}
       </div>
     </>

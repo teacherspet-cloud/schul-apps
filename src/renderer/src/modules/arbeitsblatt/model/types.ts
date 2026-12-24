@@ -1931,6 +1931,28 @@ export interface VideoSetup {
   groups: number
   /** Fremdsprachen: Untertitel */
   subtitles?: SubtitleMode
+  /**
+   * Filminhalt absichern (24.12.2026, abgestimmt): eingelesene Untertiteldatei (SRT/VTT) als „[m:ss] Text",
+   * die Szenenliste aus den Quellen und ob die Lehrkraft sie bestätigt hat – erst dann entsteht das Blatt.
+   */
+  untertitel?: { name: string; text: string }
+  /** Sequenzprotokoll, das Gemini aus der Filmdatei geschrieben hat */
+  filmprotokoll?: { name: string; text: string }
+  szenenliste?: FilmSzenenliste
+  szenenBestaetigt?: boolean
+}
+
+/** Szenenliste eines Films: Grundlage aller Aufgaben und Lösungen zum Film (filmSzenen.ts) */
+export interface FilmSzenenliste {
+  /** Eine Zeile je Szene in Filmreihenfolge: „3. [12:40] Ort – Figuren: Geschehen (U, Q1)" – die Lehrkraft kann sie ändern */
+  text: string
+  quellen: { nr: string; titel: string; url?: string; art: 'untertitel' | 'lehrkraft' | 'netz' | 'datei' | 'wissen' }[]
+  /** Widersprüche zwischen Quellen, Lücken, verworfene Angaben */
+  hinweise: string[]
+  /** Nur aus dem Wissen der KI (keine Quelle gefunden) */
+  ungeprueft?: boolean
+  /** Titel|Abschnitt|Quellenstand, für den die Liste gebaut wurde – ändert sich etwas, ist sie veraltet */
+  fuer: string
 }
 
 export type OriginalSourcesMode = 'auto' | 'on' | 'off'

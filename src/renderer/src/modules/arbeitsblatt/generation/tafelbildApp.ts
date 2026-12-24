@@ -24,6 +24,7 @@ import { tafelbildAblegen } from '../../tafelbild/store'
 import type { BoardPlan, Konstruktion, Worksheet } from '../model/types'
 import { describeSheetForBoard } from './board'
 import type { AiCall } from './generate'
+import { szenenBereit } from './filmSzenen'
 
 export interface TafelbildBlattDeps {
   ai: AiCall
@@ -115,7 +116,21 @@ export function tafelbildMetaFuer(ws: Worksheet, wunsch = ''): Tafelbild['meta']
       // wie in der App: höchstens etwa 6000 Zeichen je Material
       text: describeSheetForBoard(s).slice(0, 6000),
       aktiv: true
-    })),
+    })).concat(
+      // Filminhalt absichern (24.12.2026): die bestätigte Szenenliste als verbindliches Material – das Tafelbild sagt über
+      // den Film nichts, was dort nicht steht
+      szenenBereit(m.video)
+        ? [
+            {
+              moduleId: 'arbeitsblatt',
+              id: `${ws.sheets[0]?.id ?? 'blatt'}-szenen`,
+              name: `Szenenliste „${m.video!.title}" (bestätigt – einzige Grundlage für den Filminhalt)`,
+              text: m.video!.szenenliste!.text.slice(0, 6000),
+              aktiv: true
+            }
+          ]
+        : []
+    ),
     wuensche: [BLATT_WUNSCH, wunsch.trim()].filter(Boolean).join('\n'),
     ...(m.ueberthema ? { ueberthema: m.ueberthema } : {}),
     ...(konstruktionen.length ? { konstruktionen } : {})

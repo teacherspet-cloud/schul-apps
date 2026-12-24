@@ -16,6 +16,8 @@ import { erzaehlungMoeglich, istErzaehlungBlatt, STANDARD_ERZAEHLUNG } from '../
 import { istRollenspielBlatt, rollenspielMoeglich, STANDARD_ROLLENSPIEL } from '../didactics/rollenspiel'
 import { mitLektuere, STANDARD_ROLLENSPIEL_DE, STANDARD_ROLLENSPIEL_EN } from '../didactics/rollenspielEnglisch'
 import { steckbriefAktuell } from '../generation/lektuereRecherche'
+import { szenenBereit } from '../generation/filmSzenen'
+import FilmSzenenKarte from './FilmSzenenKarte'
 import { escapeMoeglich, istEscapeBlatt, standardEscape } from '../didactics/escape'
 import { versuchAuftrag } from '../auftraege'
 import { hatProtokolle } from '../didactics/protokoll'
@@ -493,7 +495,9 @@ export default function TopicStep(): React.JSX.Element {
     [
       istRollenspielBlatt(meta) && mitLektuere(meta) && !(meta.rollenspiel?.lektuere?.bestaetigt && steckbriefAktuell(meta.rollenspiel.lektuere, meta.rollenspiel.rollen ?? '')),
       'Figurensteckbrief recherchieren und bestätigen'
-    ]
+    ],
+    // Filminhalt absichern (24.12.2026, abgestimmt): erst die Szenenliste erstellen und bestätigen
+    [Boolean(meta.video) && !szenenBereit(meta.video), 'Szenenliste zum Film erstellen und bestätigen']
   )
   const fuss = (
     <Formularfuss grund={sperrgrund}>
@@ -1835,7 +1839,7 @@ function VideoCard({
           </Group>
           <Textarea
             label="Worum es geht (optional, aber empfohlen)"
-            description="Die KI kann das Video nicht ansehen. Ohne Angabe schreibt sie aus ihrem Wissen über den Titel – bei einem bekannten Film trägt das, bei einem beliebigen Netzvideo nicht."
+            description="Eigene Inhaltsangabe oder ein Transkript – fließt als Quelle in die Szenenliste unten ein (L = Inhaltsangabe, U = Transkript mit Zeitmarken)."
             placeholder="Kurze Inhaltsangabe oder ein Transkript"
             autosize
             minRows={2}
@@ -1843,6 +1847,7 @@ function VideoCard({
             value={v.summary}
             onChange={(e) => set({ summary: e.currentTarget.value })}
           />
+          <FilmSzenenKarte v={v} meta={meta} set={set} />
           <Select
             label="Aufgaben während des Sehens"
             description={
