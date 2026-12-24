@@ -68,7 +68,7 @@ try {
     .catch(() => undefined)
   await p.mouse.move(800, 700)
   await p.waitForTimeout(500)
-  await p.locator('[data-bibliothek-eintrag="Blatt-Probe"]').click()
+  await p.locator(`[data-bibliothek-eintrag="Blatt-Probe"]`).dblclick()
   await p.locator('[data-blatt-freigeben-knopf]').waitFor({ timeout: 30000 })
   await p.waitForTimeout(2500)
   await p.locator('[data-blatt-freigeben-knopf]').click()

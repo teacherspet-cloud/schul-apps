@@ -24,7 +24,7 @@ import {
   Button,
   Card,
   Center,
-  Checkbox,
+  Box,
   Group,
   Loader,
   Modal,
@@ -32,8 +32,6 @@ import {
   SegmentedControl,
   Stack,
   Text,
-  TextInput,
-  Textarea,
   Title,
   Tooltip
 } from '@mantine/core'
@@ -58,6 +56,7 @@ import { useBlaettern } from '../lernen/regal/blaettern'
 import { FokusRahmen, seiteNachOben, seiteRollenUm } from '../lernen/fokus/FokusRahmen'
 import { digitalisieren, KORREKTURRAND_MM, zusatzLinien } from '@shared/blattDigital'
 import { druckenImRahmen, druckfassung, FELDER } from './blattDruck'
+import { Lesefassung } from './lesefassung'
 import type { Andock, Vorgaben, VorgabeArt } from './blattWerkzeuge'
 import { kriseVerdacht } from '@shared/krise'
 import { KrisenHilfe } from '../../shared/KrisenHilfe'
@@ -799,7 +798,30 @@ function AusfuellenInnen({
   // Bild bildschirmfüllend mit Werkzeugen (25.10.2026): Nummer des geöffneten Bilds
   const [bildOffen, setBildOffen] = useState<number | null>(null)
   const [breite, setBreite] = useState(BREITE)
-  const [ansicht, setAnsicht] = useState<'blatt' | 'liste'>(() => (window.innerWidth < 640 ? 'liste' : 'blatt'))
+  /*
+   * Ansicht (24.12.2026, abgestimmt): Handy startet in der Lesefassung, iPad/PC im Blatt; die Wahl des Kindes wird gemerkt
+   */
+  const [ansicht, setAnsichtRoh] = useState<'blatt' | 'lesen'>(() => {
+    try {
+      const g = localStorage.getItem('schulapps.blattAnsicht')
+      if (g === 'blatt' || g === 'lesen') return g
+    } catch {
+      /* ohne Speicher */
+    }
+    return window.innerWidth < 640 ? 'lesen' : 'blatt'
+  })
+  const setAnsicht = (a: 'blatt' | 'lesen', merken = true): void => {
+    setAnsichtRoh(a)
+    if (merken)
+      try {
+        localStorage.setItem('schulapps.blattAnsicht', a)
+      } catch {
+        /* ohne Speicher */
+      }
+  }
+  // Aus der Lesefassung ins Blatt gesprungen (Zeichenaufgabe): Knopf zurück, dorthin zurückrollen
+  const [vonLesen, setVonLesen] = useState<number | null>(null)
+  const [lesenStart, setLesenStart] = useState<number | undefined>(undefined)
   const [werkzeug, setWerkzeug] = useState<Werkzeug>('tastatur')
   /*
    * Stift-Automatik (26.10.2026, Wunsch der Lehrkraft; stiftAutomatik.ts): Ein Stift schaltet von selbst auf den Stift
@@ -1435,6 +1457,28 @@ function AusfuellenInnen({
     if (!doc || !gemessen) return
     sperrenAnwenden(doc, bis, merkZeigen)
   }, [gemessen, bis, merkZeigen])
+  // Wörterbuch und Hilfekarten: im Blatt über dem Blatt, in der Lesefassung außerhalb (das Blatt ist dort verborgen)
+  const fenster = (
+    <>
+      {woerterbuchAuf && woerterbuecher.length > 0 && (
+        <WoerterbuchFenster
+          erlaubt={woerterbuecher}
+          pfad={(wb, q) => `/s/api/blatt/woerterbuch?id=${encodeURIComponent(d.id)}&wb=${wb}&q=${encodeURIComponent(q)}`}
+          schliessen={() => setWoerterbuchAuf(false)}
+        />
+      )}
+      {hilfeOffen.map(({ h, start }) => (
+        <HilfeFenster
+          key={h.nr}
+          h={h}
+          start={start}
+          offen={hilfen[String(h.nr)] ?? 0}
+          gezeigt={(k) => hilfeGezeigt(h.nr, k)}
+          schliessen={() => setHilfeOffen((l) => l.filter((x) => x.h.nr !== h.nr))}
+        />
+      ))}
+    </>
+  )
 
   return (
     /*
@@ -1551,10 +1595,13 @@ function AusfuellenInnen({
             <SegmentedControl
               size="xs"
               value={ansicht}
-              onChange={(v) => setAnsicht(v as 'blatt' | 'liste')}
+              onChange={(v) => {
+                setVonLesen(null)
+                setAnsicht(v as 'blatt' | 'lesen')
+              }}
               data={[
                 { value: 'blatt', label: 'Blatt' },
-                { value: 'liste', label: 'Liste' }
+                { value: 'lesen', label: 'Lesefassung' }
               ]}
               data-ansicht
             />
@@ -1858,55 +1905,87 @@ function AusfuellenInnen({
                       })()}
                     />
                   )}
-                  {woerterbuchAuf && woerterbuecher.length > 0 && (
-                    <WoerterbuchFenster
-                      erlaubt={woerterbuecher}
-                      pfad={(wb, q) => `/s/api/blatt/woerterbuch?id=${encodeURIComponent(d.id)}&wb=${wb}&q=${encodeURIComponent(q)}`}
-                      schliessen={() => setWoerterbuchAuf(false)}
-                    />
-                  )}
-                  {hilfeOffen.map(({ h, start }) => (
-                    <HilfeFenster
-                      key={h.nr}
-                      h={h}
-                      start={start}
-                      offen={hilfen[String(h.nr)] ?? 0}
-                      gezeigt={(k) => hilfeGezeigt(h.nr, k)}
-                      schliessen={() => setHilfeOffen((l) => l.filter((x) => x.h.nr !== h.nr))}
-                    />
-                  ))}
+                  {ansicht === 'blatt' && fenster}
                 </div>
               </div>
             </div>
           </div>
         </div>
 
-        {ansicht === 'liste' && gemessen && (
-          <Liste
-            grossKlein={grossKlein}
+        {ansicht !== 'blatt' && fenster}
+        {ansicht === 'lesen' && gemessen && iframe.current?.contentDocument && (
+          <Lesefassung
+            doc={iframe.current.contentDocument}
+            stand={`${bis}|${merkZeigen}`}
+            vorbereiten={() => {
+              const doc = iframe.current?.contentDocument
+              if (doc) sperrenAnwenden(doc, bis, merkZeigen)
+            }}
+            seiten={gemessen.seiten}
             felder={felderSichtbar}
             aufgaben={aufgaben}
             antworten={antworten}
-            setze={setze}
+            marken={Object.fromEntries(
+              felderSichtbar.map((f) => {
+                const m = marken?.[f.id]
+                return [f.id, markeGilt(m, antworten[f.id]) ? m!.m : undefined]
+              })
+            )}
             gesperrt={!schreibbar}
-            pruefen={schreibbar && d.einstellungen.aufgabenFeedback ? aufgabePruefen : undefined}
-            marken={marken}
-            laeuft={laeuft}
-            fb={aufgabenFb}
-            loesungen={loesungen}
-            loesungenAuf={loesungenAuf}
-            runden={d.einstellungen.aufgabenRunden}
-            tinte={Object.keys(tinte).length > 0}
-            hilfeOeffnen={hilfeOeffnen}
-            zumBlatt={(a) => {
-              setAnsicht('blatt')
+            grossKlein={grossKlein}
+            eingeben={(f, el) => setze(f.id, eingabeWert(el, grossKlein, f.art === 'luecke' ? !f.satzMitte : true))}
+            kreuzen={(f, an) => setze(f.id, an ? 'x' : '')}
+            tinte={tinte}
+            objekte={objekte}
+            ampeln={ampeln}
+            start={lesenStart}
+            aufgabeKopf={(nr) => {
+              const a = aufgaben.find((x) => x.nr === nr)
+              return a ? (
+                <AufgabenKnoepfe
+                  a={a}
+                  schreibfeld={felderSichtbar.some((f) => f.nr === nr && f.art === 'zeilen' && (f.zeilen ?? 1) >= 2)}
+                  pruefen={schreibbar && d.einstellungen.aufgabenFeedback ? aufgabePruefen : undefined}
+                  rest={d.einstellungen.aufgabenRunden - pruefRunden(aufgabenFb[String(nr)])}
+                  laeuft={laeuft}
+                  hilfeOeffnen={hilfeOeffnen}
+                />
+              ) : null
+            }}
+            aufgabeFuss={(nr) => (
+              <AufgabenFuss
+                nr={nr}
+                liste={aufgabenFb[String(nr)]}
+                rest={d.einstellungen.aufgabenRunden - pruefRunden(aufgabenFb[String(nr)])}
+                loesung={loesungen?.[nr]}
+                loesungenAuf={loesungenAuf}
+              />
+            )}
+            zumBlatt={(nr) => {
+              const a = aufgaben.find((x) => x.nr === nr)
+              setAnsicht('blatt', false)
+              setVonLesen(nr)
               // Nach dem Umschalten zur Aufgabe rollen (Lage im Blatt × Maßstab)
               setTimeout(() => {
                 const r = rahmen.current?.getBoundingClientRect()
-                if (r) seiteRollenUm(r.top + a.y * eff - 80)
+                if (r && a) seiteRollenUm(r.top + a.y * eff - 80)
               }, 120)
             }}
           />
+        )}
+        {ansicht === 'blatt' && vonLesen !== null && (
+          <Button
+            style={{ position: 'fixed', bottom: 16, left: '50%', transform: 'translateX(-50%)', zIndex: 300, boxShadow: '0 2px 10px rgba(0,0,0,.25)' }}
+            leftSection={<IconArrowLeft size={16} />}
+            onClick={() => {
+              setLesenStart(vonLesen)
+              setVonLesen(null)
+              setAnsicht('lesen')
+            }}
+            data-zurueck-zur-lesefassung
+          >
+            Zurück zur Lesefassung
+          </Button>
         )}
         {!gemessen && (
           <Center py="md">
@@ -2547,192 +2626,76 @@ function Ebene(p: {
   )
 }
 
-/** Listenansicht (Telefon): je Aufgabe die Anweisung und ihre Felder */
-function Liste(p: {
-  felder: Feld[]
-  aufgaben: AufgabeInfo[]
-  antworten: Record<string, string>
-  setze: (f: string, w: string) => void
-  gesperrt: boolean
-  /** Satzanfänge beim Tippen großschreiben (27.10.2026) */
-  grossKlein?: boolean
+/** Knöpfe über einer Aufgabe in der Lesefassung (24.12.2026): Hilfe, Wendungen, Prüfen – wie früher in der Liste */
+function AufgabenKnoepfe(p: {
+  a: AufgabeInfo
+  schreibfeld: boolean
   pruefen?: (nr: number) => Promise<void>
-  /** ✓/✗ der letzten Einreichung je Feld (08.10.2026) */
-  marken?: Record<string, FeldMarke>
+  rest: number
   laeuft: string | null
-  fb: BlattDaten['aufgabenFeedback']
-  runden: number
-  tinte: boolean
-  /** Lösung je Aufgabe (26.10.2026) */
-  loesungen?: Record<number, string>
-  loesungenAuf?: boolean
-  zumBlatt: (a: AufgabeInfo) => void
-  /** Hilfekarten öffnen (06.10.2026) */
   hilfeOeffnen?: (a: AufgabeInfo, start?: { x: number; y: number }) => void
 }): React.JSX.Element {
-  const gruppen = useMemo(() => {
-    // Auch Aufgaben ohne Felder, die auf dem Blatt gezeichnet werden (Diagramm, Zeitleiste …)
-    const nummern = [...new Set([...p.felder.map((f) => f.nr), ...p.aufgaben.filter((a) => a.zeichnen).map((a) => a.nr)])].sort((a, b) => a - b)
-    return nummern.map((nr) => ({ nr, aufgabe: p.aufgaben.find((a) => a.nr === nr), felder: p.felder.filter((f) => f.nr === nr) }))
-  }, [p.felder, p.aufgaben])
-  // Formulierungshilfen je Aufgabe aufgeklappt (26.11.2026)
-  const [phrasenAuf, setPhrasenAuf] = useState<number | null>(null)
+  // Formulierungshilfen aufgeklappt (26.11.2026)
+  const [phrasenAuf, setPhrasenAuf] = useState(false)
+  const { a } = p
   return (
-    <Stack data-blatt-liste>
-      {p.tinte && (
-        <Alert variant="light" color="blue">
-          Auf dem Blatt gibt es Stift-Einträge – sie bleiben erhalten und zählen mit.
-        </Alert>
+    <>
+      {a.hilfe && p.hilfeOeffnen && (
+        <Button size="compact-xs" variant="light" color="yellow" leftSection={<IconHelp size={14} />} onClick={() => p.hilfeOeffnen!(a)} data-hilfe-nr={a.nr}>
+          Hilfe
+        </Button>
       )}
-      {gruppen.map((g) => {
-        const liste = p.fb[String(g.nr)]
-        const rest = p.runden - pruefRunden(liste)
-        const zeichen = (id: string): React.ReactNode => {
-          const m = p.marken?.[id]
-          return markeGilt(m, p.antworten[id]) ? (
-            <PruefZeichen marke={m.m} feld={id} stil={{ display: 'inline-flex', marginLeft: 6, verticalAlign: 'middle' }} />
-          ) : null
-        }
-        return (
-          <Card key={g.nr} withBorder padding="md">
-            <Group justify="space-between" mb={6} wrap="nowrap" align="start">
-              <Text fw={700} style={{ flex: 1, minWidth: 0 }}>
-                {g.nr ? `Aufgabe ${g.nr}` : 'Weitere Felder'}
-                {g.aufgabe?.anweisung ? (
-                  <Text span fw={400}>
-                    {' '}
-                    – {g.aufgabe.anweisung}
-                  </Text>
-                ) : null}
-              </Text>
-              {g.aufgabe?.hilfe && p.hilfeOeffnen && (
-                <Button
-                  size="xs"
-                  variant="light"
-                  color="yellow"
-                  leftSection={<IconHelp size={14} />}
-                  onClick={() => p.hilfeOeffnen!(g.aufgabe!)}
-                  style={{ flexShrink: 0 }}
-                  data-hilfe-nr={g.nr}
-                >
-                  Hilfe
-                </Button>
-              )}
-              {g.aufgabe?.phrasen?.length && g.felder.some((f) => f.art === 'zeilen' && (f.zeilen ?? 1) >= 2) ? (
-                <Button
-                  size="xs"
-                  variant={phrasenAuf === g.nr ? 'filled' : 'light'}
-                  color="indigo"
-                  leftSection={<IconMessageDots size={14} />}
-                  onClick={() => setPhrasenAuf((x) => (x === g.nr ? null : g.nr))}
-                  style={{ flexShrink: 0 }}
-                  data-phrasen-nr={g.nr}
-                >
-                  Wendungen
-                </Button>
-              ) : null}
-              {p.pruefen && g.nr > 0 && rest > 0 && (
-                <Button
-                  size="xs"
-                  variant="light"
-                  loading={p.laeuft === `a${g.nr}`}
-                  onClick={() => void p.pruefen!(g.nr)}
-                  leftSection={<IconMessageCircle size={14} />}
-                  style={{ flexShrink: 0 }}
-                  data-listen-pruefen={g.nr}
-                >
-                  Prüfen
-                </Button>
-              )}
-            </Group>
-            <Stack gap={6}>
-              {phrasenAuf === g.nr && g.aufgabe?.phrasen && <FormulierungsKasten hilfen={g.aufgabe.phrasen} schliessen={() => setPhrasenAuf(null)} />}
-              {g.aufgabe?.zeichnen && (
-                <Alert variant="light" color="grape" p="xs" data-auf-dem-blatt={g.nr}>
-                  <Group justify="space-between" gap="xs">
-                    <Text size="sm">Hier wird gezeichnet, beschriftet oder zugeordnet – das geht auf dem Blatt.</Text>
-                    <Button size="xs" variant="light" color="grape" onClick={() => p.zumBlatt(g.aufgabe!)}>
-                      Auf dem Blatt bearbeiten
-                    </Button>
-                  </Group>
-                </Alert>
-              )}
-              {g.felder
-                .filter((f) => !(g.aufgabe?.zeichnen && f.art === 'flaeche'))
-                .map((f, i) =>
-                  f.art === 'kreuz' ? (
-                    <Checkbox
-                      key={f.id}
-                      label={
-                        <>
-                          {f.text || `Kästchen ${i + 1}`}
-                          {zeichen(f.id)}
-                        </>
-                      }
-                      checked={Boolean(p.antworten[f.id])}
-                      disabled={p.gesperrt}
-                      onChange={(e) => p.setze(f.id, e.currentTarget.checked ? 'x' : '')}
-                      data-listen-feld={f.id}
-                    />
-                  ) : f.art === 'zeilen' && (f.zeilen ?? 1) > 1 ? (
-                    <Textarea
-                      key={f.id}
-                      autosize
-                      minRows={Math.min(6, f.zeilen ?? 2)}
-                      label={`${i + 1}`}
-                      value={p.antworten[f.id] ?? ''}
-                      disabled={p.gesperrt}
-                      onChange={(e) => p.setze(f.id, eingabeWert(e.currentTarget, p.grossKlein))}
-                      data-listen-feld={f.id}
-                      autoComplete="off"
-                      autoCorrect="off"
-                      spellCheck={false}
-                    />
-                  ) : f.art === 'flaeche' ? (
-                    <Textarea
-                      key={f.id}
-                      autosize
-                      minRows={f.text ? 2 : 3}
-                      label={f.text ? `${i + 1}. ${f.text}` : `${i + 1}`}
-                      value={p.antworten[f.id] ?? ''}
-                      disabled={p.gesperrt}
-                      onChange={(e) => p.setze(f.id, eingabeWert(e.currentTarget, p.grossKlein))}
-                      data-listen-feld={f.id}
-                      autoComplete="off"
-                      autoCorrect="off"
-                      spellCheck={false}
-                    />
-                  ) : (
-                    <TextInput
-                      key={f.id}
-                      label={
-                        <>
-                          {f.art === 'luecke' ? `Lücke ${i + 1}` : f.text ? `${f.text} – Buchstabe/Nummer` : `Feld ${i + 1}`}
-                          {zeichen(f.id)}
-                        </>
-                      }
-                      value={p.antworten[f.id] ?? ''}
-                      disabled={p.gesperrt}
-                      onChange={(e) => p.setze(f.id, eingabeWert(e.currentTarget, p.grossKlein))}
-                      data-listen-feld={f.id}
-                      autoComplete="off"
-                      autoCorrect="off"
-                      autoCapitalize={p.grossKlein ? 'sentences' : 'none'}
-                      spellCheck={false}
-                    />
-                  )
-                )}
-              <AufgabenFeedbackText liste={liste} />
-              {p.loesungen?.[g.nr] && <LoesungTeil nr={g.nr} html={p.loesungen[g.nr]} offenVorgabe={p.loesungenAuf} />}
-              {liste?.length ? (
-                <Badge variant="light" size="sm">
-                  noch {Math.max(0, rest)}× Feedback
-                </Badge>
-              ) : null}
-            </Stack>
-          </Card>
-        )
-      })}
+      {a.phrasen?.length && p.schreibfeld ? (
+        <Button
+          size="compact-xs"
+          variant={phrasenAuf ? 'filled' : 'light'}
+          color="indigo"
+          leftSection={<IconMessageDots size={14} />}
+          onClick={() => setPhrasenAuf((x) => !x)}
+          data-phrasen-nr={a.nr}
+        >
+          Wendungen
+        </Button>
+      ) : null}
+      {p.pruefen && a.nr > 0 && p.rest > 0 && (
+        <Button
+          size="compact-xs"
+          variant="light"
+          loading={p.laeuft === `a${a.nr}`}
+          onClick={() => void p.pruefen!(a.nr)}
+          leftSection={<IconMessageCircle size={14} />}
+          data-listen-pruefen={a.nr}
+        >
+          Prüfen
+        </Button>
+      )}
+      {phrasenAuf && a.phrasen && (
+        <Box w="100%">
+          <FormulierungsKasten hilfen={a.phrasen} schliessen={() => setPhrasenAuf(false)} />
+        </Box>
+      )}
+    </>
+  )
+}
+
+/** Unter einer Aufgabe in der Lesefassung: Rückmeldung, Lösung, verbleibende Rückmeldungen */
+function AufgabenFuss(p: {
+  nr: number
+  liste: BlattDaten['aufgabenFeedback'][string] | undefined
+  rest: number
+  loesung?: string
+  loesungenAuf?: boolean
+}): React.JSX.Element | null {
+  if (!p.liste?.length && !p.loesung) return null
+  return (
+    <Stack gap={6} mt={6}>
+      <AufgabenFeedbackText liste={p.liste} />
+      {p.loesung && <LoesungTeil nr={p.nr} html={p.loesung} offenVorgabe={p.loesungenAuf} />}
+      {p.liste?.length ? (
+        <Badge variant="light" size="sm">
+          noch {Math.max(0, p.rest)}× Feedback
+        </Badge>
+      ) : null}
     </Stack>
   )
 }
