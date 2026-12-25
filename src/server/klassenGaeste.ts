@@ -16,7 +16,7 @@
  */
 import { nutzerNachId, protokolliereServer, type NutzerInfo } from './datenbank'
 import { alsNutzer, json, type Anfrage } from './http'
-import { gastName, lerngruppe, lerngruppeErgaenzen, mitgliederVon, type Lerngruppe } from './onlinetest'
+import { faecherDerKlasse, gastName, lerngruppe, lerngruppeErgaenzen, mitgliederVon, type Lerngruppe } from './onlinetest'
 import { db as vokDb, gaesteEintragen, gastCodeSetzen, zeile, type Zeile } from './vokabeln'
 import { lernendeUmbenennen } from './umbenennen'
 
@@ -90,6 +90,12 @@ export function klassenGaesteRoute(): (k: Anfrage) => Promise<boolean> {
       if (typeof r === 'string') return (json(res, 400, { fehler: r }), true)
       const benutzer = r.map((x) => nutzerNachId(x.nutzerId)?.benutzer).filter((b): b is string => Boolean(b))
       if (benutzer.length) lerngruppeErgaenzen(g, benutzer)
+      // In alle Fächer der Klasse – auch Namen, die schon im Kurs standen (erneut eintragen holt Fehlende nach)
+      const genannt = new Set((Array.isArray(k0.namen) ? (k0.namen as unknown[]) : []).map(gastName).filter(Boolean).map((n) => String(n).toLowerCase()))
+      const alle = [
+        ...new Set([...benutzer, ...mitgliederVon(lerngruppe(g.id) ?? g).filter((n) => n.quelle === 'gast' && genannt.has(n.name.toLowerCase())).map((n) => n.benutzer)])
+      ]
+      if (alle.length) for (const f of faecherDerKlasse(g, ich.id)) lerngruppeErgaenzen(f, alle)
       protokolliereServer('klassen', `${r.length} Lernende in die Lerngruppe eingetragen`, ich.id)
       return (json(res, 200, { ok: true, eingetragen: r.map(({ name, zugang }) => ({ name, zugang })) }), true)
     }

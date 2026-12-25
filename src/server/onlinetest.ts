@@ -307,6 +307,17 @@ export function mitgliederErgaenzen(alt: string[], neu: string[]): { mitglieder:
  * Mitglieder einer Lerngruppe ergänzen (ohne Doppelte); liefert, wer neu dazukam. Nur über geprüfte Wege aufgerufen
  * (IServ-Kurs-Abgleich, Lernende eines Trainings mit Code) – sie gelten deshalb als bestätigt (23.10.2026, s. unten).
  */
+/**
+ * Die anderen Fächer derselben Klasse (25.12.2026, Befund der Lehrkraft: eingetragene bzw. zugeordnete Lernende landeten
+ * nur im gerade offenen Fach). Lerngruppen gleichen Namens derselben Lehrkraft sind die Fächer einer Klasse (klassen.ts
+ * `klassenSchluessel`); IServ-Gruppen bringen ihre Lernenden selbst mit und bleiben außen vor.
+ */
+export function faecherDerKlasse(g: Pick<Lerngruppe, 'id' | 'name'>, lehrkraftId: string): Lerngruppe[] {
+  const schluessel = (n: string): string => n.trim().toLowerCase().replace(/\s+/g, ' ')
+  const iserv = (x: Lerngruppe): boolean => Boolean(x.iserv_gruppe) && !x.iserv_gruppe.startsWith('klasse:') && !x.iserv_gruppe.startsWith('vorschau:')
+  return lerngruppenVon(lehrkraftId).filter((x) => x.id !== g.id && schluessel(x.name) === schluessel(g.name) && !iserv(x))
+}
+
 export function lerngruppeErgaenzen(g: Lerngruppe, benutzer: string[]): string[] {
   const { mitglieder, dazu } = mitgliederErgaenzen(g.mitglieder, benutzer)
   if (dazu.length) db().prepare('UPDATE lerngruppen SET mitglieder = ? WHERE id = ?').run(JSON.stringify(mitglieder), g.id)

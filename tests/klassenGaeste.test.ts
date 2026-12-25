@@ -127,6 +127,34 @@ describe('Gäste in „Meine Klassen" › Lernende', () => {
   })
 })
 
+describe('Eintragen gilt für alle Fächer der Klasse (25.12.2026)', () => {
+  const route = klassenGaesteRoute()
+  const fachGruppe = (name: string, fach: string, iserv = ''): string => {
+    const id = gruppeAnlegen(lk.id, name, [])
+    datenbank().prepare('UPDATE lerngruppen SET fach = ?, iserv_gruppe = ? WHERE id = ?').run(fach, iserv, id)
+    return id
+  }
+  it('neue Lernende kommen in jedes Fach gleichen Namens; erneutes Eintragen holt fehlende Fächer nach', async () => {
+    const en = fachGruppe('6a', 'Englisch')
+    const ge = fachGruppe('6A', 'Geschichte')
+    const ma = fachGruppe('6a', 'Mathematik', 'klasse.6a')
+    const andere = fachGruppe('6b', 'Geschichte')
+    vokabelnZuweisen({ lehrkraftId: lk.id, lerngruppeId: en, schueler: [], titel: 'Unit 2', sprache: 'en', fach: 'Englisch', woerter: [{ id: 'w1', term: 'cat', translation: 'Katze' }], gaeste: true })
+    const r = await rufe(route, lk, 'POST', `/server/klassen/${en}/eintragen`, { namen: ['Lena M.'] })
+    expect(r.code).toBe(200)
+    const namen = (id: string): string[] => mitgliederVon(lerngruppe(id)!).map((x) => x.name)
+    expect(namen(en)).toEqual(['Lena M.'])
+    expect(namen(ge)).toEqual(['Lena M.'])
+    expect(namen(ma)).toEqual([])
+    expect(namen(andere)).toEqual([])
+    // Fach kommt später dazu (oder fehlte bisher): dieselbe Person noch einmal eintragen
+    const bio = fachGruppe('6a', 'Biologie')
+    expect((await rufe(route, lk, 'POST', `/server/klassen/${en}/eintragen`, { namen: ['Lena M.'] })).code).toBe(200)
+    expect(namen(bio)).toEqual(['Lena M.'])
+    expect(namen(en)).toEqual(['Lena M.'])
+  })
+})
+
 describe('Wartung: Namen korrigieren (5b, 10b)', () => {
   const KURZ = (gruppe: string, alt: string, neu: string): NamensKorrektur => ({ klasse: gruppe, alt, neu })
 

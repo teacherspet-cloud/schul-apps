@@ -34,6 +34,7 @@ import {
   gleicheMengen,
   iservGruppeVon,
   lerngruppe,
+  faecherDerKlasse,
   lerngruppeErgaenzen,
   lerngruppenHaken,
   lerngruppenVon,
@@ -1842,6 +1843,12 @@ export function vokabelRoute(adresse = ''): (k: Anfrage) => Promise<boolean> {
           g,
           lernende.filter((n) => !schonMitglied(g, n)).map((n) => n.benutzer)
         )
+        // Auch in die anderen Fächer derselben Klasse (25.12.2026, Befund der Lehrkraft: nur im Fach des Kurses)
+        for (const f of faecherDerKlasse(g, ich.id))
+          lerngruppeErgaenzen(
+            f,
+            lernende.filter((n) => !schonMitglied(f, n)).map((n) => n.benutzer)
+          )
         if (verknuepfen) db().prepare('UPDATE vok_zuweisungen SET lerngruppe_id = ? WHERE id = ?').run(g.id, z.id)
         protokolliereServer('vokabeln', `${dazu.length} Lernende einer Lerngruppe zugeordnet${verknuepfen ? ' (Training verbunden)' : ''}`, ich.id)
         return json(res, 200, { ok: true, dazu: dazu.length, schon: lernende.length - dazu.length, verknuepft: verknuepfen }), true

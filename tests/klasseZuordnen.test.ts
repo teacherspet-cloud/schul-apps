@@ -122,7 +122,14 @@ describe('Lernende einer Klasse zuordnen', () => {
   it('trägt die Gäste ein – ohne Doppelte, Konten und Codes bleiben', async () => {
     const ben = gastKonto('Ben S.')
     const vorher = datenbank().prepare('SELECT * FROM vok_gaeste WHERE zuweisung_id = ? ORDER BY nutzer_id').all(kurs)
+    // Weitere Fächer der 5b (25.12.2026): eigene Geschichte bekommt die Gäste auch, IServ-Gruppe und fremde 5b nicht
+    const geschichte = gruppeAnlegen(lk.id, ' 5B ', 'Geschichte', [mia.benutzer])
+    const iserv = gruppeAnlegen(lk.id, '5b', 'Mathematik', [])
+    datenbank().prepare('UPDATE lerngruppen SET iserv_gruppe = ? WHERE id = ?').run('klasse.5b', iserv)
     const r = await rufe(lk, 'POST', `/server/vokabeln/${kurs}/klasse-zuordnen`, { lerngruppeId: gruppen.b5 })
+    expect(mitgliederVon(lerngruppe(geschichte)!).map((n) => n.name).sort()).toEqual(['Ben S.', 'Ida K.', 'Mia Probe'])
+    expect(lerngruppe(iserv)!.mitglieder).toEqual([])
+    expect(lerngruppe(gruppen.fremd)!.mitglieder).toEqual([])
     expect(r.d).toMatchObject({ ok: true, dazu: 2, verknuepft: false })
     const nochmal = await rufe(lk, 'POST', `/server/vokabeln/${kurs}/klasse-zuordnen`, { lerngruppeId: gruppen.b5 })
     expect(nochmal.d).toMatchObject({ dazu: 0, schon: 2 })
