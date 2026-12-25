@@ -111,6 +111,19 @@ export interface ServerOptionen {
 const COOKIE = 'sa_sitzung'
 
 /**
+ * Schülerseite ohne Sitzung ausliefern statt zur Anmeldung umzuleiten?
+ *  - Ohne IServ: Startseite /s/ und Code-Seiten (Onlinetest, Aufgabe, Blatt, Vokabeln, Grammatik, Reihe) – der Name reicht.
+ *  - Immer: „Mit Code öffnen" der Anmeldeseite (/s/?code=…). 25.12.2026, Befund: Mit IServ führte der persönliche Code
+ *    zurück zur Anmeldeseite, der Code ging verloren. Die Seite löst den Code selbst auf: persönlicher Code →
+ *    Anmeldung (/s/api/vokabeln/anmelden), andere Codes → ihre Seite, die ohne Sitzung wie bisher zu IServ führt.
+ */
+export function schuelerSeiteOhneAnmeldung(url: URL, iserv: boolean): boolean {
+  const start = url.pathname === '/s/' || url.pathname === '/s'
+  if (start && /^[A-Za-z0-9]{4,12}$/.test(url.searchParams.get('code') ?? '')) return true
+  return !iserv && (start || /^\/s\/(?:[tfw]|vt|gt|rq)\/[A-Za-z0-9]{4,12}\/?$/.test(url.pathname))
+}
+
+/**
  * Beim Abmelden (10.10.2026): z. B. die Erinnerungs-Geräte dieser Sitzung entfernen (erinnerungen.ts) – auf geteilten
  * iPads bekäme sonst das nächste Kind die Erinnerungen des vorigen.
  */
@@ -894,10 +907,7 @@ export function starteServer(opts: ServerOptionen): Promise<Server> {
         // Grammatiktraining (gt) und Unterrichtsreihe (rq) per QR-Code ebenso
         // Mit IServ: Codes, deren Freigabe Spitznamen-Gäste zulässt (03.12.2026, spitzname.ts), zeigen ihre Eintrittsseite
         // (IServ-Anmeldung oder Spitzname) statt sofort zur IServ-Anmeldung zu springen
-        if (
-          ((/^\/s\/(?:[tfw]|vt|gt|rq)\/[A-Za-z0-9]{4,12}\/?$/.test(url.pathname) || url.pathname === '/s/' || url.pathname === '/s') && !iservBereit()) ||
-          codeMitSpitzname(url.pathname)
-        )
+        if (schuelerSeiteOhneAnmeldung(url, iservBereit()) || codeMitSpitzname(url.pathname))
           return statisch(res, '/s/', String(req.headers['accept-encoding'] ?? ''))
         res.writeHead(302, {
           location: `/anmelden?ziel=${encodeURIComponent(url.pathname.startsWith('/s/') ? url.pathname : '/')}`,

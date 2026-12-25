@@ -61,6 +61,21 @@ export function verknuepfen(nutzerId: string, id: IservIdentitaet): void {
 
 export const verknuepfungLoesen = (nutzerId: string): void => void datenbank().prepare('DELETE FROM konto_iserv WHERE nutzer_id = ?').run(nutzerId)
 
+/**
+ * Verknüpfung durch die Lehrkraft lösen (25.12.2026, Meine Klassen › Lernende, Abzeichen „IServ"): nur für Gäste in einer
+ * eigenen Lerngruppe. Danach meldet sich der Gast wieder nur mit seinem Code an; die IServ-Person bekommt bei der nächsten
+ * Anmeldung ein eigenes Konto (höchstens mit einem Vorschlag zum Zusammenführen).
+ */
+export function verknuepfungLoesenDurch(gastId: string, gruppeId: string, lehrkraftId: string): string | null {
+  const g = alleLerngruppen().find((x) => x.id === gruppeId && x.lehrkraft_id === lehrkraftId)
+  const gast = nutzerNachId(gastId)
+  if (!g || !gast || gast.quelle !== 'gast' || !g.mitglieder.includes(gast.benutzer)) return 'Dieses Konto gibt es in dieser Lerngruppe nicht.'
+  if (!verknuepfungVon(gastId)) return 'Dieses Konto ist nicht mit IServ verbunden.'
+  verknuepfungLoesen(gastId)
+  protokolliereServer('klassen', 'Verknüpfung eines Gastkontos mit IServ gelöst', lehrkraftId)
+  return null
+}
+
 /** Das mit dieser IServ-Identität verknüpfte Gastkonto (über die Kennung, sonst den Benutzernamen) */
 export function gastFuerIserv(id: IservIdentitaet): NutzerInfo | null {
   const alle = alleVerknuepfungen()

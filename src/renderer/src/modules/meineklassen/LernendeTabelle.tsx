@@ -15,6 +15,8 @@ import { CodezettelKnopf, GastFenster, useGaesteMitCode, type GastMitCode } from
 import { begonnenAnteil, VokabelBalken } from '../../shared/components/VokabelBalken'
 import { LernendeAuszeichnung, type AuszeichnungLehrkraft } from './LernendeAuszeichnung'
 import { ampel } from './MaterialListe'
+import { senden } from '../onlinetest/serverApi'
+import { notifyError, notifySuccess } from '../../shared/util'
 
 export interface VokabelStandZeile {
   sicher: number
@@ -262,6 +264,25 @@ export function LernendeTabelle({
     [zeigtVokabeln, zeigtGrammatik, zeigtReihen]
   )
   const t = useSortierTabelle(lernende, spalten, { spalte: 'name', ab: false })
+  /*
+   * Verbindung mit IServ lösen (25.12.2026, Befund namensgleiches Gastkonto): Seit 0.4.463 verbindet die App Gastkonten nie mehr
+   * automatisch über den Namen; ältere, falsche Verbindungen löst die Lehrkraft hier. Der Code gilt danach wieder allein.
+   */
+  const iservLoesen = async (l: LernendeZeile): Promise<void> => {
+    if (
+      !window.confirm(
+        `Verbindung von „${l.name}“ mit IServ lösen? Danach meldet sich „${l.name}“ nur noch mit dem persönlichen Code an. Wer sich über IServ anmeldet, bekommt ein eigenes Konto und sieht die Daten von „${l.name}“ nicht mehr.`
+      )
+    )
+      return
+    try {
+      await senden(`/server/klassen/${encodeURIComponent(gruppeId)}/iserv-loesen`, { gastId: l.id })
+      notifySuccess(`„${l.name}“ ist nicht mehr mit IServ verbunden.`)
+      neuLaden()
+    } catch (e) {
+      notifyError(e, 'Verbindung nicht gelöst')
+    }
+  }
   if (!lernende.length) return <Text c="dimmed">Noch keine Lernenden in dieser Lerngruppe.</Text>
 
   const name = (l: LernendeZeile): React.JSX.Element => (
@@ -284,10 +305,12 @@ export function LernendeTabelle({
         </Text>
       )}
       {l.gast && l.iserv && (
-        <Tooltip label="Meldet sich über IServ an (früher mit Code – der Code gilt weiter)" withinPortal>
-          <Badge size="xs" variant="light" color="blue" data-mit-iserv>
-            IServ
-          </Badge>
+        <Tooltip label="Meldet sich über IServ an (früher mit Code – der Code gilt weiter). Klicken, um die Verbindung mit IServ zu lösen." withinPortal>
+          <UnstyledButton onClick={() => void iservLoesen(l)} aria-label={`Verbindung von ${l.name} mit IServ lösen`} data-iserv-loesen>
+            <Badge size="xs" variant="light" color="blue" data-mit-iserv style={{ cursor: 'pointer' }}>
+              IServ
+            </Badge>
+          </UnstyledButton>
         </Tooltip>
       )}
       {l.gast && !l.iserv && (

@@ -113,23 +113,35 @@ describe('Namen und Klassen vergleichen', () => {
 })
 
 describe('Erste IServ-Anmeldung', () => {
-  it('eindeutig in der Klasse: verbindet „Jil v." mit jil.von.bargen (10b) automatisch – ein Konto, zwei Wege', async () => {
+  it('eindeutig in der Klasse: NIE automatisch verbunden, nur Vorschlag (25.12.2026, Befund namensgleiches Gastkonto)', async () => {
     const jil = nutzerNachBenutzer('gast-jil')!
     const n = await iservAnmelden({ sub: 'UUID-JIL', preferred_username: 'jil.von.bargen', given_name: 'Jil', family_name: 'von Bargen', name: 'Jil von Bargen', ...SCHUELER, ...KLASSE_10B })
-    expect(n.id).toBe(jil.id)
-    expect(n.quelle).toBe('gast')
-    // Kein zweites Konto, Name und Benutzer (Code-Anmeldung) des Gastes unverändert
-    expect(nutzerNachBenutzer('jil.von.bargen')).toBeNull()
+    expect(n.id).not.toBe(jil.id)
+    expect(n.quelle).toBe('iserv')
+    expect(alleVerknuepfungen()).toEqual([])
     expect(nutzerNachId(jil.id)).toMatchObject({ benutzer: 'gast-jil', name: 'Jil V.', quelle: 'gast' })
-    expect(alleVerknuepfungen()).toEqual([{ nutzerId: jil.id, benutzer: 'jil.von.bargen', sub: 'uuid-jil' }])
-    // Suchschlüssel ist ein HMAC, nicht der Benutzername
+    // Die Lehrkraft entscheidet
+    expect(vorschlaegeFuer(gruppe10b, lk.id).map((v) => [v.iservId, v.gastId])).toEqual([[n.id, jil.id]])
+    // Zweite Anmeldung: dasselbe IServ-Konto, weiterhin kein Gast
+    expect((await iservAnmelden({ sub: 'uuid-jil', preferred_username: 'jil.von.bargen', ...SCHUELER, ...KLASSE_10B })).id).toBe(n.id)
+  })
+
+  it('verbunden (Zusammenführen bestätigt): ein Konto, zwei Wege; Lehrkraft kann die Verbindung lösen', async () => {
+    const jil = nutzerNachBenutzer('gast-jil')!
+    verknuepfen(jil.id, { benutzer: 'jil.von.bargen', sub: 'uuid-jil' })
     expect(JSON.stringify(datenbank().prepare('SELECT benutzer_k FROM konto_iserv').all())).not.toContain('jil')
-    // Zweite Anmeldung (auch nach Umbenennung in IServ, gleiche Kennung) → dasselbe Konto
     expect((await iservAnmelden({ sub: 'uuid-jil', preferred_username: 'jil.vonbargen', ...SCHUELER, ...KLASSE_10B })).id).toBe(jil.id)
     expect(gastFuerIserv({ benutzer: 'jil.vonbargen', sub: '' })?.id).toBe(jil.id)
-    // Aufräumen von Freigaben löscht den verbundenen Gast nicht
     expect(nutzerLoeschen(jil.id)).toBe(false)
-    expect(nutzerNachId(jil.id)).not.toBeNull()
+    // Lösen: nur die Lehrkraft der Lerngruppe
+    expect((await rufe(fremdeLk, gruppe10b, 'iserv-loesen', { gastId: jil.id })).code).toBe(404)
+    expect((await rufe(lk, gruppe10b, 'iserv-loesen', { gastId: jil.id })).code).toBe(200)
+    expect(alleVerknuepfungen()).toEqual([])
+    expect((await rufe(lk, gruppe10b, 'iserv-loesen', { gastId: jil.id })).code).toBe(409)
+    // IServ-Anmeldung danach: eigenes Konto, der Gast bleibt unberührt
+    const danach = await iservAnmelden({ sub: 'uuid-jil', preferred_username: 'jil.vonbargen', ...SCHUELER, ...KLASSE_10B })
+    expect(danach.id).not.toBe(jil.id)
+    expect(nutzerNachId(jil.id)).toMatchObject({ quelle: 'gast' })
   })
 
   it('nie für Lehrkräfte und nie an einen schon verbundenen Gast', async () => {

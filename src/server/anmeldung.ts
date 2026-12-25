@@ -22,7 +22,7 @@ import { passwortPruefen } from './geheim'
 import { registerVergessen } from './namensschutz'
 import { anmeldeMerkmal } from './feldschutz'
 import { fehlversuchText } from './serverRegeln'
-import { gastFuerIserv, gastSuchen, verknuepfen, vorschlaegeAnlegen } from './kontoVerknuepfung'
+import { gastFuerIserv, gastSuchen, vorschlaegeAnlegen } from './kontoVerknuepfung'
 
 export const ADMIN_BENUTZER = 't.kornahrens'
 
@@ -365,17 +365,16 @@ export function iservAngabenUebernehmen(claims: Record<string, unknown>): Nutzer
     return gast
   }
   let nutzer = nutzerNachBenutzer(benutzer)
-  // Erste Anmeldung einer Schülerin/eines Schülers: bisheriges Gastkonto der Klasse eindeutig gefunden → verbinden, ohne Rückfrage
+  /*
+   * Erste Anmeldung einer Schülerin/eines Schülers: Gastkonten mit passendem Namen werden NIE mehr automatisch verbunden
+   * (25.12.2026, Befund der Lehrkraft: ein selbst angelegtes Gastkonto aus ihrem Testraum hing am IServ-Konto einer namensgleichen Person aus einer echten Klasse – gleicher
+   * Name und Klasse reichen nicht als Beweis). Passende Gäste gehen nur als Vorschlag an die Lehrkraft (Meine Klassen ›
+   * Lernende), die zusammenführt oder ignoriert.
+   */
   let vorschlaege: string[] = []
   if (!nutzer && rolle === 'schueler') {
     const z = gastSuchen(claims, benutzer, gruppen)
-    if (z.eindeutig && !z.eindeutig.gesperrt) {
-      verknuepfen(z.eindeutig.id, { benutzer, sub: kennung })
-      protokolliereServer('anmeldung', 'Erste Anmeldung über IServ mit bisherigem Gastkonto verbunden', z.eindeutig.id)
-      nachIserv(z.eindeutig, gruppen)
-      return z.eindeutig
-    }
-    vorschlaege = z.vorschlaege.map((n) => n.id)
+    vorschlaege = (z.eindeutig ? [z.eindeutig, ...z.vorschlaege] : z.vorschlaege).filter((n) => !n.gesperrt).map((n) => n.id)
   }
   if (nutzer) {
     // Ein Admin bleibt Admin, auch wenn IServ nur „Lehrer" meldet; gesperrt bleibt gesperrt
