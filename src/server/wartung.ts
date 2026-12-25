@@ -19,6 +19,7 @@ import { fachSchreibweise } from '../shared/faecher'
 import { protokoll } from './diagnose'
 import { grammatikThemenTeilen } from './grammatikTeilen'
 import { codePruefwertAusAlt } from './feldschutz'
+import { TESTRAUM_TRENNEN } from './wartungTestraumTrennen'
 import { NAMEN_KORRIGIEREN } from './wartungGastname'
 import { THERE_WAS_KLASSE5 } from './wartungThereWas'
 import { GRAMMATIK_KLASSE10 } from './wartungGrammatik10'
@@ -188,7 +189,9 @@ const AUFGABEN: [string, (d: DatabaseSync) => string][] = [
   // Spanische Satzaufnahmen vom 04.11.2026 in die Sicherung, neu mit Tempo 0.85 (Wunsch der Lehrkraft; wartungSpanischTon.ts)
   SPANISCH_SAETZE_LANGSAM,
   // ¡Apúntate! 2 (Ausgabe 2016) mit Wortschatz in den Bücherkatalog (20.11.2026, Wunsch der Lehrkraft; wartungApuntate2016.ts)
-  APUNTATE_2016_BAND2
+  APUNTATE_2016_BAND2,
+  // Gastkonto des Testraums vom gleichnamigen Kind einer Klasse trennen (25.12.2026, Wunsch der Lehrkraft; wartungTestraumTrennen.ts)
+  TESTRAUM_TRENNEN
 ]
 
 export function wartungAusfuehren(d: DatabaseSync): void {

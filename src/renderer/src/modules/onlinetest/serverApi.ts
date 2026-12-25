@@ -180,3 +180,42 @@ const gesendet = (pfad: string): void => {
     /* ohne Fenster (Tests) */
   }
 }
+
+/**
+ * Letzten Stand beim Verlassen sichern (25.12.2026, Wunsch der Lehrkraft: Lernende mit persönlichem Code sollen dort
+ * weitermachen, wo sie aufgehört haben – auch auf einem anderen Gerät). Zwischenstände gehen 2 s nach der letzten Eingabe
+ * an den Server; wer in dieser Zeit den Tab schließt, das Tablet sperrt oder die App wechselt, verlor die letzte Eingabe.
+ * `keepalive` lässt den Aufruf das Schließen der Seite überleben (bis 64 KB; größere Stände – etwa mit Tinte – gehen
+ * normal und können dabei abbrechen). Ohne Antwort und ohne Wiederholung.
+ */
+export function sendenBeimVerlassen(pfad: string, koerper: unknown): void {
+  try {
+    const body = JSON.stringify(koerper)
+    void fetch(pfad, {
+      method: 'POST',
+      headers: { 'x-schulapps-token': 'server', 'content-type': 'application/json' },
+      body,
+      cache: 'no-store',
+      keepalive: body.length < 60_000
+    }).catch(() => undefined)
+  } catch {
+    /* ohne Fenster (Tests) */
+  }
+}
+
+/** Ruft `sichern` auf, wenn die Seite verborgen oder verlassen wird; gibt die Abmeldung zurück (für useEffect) */
+export function beimVerlassen(sichern: () => void): () => void {
+  const sichtbar = (): void => {
+    if (document.visibilityState === 'hidden') sichern()
+  }
+  try {
+    window.addEventListener('pagehide', sichern)
+    document.addEventListener('visibilitychange', sichtbar)
+  } catch {
+    return () => undefined
+  }
+  return () => {
+    window.removeEventListener('pagehide', sichern)
+    document.removeEventListener('visibilitychange', sichtbar)
+  }
+}

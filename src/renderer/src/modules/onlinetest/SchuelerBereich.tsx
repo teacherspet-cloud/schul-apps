@@ -121,7 +121,7 @@ import MehrspielerSeite from '../lernen/mehrspieler/MehrspielerSeite'
 import { KlassenspielSeite } from '../lernen/klassenspiel/KlassenspielSeite'
 import { PartnerarbeitSeite } from '../partnerarbeit/PartnerarbeitSeite'
 import type { MeinePartnerarbeit } from '@shared/partnerarbeit/typen'
-import { holen, senden } from './serverApi'
+import { beimVerlassen, holen, senden, sendenBeimVerlassen } from './serverApi'
 import { Begruessung, Lernstand, MeinLernraum, TippKarte, type NeuesMaterial } from './SchuelerStart'
 import { TitelFormDialog, type TitelKurz } from './MedaillenTitel'
 import type { LernstandAntwort } from '@shared/lernstand'
@@ -1891,6 +1891,11 @@ function TestAblauf({ code }: { code: string }): React.JSX.Element {
     }, 2000)
     return () => clearTimeout(z)
   }, [antworten, phase, t])
+  // Beim Verlassen/Verbergen sofort sichern (25.12.2026): Weiterschreiben auf einem anderen Gerät ohne Lücke
+  useEffect(() => {
+    if (phase !== 'laeuft' || !t?.geheim) return
+    return beimVerlassen(() => sendenBeimVerlassen('/s/api/speichern', { id: t.id, geheim: t.geheim, antworten: stand.current }))
+  }, [phase, t])
 
   const setze = (feld: string, wert: string): void => {
     stand.current = { ...stand.current, [feld]: wert }

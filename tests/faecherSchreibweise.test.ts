@@ -98,6 +98,7 @@ describe('Wartung: Fachnamen vereinheitlichen', () => {
       'rekorde-zeit-2026-10-08',
       'spanisch-saetze-langsam-2026-11-04',
       'spanisch-ton-2026-11-01',
+      'testraum-gast-trennen-2026-12-25',
       'there-was-klasse5-2026-10-09',
       'verbform-ton-2026-10-09',
       'vokabel-baende-2026-10-10'

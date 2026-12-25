@@ -77,7 +77,7 @@ import { ampelVon, sichtbarBis, vollstaendigBearbeitet, type Ampel, type BlattFe
 import { markeGilt, markenAusVerlauf, pruefRunden, type AbgabeFeedback, type FeldMarke } from '@shared/blattPruefung'
 import { ReiheWeiterNachBlatt } from './ReiheWeiter'
 import { eingabenAus, eingabeVerbuchen, PLAUS_SCHLUESSEL, ZUORDNUNG_SCHLUESSEL } from '@shared/blattAuswertung'
-import { holen, senden } from './serverApi'
+import { beimVerlassen, holen, senden, sendenBeimVerlassen } from './serverApi'
 import { EscapeSchloss, type EscapeLiveSicht } from './EscapeSchloss'
 import type { EscapeSicht } from '@shared/escapeDigital'
 import type { RollenspielSicht } from '@shared/rollenspielDigital'
@@ -883,7 +883,7 @@ function AusfuellenInnen({
   // Zoom, das Blatt passte sich neu ein und blieb optisch gleich groß
   const messRahmen = useRef<HTMLDivElement>(null)
   const iframe = useRef<HTMLIFrameElement>(null)
-  const stand = useRef({ antworten, tinte, tinteGeaendert: false })
+  const stand = useRef({ antworten, tinte, tinteGeaendert: false, ungesichert: false })
   stand.current.antworten = antworten
   stand.current.tinte = tinte
   /*
@@ -1138,14 +1138,29 @@ function AusfuellenInnen({
   // Zwischenstände sichern (2 s nach der letzten Änderung)
   const sichern = useCallback(async (): Promise<void> => {
     const s = stand.current
+    s.ungesichert = false
     await senden('/s/api/blatt/speichern', { id: d.id, antworten: s.antworten, ...(s.tinteGeaendert ? { tinte: s.tinte } : {}) }).catch(() => undefined)
     s.tinteGeaendert = false
   }, [d.id])
   useEffect(() => {
     if (!schreibbar) return
+    stand.current.ungesichert = true
     const t = setTimeout(() => void sichern(), 2000)
     return () => clearTimeout(t)
   }, [antworten, tinte, schreibbar, sichern])
+  // Tab zu, Tablet gesperrt, App gewechselt, Blatt verlassen (25.12.2026): die letzte Eingabe nicht verlieren
+  useEffect(() => {
+    if (!schreibbar || lehrkraft) return
+    const jetztSichern = (): void => {
+      const s = stand.current
+      if (!s.ungesichert) return
+      s.ungesichert = false
+      sendenBeimVerlassen('/s/api/blatt/speichern', { id: d.id, antworten: s.antworten, ...(s.tinteGeaendert ? { tinte: s.tinte } : {}) })
+      s.tinteGeaendert = false
+    }
+    const ab = beimVerlassen(jetztSichern)
+    return () => (ab(), jetztSichern())
+  }, [d.id, schreibbar, lehrkraft])
 
   /*
    * Plausibilität (05.10.2026, shared/blattAuswertung.ts): je Feld getippte und auf einmal eingefügte

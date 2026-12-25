@@ -1039,13 +1039,25 @@ export function gaesteEintragen(z: Zeile, lehrkraftId: string, roh: unknown): { 
     .filter((n): n is string => Boolean(n))
   const hier = new Set(gaesteVon(z.id).map((n) => n.name.toLowerCase()))
   if (hier.size + namen.length > 200) return 'Höchstens 200 Lernende je Training.'
+  const klasseVon = (gid: string): string => {
+    const g = gid ? lerngruppe(gid) : null
+    return g && g.lehrkraft_id === lehrkraftId ? g.name.trim().toLowerCase().replace(/\s+/g, ' ') : ''
+  }
+  const meineKlasse = klasseVon(z.lerngruppe_id)
   const andere = (
     db()
       .prepare(
-        "SELECT g.nutzer_id, g.wieder, g.code_v, g.anmelde FROM vok_gaeste g JOIN vok_zuweisungen z ON z.id = g.zuweisung_id WHERE z.lehrkraft_id = ? AND g.anmelde != ''"
+        "SELECT g.nutzer_id, g.wieder, g.code_v, g.anmelde, z.lerngruppe_id AS gruppe FROM vok_gaeste g JOIN vok_zuweisungen z ON z.id = g.zuweisung_id WHERE z.lehrkraft_id = ? AND g.anmelde != ''"
       )
-      .all(lehrkraftId) as { nutzer_id: string; wieder: string; code_v: string; anmelde: string }[]
+      .all(lehrkraftId) as { nutzer_id: string; wieder: string; code_v: string; anmelde: string; gruppe: string }[]
   )
+    /*
+     * Nur Gäste DERSELBEN Klasse wiederverwenden (25.12.2026, Befund: ein Gast aus einem Testraum wurde beim Eintragen
+     * der Klassenliste in einen Kurs einer echten Klasse wegen des gleichen Namens übernommen – mit seinem Code; das
+     * Kind der Klasse arbeitete danach in dem Konto aus dem Testraum). Klasse = Lerngruppen gleichen Namens; ohne
+     * Lerngruppe nie über Kurse hinweg.
+     */
+    .filter((g) => Boolean(meineKlasse) && klasseVon(g.gruppe) === meineKlasse)
     .map((g) => ({ ...g, n: nutzerNachId(g.nutzer_id) }))
     .filter((g) => g.n?.quelle === 'gast')
   const neu: { name: string; zugang: string; nutzerId: string }[] = []
