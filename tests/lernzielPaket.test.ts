@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { kandidatenAusZeilen, kcAbschnitt, kcKandidaten, paketAus, zieleSammeln } from '../src/renderer/src/shared/lernzielPaket'
+import { kandidatenAusZeilen, kcAbschnitt, kcAuswahlAus, kcKandidaten, kcKandidatenMitKi, paketAus, stammWoerter, zieleSammeln } from '../src/renderer/src/shared/lernzielPaket'
 import { bereinigeLernziele } from '../src/renderer/src/modules/arbeitsblatt/generation/lernziele'
 import { blattAngaben, lernzielPaketAnfrage, lernzielPaketAus } from '../src/renderer/src/modules/arbeitsblatt/generation/lernzielPaketBlatt'
 import { buildLearnerProfile } from '../src/renderer/src/modules/arbeitsblatt/didactics/profile'
@@ -31,6 +31,42 @@ describe('Lehrplan-Einträge als Grundlage', () => {
     expect(k).toHaveLength(1)
     expect(k[0]).toMatchObject({ id: 'K1', pfad: 'Demokratie und Diktatur' })
     expect(kcKandidaten(themen, { thema: 'Weimarer Republik', jahrgang: 8 })).toEqual([])
+  })
+  it('Rahmenwörter wie „Beispiel" ziehen keine fremden Einträge (Befund Nürnberger Prozesse, 25.12.2026)', () => {
+    const fremd: KatalogThema[] = [
+      { name: 'Beispiele deutscher Siedlungsprojekte', quelle: 'lehrplan', jahrgaenge: [12], pfad: ['Deutsche Auswanderung in die USA im 19. Jahrhundert'] },
+      { name: 'Wege in die Unabhängigkeit: Rolle Simón Bolívars, Beispiele: Mexiko', quelle: 'lehrplan', jahrgaenge: [12], pfad: ['Spanischer Kolonialismus'] }
+    ]
+    expect(kcKandidaten(fremd, { thema: 'Nürnberger Prozesse am Beispiel von Nürnberg (2025)', jahrgang: 12 })).toEqual([])
+    expect(stammWoerter('Fallbeispiel: Einführung und Überblick zu Aspekten der Industrialisierung')).toEqual(['indust'])
+  })
+  it('trägt die Wortsuche nicht, wählt die KI aus allen Einträgen des Jahrgangs (25.12.2026)', async () => {
+    const q: KatalogThema[] = [
+      { name: 'Beispiele deutscher Siedlungsprojekte', quelle: 'lehrplan', jahrgaenge: [12], pfad: ['Deutsche Auswanderung'] },
+      { name: 'Lehren aus der nationalsozialistischen Diktatur', quelle: 'lehrplan', jahrgaenge: [12], pfad: ['Deutschland auf dem Weg zur Demokratie'] },
+      { name: 'Vergangenheitsbewältigung', quelle: 'lehrplan', jahrgaenge: [12], pfad: ['Deutschland auf dem Weg zur Demokratie'] },
+      { name: 'Weimarer Republik', quelle: 'lehrplan', jahrgaenge: [9] }
+    ]
+    let anfrage = ''
+    const ki = async (r: { user: string }): Promise<unknown> => {
+      anfrage = r.user
+      return { eintraege: ['E3', 'e2', 'E9', 'E3'] }
+    }
+    const k = await kcKandidatenMitKi(q, { thema: 'Nürnberger Prozesse am Beispiel von Nürnberg (2025)', jahrgang: 12, fach: 'Geschichte' }, ki)
+    expect(anfrage).toMatch(/E1: Deutsche Auswanderung › Beispiele/)
+    expect(anfrage).not.toMatch(/Weimarer/)
+    expect(k).toEqual([
+      { id: 'K1', text: 'Vergangenheitsbewältigung', pfad: 'Deutschland auf dem Weg zur Demokratie' },
+      { id: 'K2', text: 'Lehren aus der nationalsozialistischen Diktatur', pfad: 'Deutschland auf dem Weg zur Demokratie' }
+    ])
+    // Starke Wortsuche: keine KI-Anfrage
+    let gefragt = false
+    const w = await kcKandidatenMitKi(themen, { thema: 'Weimarer Republik', jahrgang: 9, fach: 'Geschichte' }, async () => ((gefragt = true), {}))
+    expect(gefragt).toBe(false)
+    expect(w).toHaveLength(1)
+    // KI-Fehler: Ergebnis der Wortsuche bleibt
+    expect(await kcKandidatenMitKi(q, { thema: 'Nürnberger Prozesse', jahrgang: 12, fach: 'Geschichte' }, async () => Promise.reject(new Error('x')))).toEqual([])
+    expect(kcAuswahlAus({ eintraege: 'E1' }, [])).toEqual([])
   })
   it('Abschnitt mit Pflicht zur Kennung, sonst KMK-Rückfall ohne Fundstellen', () => {
     expect(kcAbschnitt([{ id: 'K1', text: 'x', pfad: '' }], 'Kerncurriculum').join('\n')).toMatch(/GENAU EINEN/)

@@ -13,6 +13,8 @@
  */
 import { lehrplanSchulform } from '@shared/lehrplan'
 import { operatorenAuswahl } from '@shared/operatoren/zugriff'
+import type { StructuredRequest } from '@shared/types'
+import { arr, obj, str } from './aiSchema'
 import { katalogFuer, ladeLehrplan } from './themenKatalog'
 import type { KatalogThema } from './themenVorschlag'
 
@@ -35,6 +37,13 @@ const FUELL = new Set(
   )
 )
 
+/*
+ * Stämme ohne Inhalt (25.12.2026, Befund „Nürnberger Prozesse am Beispiel von Nürnberg (2025)", Geschichte Q-Phase):
+ * Das einzige Wort, das im KC traf, war „Beispiel" – drei Einträge mit „Beispiele …" (Bolívar, Siedlungsprojekte, Palästina)
+ * wurden zur Pflichtgrundlage, und die KI schlug Ziele zu genau diesen fremden Themen vor. Solche Rahmenwörter zählen nicht.
+ */
+const FUELL_STAMM = new Set(['beispi', 'fallbe', 'einfüh', 'überbl', 'aspekt'])
+
 /** Inhaltswörter, grob auf den Stamm gekürzt (erste 6 Zeichen) */
 export function stammWoerter(text: string): string[] {
   return [
@@ -44,35 +53,21 @@ export function stammWoerter(text: string): string[] {
         .split(/[^\p{L}\p{N}]+/u)
         .filter((w) => (w.length >= 4 || /^\d{3,4}$/.test(w)) && !FUELL.has(w))
         .map((w) => w.slice(0, 6))
+        .filter((w) => !FUELL_STAMM.has(w))
     )
   ]
 }
 
 const gleich = (a: string, b: string): boolean => a.trim().toLocaleLowerCase('de') === b.trim().toLocaleLowerCase('de')
 
-/**
- * Die Lehrplan-Einträge, die zum Thema passen – bestenfalls `max` Stück, die besten zuerst.
- *
- * Wertung: Wörter des Themas im Eintrag selbst zählen doppelt, in seinen Oberthemen einfach; ein vorgewähltes
- * Lehrplan-Thema (Überthema/Oberthema) bringt seine Einträge nach vorn. Passt gar nichts, kommen die Einträge des
- * vorgewählten Lehrplan-Themas, sonst keine – lieber kein Beleg als ein fremder.
- */
-export function kcKandidaten(themen: KatalogThema[], p: { thema: string; oberthema?: string; jahrgang: number }, max = 24): KcKandidat[] {
-  const passend = themen.filter((t) => t.quelle === 'lehrplan' && (!t.jahrgaenge?.length || t.jahrgaenge.includes(p.jahrgang)))
-  const such = stammWoerter(p.thema)
-  const ober = p.oberthema?.trim() ?? ''
-  const imOberthema = (t: KatalogThema): boolean => Boolean(ober) && (gleich(t.name, ober) || (t.pfad ?? []).some((x) => gleich(x, ober)))
-  const gewertet = passend.map((t) => {
-    const eigen = new Set(stammWoerter(`${t.name} ${t.wortlaut ?? ''} ${t.zusatz ?? ''}`))
-    const oben = new Set(stammWoerter((t.pfad ?? []).join(' ')))
-    const punkte = such.reduce((n, w) => n + (eigen.has(w) ? 2 : oben.has(w) ? 1 : 0), 0) + (imOberthema(t) ? 3 : 0)
-    return { t, punkte }
-  })
-  let auswahl = gewertet.filter((x) => x.punkte > 0)
-  if (!auswahl.length && ober) auswahl = gewertet.filter((x) => imOberthema(x.t))
+const imJahrgang = (themen: KatalogThema[], jahrgang: number): KatalogThema[] =>
+  themen.filter((t) => t.quelle === 'lehrplan' && (!t.jahrgaenge?.length || t.jahrgaenge.includes(jahrgang)))
+
+/** Einträge als Kandidaten (K1, K2 …), ohne Dubletten */
+function alsKandidaten(themen: KatalogThema[], max: number): KcKandidat[] {
   const gesehen = new Set<string>()
   const aus: KcKandidat[] = []
-  for (const { t } of auswahl.sort((a, b) => b.punkte - a.punkte)) {
+  for (const t of themen) {
     const text = (t.wortlaut ?? t.name).replace(/\s+/g, ' ').trim().slice(0, 240)
     const pfad = (t.pfad ?? []).join(' › ')
     const k = `${pfad}|${text}`.toLocaleLowerCase('de')
@@ -84,18 +79,138 @@ export function kcKandidaten(themen: KatalogThema[], p: { thema: string; oberthe
   return aus
 }
 
-/** Dasselbe mit der Lehrplandatei des Landes (einmal je Sitzung geladen) */
-export async function ladeKcKandidaten(p: {
-  stateId: string
-  fachId: string
-  schoolTypeId?: string
-  grade: number
-  thema: string
-  oberthema?: string
-}): Promise<KcKandidat[]> {
+interface Wortsuche {
+  kandidaten: KcKandidat[]
+  /**
+   * Trägt die Wortsuche? (25.12.2026) – ja, wenn der beste Eintrag mindestens zwei Wörter des Themas enthält (bei
+   * einem einzigen Themenwort: dieses), oder wenn das vorgewählte Lehrplan-Thema greift. Sonst entscheidet die KI.
+   */
+  stark: boolean
+}
+
+function wortsuche(themen: KatalogThema[], p: { thema: string; oberthema?: string; jahrgang: number }, max: number): Wortsuche {
+  const passend = imJahrgang(themen, p.jahrgang)
+  const such = stammWoerter(p.thema)
+  const ober = p.oberthema?.trim() ?? ''
+  const imOberthema = (t: KatalogThema): boolean => Boolean(ober) && (gleich(t.name, ober) || (t.pfad ?? []).some((x) => gleich(x, ober)))
+  const gewertet = passend.map((t) => {
+    const eigen = new Set(stammWoerter(`${t.name} ${t.wortlaut ?? ''} ${t.zusatz ?? ''}`))
+    const oben = new Set(stammWoerter((t.pfad ?? []).join(' ')))
+    const treffer = such.filter((w) => eigen.has(w) || oben.has(w)).length
+    const punkte = such.reduce((n, w) => n + (eigen.has(w) ? 2 : oben.has(w) ? 1 : 0), 0) + (imOberthema(t) ? 3 : 0)
+    return { t, punkte, treffer, ober: imOberthema(t) }
+  })
+  let auswahl = gewertet.filter((x) => x.punkte > 0)
+  if (!auswahl.length && ober) auswahl = gewertet.filter((x) => x.ober)
+  auswahl.sort((a, b) => b.punkte - a.punkte)
+  const stark = auswahl.some((x) => x.ober || x.treffer >= Math.min(2, such.length))
+  return {
+    kandidaten: alsKandidaten(
+      auswahl.map((x) => x.t),
+      max
+    ),
+    stark
+  }
+}
+
+/**
+ * Die Lehrplan-Einträge, die zum Thema passen – bestenfalls `max` Stück, die besten zuerst (reine Wortsuche).
+ *
+ * Wertung: Wörter des Themas im Eintrag selbst zählen doppelt, in seinen Oberthemen einfach; ein vorgewähltes
+ * Lehrplan-Thema (Überthema/Oberthema) bringt seine Einträge nach vorn. Passt gar nichts, kommen die Einträge des
+ * vorgewählten Lehrplan-Themas, sonst keine – lieber kein Beleg als ein fremder.
+ */
+export function kcKandidaten(themen: KatalogThema[], p: { thema: string; oberthema?: string; jahrgang: number }, max = 24): KcKandidat[] {
+  return wortsuche(themen, p, max).kandidaten
+}
+
+/** KI-Aufruf für die Auswahl (window.api.ai.structured oder aiCall des Moduls) */
+export type KcKi = (r: StructuredRequest) => Promise<unknown>
+
+/**
+ * Anfrage: Welche Einträge des Jahrgangs decken das Thema ab? (25.12.2026, abgestimmt: „KI wählt Einträge")
+ * Befund „Nürnberger Prozesse": Der passende Eintrag („Lehren aus der nationalsozialistischen Diktatur") teilt kein
+ * Wort mit dem Thema – die Wortsuche fand nichts oder nur Fremdes. Die KI sieht alle Einträge des Jahrgangs und wählt
+ * nach Inhalt; passt keiner, bleibt die Liste leer (dann gilt der KMK-Rückfall ohne Fundstelle).
+ */
+export function kcAuswahlAnfrage(eintraege: KcKandidat[], p: { thema: string; fach: string; jahrgang: number; oberthema?: string }): StructuredRequest {
+  return {
+    system: [
+      'Du ordnest ein Unterrichtsthema den Einträgen eines Lehrplans zu.',
+      'REGELN:',
+      '- Wähle höchstens 8 Einträge, deren Inhalt das Thema unmittelbar abdeckt oder unter die das Thema fachlich fällt (Beispiel: „Nürnberger Prozesse" fällt unter Einträge zu den Lehren aus der NS-Diktatur oder zur Vergangenheitsbewältigung).',
+      '- KEINE Einträge, die nur ein Wort mit dem Thema teilen („Beispiel", „Prozess", eine Jahreszahl) oder ein anderes Ereignis, eine andere Epoche oder Region behandeln.',
+      '- Der beste Eintrag zuerst. Passt keiner, gib eine leere Liste zurück – lieber keiner als ein fremder.'
+    ].join('\n'),
+    user: [
+      `Fach: ${p.fach}, Klasse ${p.jahrgang}`,
+      `Thema: ${p.thema}`,
+      p.oberthema?.trim() ? `Vorgewähltes Lehrplan-Thema: ${p.oberthema.trim()}` : '',
+      'EINTRÄGE:',
+      ...eintraege.map((k) => `${k.id}: ${kcBeleg(k)}`)
+    ]
+      .filter(Boolean)
+      .join('\n'),
+    schemaName: 'kc_auswahl',
+    schema: obj({ eintraege: arr(str('Kennung eines Eintrags (E1, E2 …), genau wie oben')) })
+  }
+}
+
+/** Antwort der Auswahl lesen: nur bekannte Kennungen, neu nummeriert K1, K2 … */
+export function kcAuswahlAus(d: unknown, eintraege: KcKandidat[], max = 8): KcKandidat[] {
+  const ids = (d as { eintraege?: unknown })?.eintraege
+  if (!Array.isArray(ids)) return []
+  const nachId = new Map(eintraege.map((e) => [e.id, e]))
+  const aus: KcKandidat[] = []
+  for (const roh of ids) {
+    const e = nachId.get(
+      String(roh ?? '')
+        .trim()
+        .toUpperCase()
+    )
+    if (!e || aus.some((x) => x.text === e.text && x.pfad === e.pfad)) continue
+    aus.push({ ...e, id: `K${aus.length + 1}` })
+    if (aus.length >= max) break
+  }
+  return aus
+}
+
+/**
+ * Kandidaten mit KI-Auswahl, wenn die Wortsuche nicht trägt. Misslingt die KI-Anfrage, bleibt das Ergebnis der
+ * Wortsuche (wie vor dem 25.12.2026).
+ */
+export async function kcKandidatenMitKi(
+  themen: KatalogThema[],
+  p: { thema: string; oberthema?: string; jahrgang: number; fach: string },
+  ki?: KcKi
+): Promise<KcKandidat[]> {
+  const w = wortsuche(themen, p, 24)
+  if (w.stark || !ki || !p.thema.trim()) return w.kandidaten
+  const eintraege = alsKandidaten(imJahrgang(themen, p.jahrgang), 600).map((k, i) => ({ ...k, id: `E${i + 1}` }))
+  if (!eintraege.length) return w.kandidaten
+  try {
+    return kcAuswahlAus(await ki(kcAuswahlAnfrage(eintraege, p)), eintraege)
+  } catch {
+    return w.kandidaten
+  }
+}
+
+/** Dasselbe mit der Lehrplandatei des Landes (einmal je Sitzung geladen); mit `ki` wählt die KI, wo die Wortsuche nicht trägt */
+export async function ladeKcKandidaten(
+  p: {
+    stateId: string
+    fachId: string
+    fachName?: string
+    schoolTypeId?: string
+    grade: number
+    thema: string
+    oberthema?: string
+  },
+  ki?: KcKi
+): Promise<KcKandidat[]> {
   const lp = await ladeLehrplan(p.stateId)
   const themen = katalogFuer(p.fachId, lp, lehrplanSchulform(p.schoolTypeId), p.stateId)
-  return kcKandidaten(themen, { thema: p.thema, oberthema: p.oberthema, jahrgang: p.grade })
+  return kcKandidatenMitKi(themen, { thema: p.thema, oberthema: p.oberthema, jahrgang: p.grade, fach: p.fachName || p.fachId }, ki)
 }
 
 // ---------- Operatoren der Landesliste ----------

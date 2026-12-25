@@ -40,6 +40,8 @@ import { setzeMaterialEin } from './modules/arbeitsblatt/generation/originalmate
 import { profileFromMeta } from './modules/arbeitsblatt/render/SheetPages'
 import { expandObserverGroups } from './modules/arbeitsblatt/render/observerGroups'
 import { aiCall as wsAi, useArbeitsblatt } from './modules/arbeitsblatt/store'
+import { ladeKcKandidaten, zieleSammeln } from './shared/lernzielPaket'
+import { lernzielPaketAnfrage, lernzielPaketAus } from './modules/arbeitsblatt/generation/lernzielPaketBlatt'
 import { analyzeVocab } from './modules/vokabeltest/generation/generate'
 import { pictureOptions } from './modules/vokabeltest/generation/pictureOptions'
 import type { PictureItem, TestSettings, VocabEntry } from './modules/vokabeltest/model/types'
@@ -2262,6 +2264,20 @@ export function installSelftest(): void {
     kaMetaSetzen,
     lzkMetaSetzen,
     filmEcht,
+    // Lernziele mit KC-Auswahl durch die KI (25.12.2026, Befund „Nürnberger Prozesse“): Kandidaten + vier Ziele wie im Formular
+    lernzieleEcht: async (o: { land: string; schulform: string; schulformName: string; fach: string; klasse: number; thema: string }) => {
+      const meta: WorksheetMeta = { ...defaultMeta(o.land, o.schulform, o.schulformName), subjectId: o.fach, subjectLabel: subjectById(o.fach).label, grade: o.klasse, topic: o.thema }
+      const kandidaten = await ladeKcKandidaten(
+        { stateId: meta.stateId, fachId: meta.subjectId, schoolTypeId: meta.schoolTypeId, grade: meta.grade, thema: meta.topic, fachName: meta.subjectLabel },
+        (r) => wsAi<unknown>(r)
+      )
+      const profile = profileFromMeta(meta)
+      const ziele = await zieleSammeln(
+        async (schon, fehlend) => lernzielPaketAus(await wsAi<unknown>(lernzielPaketAnfrage(meta, profile, { vorhanden: schon, kandidaten, anzahl: fehlend })), meta, kandidaten, fehlend),
+        []
+      )
+      return { kandidaten, ziele }
+    },
     // Rollenspiel zur Verfilmung: Steckbrief aus einer bestätigten Szenenliste (24.12.2026)
     lektuereFilmEcht: async (o: { liste: VideoSetup['szenenliste']; titel: string; figuren: string; stelle?: string }) => {
       const v: VideoSetup = { title: o.titel, url: '', kind: 'spielfilm', platform: '', minutes: 0, section: '', summary: '', during: 'auto', groups: 0 }

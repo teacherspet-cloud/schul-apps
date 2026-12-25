@@ -69,6 +69,9 @@ const MOTIVE = {
     'Tile colour: warm orange (#ffa94d to #e8590c). Motif: a large closed white padlock with a round keyhole in the centre, a small golden key leaning against its lower right side.',
   'form-rollenspiel':
     'Tile colour: violet (#9775fa to #6741d9). Motif: two white theatre masks side by side, slightly overlapping – one smiling, one thoughtful – each with a small light-lilac ribbon, simple and friendly (not scary).',
+  // 25.12.2026: Geschichtserzählung als Form des Materials – Bild-KI des VPS-Kontos, Entwurf 2
+  'form-erzaehlung':
+    'Tile colour: fresh teal green (#38d9a9 to #0ca678). Motif: an open white storybook seen slightly from the front, from its pages rises a small curling white parchment scroll; next to the book a white quill pen, and three gentle light-mint sound-wave arcs float above the book as if the story is being told aloud.',
   // 19.10.2026: App „Sprechprüfungen" (Organisation; Kachelfarbe grape)
   sprechpruefungen:
     'Tile colour: grape purple (#cc5de8 to #9c36b5). Motif: a classic white studio microphone on a small stand in the centre, ' +

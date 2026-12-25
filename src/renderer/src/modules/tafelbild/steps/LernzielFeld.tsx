@@ -38,8 +38,9 @@ export default function LernzielFeld({ meta, onChange, kiDa }: { meta: Tafelbild
         fachId: meta.subjectId,
         schoolTypeId: meta.schoolTypeId,
         grade: meta.grade,
-        thema: meta.thema.trim() || material.map((x) => x.name).join(' ')
-      }).catch(() => [])
+        thema: meta.thema.trim() || material.map((x) => x.name).join(' '),
+        fachName: meta.subjectLabel
+      }, (r) => window.api.ai.structured<unknown>(r)).catch(() => [])
       const neu = await zieleSammeln(
         async (schon, fehlend) =>
           lernzieleAus(await window.api.ai.structured<unknown>(lernzielAnfrage(meta, material, schon, kandidaten, fehlend)), operatoren, kandidaten, fehlend),

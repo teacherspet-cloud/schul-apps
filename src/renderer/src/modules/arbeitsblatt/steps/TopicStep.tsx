@@ -160,6 +160,7 @@ import { SchrittHinweis } from '../../../shared/components/SchrittHinweis'
 import formBlatt from '../../../assets/programme/form-blatt-96.webp'
 import formEscape from '../../../assets/programme/form-escape-96.webp'
 import formRollenspiel from '../../../assets/programme/form-rollenspiel-96.webp'
+import formErzaehlung from '../../../assets/programme/form-erzaehlung-96.webp'
 
 /** Auswahl „Form des Materials": Icon und Name */
 function FormLabel({ bild, icon, text }: { bild?: string; icon?: React.ReactNode; text: string }): React.JSX.Element {
@@ -416,8 +417,9 @@ export default function TopicStep(): React.JSX.Element {
         schoolTypeId: meta.schoolTypeId,
         grade: meta.grade,
         thema: meta.topic,
-        oberthema: meta.ueberthema
-      }).catch(() => [])
+        oberthema: meta.ueberthema,
+        fachName: meta.subjectLabel
+      }, (r) => aiCall<unknown>(r)).catch(() => [])
       const neu = await zieleSammeln(
         async (schon, fehlend) =>
           lernzielPaketAus(
@@ -1066,7 +1068,7 @@ export default function TopicStep(): React.JSX.Element {
                               ...(escapeMoeglich(meta.subjectId) ? [{ value: 'escape', label: <FormLabel bild={formEscape} text="Escape Room" /> }] : []),
                               ...(rollenspielMoeglich(meta.subjectId) ? [{ value: 'rollenspiel', label: <FormLabel bild={formRollenspiel} text="Rollenspiel" /> }] : []),
                               ...(erzaehlungMoeglich(meta.subjectId)
-                                ? [{ value: 'erzaehlung', label: <FormLabel icon={<IconBook2 size={20} />} text="Geschichtserzählung" /> }]
+                                ? [{ value: 'erzaehlung', label: <FormLabel bild={formErzaehlung} text="Geschichtserzählung" /> }]
                                 : [])
                             ]}
                             value={istErzaehlungBlatt(meta) ? 'erzaehlung' : istRollenspielBlatt(meta) ? 'rollenspiel' : meta.escape ? 'escape' : 'blatt'}

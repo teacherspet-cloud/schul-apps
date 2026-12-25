@@ -68,6 +68,8 @@ const IDS = [
   'form-blatt',
   'form-escape',
   'form-rollenspiel',
+  // 25.12.2026: Geschichtserzählung (Bild-KI des VPS-Kontos, Entwurf 2)
+  'form-erzaehlung',
   // 21.12.2026: Sprachenlernen (bisher Bild des Vokabeltrainings), über das ChatGPT-Abo
   'sprachenlernen'
 ]
