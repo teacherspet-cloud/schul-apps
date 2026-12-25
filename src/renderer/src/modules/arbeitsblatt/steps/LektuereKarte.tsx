@@ -1,3 +1,4 @@
+import type { CefrLevel } from '@shared/types'
 import { Alert, Anchor, Badge, Button, Group, SegmentedControl, Stack, Text, Textarea, TextInput } from '@mantine/core'
 import FilmSzenenKarte from './FilmSzenenKarte'
 import { szenenBereit } from '../generation/filmSzenen'
@@ -30,9 +31,13 @@ export default function LektuereKarte({
   lektuere,
   figuren,
   fach,
+  grade,
+  cefrLevel,
   onChange,
   onFiguren
 }: {
+  grade?: number
+  cefrLevel?: CefrLevel
   lektuere: LektuereSetup | undefined
   figuren: string
   fach: 'englisch' | 'deutsch'
@@ -122,7 +127,13 @@ export default function LektuereKarte({
       {l.film && (
         <FilmSzenenKarte
           v={l.film}
-          meta={{ subjectLabel: fach === 'englisch' ? 'Englisch' : 'Deutsch', topic: `Rollenspiel zu „${l.werk}"`, grade: 0 }}
+          meta={{
+            subjectLabel: fach === 'englisch' ? 'Englisch' : 'Deutsch',
+            subjectId: fach,
+            cefrLevel,
+            topic: `Rollenspiel zu „${l.werk}"`,
+            grade: grade ?? 0
+          }}
           set={(p) => onChange({ ...l, film: { ...l.film!, ...p }, bestaetigt: false })}
         />
       )}

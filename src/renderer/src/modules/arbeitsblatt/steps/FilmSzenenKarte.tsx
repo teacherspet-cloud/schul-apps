@@ -3,6 +3,7 @@ import { IconCheck, IconFileUpload, IconListNumbers, IconMovie, IconSearch, Icon
 import { amPc } from '../../../shared/plattform'
 import { useEffect, useState } from 'react'
 import type { UntertitelTreffer } from '@shared/types'
+import { sprachName, untertitelSuchSprachen } from '../didactics/untertitelSprache'
 import type { VideoSetup, WorksheetMeta } from '../model/types'
 import { browserMaterialDienste } from '../generation/originalSources'
 import { filmSzenenRecherchieren, szenenAktuell, untertitelLesen } from '../generation/filmSzenen'
@@ -19,7 +20,7 @@ export default function FilmSzenenKarte({
   set
 }: {
   v: VideoSetup
-  meta: Pick<WorksheetMeta, 'subjectLabel' | 'topic' | 'grade'>
+  meta: Pick<WorksheetMeta, 'subjectLabel' | 'topic' | 'grade'> & Partial<Pick<WorksheetMeta, 'subjectId' | 'cefrLevel'>>
   set: (p: Partial<VideoSetup>) => void
 }): React.JSX.Element {
   const [laeuft, setLaeuft] = useState('')
@@ -55,6 +56,9 @@ export default function FilmSzenenKarte({
   // OpenSubtitles (24.12.2026): nur mit hinterlegtem Schlüssel
   const [osDa, setOsDa] = useState(false)
   const [osTreffer, setOsTreffer] = useState<UntertitelTreffer[] | null>(null)
+  // Sprache nach Fach und GER-Niveau (25.12.2026, didactics/untertitelSprache.ts); Ersatz-Treffer sind markiert
+  const suchSprachen = untertitelSuchSprachen(meta.subjectId ?? '', meta.cefrLevel, v.subtitles)
+  const [osErsatz, setOsErsatz] = useState(false)
   const [osLaeuft, setOsLaeuft] = useState<number | 'suche' | null>(null)
   useEffect(() => {
     void window.api.secrets
@@ -66,9 +70,20 @@ export default function FilmSzenenKarte({
     setFehler('')
     setOsLaeuft('suche')
     try {
-      const t = await window.api.sources.untertitelSuche(v.title)
+      let t = await window.api.sources.untertitelSuche(v.title, suchSprachen.reihe.join(','))
+      let ersatz = false
+      if (!t.length && suchSprachen.ersatz.length) {
+        t = await window.api.sources.untertitelSuche(v.title, suchSprachen.ersatz.join(','))
+        ersatz = t.length > 0
+      }
       setOsTreffer(t)
-      if (!t.length) setFehler('OpenSubtitles kennt zu diesem Titel keine Untertitel (Deutsch/Englisch). Titel mit Jahr probieren, z. B. „Die Welle (2008)“.')
+      setOsErsatz(ersatz)
+      if (!t.length)
+        setFehler(
+          `OpenSubtitles kennt zu diesem Titel keine Untertitel (${[...suchSprachen.reihe, ...suchSprachen.ersatz]
+            .map(sprachName)
+            .join(', ')}). Titel mit Jahr probieren, z. B. „Die Welle (2008)“.`
+        )
     } catch (e) {
       setFehler(e instanceof Error ? e.message : String(e))
     } finally {
@@ -82,7 +97,7 @@ export default function FilmSzenenKarte({
       const d = await window.api.sources.untertitelLaden(t.fileId)
       const text = untertitelLesen(d.text)
       if (!text) return setFehler('Die geladene Datei enthält keine lesbaren Untertitel – bitte einen anderen Treffer wählen.')
-      set({ untertitel: { name: `${d.name} (OpenSubtitles)`, text } })
+      set({ untertitel: { name: `${d.name} (OpenSubtitles, ${sprachName(t.sprache)}${osErsatz ? ', Ersatz' : ''})`, text } })
       setOsTreffer(null)
     } catch (e) {
       setFehler(e instanceof Error ? e.message : String(e))
@@ -140,6 +155,9 @@ export default function FilmSzenenKarte({
         )}
         {osDa && (
           <Button
+            title={`Gesucht wird ${suchSprachen.reihe.map(sprachName).join(', dann ')}${
+              suchSprachen.ersatz.length ? ` (Ersatz: ${suchSprachen.ersatz.map(sprachName).join(', ')})` : ''
+            } – nach Fach und Sprachniveau`}
             size="xs"
             variant="light"
             leftSection={<IconSearch size={14} />}
@@ -148,7 +166,7 @@ export default function FilmSzenenKarte({
             onClick={() => void osSuchen()}
             data-untertitel-suche
           >
-            Untertitel suchen (OpenSubtitles)
+            Untertitel suchen ({suchSprachen.reihe.map(sprachName).join('/')})
           </Button>
         )}
         {amPc() && (
@@ -193,6 +211,11 @@ export default function FilmSzenenKarte({
       {osTreffer && osTreffer.length > 0 && (
         <Stack gap={4} data-untertitel-treffer>
           <Text size="xs" c="dimmed">
+            {osErsatz ? (
+              <Text span c="orange" fw={600} size="xs" data-untertitel-ersatz>
+                Keine Untertitel auf {suchSprachen.reihe.map(sprachName).join('/')} gefunden – Ersatz: {suchSprachen.ersatz.map(sprachName).join('/')}.{' '}
+              </Text>
+            ) : null}
             Treffer – zur Fassung passend wählen (Laufzeit/Release wie die gezeigte DVD). Jede geladene Datei zählt gegen das Tageskontingent.
           </Text>
           {osTreffer.slice(0, 8).map((t) => (

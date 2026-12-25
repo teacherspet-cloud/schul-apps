@@ -18,6 +18,7 @@ import { mitLektuere, STANDARD_ROLLENSPIEL_DE, STANDARD_ROLLENSPIEL_EN } from '.
 import { steckbriefAktuell } from '../generation/lektuereRecherche'
 import { szenenBereit } from '../generation/filmSzenen'
 import FilmSzenenKarte from './FilmSzenenKarte'
+import { untertitelVorgabe } from '../didactics/untertitelSprache'
 import { escapeMoeglich, istEscapeBlatt, standardEscape } from '../didactics/escape'
 import { versuchAuftrag } from '../auftraege'
 import { hatProtokolle } from '../didactics/protokoll'
@@ -1902,9 +1903,11 @@ function VideoCard({
           {foreignLanguage && (
             <Select
               label="Untertitel"
-              description={SUBTITLE_OPTIONS.find((o) => o.value === (v.subtitles ?? 'keine'))?.note}
+              description={`${SUBTITLE_OPTIONS.find((o) => o.value === (v.subtitles ?? untertitelVorgabe(meta.cefrLevel)))?.note ?? ''}${
+                v.subtitles ? '' : ` Vorschlag nach dem Sprachniveau ${meta.cefrLevel}; die Untertitelsuche folgt dieser Wahl.`
+              }`}
               data={SUBTITLE_OPTIONS.map((o) => ({ value: o.value, label: o.label }))}
-              value={v.subtitles ?? 'keine'}
+              value={v.subtitles ?? untertitelVorgabe(meta.cefrLevel)}
               onChange={(value) => value && set({ subtitles: value as SubtitleMode })}
               allowDeselect={false}
             />

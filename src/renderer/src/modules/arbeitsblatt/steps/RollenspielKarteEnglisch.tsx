@@ -1,3 +1,4 @@
+import type { CefrLevel } from '@shared/types'
 import { Paper, SegmentedControl, Select, Stack, Text, TextInput } from '@mantine/core'
 import { DE_FORMATE, deFormat, EN_ANLAESSE, enAnlass, setupEnglisch } from '../didactics/rollenspielEnglisch'
 import LektuereKarte from './LektuereKarte'
@@ -10,11 +11,16 @@ import type { RollenspielSetup } from '../model/types'
 export default function RollenspielKarteEnglisch({
   setup,
   onChange,
-  fach = 'englisch'
+  fach = 'englisch',
+  grade,
+  cefrLevel
 }: {
   setup: RollenspielSetup
   onChange: (s: RollenspielSetup) => void
   fach?: 'englisch' | 'deutsch'
+  /** Für die Szenenliste einer Verfilmung (Untertitelsprache nach Fach und GER-Niveau, 25.12.2026) */
+  grade?: number
+  cefrLevel?: CefrLevel
 }): React.JSX.Element {
   const r = setupEnglisch({ rollenspiel: setup })
   const a = enAnlass(r.anlassArt)
@@ -80,6 +86,8 @@ export default function RollenspielKarteEnglisch({
             lektuere={setup.lektuere}
             figuren={setup.rollen ?? ''}
             fach={fach}
+            grade={grade}
+            cefrLevel={cefrLevel}
             onChange={(lektuere) => set({ lektuere })}
             onFiguren={(rollen) => set({ rollen: rollen || undefined })}
           />

@@ -21,3 +21,18 @@ describe('OpenSubtitles-Treffer', () => {
     expect(t[0]).toMatchObject({ titel: 'wave.srt', hoergeschaedigt: true })
   })
 })
+
+describe('Rangfolge der Sprachen', () => {
+  it('gewünschte Sprache zuerst, auch bei weniger Downloads; innerhalb der Sprache bleibt die Ordnung', async () => {
+    const { nachSprache } = await import('../src/main/services/sources/opensubtitles')
+    const t = trefferAus({
+      data: [
+        { attributes: { language: 'en', download_count: 900, files: [{ file_id: 1 }] } },
+        { attributes: { language: 'de', download_count: 20, files: [{ file_id: 2 }] } },
+        { attributes: { language: 'de', download_count: 80, files: [{ file_id: 3 }] } },
+        { attributes: { language: 'pt-BR', download_count: 999, files: [{ file_id: 4 }] } }
+      ]
+    })
+    expect(nachSprache(t, 'de,en').map((x) => x.fileId)).toEqual([3, 2, 1, 4])
+  })
+})

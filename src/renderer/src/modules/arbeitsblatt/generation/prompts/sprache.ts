@@ -6,6 +6,7 @@ import { listeningCount, listeningFormatById, listeningFormatsFor, listeningRule
 import { listeningStateRulesText } from '../../didactics/listeningStates'
 import { hatZeitmarken, sehverstehenMitVideo } from '../../didactics/sehtext'
 import { szenenRegel } from '../filmSzenen'
+import { untertitelWirksam } from '../../didactics/untertitelSprache'
 import { levelAtLeast } from '../../../../shared/cefr'
 import {
   duringPolicy,
@@ -252,8 +253,10 @@ export function videoRules(meta: WorksheetMeta): string {
     `- Abschnittslänge am Stück in diesem Jahrgang: etwa ${section.range[0]}–${section.range[1]} Minuten (Faustregel).`
   )
   const foreign = subjectById(meta.subjectId).foreignLanguage
-  if (foreign && v.subtitles) {
-    const sub = SUBTITLE_OPTIONS.find((o) => o.value === v.subtitles)
+  // Wirksame Wahl: gewählt oder Vorschlag nach GER-Niveau (25.12.2026, didactics/untertitelSprache.ts)
+  const untertitel = untertitelWirksam(meta.subjectId, meta.cefrLevel, v.subtitles)
+  if (foreign && untertitel) {
+    const sub = SUBTITLE_OPTIONS.find((o) => o.value === untertitel)
     if (sub) lines.push(`- Untertitel: ${sub.label}. ${sub.note}`)
   }
   if (v.kind === 'lernvideo' && v.minutes > LEARNING_VIDEO_MINUTES[1]) {

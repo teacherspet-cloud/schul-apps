@@ -83,6 +83,19 @@ export function trefferAus(d: SuchAntwort): UntertitelTreffer[] {
   return aus.sort((a, b) => Number(a.maschinell) - Number(b.maschinell) || b.downloads - a.downloads)
 }
 
+/**
+ * Sprachen in der gewünschten Rangfolge (25.12.2026: „de,en" in Geschichte → deutsche Treffer zuerst, auch wenn englische
+ * öfter heruntergeladen wurden); innerhalb einer Sprache bleibt die Ordnung (verlässliche, dann Downloads).
+ */
+export function nachSprache(t: UntertitelTreffer[], sprachen: string): UntertitelTreffer[] {
+  const reihe = sprachen.split(',').map((x) => x.trim().toLowerCase())
+  const rang = (x: UntertitelTreffer): number => {
+    const i = reihe.indexOf(x.sprache.toLowerCase().split('-')[0])
+    return i < 0 ? reihe.length : i
+  }
+  return [...t].sort((a, b) => rang(a) - rang(b))
+}
+
 /** Nach Untertiteln zu einem Filmtitel suchen (Sprachen z. B. „de,en") */
 export async function untertitelSuchen(titel: string, sprachen = 'de,en'): Promise<UntertitelTreffer[]> {
   if (attrappeAktiv()) return []
@@ -95,7 +108,7 @@ export async function untertitelSuchen(titel: string, sprachen = 'de,en'): Promi
   if (jahr) p.set('year', jahr)
   const r = await fetch(`${BASIS}/subtitles?${p}`, { headers: kopf(await token().catch(() => undefined)), signal: AbortSignal.timeout(20_000) })
   if (!r.ok) throw new Error(`OpenSubtitles-Suche fehlgeschlagen (${r.status}).`)
-  return trefferAus((await r.json()) as SuchAntwort).slice(0, 20)
+  return nachSprache(trefferAus((await r.json()) as SuchAntwort), sprachen).slice(0, 20)
 }
 
 /** Untertiteldatei laden (verbraucht einen Download des Tageskontingents) – liefert den Text der SRT-Datei */

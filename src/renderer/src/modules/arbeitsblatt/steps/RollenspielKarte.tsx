@@ -16,10 +16,10 @@ export default function RollenspielKarte({
 }: {
   setup: RollenspielSetup
   onChange: (s: RollenspielSetup) => void
-  thema: Pick<WorksheetMeta, 'topic' | 'learningGoals'> & Partial<Pick<WorksheetMeta, 'subjectId'>>
+  thema: Pick<WorksheetMeta, 'topic' | 'learningGoals'> & Partial<Pick<WorksheetMeta, 'subjectId' | 'grade' | 'cefrLevel'>>
 }): React.JSX.Element {
   if (thema.subjectId === 'englisch' || thema.subjectId === 'deutsch')
-    return <RollenspielKarteEnglisch setup={setup} onChange={onChange} fach={thema.subjectId} />
+    return <RollenspielKarteEnglisch setup={setup} onChange={onChange} fach={thema.subjectId} grade={thema.grade} cefrLevel={thema.cefrLevel} />
   const r = setupVon({ rollenspiel: setup })
   const f = formatInfo(r.format)
   const set = (p: Partial<RollenspielSetup>): void => onChange({ ...setup, ...p })
